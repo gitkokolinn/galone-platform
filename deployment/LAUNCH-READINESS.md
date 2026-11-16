@@ -29,6 +29,8 @@ checks below do not authorize real-money launch or enable disabled integrations.
 
 ## Changes included in readiness work
 
+- Staff startup retries temporary network/server failures without displaying a
+  false signed-out state; only an explicit 401 requires login.
 - Finance retained-login startup no longer mixes a session response with a paginated
   request list. The browser regression deliberately delays session initialization;
   pagination also rejects incomplete metadata instead of crashing the whole screen.

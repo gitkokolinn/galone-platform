@@ -1,3 +1,4 @@
+import {restoreSession} from '../shared/restoreSession';
 import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
 import {youtubeWatchLink} from './youtubeLink';
@@ -80,11 +81,11 @@ function App() {
     lastVideoMessage = useRef(0),
     videoStarted = useRef(Date.now()),
     videoStateSince = useRef(Date.now());
-  const request = useCallback(async (path, { method = "GET", body } = {}) => {
+  const request = useCallback(async (path, { method = "GET", body, signal } = {}) => {
     const response = await fetch(API + path, {
       method,
       credentials: "include",
-      signal: AbortSignal.timeout(8000),
+      signal: signal || AbortSignal.timeout(8000),
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(method !== "GET" ? { "X-Live-Staff-CSRF": csrf.current } : {}),
@@ -97,7 +98,7 @@ function App() {
         setSession(null);
         csrf.current = "";
       }
-      throw new Error(result.detail || "ဆောင်ရွက်မရသေးပါ။ ပြန်စမ်းပေးပါ။");
+      throw Object.assign(new Error(result.detail || "ဆောင်ရွက်မရသေးပါ။ ပြန်စမ်းပေးပါ။"),{status:response.status});
     }
     return result;
   }, []);
@@ -147,14 +148,13 @@ function App() {
     }
   }, [request, playSound]);
   useEffect(() => {
-    request("/session")
-      .then((value) => {
-        csrf.current = value.csrf;
-        setSession(value.staff);
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-    return () => audio.current?.pause();
+    const abort=new AbortController();
+    void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal}).then(value=>{
+      if(abort.signal.aborted)return;
+      if(value){csrf.current=value.csrf;setSession(value.staff)}
+      setLoaded(true);
+    });
+    return () => {abort.abort();audio.current?.pause()};
   }, [request]);
   useEffect(() => {
     if (!session) return;
