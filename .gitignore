@@ -13,3 +13,8 @@ testing-results/
 *.log
 *.pem
 *.key
+
+releases/
+current-release.txt
+.testing-media/
+*.tsbuildinfo

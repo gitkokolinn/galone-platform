@@ -1,0 +1,117 @@
+name: Check and update GALONE VPS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: galone-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-for-disposable-tests-only
+          MYSQL_DATABASE: galone_test
+          MYSQL_USER: galone_test
+          MYSQL_PASSWORD: ci-password-for-disposable-tests-only
+        ports:
+          - 33306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      GALONE_TESTING: 'true'
+      DB_HOST: 127.0.0.1
+      DB_PORT: '33306'
+      DB_NAME: galone_test
+      DB_USER: galone_test
+      DB_PASSWORD: ci-password-for-disposable-tests-only
+      JWT_SECRET: ci-only-user-secret-at-least-32-characters
+      ADMIN_JWT_SECRET: ci-only-admin-secret-at-least-32-characters
+      ADMIN_TOKEN: ci-only-internal-secret-at-least-32-characters
+      TEST_OWNER_PASSWORD: DisposableOwnerPassword2026
+      TEST_FINANCE_STAFF_USERNAME: ci_finance_staff
+      TEST_FINANCE_STAFF_PASSWORD: DisposableFinancePassword2026
+      TEST_SUPPORT_STAFF_USERNAME: ci_support_staff
+      TEST_SUPPORT_STAFF_PASSWORD: DisposableSupportPassword2026
+      TEST_LIVE_STAFF_USERNAME: ci_live_staff
+      TEST_LIVE_STAFF_PASSWORD: DisposableLivePassword2026
+      YT_AUTOSTART: 'off'
+      CASHBACK_SCHEDULER: 'off'
+      DRAW_TIMEOUT_POLICY: not_started
+      MIN_DEPOSIT_FOR_WITHDRAW: '5000'
+      VITE_PUBLIC_PREVIEW: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: |
+          npm --prefix api ci
+          npm --prefix user ci
+          npm --prefix admin ci
+      - name: Check deployment recovery logic
+        run: python3 deployment/test_deploy.py
+      - name: Build all five interfaces
+        run: npm run build
+      - name: Initialize disposable database and start API
+        run: |
+          npm --prefix api run db:init
+          (cd api && node src/app.js) > /tmp/galone-ci-api.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4000/health > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          tail -n 40 /tmp/galone-ci-api.log
+          exit 1
+      - name: Run isolated API checks
+        run: npm test
+
+  deploy:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.VPS_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Install dedicated SSH identity and pinned server key
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/galone_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/galone_deploy ~/.ssh/known_hosts
+      - name: Update VPS to the checked commit
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          set -eu
+          test -n "$VPS_HOST"
+          ssh -i ~/.ssh/galone_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            "root@$VPS_HOST" "deploy $GITHUB_SHA"
+          curl -fsS --retry 4 --retry-delay 3 https://galonegalonebet.com/health
+      - name: Remove temporary SSH identity
+        if: always()
+        run: rm -f ~/.ssh/galone_deploy

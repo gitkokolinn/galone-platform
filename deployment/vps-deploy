@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Installed once as /usr/local/sbin/galone-deploy, owned by root.
+set -Eeuo pipefail
+umask 077
+ROOT=/opt/galone
+[[ ${EUID} -eq 0 ]] || { echo 'Deployment requires the server deploy account.' >&2; exit 1; }
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy\ ([0-9a-f]{40})$ ]] || { echo 'Only deploy <commit SHA> is accepted.' >&2; exit 1; }
+sha=${BASH_REMATCH[1]}
+exec 9>/var/lock/galone-deploy.lock
+flock -n 9 || { echo 'Another deployment is running.' >&2; exit 1; }
+[[ $(git -C "$ROOT" remote get-url origin) == https://github.com/gitkokolinn/galone-platform.git ]] || exit 1
+[[ -s "$ROOT/app.env" && -s "$ROOT/data/.preview-runtime.env" ]] || exit 1
+free_kib=$(df -Pk "$ROOT" | awk 'END {print $4}')
+(( free_kib >= 5242880 )) || { echo 'At least 5 GiB free disk is required.' >&2; exit 1; }
+git -C "$ROOT" fetch --no-tags origin main
+[[ $(git -C "$ROOT" rev-parse FETCH_HEAD) == "$sha" ]] || { echo 'Commit is no longer the main branch head.' >&2; exit 1; }
+release="$ROOT/releases/$sha"
+mkdir -p "$ROOT/releases" "$ROOT/backups/deployments"
+if [[ -d "$release" ]]; then
+  [[ $(git -C "$release" rev-parse HEAD) == "$sha" ]] || exit 1
+  [[ -z $(git -C "$release" status --porcelain) ]] || { echo 'Release checkout is not clean.' >&2; exit 1; }
+else
+  git -C "$ROOT" worktree add --detach "$release" "$sha"
+fi
+image="galone:$sha"
+timeout 1800 docker build -f "$release/preview/Dockerfile" -t "$image" "$release"
+docker run --rm --network none --entrypoint node "$image" --version
+docker run --rm --network none --entrypoint mysqld "$image" --version
+old_id=$(docker inspect --format '{{.Id}}' galone-app)
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+backup="$ROOT/backups/deployments/$stamp-$sha"
+mkdir -m 700 "$backup"
+docker exec galone-app bash -c 'set -eu; source /data/.preview-runtime.env; MYSQL_PWD="$DB_PASSWORD" mysqldump -h127.0.0.1 -ugalone_test --single-transaction --no-tablespaces --set-gtid-purged=OFF --routines --events galone_test' | gzip > "$backup/database.sql.gz.part"
+gzip -t "$backup/database.sql.gz.part"
+mv "$backup/database.sql.gz.part" "$backup/database.sql.gz"
+cp "$ROOT/app.env" "$backup/app.env"
+cp "$ROOT/data/.preview-runtime.env" "$backup/runtime.env"
+docker inspect --format '{{.Image}}' galone-app > "$backup/previous-image.txt"
+printf '%s\n' "$old_id" > "$backup/previous-container.txt"
+rollback_needed=0
+healthy() {
+  local attempt
+  for attempt in {1..60}; do
+    if curl -fsS --max-time 4 http://127.0.0.1:8080/health | grep -q '"status":"ok"'; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+finish() {
+  local code=$?
+  trap - EXIT INT TERM HUP
+  if (( code != 0 && rollback_needed )); then
+    echo 'Deployment failed; restarting the previous container.' >&2
+    current_id=$(docker inspect --format '{{.Id}}' galone-app 2>/dev/null || true)
+    if [[ -n "$current_id" && "$current_id" != "$old_id" ]]; then
+      docker stop -t 90 galone-app || true
+      docker rm galone-app || true
+    fi
+    if [[ $(docker inspect --format '{{.Name}}' "$old_id") != /galone-app ]]; then
+      docker rename "$old_id" galone-app || true
+    fi
+    docker start "$old_id" || true
+    if healthy; then
+      echo 'Previous container is healthy. Deployment remains failed.' >&2
+    else
+      echo 'Previous container needs operator attention; database was not automatically overwritten.' >&2
+    fi
+  fi
+  exit "$code"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+rollback_needed=1
+docker stop -t 90 galone-app
+docker rename galone-app "galone-previous-$stamp"
+docker run -d --name galone-app --restart unless-stopped --network galone-net \
+  --env-file "$ROOT/app.env" -v "$ROOT/data:/data" -p 127.0.0.1:8080:8080 "$image"
+healthy
+for path in / /owner-testing/login /live-staff/ /finance-staff/ /support-staff/; do
+  curl -fsS --max-time 10 "http://127.0.0.1:8080$path" >/dev/null
+done
+printf '%s\n' "$sha" > "$ROOT/current-release.txt"
+rollback_needed=0
+echo "DEPLOYMENT_OK $sha"

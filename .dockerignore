@@ -26,3 +26,6 @@ backups
 app.env*
 .git
 *.tar.gz
+
+releases
+current-release.txt
