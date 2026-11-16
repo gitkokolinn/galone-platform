@@ -65,7 +65,7 @@ import wsRoutes from './routes/ws/index.js'
 import adminWsRoutes from './routes/ws/admin.js'
 import broadcastRoutes from './routes/broadcast/index.js'
 
-const fastify = Fastify({ logger: { redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-staff-key', 'req.headers.x-bot-key'], serializers: { req(req) { return {method:req.method, url:req.url?.split('?')[0], hostname:req.hostname}; } } } })
+const fastify = Fastify({ trustProxy: ['127.0.0.1','::1'], logger: { redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-staff-key', 'req.headers.x-bot-key'], serializers: { req(req) { return {method:req.method, url:req.url?.split('?')[0], hostname:req.hostname}; } } } })
 fastify.setErrorHandler((error,request,reply)=>{
  const status=error.statusCode>=400&&error.statusCode<500?error.statusCode:500;
  if(status===500)request.log.error({err:error},'Request failed');

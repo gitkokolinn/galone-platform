@@ -1,4 +1,6 @@
 import http from 'node:http';
+import {clientAddress} from './client-address.mjs';
+const address = req => clientAddress(req,process.env.PREVIEW_TRUST_PROXY==='private');
 import net from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
@@ -16,7 +18,7 @@ const csp = "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:;
 const blocked = path => !(adminEnabled && (/^\/api\/(admin|testing)(?:\/|$)/i.test(path) || /^\/ws\/admin(?:\/|$)/i.test(path))) && !['/api/push/prompt','/api/push/prompt/claim'].includes(path) && (/^\/api\/(admin(?:\/|$)|testing(?:\/|$)|internal(?:\/|$)|broadcast(?:\/|$)|push(?:\/|$)|auth\/telegram(?:\/|$))/i.test(path) || /^\/ws\/admin(?:\/|$)/i.test(path));
 const buckets = new Map();
 function limited(req, path) {
-  const key = (req.socket.remoteAddress || '') + (['/api/auth/login','/api/admin/auth/login','/api/live-staff/login','/api/finance-staff/login','/api/support-staff/login'].includes(path) ? ':login' : ':api');
+  const key = address(req) + (['/api/auth/login','/api/admin/auth/login','/api/live-staff/login','/api/finance-staff/login','/api/support-staff/login'].includes(path) ? ':login' : ':api');
   const now = Date.now();
   let bucket = buckets.get(key);
   if (!bucket || bucket.until < now) { bucket = {until:now + 60000,count:0}; buckets.set(key,bucket); }
@@ -28,6 +30,9 @@ function headers(req) {
   const result = {...req.headers,host:'127.0.0.1:4000'};
   if (result.origin) result.origin = 'http://127.0.0.1:5173';
   delete result['x-forwarded-host'];
+  delete result.forwarded;
+  delete result['x-real-ip'];
+  result['x-forwarded-for']=address(req);
   return result;
 }
 function pathname(req) {
@@ -37,6 +42,7 @@ function pathname(req) {
 }
 const server = http.createServer(async (req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');
+  if(process.env.PREVIEW_TRUST_PROXY==='private'&&req.headers['x-forwarded-proto']==='https')res.setHeader('Strict-Transport-Security','max-age=31536000');
   res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
   res.setHeader('Content-Security-Policy',csp);
   let path;

@@ -30,6 +30,9 @@ test('all five account types retain sessions without a time limit; valid old ses
   const owner=(await call('/admin/auth/login',{body:{email:'session_'+stamp+'@example.test',password}})).data;permanent(owner.token);
   const ownerOld=legacy(owner.token,process.env.ADMIN_JWT_SECRET),ownerUp=(await call('/admin/auth/me',{token:ownerOld})).r.headers.get('x-session-token');assert.ok(ownerUp);permanent(ownerUp);
   assert.equal((await call('/admin/auth/me',{token:legacy(owner.token,process.env.ADMIN_JWT_SECRET,true),status:401})).r.headers.get('x-session-token'),null);
+  const freshUser=(await call('/auth/login',{body:{phone:'session_'+stamp,password,language:'my'}})).data.token;
+  await call('/admin/users/'+uid+'/force-logout',{token:ownerUp,body:{}});
+  await call('/auth/me',{token:freshUser,status:401});
   await call('/admin/auth/logout',{token:ownerUp,body:{}});await call('/admin/auth/me',{token:ownerUp,status:401});
 
   for(const kind of ['live','finance','support']){
@@ -48,7 +51,7 @@ test('all five account types retain sessions without a time limit; valid old ses
   }
  }finally{
   for(const id of staff)await db.query('DELETE FROM staff_accounts WHERE id=?',[id]);
-  if(admin)await db.query('DELETE FROM admin_users WHERE id=?',[admin]);
+  if(admin){await db.query('DELETE FROM admin_audit_log WHERE admin_id=?',[admin]);await db.query('DELETE FROM admin_users WHERE id=?',[admin]);}
   if(uid)await db.query('DELETE FROM users WHERE user_id=?',[uid]);
   await db.end();
  }

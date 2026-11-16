@@ -192,6 +192,7 @@ export async function forceLogout(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
+  await fastify.mysql.query('UPDATE users SET auth_version=auth_version+1 WHERE user_id=?',[id])
   const closed = forceLogoutSockets(fastify, id)
 
   await logAdminAction(fastify, request.currentAdmin.admin_id, 'force_logout', 'user', id, { sockets_closed: closed })

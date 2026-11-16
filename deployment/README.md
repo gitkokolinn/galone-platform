@@ -7,10 +7,8 @@ separate migrations. Never run the CI test suite against the VPS database.
 ## Deployment flow
 
 GitHub Actions builds all five interfaces and runs the API suite against an empty,
-temporary MySQL service on a GitHub-hosted runner. After verifying the saved secrets
-and restricted SSH connection, successful checks on `main` now call the server through
-the dedicated key. Set repository variable `VPS_AUTO_DEPLOY=false` to pause automatic
-updates. Pull requests and forks never deploy.
+temporary MySQL service on a GitHub-hosted runner. Successful checks on `main` call the server through a dedicated SSH key.
+Set repository variable `VPS_AUTO_DEPLOY=false` to pause automatic deployment.
 
 Install `deployment/vps-deploy` once as `/usr/local/sbin/galone-deploy`, root-owned,
 mode 700. The dedicated key's authorized_keys entry must use:
@@ -50,3 +48,28 @@ performed. Monitor disk use and archive old backups before the disk fills.
 Server `app.env`, the mounted Caddy configuration and the installed deploy launcher
 are managed separately. A repository change to those settings does not automatically
 replace them on the server. Review and install launcher changes explicitly.
+
+## Daily recovery copies and gateway limits
+
+The application also creates a compressed SQL backup on startup and every 24 hours
+under `/opt/galone/data/backups/daily`, retaining the newest seven completed copies.
+Directories are private (0700), files are 0600, and a failed dump cannot replace a
+valid backup or trigger rotation. Watch container logs for
+`DAILY_DATABASE_BACKUP_OK` / `DAILY_DATABASE_BACKUP_FAILED`. These copies are on the
+same server and do **not** replace encrypted offsite backup. Runtime secrets and
+uploaded media require separate offsite protection as well.
+
+The public Docker image disables automatic demo-account/payment seeding. Existing
+records are preserved; do not treat existing demo balances as real customer funds.
+Local CI setup continues to seed its disposable fixtures.
+
+`PREVIEW_TRUST_PROXY=private` is set only in the private Docker gateway. The gateway
+accepts Caddy's rewritten client address only from a private peer, then normalizes
+forwarded headers before sending them to the loopback API. Keep port 8080 bound to
+127.0.0.1 and keep Caddy's default refusal to trust incoming client X-Forwarded-For
+headers. Otherwise attackers could evade per-client login limits.
+
+Run `npm run test:readiness` against the isolated local backend for the API suite,
+five builds and responsive browser checks. `testing/load-readiness.mjs` is a
+local-only 1,000-connection/5,000-read probe via a private gateway on port 4199.
+It deletes only its own temporary accounts and is not a production capacity claim.

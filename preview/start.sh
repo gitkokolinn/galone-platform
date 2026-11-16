@@ -22,7 +22,8 @@ if [ -n "${TEST_DATA_ROOT:-}" ]; then mysql_data_args+=("--datadir=$TEST_DATA_RO
 database_pid=$!
 api_pid=''
 gateway_pid=''
-stop() { for pid in "$gateway_pid" "$api_pid" "$database_pid"; do if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; done; }
+backup_pid=''
+stop() { for pid in "$backup_pid" "$gateway_pid" "$api_pid" "$database_pid"; do if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; done; }
 trap stop TERM INT EXIT
 ready=false
 for attempt in {1..120}; do
@@ -38,4 +39,6 @@ PORT=4000 node src/app.js &
 api_pid=$!
 node /app/preview/server.mjs &
 gateway_pid=$!
-wait -n "$database_pid" "$api_pid" "$gateway_pid"
+node /app/preview/backups.mjs &
+backup_pid=$!
+wait -n "$database_pid" "$api_pid" "$gateway_pid" "$backup_pid"
