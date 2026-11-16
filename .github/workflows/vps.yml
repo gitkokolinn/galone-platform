@@ -86,7 +86,7 @@ jobs:
 
   deploy:
     needs: checks
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.VPS_AUTO_DEPLOY == 'true'
+    if: github.repository == 'gitkokolinn/galone-platform' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.VPS_AUTO_DEPLOY != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

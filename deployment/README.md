@@ -7,9 +7,10 @@ separate migrations. Never run the CI test suite against the VPS database.
 ## Deployment flow
 
 GitHub Actions builds all five interfaces and runs the API suite against an empty,
-temporary MySQL service on a GitHub-hosted runner. With repository variable
-`VPS_AUTO_DEPLOY=true`, successful checks on `main` call the server through a dedicated
-SSH key. Until that variable is enabled, checks run without deploying.
+temporary MySQL service on a GitHub-hosted runner. After verifying the saved secrets
+and restricted SSH connection, successful checks on `main` now call the server through
+the dedicated key. Set repository variable `VPS_AUTO_DEPLOY=false` to pause automatic
+updates. Pull requests and forks never deploy.
 
 Install `deployment/vps-deploy` once as `/usr/local/sbin/galone-deploy`, root-owned,
 mode 700. The dedicated key's authorized_keys entry must use:
