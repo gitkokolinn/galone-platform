@@ -1,0 +1,47 @@
+name: Check VPS deployment access
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/vps-access-check.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify saved settings and restricted SSH connection
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          missing=0
+          for setting in VPS_HOST DEPLOY_KEY KNOWN_HOSTS; do
+            if [ -z "${!setting}" ]; then
+              echo "MISSING_SETTING: $setting"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "The server private key must be saved by the owner before remote setup can continue."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/galone_check
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/galone_check ~/.ssh/known_hosts
+          trap 'rm -f ~/.ssh/galone_check' EXIT
+          set +e
+          result=$(ssh -i ~/.ssh/galone_check -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "root@$VPS_HOST" check 2>&1)
+          status=$?
+          set -e
+          if [ "$status" -eq 1 ] && printf '%s\n' "$result" | grep -Fq 'Only deploy <commit SHA> is accepted.'; then
+            echo "VPS_ACCESS_READY: dedicated key reaches the server and rejects non-deployment commands."
+          else
+            printf '%s\n' "$result"
+            echo "VPS_ACCESS_NOT_READY"
+            exit 1
+          fi
