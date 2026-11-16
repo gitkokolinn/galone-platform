@@ -17,6 +17,6 @@ export function useFinance(){
 }
 export function useResource(request,path,tick=0){
  const[data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),previousPath=useRef(null);
- useEffect(()=>{let active=true;const abort=new AbortController();if(previousPath.current!==path){setData(null);previousPath.current=path}setLoading(true);setError('');request(path,{signal:abort.signal}).then(d=>{if(active)setData(d)}).catch(e=>{if(active&&e.name!=='AbortError')setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false;abort.abort()}},[request,path,tick]);
- return{data,loading,error};
+ useEffect(()=>{let active=true;const abort=new AbortController();if(previousPath.current!==path){setData(null);previousPath.current=path}setLoading(true);setError('');request(path,{signal:abort.signal}).then(d=>{if(active)setData({path,value:d})}).catch(e=>{if(active&&e.name!=='AbortError')setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false;abort.abort()}},[request,path,tick]);
+ return{data:data?.path===path?data.value:null,loading,error};
 }

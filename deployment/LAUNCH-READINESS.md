@@ -29,6 +29,9 @@ checks below do not authorize real-money launch or enable disabled integrations.
 
 ## Changes included in readiness work
 
+- Finance retained-login startup no longer mixes a session response with a paginated
+  request list. The browser regression deliberately delays session initialization;
+  pagination also rejects incomplete metadata instead of crashing the whole screen.
 - Administrator force logout now increments the user's persisted session version,
   so an old token cannot reconnect after its WebSocket is closed.
 - Private Caddy client addresses are normalized before rate limiting and forwarding
