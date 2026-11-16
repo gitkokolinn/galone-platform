@@ -1,4 +1,5 @@
 import {verifyMainAdmin} from '../../../services/mainAdmin.js';
+import {upgradeLegacySession} from '../../../services/sessionPolicy.js';
 'use strict'
 import fp from 'fastify-plugin'
 import jwt from 'jsonwebtoken'
@@ -24,6 +25,8 @@ export default fp(async function (fastify, opts) {
     
     try {
       request.currentAdmin = await verifyMainAdmin(fastify.mysql,token)
+      const upgraded=request.url.split('?')[0]==='/api/admin/auth/logout'?null:upgradeLegacySession(request.currentAdmin,ADMIN_SECRET_KEY)
+      if(upgraded){reply.header('X-Session-Token',upgraded.token).header('Cache-Control','no-store');request.currentAdmin=upgraded.identity}
     } catch (err) {
       if (err.name === 'TokenExpiredError') {
         console.log("Token expired")

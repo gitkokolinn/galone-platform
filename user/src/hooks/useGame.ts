@@ -34,9 +34,15 @@ axios.interceptors.request.use((config) => {
 }, (error) => Promise.reject(error));
 
 let sessionRedirecting = false;
-axios.interceptors.response.use(response => response, error => {
+axios.interceptors.response.use(response => {
+  const renewed=response.headers['x-session-token'];
+  const current=localStorage.getItem('token');
+  if(typeof renewed==='string'&&current&&String(response.config.headers?.Authorization)===`Bearer ${current}`)localStorage.setItem('token',renewed);
+  return response;
+}, error => {
   const url = String(error.config?.url || "");
   if (error.response?.status === 401 && localStorage.getItem("token") &&
+      String(error.config?.headers?.Authorization) === `Bearer ${localStorage.getItem('token')}` &&
       !/\/auth\/(login|register)(?:\?|$)/.test(url) && !sessionRedirecting) {
     sessionRedirecting = true;
     localStorage.removeItem("token");

@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import {SESSION_MAX_AGE,SESSION_TOKEN_EXPIRY,upgradeLegacySession} from '../../services/sessionPolicy.js';
 import { fetchDrawing } from "../../plugins/helpers.js";
 import {
   createRound,
@@ -47,7 +48,7 @@ export default async function liveStaffRoutes(app) {
     httpOnly: true,
     sameSite: "strict",
     secure: process.env.LIVE_STAFF_SECURE_COOKIE === "true",
-    maxAge: 8 * 3600,
+    maxAge: SESSION_MAX_AGE,
   };
   await app.mysql.query(
     `CREATE TABLE IF NOT EXISTS staff_accounts(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,name VARCHAR(100) NOT NULL,username VARCHAR(80) NOT NULL UNIQUE,password_hash VARCHAR(255) NOT NULL,role VARCHAR(30) NOT NULL DEFAULT 'live_staff',is_active TINYINT NOT NULL DEFAULT 1,session_version INT NOT NULL DEFAULT 1,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
@@ -121,6 +122,8 @@ export default async function liveStaffRoutes(app) {
       return reply
         .code(403)
         .send({ detail: "စာမျက်နှာကို ပြန်ဖွင့်ပြီး ထပ်လုပ်ပေးပါ။" });
+    const upgraded=path==='/api/live-staff/logout'?null:upgradeLegacySession(token,secret);
+    if(upgraded)reply.setCookie(cookieName,upgraded.token,{...cookieOptions,maxAge:upgraded.maxAge});
   });
   app.post("/login", async (req, reply) => {
     const key = req.ip,
@@ -161,7 +164,7 @@ export default async function liveStaffRoutes(app) {
       subject: String(account.id),
       issuer: "galone-testing",
       audience: "live-staff",
-      expiresIn: "8h",
+      expiresIn: SESSION_TOKEN_EXPIRY,
     });
     reply.setCookie(cookieName, token, cookieOptions);
     return {

@@ -1,3 +1,4 @@
+import {SESSION_MAX_AGE,SESSION_TOKEN_EXPIRY,upgradeLegacySession} from './sessionPolicy.js';
 import crypto from 'node:crypto';import bcrypt from 'bcrypt';import jwt from 'jsonwebtoken';import {sessionMatches} from './authSessions.js';import {chatFail} from './supportChat.js';
 const equals=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 export function supportOrigin(req){if(req.headers.origin&&!/^http:\/\/(127\.0\.0\.1|localhost):517[34567]$/.test(req.headers.origin))chatFail('ဤနေရာမှ ဆောင်ရွက်ခွင့် မရှိပါ။',403)}
@@ -9,7 +10,7 @@ export async function supportUserAuth(app,req,reply){
 export async function registerSupportAuth(app){
  if(process.env.GALONE_TESTING!=='true')throw Error('Support portal requires testing environment');
  const secret=crypto.createHmac('sha256',process.env.ADMIN_JWT_SECRET).update('support-staff-testing-v1').digest('hex');
- const options={path:'/api/support-staff',httpOnly:true,sameSite:'strict',secure:process.env.SUPPORT_STAFF_SECURE_COOKIE==='true'||process.env.LIVE_STAFF_SECURE_COOKIE==='true',maxAge:8*3600};
+ const options={path:'/api/support-staff',httpOnly:true,sameSite:'strict',secure:process.env.SUPPORT_STAFF_SECURE_COOKIE==='true'||process.env.LIVE_STAFF_SECURE_COOKIE==='true',maxAge:SESSION_MAX_AGE};
  const username=process.env.TEST_SUPPORT_STAFF_USERNAME,password=process.env.TEST_SUPPORT_STAFF_PASSWORD;
  if(username&&password){if(!/^[A-Za-z0-9_.-]{3,80}$/.test(username)||password.length<16)throw Error('Invalid testing support credentials');const[[old]]=await app.mysql.query('SELECT id,role,password_hash FROM staff_accounts WHERE username=?',[username]);if(!old)await app.mysql.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'support_staff')",['ဝန်ဆောင်မှုဝန်ထမ်း',username,await bcrypt.hash(password,12)]);else if(old.role!=='support_staff')app.log.warn('Support bootstrap account is managed under another role.')}
  const attempts=new Map(),timer=setInterval(()=>{for(const[k,v]of attempts)if(v.until<Date.now())attempts.delete(k)},60000);timer.unref();app.addHook('onClose',async()=>clearInterval(timer));
@@ -18,12 +19,14 @@ export async function registerSupportAuth(app){
  const[[staff]]=await app.mysql.query("SELECT id,name,username,session_version FROM staff_accounts WHERE id=? AND is_active=1 AND role='support_staff'",[identity.sub]);if(!staff||Number(staff.session_version)!==identity.version)return reply.code(401).send({detail:'ဝန်ထမ်းဝင်ခွင့် သက်တမ်းကုန်ပါပြီ။'});
  if(!['GET','HEAD'].includes(req.method)&&!equals(req.headers['x-support-csrf'],identity.csrf))return reply.code(403).send({detail:'စာမျက်နှာပြန်ဖွင့်ပြီး ဆက်လုပ်ပေးပါ။'});
  req.supportStaff={...staff,id:Number(staff.id),csrf:identity.csrf,expires:identity.exp*1000};
+ const upgraded=req.url.split('?')[0]==='/api/support-staff/logout'?null:upgradeLegacySession(identity,secret);
+ if(upgraded){reply.setCookie('galone_support_staff',upgraded.token,{...options,maxAge:upgraded.maxAge});req.supportStaff.expires=upgraded.identity.exp*1000;}
  });
  const view=s=>({id:Number(s.id),name:s.name,username:s.username,role:'support_staff'});
  app.post('/login',async(req,reply)=>{let limit=attempts.get(req.ip);if(!limit||limit.until<Date.now()){limit={n:0,until:Date.now()+600000};attempts.set(req.ip,limit)}if(++limit.n>12)return reply.code(429).send({detail:'အကောင့်ဝင်ရန် အကြိမ်များနေပါသည်။ ခဏနားပြီး ပြန်စမ်းပါ။'});
  const b=req.body||{};if(typeof b.username!=='string'||typeof b.password!=='string'||b.password.length>200)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});
  const[[s]]=await app.mysql.query("SELECT * FROM staff_accounts WHERE username=? AND role='support_staff' AND is_active=1",[b.username.trim()]);const valid=await bcrypt.compare(b.password,s?.password_hash||'$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i');if(!s||!valid)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});attempts.delete(req.ip);
- const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(s.session_version),csrf},secret,{algorithm:'HS256',subject:String(s.id),issuer:'galone-testing',audience:'support-staff',expiresIn:'8h'});reply.setCookie('galone_support_staff',token,options);return{staff:view(s),csrf,environment:'testing'};
+ const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(s.session_version),csrf},secret,{algorithm:'HS256',subject:String(s.id),issuer:'galone-testing',audience:'support-staff',expiresIn:SESSION_TOKEN_EXPIRY});reply.setCookie('galone_support_staff',token,options);return{staff:view(s),csrf,environment:'testing'};
  });
  app.get('/session',async req=>({staff:view(req.supportStaff),csrf:req.supportStaff.csrf,environment:'testing'}));
  app.post('/logout',async(req,reply)=>{await app.mysql.query('UPDATE staff_accounts SET session_version=session_version+1 WHERE id=?',[req.supportStaff.id]);for(const socket of app.supportSockets)if(socket.staffId===req.supportStaff.id)socket.close(4401,'logged out');reply.clearCookie('galone_support_staff',options);return{ok:true}});

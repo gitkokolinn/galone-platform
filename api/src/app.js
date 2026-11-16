@@ -92,6 +92,7 @@ await fastify.register(cors, {
     return cb(null, false) // Exception မတက်ဘဲ ဘေးကင်းစွာ reject လုပ်ခြင်း
   },
   credentials: true,
+  exposedHeaders: ['X-Session-Token'],
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Live-Staff-CSRF'],
 })

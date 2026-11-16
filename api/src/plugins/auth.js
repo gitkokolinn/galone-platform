@@ -1,10 +1,11 @@
 import {sessionMatches} from '../services/authSessions.js'
+import {SESSION_TOKEN_EXPIRY,upgradeLegacySession} from '../services/sessionPolicy.js'
 'use strict'
 import fp from "fastify-plugin"
 import jwt from 'jsonwebtoken'
 import {getTranslation} from './translations.js'
 const SECRET_KEY = process.env.JWT_SECRET // ⚠️ move this to env var, Python had it hardcoded too
-export const TOKEN_EXPIRY = '12h'
+export const TOKEN_EXPIRY = SESSION_TOKEN_EXPIRY
 export default fp(async function (fastify, opts) {
   function extractToken(request) {
     const authHeader = request.headers.authorization
@@ -29,7 +30,9 @@ export default fp(async function (fastify, opts) {
       if (account.is_frozen === 'true' && request.method !== 'GET') return reply.code(403).send({detail:getTranslation(decoded.language||language,'account_frozen')})
       decoded.language=['ch','my'].includes(account.language)?account.language:(decoded.language||'my')
 
-      request.currentUser = decoded
+      const upgraded=request.url.split('?')[0]==='/api/auth/logout'?null:upgradeLegacySession(decoded,SECRET_KEY)
+      if(upgraded)reply.header('X-Session-Token',upgraded.token).header('Cache-Control','no-store')
+      request.currentUser = upgraded?.identity || decoded
     } catch (err) {
       if (err.name === 'TokenExpiredError') {
         return reply.code(401).send({ detail: text('session_expired') })

@@ -30,18 +30,23 @@ axiosClient.interceptors.request.use((config) => {
   return config
 })
 
-// there is no refresh endpoint (12h hard expiry) — a 401 means log out and
-// bounce to /login. onUnauthorized is wired up in store.js.
+// Valid legacy sessions receive a one-year token without asking for another login.
+let onSessionToken = () => {}
+export function registerSessionTokenHandler(fn) { onSessionToken = fn }
 let onUnauthorized = () => {}
 export function registerUnauthorizedHandler(fn) {
   onUnauthorized = fn
 }
 
 axiosClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const renewed=response.headers['x-session-token'],current=getToken()
+    if(typeof renewed==='string'&&current&&String(response.config.headers?.Authorization)===`Bearer ${current}`)onSessionToken(renewed)
+    return response
+  },
   (error) => {
     if(error.response?.data&&typeof error.response.data==='object')error.response.data.detail=adminError(error.response.data.detail,error.response.status)
-    if (error.response?.status === 401) onUnauthorized()
+    if (error.response?.status === 401 && getToken() && String(error.config?.headers?.Authorization)===`Bearer ${getToken()}` && !String(error.config?.url||'').split('?')[0].endsWith('/admin/auth/login')) onUnauthorized()
     return Promise.reject(error)
   }
 )
