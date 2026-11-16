@@ -30,7 +30,7 @@ axiosClient.interceptors.request.use((config) => {
   return config
 })
 
-// Valid legacy sessions receive a one-year token without asking for another login.
+// Valid legacy sessions receive a non-expiring token without asking for another login.
 let onSessionToken = () => {}
 export function registerSessionTokenHandler(fn) { onSessionToken = fn }
 let onUnauthorized = () => {}

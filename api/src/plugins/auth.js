@@ -1,11 +1,11 @@
 import {sessionMatches} from '../services/authSessions.js'
-import {SESSION_TOKEN_EXPIRY,upgradeLegacySession} from '../services/sessionPolicy.js'
+import {SESSION_SIGN_OPTIONS,upgradeLegacySession} from '../services/sessionPolicy.js'
 'use strict'
 import fp from "fastify-plugin"
 import jwt from 'jsonwebtoken'
 import {getTranslation} from './translations.js'
 const SECRET_KEY = process.env.JWT_SECRET // ⚠️ move this to env var, Python had it hardcoded too
-export const TOKEN_EXPIRY = SESSION_TOKEN_EXPIRY
+export const LOGIN_SIGN_OPTIONS = SESSION_SIGN_OPTIONS
 export default fp(async function (fastify, opts) {
   function extractToken(request) {
     const authHeader = request.headers.authorization

@@ -1,7 +1,7 @@
 'use strict'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
-import {SESSION_TOKEN_EXPIRY} from '../../../services/sessionPolicy.js'
+import {SESSION_SIGN_OPTIONS} from '../../../services/sessionPolicy.js'
 
 
 const ADMIN_SECRET_KEY = process.env.ADMIN_JWT_SECRET
@@ -29,7 +29,7 @@ export async function login(request, reply) {
   const token = jwt.sign(
     { admin_id: admin.id, name: admin.name, email: admin.email, role: admin.role, version: Number(admin.session_version) },
     ADMIN_SECRET_KEY,
-    { algorithm: 'HS256', expiresIn: SESSION_TOKEN_EXPIRY }
+    { ...SESSION_SIGN_OPTIONS }
   )
 
   fastify.log.info(`Admin ${admin.id} (${admin.email}) logged in`)

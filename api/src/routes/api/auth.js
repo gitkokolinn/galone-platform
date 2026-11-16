@@ -22,7 +22,7 @@ export default async function authRoutes(fastify, opts) {
   
   fastify.post('/auth/register', { preHandler: [] }, register );
   fastify.post('/auth/login', { preHandler: [] }, login );
-  fastify.post('/auth/logout', { preHandler: [] }, logout );
+  fastify.post('/auth/logout', { preHandler: [fastify.optionalAuthenticate] }, logout );
   fastify.get('/auth/me', { preHandler: [fastify.authenticate] }, getMe );
   fastify.post('/auth/change-password', { preHandler: [fastify.authenticate] }, changePassword );
   fastify.post('/auth/telegram/init', { preHandler: [] }, telegramInit );

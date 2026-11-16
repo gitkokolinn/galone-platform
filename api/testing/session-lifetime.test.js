@@ -12,36 +12,37 @@ async function call(path,{body,token,cookie,csrfHeader,csrf,status=200}={}){
  const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...(csrfHeader?{[csrfHeader]:csrf}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  assert.equal(r.status,status,path);return{r,data:await r.json()};
 }
-const year=token=>{const d=jwt.decode(token);assert.equal(d.exp-d.iat,SESSION_MAX_AGE);return d};
+const permanent=token=>{const d=jwt.decode(token);assert.equal(d.exp,undefined);return d};
 const legacy=(token,secret,expired=false)=>{const d=jwt.decode(token),now=Math.floor(Date.now()/1000);return jwt.sign({...d,iat:expired?now-9*3600:d.iat,exp:expired?now-1:d.iat+8*3600},secret,{algorithm:'HS256'})};
 
-test('all five account types retain one-year sessions; valid old sessions migrate and revoked/expired ones do not',{timeout:60000},async()=>{
+test('all five account types retain sessions without a time limit; valid old sessions migrate and revoked/expired ones do not',{timeout:60000},async()=>{
  const db=getPool(),stamp=Date.now()+randomBytes(3).toString('hex'),password='123456',hash=await bcrypt.hash(password,4),staff=[];let uid,admin;
  try{
   const[u]=await db.query('INSERT INTO users(username,phone,password,language) VALUES(?,?,?,?)',['session_'+stamp,'session_'+stamp,hash,'my']);uid=u.insertId;
   let current;
-  for(const rememberMe of [false,true]){const d=(await call('/auth/login',{body:{phone:'session_'+stamp,password,language:'my',rememberMe}})).data;year(d.token);current=d.token;}
-  const old=legacy(current,process.env.JWT_SECRET),up=(await call('/auth/me',{token:old})).r.headers.get('x-session-token');assert.ok(up);year(up);assert.equal(jwt.decode(up).iat,jwt.decode(old).iat);
+  for(const rememberMe of [false,true]){const d=(await call('/auth/login',{body:{phone:'session_'+stamp,password,language:'my',rememberMe}})).data;permanent(d.token);current=d.token;}
+  const old=legacy(current,process.env.JWT_SECRET),up=(await call('/auth/me',{token:old})).r.headers.get('x-session-token');assert.ok(up);permanent(up);assert.equal(jwt.decode(up).iat,jwt.decode(old).iat);
   assert.equal((await call('/auth/me',{token:up})).r.headers.get('x-session-token'),null);
   assert.equal((await call('/auth/me',{token:legacy(current,process.env.JWT_SECRET,true),status:401})).r.headers.get('x-session-token'),null);
-  await db.query('UPDATE users SET auth_version=auth_version+1 WHERE user_id=?',[uid]);assert.equal((await call('/auth/me',{token:old,status:401})).r.headers.get('x-session-token'),null);
+  await call('/auth/logout',{token:up,body:{}});await call('/auth/me',{token:up,status:401});assert.equal((await call('/auth/me',{token:old,status:401})).r.headers.get('x-session-token'),null);
 
   const[a]=await db.query("INSERT INTO admin_users(name,email,password,role) VALUES(?,?,?,'super_admin')",['Session fixture','session_'+stamp+'@example.test',hash]);admin=a.insertId;
-  const owner=(await call('/admin/auth/login',{body:{email:'session_'+stamp+'@example.test',password}})).data;year(owner.token);
-  const ownerOld=legacy(owner.token,process.env.ADMIN_JWT_SECRET),ownerUp=(await call('/admin/auth/me',{token:ownerOld})).r.headers.get('x-session-token');assert.ok(ownerUp);year(ownerUp);
+  const owner=(await call('/admin/auth/login',{body:{email:'session_'+stamp+'@example.test',password}})).data;permanent(owner.token);
+  const ownerOld=legacy(owner.token,process.env.ADMIN_JWT_SECRET),ownerUp=(await call('/admin/auth/me',{token:ownerOld})).r.headers.get('x-session-token');assert.ok(ownerUp);permanent(ownerUp);
   assert.equal((await call('/admin/auth/me',{token:legacy(owner.token,process.env.ADMIN_JWT_SECRET,true),status:401})).r.headers.get('x-session-token'),null);
   await call('/admin/auth/logout',{token:ownerUp,body:{}});await call('/admin/auth/me',{token:ownerUp,status:401});
 
   for(const kind of ['live','finance','support']){
    const username='session_'+kind+'_'+stamp,[s]=await db.query('INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,?)',['Session fixture',username,hash,kind+'_staff']);staff.push(s.insertId);
-   const login=await call('/'+kind+'-staff/login',{body:{username,password}}),set=login.r.headers.get('set-cookie'),cookie=set.split(';')[0],equal=cookie.indexOf('='),value=cookie.slice(equal+1),cookieName=cookie.slice(0,equal);year(value);assert.match(set,/Max-Age=31536000/i);assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);
+   const login=await call('/'+kind+'-staff/login',{body:{username,password}}),set=login.r.headers.get('set-cookie'),cookie=set.split(';')[0],equal=cookie.indexOf('='),value=cookie.slice(equal+1),cookieName=cookie.slice(0,equal);permanent(value);assert.match(set,/Max-Age=31536000/i);assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);
    const secret=createHmac('sha256',process.env.ADMIN_JWT_SECRET).update(kind+'-staff-testing-v1').digest('hex'),old=legacy(value,secret);
-   const session=await call('/'+kind+'-staff/session',{cookie:cookieName+'='+old}),renewed=session.r.headers.get('set-cookie');assert.ok(renewed);const renewedToken=renewed.split(';')[0].slice(equal+1);year(renewedToken);assert.equal(jwt.decode(renewedToken).csrf,login.data.csrf);assert.equal(jwt.decode(renewedToken).iat,jwt.decode(old).iat);
-   assert.equal((await call('/'+kind+'-staff/session',{cookie:cookieName+'='+renewedToken})).r.headers.get('set-cookie'),null);
+   const session=await call('/'+kind+'-staff/session',{cookie:cookieName+'='+old}),renewed=session.r.headers.get('set-cookie');assert.ok(renewed);const renewedToken=renewed.split(';')[0].slice(equal+1);permanent(renewedToken);assert.equal(jwt.decode(renewedToken).csrf,login.data.csrf);assert.equal(jwt.decode(renewedToken).iat,jwt.decode(old).iat);
+   const refreshed=(await call('/'+kind+'-staff/session',{cookie:cookieName+'='+renewedToken})).r.headers.get('set-cookie');assert.match(refreshed,/Max-Age=31536000/i);assert.equal(refreshed.split(';')[0],cookieName+'='+renewedToken);
    assert.equal((await call('/'+kind+'-staff/session',{cookie:cookieName+'='+legacy(value,secret,true),status:401})).r.headers.get('set-cookie'),null);
    const csrfHeader=kind==='live'?'X-Live-Staff-CSRF':kind==='finance'?'X-Finance-CSRF':'X-Support-CSRF';
    const logout=await call('/'+kind+'-staff/logout',{cookie,csrfHeader,csrf:login.data.csrf,body:{}});
    assert.match(logout.r.headers.get('set-cookie'),/Max-Age=0/i);
+   await call('/'+kind+'-staff/session',{cookie:cookieName+'='+renewedToken,status:401});
    await db.query('UPDATE staff_accounts SET session_version=session_version+1 WHERE id=?',[s.insertId]);
    assert.equal((await call('/'+kind+'-staff/session',{cookie:cookieName+'='+old,status:401})).r.headers.get('set-cookie'),null);
   }

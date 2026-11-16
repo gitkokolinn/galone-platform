@@ -1,4 +1,4 @@
-import {SESSION_MAX_AGE,SESSION_TOKEN_EXPIRY,upgradeLegacySession} from './sessionPolicy.js';
+import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,upgradeLegacySession} from './sessionPolicy.js';
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -27,7 +27,7 @@ export async function registerFinanceAuth(app) {
   req.financeStaff={...a,csrf:token.csrf};
   if(!['GET','HEAD'].includes(req.method)&&!equal(req.headers['x-finance-csrf'],token.csrf))return reply.code(403).send({detail:'စာမျက်နှာကို ပြန်ဖွင့်ပြီး ထပ်စမ်းပေးပါ။'});
   const upgraded=req.url.split('?')[0]==='/api/finance-staff/logout'?null:upgradeLegacySession(token,secret);
-  if(upgraded)reply.setCookie('galone_finance_staff',upgraded.token,{...options,maxAge:upgraded.maxAge});
+  if(req.url.split('?')[0]!=='/api/finance-staff/logout')reply.setCookie('galone_finance_staff',upgraded?.token||req.cookies.galone_finance_staff,options);
  });
  const view=a=>({id:a.id,name:a.name,username:a.username,role:'finance_staff',actor:'finance#'+a.id});
  app.post('/login',async(req,reply)=>{
@@ -37,10 +37,10 @@ export async function registerFinanceAuth(app) {
   const[[a]]=await app.mysql.query("SELECT * FROM staff_accounts WHERE username=? AND role='finance_staff' AND is_active=1",[b.username.trim()]);
   const valid=await bcrypt.compare(b.password,a?.password_hash||'$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i');
   if(!a||!valid)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});attempts.delete(req.ip);
-  const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(a.session_version),csrf},secret,{algorithm:'HS256',subject:String(a.id),issuer:'galone-testing',audience:'finance-staff',expiresIn:SESSION_TOKEN_EXPIRY});
+  const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(a.session_version),csrf},secret,{algorithm:'HS256',subject:String(a.id),issuer:'galone-testing',audience:'finance-staff',...SESSION_SIGN_OPTIONS});
   reply.setCookie('galone_finance_staff',token,options);return{staff:view(a),csrf,environment:'testing',real_money:false};
  });
  app.get('/session',async req=>({staff:view(req.financeStaff),csrf:req.financeStaff.csrf,environment:'testing',real_money:false}));
- app.post('/logout',async(req,reply)=>{reply.clearCookie('galone_finance_staff',options);return{ok:true}});
+ app.post('/logout',async(req,reply)=>{await app.mysql.query('UPDATE staff_accounts SET session_version=session_version+1 WHERE id=?',[req.financeStaff.id]);reply.clearCookie('galone_finance_staff',options);return{ok:true}});
  return{secret,view};
 }

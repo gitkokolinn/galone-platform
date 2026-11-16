@@ -7,7 +7,7 @@ import {
   fetchPrivateNotifications, fetchPublicNotifications, fetchUserBonuses, fetchUnclaimedBonusCount,
   fetchSystemNotifications
 } from '../../plugins/helpers.js'
-import { TOKEN_EXPIRY } from '../../plugins/auth.js'
+import { LOGIN_SIGN_OPTIONS } from '../../plugins/auth.js'
 
 const SECRET_KEY = process.env.JWT_SECRET
 
@@ -227,7 +227,7 @@ export async function changeLanguage(request, reply) {
   const newToken = jwt.sign(
     { user_id: request.currentUser.user_id, username: request.currentUser.username, language, auth_version: Number(request.currentUser.auth_version)||0 },
     SECRET_KEY,
-    {algorithm: "HS256", expiresIn: TOKEN_EXPIRY}
+    {...LOGIN_SIGN_OPTIONS}
   )
 
   return {

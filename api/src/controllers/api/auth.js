@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken'
 import crypto from 'crypto'
 import {hashUserPassword,verifyUserPassword,validUserPassword} from '../../services/userCredentials.js';
 import {esc} from '../../services/telegram.js';
-import { TOKEN_EXPIRY } from '../../plugins/auth.js'
+import { LOGIN_SIGN_OPTIONS } from '../../plugins/auth.js'
 import {getTranslation, publicNotificationTexts} from "../../plugins/translations.js"
 import {
   GROUPS, sendTelegram, insertPublicNotification,
@@ -49,7 +49,7 @@ export async function login(request, reply) {
     { user_id: String(user.user_id), username: user.username, language: newLanguage, auth_version: Number(user.auth_version)||0 },
     SECRET_KEY,
     // { algorithm: 'HS256', expiresIn: `${expiryDays}d` }
-      { algorithm: 'HS256', expiresIn: TOKEN_EXPIRY }
+      { ...LOGIN_SIGN_OPTIONS }
   )
 
   return {
@@ -152,7 +152,7 @@ export async function register(request, reply) {
   const token = jwt.sign(
     { user_id: String(userId), username, language: userLanguage },
     SECRET_KEY,
-      { algorithm: 'HS256', expiresIn: TOKEN_EXPIRY }
+      { ...LOGIN_SIGN_OPTIONS }
     //  { algorithm: 'HS256', expiresIn: '30d' }
   )
 
@@ -186,6 +186,9 @@ export async function register(request, reply) {
 
 // POST /auth/logout
 export async function logout(request, reply) {
+  const id=request.currentUser?.user_id;
+  if(id)await request.server.mysql.query('UPDATE users SET auth_version=auth_version+1 WHERE user_id=?',[id]);
+  for(const socket of request.server.wsConnections?.get(String(id))||[])socket.close(4401,'session revoked');
   reply.clearCookie('token')
   return { success: true }
 }
@@ -297,7 +300,7 @@ export async function telegramConfirm(request, reply) {
 
     const jwtToken = jwt.sign(
       { user_id: String(userId), username }, SECRET_KEY,
-        { algorithm: 'HS256', expiresIn: TOKEN_EXPIRY }
+        { ...LOGIN_SIGN_OPTIONS }
       //  { algorithm: 'HS256', expiresIn: '30d' }
     )
     const exchangeCode = makeExchangeCode(8)
