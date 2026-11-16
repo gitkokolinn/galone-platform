@@ -1,0 +1,475 @@
+import {financeHold} from './financeWalletPolicy.js'
+'use strict'
+// Core deposit / withdraw logic. EVERY money movement goes through here, whether it was triggered
+// by the Telegram bot (/api/internal/*) or by the admin panel (/api/admin/*).
+// Statuses: pending | completed | cancelled.  "Processing" is NOT a status — it is only the
+// processing_at / processing_by markers, set when staff really acts (edit, amount reply, claim).
+
+import { STAFF } from './staffTexts.js'
+import { notifyUser } from './notify.js'
+import { checkBonusAbuse } from './risk.js'
+import { refreshRequestMessage } from './requestMessages.js'
+import { vipForDeposit, vipConfig } from '../plugins/vip.js'
+import { applyDepositToTurnover } from './turnover.js'
+import { mmtDateStr } from '../lib/time.js'
+import { getTranslation, publicNotificationTexts } from '../plugins/translations.js'
+
+export const EDIT_LIMIT = Number(process.env.DEPOSIT_EDIT_LIMIT || 10000)
+
+export function actorName(actor) {
+  if (!actor) return 'system'
+  if (typeof actor === 'string') return actor.slice(0, 100)
+  const name = actor.name || actor.username || ''
+  const id = actor.telegram_id || actor.id || ''
+  return (`${name}${id ? `(${id})` : ''}` || 'unknown').slice(0, 100)
+}
+
+async function audit(conn, type, id, action, actor, detail = null) {
+  try {
+    await conn.query(
+      `INSERT INTO request_audit (request_type, request_id, action, actor, detail, created_at) VALUES (?, ?, ?, ?, ?, NOW())`,
+      [type, id, action, actorName(actor), detail ? JSON.stringify(detail) : null]
+    )
+  } catch { /* audit must never break a money flow */ }
+}
+
+async function markProcessing(conn, table, id, actor) {
+  await conn.query(
+    `UPDATE ${table} SET processing_at = COALESCE(processing_at, NOW()), processing_by = COALESCE(processing_by, ?) WHERE id = ? AND status = 'pending'`,
+    [actorName(actor), id]
+  )
+}
+
+async function pushBalance(fastify, userId) {
+  const [[u]] = await fastify.mysql.query('SELECT balance, verified_recharge_amount, withdraw_hold FROM users WHERE user_id = ?', [userId])
+  if (u) {
+    fastify.broadcastToUser(userId, {
+      type: 'balance_update',
+      data: { balance: Number(u.balance), verified_recharge_amount: Number(u.verified_recharge_amount) || 0, withdraw_hold: Number(u.withdraw_hold) || 0 }
+    })
+  }
+  return u ? Number(u.balance) : null
+}
+
+// ════════════════════════ DEPOSIT ════════════════════════
+
+// +amount reply (or admin-panel approve). replyAmount === null → admin panel (no reply to compare).
+export async function approveDeposit(fastify, { id, replyAmount = null, actor, before }) {
+  const conn = await fastify.mysql.getConnection()
+  let r
+  try {
+    await conn.beginTransaction()
+    const [[req]] = await conn.query('SELECT * FROM recharge_requests WHERE id = ? FOR UPDATE', [id])
+    if (!req) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (req.status !== 'pending') {
+      await conn.rollback()
+      return { ok: true, result: 'already_processed', status: req.status, staff_message: STAFF.depositAlreadyDone }
+    }
+
+    const hold = await financeHold(conn, 'deposit', id)
+    if (hold) { await conn.rollback(); return hold }
+    if (before) await before(conn, req)
+    await markProcessing(conn, 'recharge_requests', id, actor) // an amount reply is a real action
+    if (Number(req.amount) < 5000) { await conn.rollback(); return {ok:false,result:'invalid_amount',staff_message:'အနည်းဆုံး ငွေသွင်းပမာဏမှာ 5,000 ကျပ် ဖြစ်ပါတယ်။'} }
+    const current = Number(req.amount)
+
+    if (req.pending_edit_amount != null) {
+      await conn.commit()
+      return { ok: true, result: 'supervisor_required', request_amount: current,
+        pending_edit_amount: Number(req.pending_edit_amount), staff_message: STAFF.supervisorPendingBlocksCredit }
+    }
+    if (replyAmount !== null && Number(replyAmount) !== current) {
+      await audit(conn, 'deposit', id, 'amount_mismatch', actor, { request_amount: current, reply_amount: Number(replyAmount) })
+      await conn.commit()
+      return { ok: true, result: 'amount_mismatch', request_amount: current, reply_amount: Number(replyAmount),
+        staff_message: STAFF.amountMismatch(current, replyAmount) }
+    }
+
+    const [[user]] = await conn.query(
+      `SELECT user_id, username, vip_level, lifetime_deposit, turnover_required, turnover_done, language
+         FROM users WHERE user_id = ? FOR UPDATE`, [req.user_id])
+    if (!user) { await conn.rollback(); return { ok: false, result: 'user_not_found' } }
+
+    const amount = current
+    const now = new Date()
+    const oldLevel = Number(user.vip_level) || 1
+    const newLifetime = (Number(user.lifetime_deposit) || 0) + amount
+    const newLevel = Math.max(oldLevel, vipForDeposit(newLifetime).level) // VIP never goes down
+    const turnover = applyDepositToTurnover(user.turnover_required, user.turnover_done, amount)
+
+    const [upd] = await conn.query(
+      `UPDATE recharge_requests SET status = 'completed', updated_at = NOW(), completed_by = ? WHERE id = ? AND status = 'pending'`,
+      [actorName(actor), id])
+    if (upd.affectedRows !== 1) { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.depositAlreadyDone } }
+
+    try {
+      await conn.query(
+        `INSERT INTO transactions (user_id, username, amount, turnover, method, type, ref_type, ref_id, created_at)
+         VALUES (?, ?, ?, '0', ?, 'recharge', 'deposit', ?, NOW())`,
+        [String(req.user_id), user.username, amount, req.method, id])
+    } catch (e) {
+      if (e.code === 'ER_DUP_ENTRY') { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.depositAlreadyDone } }
+      throw e
+    }
+
+    await conn.query(`
+      UPDATE users SET balance = balance + ?,
+        verified_recharge_amount = COALESCE(verified_recharge_amount,0) + ?,
+        verified_total_recharge_amount = COALESCE(verified_total_recharge_amount,0) + ?,
+        lifetime_deposit = ?, vip_level = ?, turnover_required = ?, turnover_done = ?
+      WHERE user_id = ?`,
+      [amount, amount, amount, newLifetime, newLevel, turnover.required, turnover.done, req.user_id])
+
+    // Daily first-deposit bonus: ONE per Myanmar day, day = day of APPROVAL, rate = rate of the UPDATED VIP level.
+    // The UNIQUE(user_id, bonus_date) key makes two simultaneous approvals pay it only once.
+    const bonusDate = mmtDateStr(now)
+    const cfg = vipConfig(newLevel)
+    let bonus = { granted: false, amount: 0, rate: cfg.daily_bonus_rate, reason: 'already_received_today' }
+    const [ins] = await conn.query(
+      `INSERT IGNORE INTO daily_deposit_bonus (user_id, bonus_date, recharge_id, vip_level, rate, amount, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, NOW())`, [req.user_id, bonusDate, id, newLevel, cfg.daily_bonus_rate])
+    if (ins.affectedRows === 1) {
+      const bonusAmount = Math.floor(amount * cfg.daily_bonus_rate)
+      if (bonusAmount > 0) {
+        await conn.query('UPDATE daily_deposit_bonus SET amount = ? WHERE id = ?', [bonusAmount, ins.insertId])
+        await conn.query('UPDATE users SET balance = balance + ? WHERE user_id = ?', [bonusAmount, req.user_id])
+        // auto-credited, no claim, no new turnover, no expiry
+        await conn.query(
+          `INSERT INTO bonuses (user_id, amount, description, status, bonus_type, created_at, claimed_at)
+           VALUES (?, ?, ?, 'claimed', 'daily_first_deposit', NOW(), NOW())`,
+          [req.user_id, bonusAmount, getTranslation(user.language || 'ch', 'daily_bonus_description', { vip: newLevel, pct: Math.round(cfg.daily_bonus_rate * 100) })])
+        await conn.query(
+          `INSERT INTO transactions (user_id, username, amount, turnover, method, type, ref_type, ref_id, created_at)
+           VALUES (?, ?, ?, '0', 'bonus', 'deposit_bonus', 'deposit', ?, NOW())`,
+          [String(req.user_id), user.username, bonusAmount, id])
+        await conn.query('UPDATE recharge_requests SET bonus_amount = ? WHERE id = ?', [bonusAmount, id])
+        bonus = { granted: true, amount: bonusAmount, rate: cfg.daily_bonus_rate, reason: null }
+      } else {
+        await conn.query('DELETE FROM daily_deposit_bonus WHERE id = ?', [ins.insertId])
+        bonus.reason = 'amount_too_small'
+      }
+    }
+
+    let upgraded = false
+    if (newLevel > oldLevel) {
+      const [u2] = await conn.query(
+        `INSERT IGNORE INTO vip_upgrade_history (user_id, from_level, to_level, lifetime_deposit, recharge_id, created_at)
+         VALUES (?, ?, ?, ?, ?, NOW())`, [req.user_id, oldLevel, newLevel, newLifetime, id])
+      upgraded = u2.affectedRows === 1 // a retry can never notify twice
+    }
+
+    await audit(conn, 'deposit', id, 'completed', actor, { amount, bonus: bonus.amount, vip: newLevel })
+    await conn.commit()
+
+    r = { ok: true, result: 'completed', id: Number(id), amount, user_id: req.user_id, username: user.username,
+      bonus, vip: { level: newLevel, previous_level: oldLevel, upgraded, lifetime_deposit: newLifetime },
+      turnover: { required: turnover.required, done: turnover.done, remaining: Math.max(0, turnover.required - turnover.done) },
+      staff_message: STAFF.depositCredited(id, amount), _acc: req.acc_number, _bonusDate: bonusDate, _method: req.method }
+  } catch (err) {
+    await conn.rollback().catch(() => {})
+    throw err
+  } finally {
+    conn.release()
+  }
+
+  // ── after commit: nothing below can undo or repeat the credit ──
+  afterDepositCompleted(fastify, r).catch(e => fastify.log.error(e, 'afterDepositCompleted failed'))
+  const { _acc, _bonusDate, _method, ...pub } = r
+  return pub
+}
+
+async function afterDepositCompleted(fastify, r) {
+  const { id, amount, user_id: userId, username } = r
+  await pushBalance(fastify, userId)
+  fastify.broadcastToUser(userId, { type: 'recharge_approved', data: { id, amount, status: 'completed' } })
+  fastify.broadcastToUser(userId, { type: 'vip_update', data: { level: r.vip.level, lifetime_deposit: r.vip.lifetime_deposit } })
+
+  await notifyUser(fastify, userId, 'notif_deposit_completed', { amount: amount.toLocaleString('en-US') }, { type: 'recharge', push: true, data: { request_id: id } })
+  if (r.bonus.granted) {
+    await notifyUser(fastify, userId, 'notif_daily_bonus', { amount: r.bonus.amount.toLocaleString('en-US') }, { type: 'bonus', push: false })
+    fastify.broadcastToUser(userId, { type: 'bonus_update', data: { auto_credited: true, amount: r.bonus.amount } })
+  }
+  if (r.vip.upgraded) {
+    await notifyUser(fastify, userId, 'notif_vip_upgrade', { level: `VIP ${r.vip.level}` }, { type: 'vip', push: true, data: { level: r.vip.level } })
+  }
+
+  try {
+    const pub = publicNotificationTexts('pub_recharge', { username, amount: amount.toLocaleString('en-US') })
+    await fastify.mysql.query('INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())', [userId, pub.message, pub.myanmar_message])
+    fastify.broadcastPublicNotification({ user_id: userId, ...pub })
+  } catch { /* feed only */ }
+
+  await fastify.emitAdminTx('recharge_resolved', { id: Number(id), userId, userName: username, amount, status: 'completed' })
+  fastify.broadcastToAdmins('user_updated', { user_id: userId })
+  await refreshRequestMessage(fastify, 'deposit', id)
+  if (r.bonus.granted) checkBonusAbuse(fastify, { userId, username, requestId: id, accNumber: r._acc, bonusDate: r._bonusDate }).catch(() => {})
+}
+
+// "edit 19000" — Staff may move the amount up to EDIT_LIMIT away from the amount the USER originally asked for
+// (always compared to original_amount, however many edits happen). Never credits by itself.
+export async function editDeposit(fastify, { id, newAmount, reason, actor }) {
+  newAmount = Math.trunc(Number(newAmount))
+  if (!Number.isFinite(newAmount) || newAmount < 5000) return { ok: false, result: 'invalid_amount', staff_message: STAFF.invalidAmount }
+  const reasonText = (reason && String(reason).trim().slice(0, 255)) || 'Staff amount correction'
+  const conn = await fastify.mysql.getConnection()
+  let out
+  try {
+    await conn.beginTransaction()
+    const [[req]] = await conn.query('SELECT * FROM recharge_requests WHERE id = ? FOR UPDATE', [id])
+    if (!req) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (req.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: req.status, staff_message: STAFF.depositAlreadyDone } }
+    await markProcessing(conn, 'recharge_requests', id, actor)
+
+    const original = Number(req.original_amount ?? req.amount)
+    const current = Number(req.amount)
+    const diff = Math.abs(newAmount - original)
+
+    // a newer edit replaces an older one that was still waiting for a supervisor
+    await conn.query(`UPDATE request_amount_edits SET status = 'superseded' WHERE request_id = ? AND status = 'pending_supervisor'`, [id])
+
+    if (diff <= EDIT_LIMIT) {
+      await conn.query(
+        `UPDATE recharge_requests SET amount = ?, pending_edit_amount = NULL, edit_count = edit_count + 1 WHERE id = ?`, [newAmount, id])
+      await conn.query(
+        `INSERT INTO request_amount_edits (request_id, original_amount, old_amount, new_amount, reason, edited_by, needs_supervisor, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 'applied', NOW())`, [id, original, current, newAmount, reasonText, actorName(actor)])
+      await audit(conn, 'deposit', id, 'edit_applied', actor, { from: current, to: newAmount, original })
+      out = { ok: true, result: 'edited', request_amount: newAmount, original_amount: original, staff_message: STAFF.editOk(newAmount) }
+    } else {
+      await conn.query(`UPDATE recharge_requests SET pending_edit_amount = ?, edit_count = edit_count + 1 WHERE id = ?`, [newAmount, id])
+      await conn.query(
+        `INSERT INTO request_amount_edits (request_id, original_amount, old_amount, new_amount, reason, edited_by, needs_supervisor, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 'pending_supervisor', NOW())`, [id, original, current, newAmount, reasonText, actorName(actor)])
+      await audit(conn, 'deposit', id, 'edit_needs_supervisor', actor, { from: current, to: newAmount, original })
+      out = { ok: true, result: 'supervisor_required', request_amount: current, pending_edit_amount: newAmount,
+        original_amount: original, limit: EDIT_LIMIT, staff_message: STAFF.supervisorNeeded }
+    }
+    await conn.commit()
+  } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
+
+  if (out.result === 'supervisor_required') {
+    const [[u]] = await fastify.mysql.query('SELECT user_id FROM recharge_requests WHERE id = ?', [id])
+    const { raiseRisk } = await import('./risk.js')
+    raiseRisk(fastify, null, {
+      userId: u?.user_id, eventType: 'recharge', riskType: 'irregular_amount_edit',
+      reason: `Staff tried to change a deposit by more than ${EDIT_LIMIT.toLocaleString('en-US')} Ks — supervisor approval required`,
+      refs: `Deposit #${id}`, evidence: `User asked ${out.original_amount} → staff wants ${out.pending_edit_amount}`,
+      eventKey: `edit_over_limit:deposit#${id}:${out.pending_edit_amount}`
+    }).catch(() => {})
+  }
+  refreshRequestMessage(fastify, 'deposit', id).catch(() => {})
+  return out
+}
+
+// Supervisor says yes to an over-limit edit. Still does NOT credit: staff must reply +amount afterwards.
+export async function approveDepositEdit(fastify, { id, supervisor, deny = false }) {
+  const conn = await fastify.mysql.getConnection()
+  let out
+  try {
+    await conn.beginTransaction()
+    const [[req]] = await conn.query('SELECT * FROM recharge_requests WHERE id = ? FOR UPDATE', [id])
+    if (!req) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (req.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.depositAlreadyDone } }
+    if (req.pending_edit_amount == null) { await conn.rollback(); return { ok: true, result: 'no_pending_edit', staff_message: STAFF.noPendingEdit } }
+    const newAmount = Number(req.pending_edit_amount)
+    if (deny) {
+      await conn.query('UPDATE recharge_requests SET pending_edit_amount = NULL WHERE id = ?', [id])
+      await conn.query(`UPDATE request_amount_edits SET status = 'denied', supervisor_approved_by = ?, supervisor_approved_at = NOW() WHERE request_id = ? AND status = 'pending_supervisor'`, [actorName(supervisor), id])
+      out = { ok: true, result: 'edit_denied', request_amount: Number(req.amount), staff_message: '🔒 Supervisor က ပြင်ဆင်မှုကို ငြင်းပယ်လိုက်ပါတယ်။' }
+    } else {
+      await conn.query('UPDATE recharge_requests SET amount = ?, pending_edit_amount = NULL WHERE id = ?', [newAmount, id])
+      await conn.query(`UPDATE request_amount_edits SET status = 'applied', supervisor_approved_by = ?, supervisor_approved_at = NOW() WHERE request_id = ? AND status = 'pending_supervisor'`, [actorName(supervisor), id])
+      out = { ok: true, result: 'edit_approved', request_amount: newAmount, staff_message: STAFF.editApprovedBySupervisor(newAmount) }
+    }
+    await audit(conn, 'deposit', id, deny ? 'edit_denied' : 'edit_supervisor_approved', supervisor, { amount: newAmount })
+    await conn.commit()
+  } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
+  refreshRequestMessage(fastify, 'deposit', id).catch(() => {})
+  return out
+}
+
+export async function cancelDeposit(fastify, { id, reason, actor, before }) {
+  const why = String(reason || '').trim().slice(0, 255)
+  if (!why) return { ok: false, result: 'reason_required', staff_message: STAFF.depositReasonRequired }
+  const conn = await fastify.mysql.getConnection()
+  let req
+  try {
+    await conn.beginTransaction()
+    const [[row]] = await conn.query('SELECT * FROM recharge_requests WHERE id = ? FOR UPDATE', [id])
+    if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.depositAlreadyDone } }
+    if (before) await before(conn, row)
+    await conn.query(`UPDATE recharge_requests SET status = 'cancelled', cancel_reason = ?, pending_edit_amount = NULL, updated_at = NOW(), completed_by = ? WHERE id = ?`, [why, actorName(actor), id])
+    await audit(conn, 'deposit', id, 'cancelled', actor, { reason: why })
+    await conn.commit()
+    req = row
+  } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
+
+  await afterDepositCancelled(fastify, req, why)
+  return { ok: true, result: 'cancelled', id: Number(id), staff_message: STAFF.depositCancelled(id) }
+}
+
+export async function afterDepositCancelled(fastify, req, why, { silentNotify = false } = {}) {
+  const amount = Number(req.amount)
+  fastify.broadcastToUser(req.user_id, { type: 'recharge_rejected', data: { id: Number(req.id), amount, reason: why, status: 'cancelled' } })
+  if (!silentNotify) await notifyUser(fastify, req.user_id, 'notif_deposit_cancelled', { reason: why }, { type: 'recharge', push: true, data: { request_id: req.id } })
+  await fastify.emitAdminTx('recharge_resolved', { id: Number(req.id), userId: req.user_id, amount, status: 'cancelled' })
+  refreshRequestMessage(fastify, 'deposit', req.id).catch(() => {})
+}
+
+// ════════════════════════ WITHDRAW ════════════════════════
+
+function who(claimedBy) { return claimedBy || 'another staff' }
+
+// first real action locks the request to one staff member. Same person can continue; others are told to stop.
+export async function claimWithdraw(fastify, { id, actor, force = false, before }) {
+  const name = actorName(actor)
+  const conn = await fastify.mysql.getConnection()
+  try {
+    await conn.beginTransaction()
+    const [[w]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
+    if (!w) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (w.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: w.status, staff_message: STAFF.withdrawAlreadyDone } }
+    if (before) await before(conn, w)
+    if (w.claimed_by && w.claimed_by !== name && !force) {
+      await conn.rollback()
+      return { ok: true, result: 'claimed_by_other', claimed_by: w.claimed_by, staff_message: STAFF.claimedByOther(who(w.claimed_by)) }
+    }
+    await conn.query(`UPDATE withdraw_requests SET claimed_by = ?, claimed_at = COALESCE(claimed_at, NOW()), processing_at = COALESCE(processing_at, NOW()), processing_by = COALESCE(processing_by, ?) WHERE id = ?`, [name, name, id])
+    await audit(conn, 'withdraw', id, force ? 'claim_forced' : 'claim', actor)
+    await conn.commit()
+  } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
+  refreshRequestMessage(fastify, 'withdraw', id).catch(() => {})
+  return { ok: true, result: 'claimed', claimed_by: name }
+}
+
+export async function releaseWithdrawClaim(fastify, { id, actor, force = false }) {
+  const name = actorName(actor)
+  const [r] = await fastify.mysql.query(
+    `UPDATE withdraw_requests SET claimed_by = NULL, claimed_at = NULL, amount_verified_at = NULL
+      WHERE id = ? AND status = 'pending' AND (claimed_by = ? OR ? = 1)`, [id, name, force ? 1 : 0])
+  if (r.affectedRows) refreshRequestMessage(fastify, 'withdraw', id).catch(() => {})
+  return { ok: true, result: r.affectedRows ? 'released' : 'not_released' }
+}
+
+// "-50000" reply. Only checks + remembers the check. It does NOT complete anything.
+export async function verifyWithdrawAmount(fastify, { id, amount, actor }) {
+  const claim = await claimWithdraw(fastify, { id, actor })
+  if (claim.result !== 'claimed') return claim
+  const [[w]] = await fastify.mysql.query('SELECT amount, status FROM withdraw_requests WHERE id = ?', [id])
+  if (Number(amount) !== Number(w.amount)) {
+    await fastify.mysql.query('UPDATE withdraw_requests SET amount_verified_at = NULL WHERE id = ?', [id])
+    return { ok: true, result: 'amount_mismatch', request_amount: Number(w.amount), reply_amount: Number(amount), staff_message: STAFF.withdrawMismatch(w.amount) }
+  }
+  await fastify.mysql.query('UPDATE withdraw_requests SET amount_verified_at = NOW() WHERE id = ?', [id])
+  return { ok: true, result: 'amount_ok', request_amount: Number(w.amount),
+    confirm_prompt: STAFF.withdrawConfirm(id, w.amount), staff_message: STAFF.withdrawConfirm(id, w.amount),
+    buttons: ['Confirm', 'Cancel'] }
+}
+
+// [Confirm]. `requireVerified` = true for Telegram (the -amount reply must have happened), false for the admin panel.
+export async function completeWithdraw(fastify, { id, actor, requireVerified = true, checkClaim = true, before }) {
+  const name = actorName(actor)
+  const conn = await fastify.mysql.getConnection()
+  let w, userName
+  try {
+    await conn.beginTransaction()
+    const [[row]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
+    if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.withdrawAlreadyDone } }
+    const hold = await financeHold(conn, 'withdraw', id)
+    if (hold) { await conn.rollback(); return hold }
+    if (before) await before(conn, row)
+    if (checkClaim && row.claimed_by && row.claimed_by !== name) {
+      await conn.rollback(); return { ok: true, result: 'claimed_by_other', claimed_by: row.claimed_by, staff_message: STAFF.claimedByOther(who(row.claimed_by)) }
+    }
+    if (requireVerified && !row.amount_verified_at) {
+      await conn.rollback(); return { ok: true, result: 'not_verified', staff_message: STAFF.withdrawNotVerified }
+    }
+    const amount = Number(row.amount)
+    const [[user]] = await conn.query('SELECT username, balance, withdraw_hold, is_frozen FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
+    if (!user) { await conn.rollback(); return { ok: false, result: 'user_not_found' } }
+    if (user.is_frozen === 'true') { await conn.rollback(); return {ok:false,result:'account_frozen',staff_message:'အကောင့်ကို ယာယီပိတ်ထားသဖြင့် ငွေထုတ်အတည်ပြုမရပါ။'} }
+    userName = user.username
+
+    if (row.hold_state === 'held') {
+      await conn.query('UPDATE users SET withdraw_hold = GREATEST(0, withdraw_hold - ?) WHERE user_id = ?', [amount, row.user_id])
+    } else if (row.hold_state === 'none') { // request created before the hold feature existed
+      if (Number(user.balance) < amount) { await conn.rollback(); return { ok: false, result: 'insufficient_balance', staff_message: '⚠️ User ၏ လက်ကျန်ငွေ မလုံလောက်တော့ပါ။' } }
+      await conn.query('UPDATE users SET balance = balance - ? WHERE user_id = ?', [amount, row.user_id])
+    } else { // finalized / released — must never be touched twice
+      await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone }
+    }
+    const [upd] = await conn.query(`UPDATE withdraw_requests SET status = 'completed', hold_state = 'finalized', completed_by = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`, [name, id])
+    if (upd.affectedRows !== 1) { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
+    try {
+      await conn.query(
+        `INSERT INTO transactions (user_id, username, amount, turnover, method, type, ref_type, ref_id, created_at)
+         VALUES (?, ?, ?, '0', ?, 'withdraw', 'withdraw', ?, NOW())`, [String(row.user_id), user.username, -amount, row.method, id])
+    } catch (e) {
+      if (e.code === 'ER_DUP_ENTRY') { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
+      throw e
+    }
+    await audit(conn, 'withdraw', id, 'completed', actor, { amount })
+    await conn.commit()
+    w = row
+  } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
+
+  const amount = Number(w.amount)
+  ;(async () => {
+    await pushBalance(fastify, w.user_id)
+    fastify.broadcastToUser(w.user_id, { type: 'withdraw_approved', data: { id: Number(id), amount, status: 'completed' } })
+    await notifyUser(fastify, w.user_id, 'notif_withdraw_completed', { amount: amount.toLocaleString('en-US') }, { type: 'withdraw', push: true, data: { request_id: id } })
+    try {
+      const pub = publicNotificationTexts('pub_withdraw', { username: userName, amount: amount.toLocaleString('en-US') })
+      await fastify.mysql.query('INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())', [w.user_id, pub.message, pub.myanmar_message])
+      fastify.broadcastPublicNotification({ user_id: w.user_id, ...pub })
+    } catch { /* feed only */ }
+    await fastify.emitAdminTx('withdraw_resolved', { id: Number(id), userId: w.user_id, userName, amount, status: 'completed' })
+    fastify.broadcastToAdmins('user_updated', { user_id: w.user_id })
+    await refreshRequestMessage(fastify, 'withdraw', id)
+  })().catch(e => fastify.log.error(e, 'afterWithdrawCompleted failed'))
+
+  return { ok: true, result: 'completed', id: Number(id), amount, staff_message: STAFF.withdrawCompleted(id, amount) }
+}
+
+// reject / cancel with a reason. The held money is released exactly once.
+export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = true, before }) {
+  const why = String(reason || '').trim().slice(0, 255)
+  if (!why) return { ok: false, result: 'reason_required', staff_message: STAFF.rejectNoReason }
+  const name = actorName(actor)
+  const conn = await fastify.mysql.getConnection()
+  let w
+  try {
+    await conn.beginTransaction()
+    const [[row]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
+    if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
+    if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.withdrawAlreadyDone } }
+    if (before) await before(conn, row)
+    if (checkClaim && row.claimed_by && row.claimed_by !== name) {
+      await conn.rollback(); return { ok: true, result: 'claimed_by_other', claimed_by: row.claimed_by, staff_message: STAFF.claimedByOther(who(row.claimed_by)) }
+    }
+    await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
+    if (row.hold_state === 'held') {
+      await conn.query('UPDATE users SET balance = balance + ?, withdraw_hold = GREATEST(0, withdraw_hold - ?) WHERE user_id = ?', [row.amount, row.amount, row.user_id])
+    } // legacy ('none'): nothing was held, nothing to give back
+    const [upd] = await conn.query(
+      `UPDATE withdraw_requests SET status = 'cancelled', cancel_reason = ?, hold_state = IF(hold_state = 'held', 'released', hold_state), completed_by = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`,
+      [why, name, id])
+    if (upd.affectedRows !== 1) { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
+    await audit(conn, 'withdraw', id, 'cancelled', actor, { reason: why })
+    await conn.commit()
+    w = row
+  } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
+
+  ;(async () => {
+    await pushBalance(fastify, w.user_id)
+    fastify.broadcastToUser(w.user_id, { type: 'withdraw_rejected', data: { id: Number(id), amount: Number(w.amount), reason: why, status: 'cancelled' } })
+    await notifyUser(fastify, w.user_id, 'notif_withdraw_cancelled', { reason: why }, { type: 'withdraw', push: true, data: { request_id: id } })
+    await fastify.emitAdminTx('withdraw_resolved', { id: Number(id), userId: w.user_id, amount: Number(w.amount), status: 'cancelled' })
+    await refreshRequestMessage(fastify, 'withdraw', id)
+  })().catch(e => fastify.log.error(e, 'afterWithdrawCancelled failed'))
+
+  return { ok: true, result: 'cancelled', id: Number(id), staff_message: STAFF.withdrawCancelled(id) }
+}
+

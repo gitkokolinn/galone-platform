@@ -1,0 +1,1946 @@
+import {preferDrawing} from '../utils/replayMedia';
+import { readableError, translate, useLanguage } from '../i18n';
+import { TEST_API_BASE, TEST_WS_BASE } from "../config";
+import { useState, useEffect, useCallback, useRef, useMemo, createContext, createElement, useContext } from 'react';
+import type { ReactNode } from 'react';
+import axios from 'axios';
+import { useDrawWait } from "./useDrawWait";
+import * as newApi from "../utils/api";
+import type { PaymentStatus, LiveDisplay, TickerInfo } from "../utils/api";
+
+type Language = "ch" | "my";
+
+
+const getLanguage = (): Language => {
+  const saved = localStorage.getItem("language") as Language;
+  return saved === "ch" || saved === "my" ? saved : "my";
+};
+
+const t = (key: string): string => {
+  const lang = getLanguage();
+  return translate(key, lang);
+};
+
+const API_BASE_URL_PORT = TEST_API_BASE;
+const WS_URL = TEST_WS_BASE;
+axios.defaults.withCredentials = true;
+axios.interceptors.request.use((config) => {
+  if(config.headers)config.headers["Accept-Language"]=getLanguage()==="ch"?"zh-CN":"my";
+  const token = localStorage.getItem("token");
+  if (token && config.headers) {
+    config.headers["Authorization"] = `Bearer ${token}`;
+  }
+  return config;
+}, (error) => Promise.reject(error));
+
+let sessionRedirecting = false;
+axios.interceptors.response.use(response => response, error => {
+  const url = String(error.config?.url || "");
+  if (error.response?.status === 401 && localStorage.getItem("token") &&
+      !/\/auth\/(login|register)(?:\?|$)/.test(url) && !sessionRedirecting) {
+    sessionRedirecting = true;
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    window.location.replace("/login?reason=session-expired");
+  }
+  return Promise.reject(error);
+});
+
+function betErrorMessage(error: any): string {
+  if (error.response?.status === 401) return t("session_expired");
+  return readableError(error.response?.data?.detail || error.message, t("bet_failed_message"));
+}
+
+export interface User {
+  user_id: string;
+  username: string;
+  balance: number;
+  commission_balance: number;
+  total_wagered: number;
+  last_recharge_amount: number;
+  verified_recharge_amount?: number; 
+  is_frozen?: boolean;
+  freeze_reason?: string | null;
+  role: string;
+  vip_level?: number;
+  lifetime_deposit?: number;
+  withdraw_hold?: number;
+}
+
+export interface AppSettings {
+  betting_status: "open" | "close";
+  recharge_kpay_phone_1: string;
+  recharge_wave_phone_1: string;
+  video_status: "pause" | "resume"; 
+  video: string;
+}
+export interface Drawing {
+  tilted_video?: import('../utils/replayMedia').TiltedEvidence | null;
+  cancel_reason?: 'manual' | 'an_sao' | 'timeout' | null;
+  game_paused?: boolean;
+  closing_requested?: boolean;
+  closed_at?: string | null;
+  draw_started_at?: string | null;
+  ended_at?: string | null;
+  id: number;
+  status: string;
+  resultOne: string;
+  resultTwo: string;
+  resultThree: string;
+  created_at: string;
+  operation: string;
+  betting_state: {
+    type: string;
+    message: string;
+    can_bet: boolean;
+    icon: string;
+    results?: string[];
+  };
+}
+
+export interface OneNumberBet {
+  id: number;
+  play_id: number;
+  result: string;
+  amount: number;
+  commission: number | null;
+  status: string;
+  created_at: string;
+}
+
+export interface TwoNumberBet {
+  id: number;
+  play_id: number;
+  resultOne: string;
+  resultTwo: string;
+  amount: number;
+  commission: number | null;
+  status: string;
+  created_at: string;
+}
+
+export interface FormattedOneBet {
+  id: number;
+  user_id: string;
+  username: string;
+  animal: string;
+  amount: number;
+  status: string;
+  created_at: string | null;
+  is_mine: boolean;
+}
+
+export interface FormattedTwoBet {
+  id: number;
+  user_id: string;
+  username: string;
+  animal1: string;
+  animal2: string;
+  amount: number;
+  status: string;
+  created_at: string | null;
+  is_mine: boolean;
+}
+
+export interface DrawingBetsUpdate {
+  play_id: number;
+  one_bets: FormattedOneBet[];
+  two_bets: FormattedTwoBet[];
+  total_bets_count: number;
+  total_bets_amount: number;
+}
+
+export interface BetDetails {
+  bet_id: number;
+  animal?: string;
+  animal1?: string;
+  animal2?: string;
+  amount: number;
+  won: boolean;
+  win_amount: number;
+  multiplier: number;
+}
+
+export interface PersonalResult {
+  drawing_id?: number;
+  user_id: string;
+  username: string;
+  balance: number;
+  total_won: number;
+  has_won: boolean;
+  bets: {
+    one_number: BetDetails[];
+    two_number: BetDetails[];
+  };
+}
+
+export interface RecentBetsResponse {
+  one_bets: OneNumberBet[];
+  two_bets: TwoNumberBet[];
+}
+
+export interface WebSocketMessage {
+  type: string;
+  [key: string]: any;
+}
+
+export interface DrawingHistoryItem {
+  cancel_reason?: string | null;
+  id: number;
+  resultOne: string;
+  resultTwo: string;
+  resultThree: string;
+  created_at: string | null;
+  status: string;
+  label?: 'round_cancelled' | 'an_sao' | null;
+  cancelled?: boolean;
+  show_refund_video?: boolean;
+  label_text?: string;
+}
+
+export interface DrawingHistoryResponse {
+  history: DrawingHistoryItem[];
+  count: number;
+}
+
+export interface WithdrawRequest {
+  user_id: string;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+}
+
+export interface WithdrawResponse {
+  status: string;
+  message: string;
+  withdraw_id: number;
+}
+
+export interface PendingWithdrawItem {
+  id: number;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  created_at: string | null;
+  status: string;
+}
+
+export interface PendingWithdrawalsResponse {
+  pending_withdrawals: PendingWithdrawItem[];
+  count: number;
+}
+
+export interface WithdrawHistoryItem {
+  id: number;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  status: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface WithdrawHistoryResponse {
+  history: WithdrawHistoryItem[];
+  count: number;
+}
+
+export interface RechargeRequest {
+  recipient_token?: string;
+  user_id: string;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  transaction_number: string;
+}
+
+export interface RechargeResponse {
+  status: string;
+  message: string;
+  recharge_id: number;
+}
+
+export interface PendingRechargeItem {
+  id: number;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  transaction_number: string;
+  created_at: string | null;
+  status: string;
+}
+
+export interface PendingRechargesResponse {
+  pending_recharges: PendingRechargeItem[];
+  count: number;
+}
+
+export interface RechargeHistoryItem {
+  id: number;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  transaction_number: string;
+  status: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface RechargeHistoryResponse {
+  history: RechargeHistoryItem[];
+  count: number;
+}
+
+export interface PublicNotification {
+  message: string;
+  timestamp: string;
+}
+
+export interface PrivateNotification {
+  id: number;
+  user_id: string;
+  message: string;
+  myanmar_message: string;
+  type: string;
+  read: boolean;
+  created_at: string;
+  mode: string;
+}
+
+export interface PrivateNotificationsResponse {
+  notifications: PrivateNotification[];
+  unread_count: number;
+  count: number;
+}
+
+export interface Bonus {
+  id: number;
+  amount: number;
+  description: string;
+  status: string;
+  bonus_type: string;
+  created_at: string;
+  claimed_at: string | null;
+}
+
+export interface BonusesResponse {
+  bonuses: Bonus[];
+  unclaimed_count: number;
+  total: number;
+}
+
+export interface ClaimBonusResponse {
+  status: string;
+  message: string;
+  bonus_id: number;
+  amount: number;
+  new_balance: number;
+}
+
+export interface SystemNotification {
+  id: number;
+  user_id: number | null;
+  title: string;
+  message: string;
+  notification_type: string;
+  created_at: string;
+  read: boolean;
+}
+
+export interface SystemNotificationsResponse {
+  notifications: SystemNotification[];
+  unread_count: number;
+  count: number;
+}
+
+export interface CommissionWithdrawRequest {
+  user_id: string;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+}
+
+export interface CommissionWithdrawResponse {
+  status: string;
+  message: string;
+  withdraw_id: number;
+  new_commission_balance: number;
+}
+
+export interface PendingCommissionWithdrawItem {
+  id: number;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  created_at: string | null;
+  status: string;
+}
+
+export interface PendingCommissionWithdrawalsResponse {
+  pending_commission_withdrawals: PendingCommissionWithdrawItem[];
+  count: number;
+}
+
+export interface CommissionWithdrawHistoryItem {
+  id: number;
+  amount: number;
+  method: string;
+  acc_name: string;
+  acc_number: string;
+  status: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface CommissionWithdrawHistoryResponse {
+  history: CommissionWithdrawHistoryItem[];
+  count: number;
+}
+
+export interface FullProfile {
+  user_id: string;
+  username: string;
+  phone: string;
+  balance: number;
+  commission_balance: number;
+  all_time_commission: number;
+  role: string;
+  is_agent: boolean;
+  created_at: string | null;
+  inviter_id: string | null;
+  inviter_username: string | null;
+  second_inviter_id: string | null;
+  second_inviter_username: string | null;
+  direct_invites: number;
+  second_level_invites: number;
+  today_deposit: number;
+  all_time_deposit: number;
+  today_withdraw: number;
+  all_time_withdraw: number;
+  today_bet_amount: number;
+  today_bet_count: number;
+  all_time_bet_amount: number;
+  all_time_bet_count: number;
+  total_wagered: number;
+  last_recharge_amount: number;
+}
+
+export interface InitDataResponse {
+  user: User;
+  drawing: Drawing;
+  recent_bets: RecentBetsResponse;
+  drawing_history: DrawingHistoryItem[];
+  current_bets: {
+    drawing_id: number;
+    total_bets: number;
+    bets: {
+      one: any[];
+      two: any[];
+    };
+  };
+  pending_withdrawals: PendingWithdrawItem[];
+  withdraw_history: WithdrawHistoryItem[];
+  pending_recharges: PendingRechargeItem[];
+  recharge_history: RechargeHistoryItem[];
+  private_notifications: PrivateNotification[];
+  unread_notification_count: number;
+  public_notifications: PublicNotification[];
+  bonuses: Bonus[];
+  unclaimed_bonus_count: number;
+  system_notifications: SystemNotification[];
+  system_notifications_unread_count: number;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+  rememberMe?: boolean;
+}
+
+export interface RegisterRequest {
+  username: string;
+  phone: string;
+  password: string;
+  inviteCode?: string;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  message?: string;
+  user_id: string;
+  username: string;
+  balance: number;
+  register_bonus?: number;
+}
+
+export interface WithdrawEligibility {
+  canWithdraw: boolean;
+  minRechargeHistoryMet: boolean;
+  wageringRequirementMet: boolean;
+  totalWagered: number;
+  lastRechargeAmount: number;
+  requiredWagering: number;
+  wageringProgress: number;
+  // Added by the Deposit/Withdraw/VIP update (1x turnover, server is the source of truth)
+  reasons?: string[];
+  messages?: Record<string, any>;
+  message?: any;
+  turnover?: { required: number; done: number; remaining: number; met: boolean };
+  remainingTurnover?: number;
+  hasUnsettledBet?: boolean;
+  unsettledBets?: number;
+  paymentOpen?: boolean;
+  hasPendingWithdraw?: boolean;
+  withdrawableAmount?: number;
+  heldAmount?: number;
+}
+
+export const ANIMAL_TO_ID: { [key: string]: number } = {
+  'Tiger': 1, 'Elephant': 2, 'Fish': 3,
+  'Tortoise': 4, 'Chicken': 5, 'Shrimp': 6
+};
+
+export const ID_TO_ANIMAL: { [key: number]: string } = {
+  1: 'Tiger', 2: 'Elephant', 3: 'Fish',
+  4: 'Tortoise', 5: 'Chicken', 6: 'Shrimp'
+};
+
+const parseCurrentBets = (data: any): DrawingBetsUpdate => {
+  const one_bets: FormattedOneBet[] = data.bets.one.map((bet: any) => ({
+    id: bet.id, user_id: bet.user_id, username: "",
+    animal: bet.result, amount: bet.amount, status: bet.status,
+    created_at: bet.created_at, is_mine: bet.is_mine ?? false
+  }));
+  const two_bets: FormattedTwoBet[] = data.bets.two.map((bet: any) => ({
+    id: bet.id, user_id: bet.user_id, username: "",
+    animal1: bet.resultOne, animal2: bet.resultTwo,
+    amount: bet.amount, status: bet.status,
+    created_at: bet.created_at, is_mine: bet.is_mine ?? false
+  }));
+  return {
+    play_id: data.drawing_id, one_bets, two_bets,
+    total_bets_count: data.total_bets,
+    total_bets_amount: [...one_bets, ...two_bets].reduce((s, b) => s + b.amount, 0)
+  };
+};
+
+const playSound = (src: string, volume = 0.9) => {
+  try {
+    const lang = getLanguage();
+    let finalSrc = src;
+    if (lang === 'my') {
+      const filename = src.split('/').pop();
+      finalSrc = `/myanmarSongs/${filename}`;
+    }
+    
+    const audio = new Audio(finalSrc);
+    audio.volume = volume;
+    audio.play().catch(() => {});
+  } catch {}
+};
+const useGameInternal = () => {
+  const [uiLanguage] = useLanguage();
+  const [user, setUser] = useState<User | null>(null);
+  const [onlineUsersCount, setOnlineUsersCount] = useState<number>(0);
+  const [settings, setSettings] = useState<AppSettings>({
+    betting_status: "open",
+    recharge_kpay_phone_1: "",
+    recharge_wave_phone_1: "",
+    video: "https://youtu.be/s33Iad7t86Y",
+    // Start from the last known status (cached) and default to "pause" so the curtain
+    // shows immediately on reload; the iframe only mounts once the server says "resume".
+    video_status: (() => {
+      try { return localStorage.getItem("video_status") === "resume" ? "resume" : "pause"; }
+      catch { return "pause"; }
+    })() as "pause" | "resume"
+  });
+  // ── Deposit/Withdraw/VIP update: server-driven state ──
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
+  const [liveDisplay, setLiveDisplay] = useState<LiveDisplay | null>(null);
+  const [ticker, setTicker] = useState<TickerInfo | null>(null);
+  // bumped by websocket events so pages (VIP / cashback / wallet) know to re-read their endpoint
+  const [vipTick, setVipTick] = useState(0);
+  const [cashbackTick, setCashbackTick] = useState(0);
+  const [walletTick, setWalletTick] = useState(0);
+  const [currentDrawing, setCurrentDrawing] = useState<Drawing | null>(null);
+  const [recentBets, setRecentBets] = useState<RecentBetsResponse | null>(null);
+  const [drawingBets, setDrawingBets] = useState<DrawingBetsUpdate | null>(null);
+  const [drawingHistory, setDrawingHistory] = useState<DrawingHistoryItem[]>([]);
+  const [pendingWithdrawals, setPendingWithdrawals] = useState<PendingWithdrawItem[]>([]);
+  const [withdrawHistory, setWithdrawHistory] = useState<WithdrawHistoryItem[]>([]);
+  const [pendingRecharges, setPendingRecharges] = useState<PendingRechargeItem[]>([]);
+  const [rechargeHistory, setRechargeHistory] = useState<RechargeHistoryItem[]>([]);
+  const [notifications, setNotifications] = useState<PublicNotification[]>([]);
+  const [privateNotifications, setPrivateNotifications] = useState<PrivateNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState<number>(0);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [personalResult, setPersonalResult] = useState<PersonalResult | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [bonuses, setBonuses] = useState<Bonus[]>([]);
+  const [unclaimedBonusCount, setUnclaimedBonusCount] = useState<number>(0);
+  const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
+  const [systemNotificationsUnreadCount, setSystemNotificationsUnreadCount] = useState<number>(0);
+  const [claimingBonusId, setClaimingBonusId] = useState<number | null>(null);
+  const [pendingCommissionWithdrawals, setPendingCommissionWithdrawals] = useState<PendingCommissionWithdrawItem[]>([]);
+  const [commissionWithdrawHistory, setCommissionWithdrawHistory] = useState<CommissionWithdrawHistoryItem[]>([]);
+  const [profile, setProfile] = useState<FullProfile | null>(null);
+  // waiting-for-the-draw flag (betting closed -> staff press draw -> result late)
+  const { drawWait, handleDrawWaitMessage } = useDrawWait();
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const connectionAttemptRef = useRef<number>(0);
+  const isMountedRef = useRef<boolean>(true);
+  const isConnectingRef = useRef<boolean>(false);
+  const lastUpdateRef = useRef<number>(0);
+  const lastBetsStateRef = useRef<string>('');
+  const hasConnectedRef = useRef<boolean>(false);
+  const userRef = useRef<User | null>(null);
+  // Keep validation and request helpers aligned with every visible balance update.
+  useEffect(() => { userRef.current = user; }, [user]);
+  const isAuthenticatedRef = useRef<boolean>(false);
+  const isMutedRef = useRef<boolean>(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const connectTimeoutRef = useRef<number | null>(null);
+  const lastMessageAtRef = useRef<number>(Date.now());
+  const lastResyncAtRef = useRef<number>(0);
+  const hiddenAtRef = useRef<number>(0);
+  const hasOpenedRef = useRef<boolean>(false);
+
+  const api = {
+    login: async (data: LoginRequest): Promise<AuthResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/auth/login`, data);
+      return response.data;
+    },
+    register: async (data: RegisterRequest): Promise<AuthResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/auth/register`, data);
+      return response.data;
+    },
+    logout: async (): Promise<void> => {
+      await axios.post(`${API_BASE_URL_PORT}/auth/logout`, {});
+    },
+    getResultsWithStatus: async (userId: string): Promise<any> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/results-with-status/${userId}`);
+      return response.data;
+    },
+    getSettings: async (): Promise<AppSettings> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/settings`);
+      return response.data;
+    },
+    getCurrentUser: async (): Promise<User | null> => {
+      try {
+        const response = await axios.get(`${API_BASE_URL_PORT}/auth/me`);
+        return response.data;
+      } catch { return null; }
+    },
+    getInitData: async (userId: string): Promise<InitDataResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/init/${userId}`);
+      return response.data;
+    },
+    getUser: async (id: string): Promise<User> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/user/${id}`);
+      return response.data;
+    },
+    getFullProfile: async (userId: string): Promise<FullProfile> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/user/profile/${userId}`);
+      return response.data;
+    },
+    getCurrentDrawing: async (): Promise<Drawing> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`);
+      return response.data;
+    },
+    getDrawingHistory: async (limit = 10): Promise<DrawingHistoryResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/history?limit=${limit}`);
+      return response.data;
+    },
+    getCurrentDrawingBets: async (userId?: string): Promise<DrawingBetsUpdate> => {
+      const params = userId ? `?user_id=${userId}` : '';
+      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current-bets${params}`);
+      return parseCurrentBets(response.data);
+    },
+    getUserRecentBets: async (id: string, limit = 10): Promise<RecentBetsResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/bets/recent/${id}?limit=${limit}`);
+      return response.data;
+    },
+    placeOneNumberBet: async (userId: string, playId: number, animal: string, amount: number) => {
+      try {
+        const response = await axios.post(`${API_BASE_URL_PORT}/bet/one`, { user_id: userId, play_id: playId, animal, amount });
+        return response.data;
+      } catch (error: any) {
+        console.error('Bet placement error details:', {
+          message: error.message,
+          response: error.response?.data,
+          status: error.response?.status
+        });
+        console.error('Bet placement error:', error);
+        throw new Error(betErrorMessage(error));
+      }
+    },
+    placeTwoNumberBet: async (userId: string, playId: number, animal1: string, animal2: string, amount: number) => {
+      try{ 
+        const response = await axios.post(`${API_BASE_URL_PORT}/bet/two`, { user_id: userId, play_id: playId, animal1, animal2, amount });
+        return response.data;
+      } catch (error: any) {
+        console.error('Bet placement error details:', {
+          message: error.message,
+          response: error.response?.data,
+          status: error.response?.status
+        });
+        console.error('Bet placement error:', error);
+        throw new Error(betErrorMessage(error));
+      }
+    },
+    placeThreeNumberBet: async (userId: string, playId: number, animal1: string, animal2: string, animal3: string, amount: number) => {
+      try {
+        const response = await axios.post(`${API_BASE_URL_PORT}/bet/three`, { user_id: userId, play_id: playId, animal1, animal2, animal3, amount });
+        return response.data;
+      } catch (error: any) {
+        console.error('Bet placement error details:', {
+          message: error.message,
+          response: error.response?.data,
+          status: error.response?.status
+        });
+        console.error('Bet placement error:', error);
+        throw new Error(betErrorMessage(error));
+      }
+    },
+    checkBetResult: async (betId: number, betType: 'one' | 'two') => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/bet/check/${betType}/${betId}`);
+      return response.data;
+    },
+    createWithdrawRequest: async (data: WithdrawRequest): Promise<WithdrawResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/withdraw`, data);
+      return response.data;
+    },
+    getPendingWithdrawals: async (userId: string): Promise<PendingWithdrawalsResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/withdraw/pending/${userId}`);
+      return response.data;
+    },
+    getWithdrawHistory: async (userId: string, limit = 20): Promise<WithdrawHistoryResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/withdraw/history/${userId}?limit=${limit}`);
+      return response.data;
+    },
+    createRechargeRequest: async (data: RechargeRequest): Promise<RechargeResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/recharge`, data);
+      return response.data;
+    },
+    getPendingRecharges: async (userId: string): Promise<PendingRechargesResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/recharge/pending/${userId}`);
+      return response.data;
+    },
+    getRechargeHistory: async (userId: string, limit = 20): Promise<RechargeHistoryResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/recharge/history/${userId}?limit=${limit}`);
+      return response.data;
+    },
+    getPrivateNotifications: async (userId: string): Promise<PrivateNotificationsResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/notifications/private/${userId}`);
+      return response.data;
+    },
+    markPrivateNotificationSeen: async (id:number) => (await axios.put(`${API_BASE_URL_PORT}/notifications/mark-seen/${id}`)).data,
+    markAllNotificationsAsRead: async (): Promise<any> => {
+      const response = await axios.put(`${API_BASE_URL_PORT}/notifications/mark-all-seen`);
+      return response.data;
+    },
+    getBonuses: async (userId: string): Promise<BonusesResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/bonuses/${userId}`);
+      return response.data;
+    },
+    claimBonus: async (bonusId: number): Promise<ClaimBonusResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/bonus/claim/${bonusId}`);
+      return response.data;
+    },
+    getSystemNotifications: async (userId: string): Promise<SystemNotificationsResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/notifications/system/${userId}`);
+      return response.data;
+    },
+    markSystemNotificationSeen: async (notifId: number): Promise<any> => {
+      const response = await axios.put(`${API_BASE_URL_PORT}/notifications/system/mark-seen/${notifId}`);
+      return response.data;
+    },
+    markAllSystemNotificationsSeen: async (userId: string): Promise<any> => {
+      const response = await axios.put(`${API_BASE_URL_PORT}/notifications/system/mark-all-seen/${userId}`);
+      return response.data;
+    },
+    createCommissionWithdrawRequest: async (data: CommissionWithdrawRequest): Promise<CommissionWithdrawResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/withdraw/commission`, data);
+      return response.data;
+    },
+    getPendingCommissionWithdrawals: async (userId: string): Promise<PendingCommissionWithdrawalsResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/withdraw/commission/pending/${userId}`);
+      return response.data;
+    },
+    getCommissionWithdrawHistory: async (userId: string, limit = 20): Promise<CommissionWithdrawHistoryResponse> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/withdraw/commission/history/${userId}?limit=${limit}`);
+      return response.data;
+    },
+    changePassword: async (currentPassword: string, newPassword: string): Promise<void> => {
+      await axios.post(`${API_BASE_URL_PORT}/auth/change-password`, {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+    },
+  };
+
+  const applyInitData = (data: InitDataResponse) => {
+    setUser({
+      ...data.user,
+      total_wagered: (data.user as any).verified_betting_amount ?? 0,
+      last_recharge_amount: (data.user as any).last_recharge_amount ?? 0,
+      verified_recharge_amount: (data.user as any).verified_recharge_amount ?? 0,
+      is_frozen: (data.user as any).is_frozen ?? false,
+      freeze_reason: (data.user as any).freeze_reason ?? null,
+    });
+    setCurrentDrawing(previous=>preferDrawing(previous,data.drawing));
+    setRecentBets(data.recent_bets);
+    setDrawingHistory(data.drawing_history);
+    setDrawingBets(parseCurrentBets(data.current_bets));
+    setPendingWithdrawals(data.pending_withdrawals);
+    setWithdrawHistory(data.withdraw_history);
+    setPendingRecharges(data.pending_recharges);
+    setRechargeHistory(data.recharge_history);
+    setPrivateNotifications(data.private_notifications);
+    setUnreadNotificationCount(data.unread_notification_count);
+    setNotifications(data.public_notifications.slice().reverse());
+    setBonuses(data.bonuses ?? []);
+    setUnclaimedBonusCount(data.unclaimed_bonus_count ?? 0);
+    setSystemNotifications(data.system_notifications ?? []);
+    setSystemNotificationsUnreadCount(data.system_notifications_unread_count ?? 0);
+  };
+
+  const lastValidEligibilityRef = useRef<WithdrawEligibility>({
+    canWithdraw: false,
+    minRechargeHistoryMet: false,
+    wageringRequirementMet: false,
+    totalWagered: 0,
+    lastRechargeAmount: 0,
+    requiredWagering: 0,
+    wageringProgress: 0,
+  });
+
+  // The 1x-turnover rules live on the server. This only reshapes the server answer for the UI
+  // (old field names are kept so existing screens keep working). Nothing is calculated here.
+  const [serverEligibility, setServerEligibility] = useState<newApi.WithdrawEligibility | null>(null);
+
+  const refreshEligibility = async () => {
+    const uid = userRef.current?.user_id;
+    if (!uid) return;
+    try { setServerEligibility(await newApi.getWithdrawEligibility(uid)); }
+    catch (err) { console.error('Failed to refresh withdraw eligibility:', err); }
+  };
+
+  const withdrawEligibility = useMemo((): WithdrawEligibility => {
+    const e: any = serverEligibility;
+    if (!e) return lastValidEligibilityRef.current;
+    const required = e.turnover?.required ?? e.requiredWagering ?? 0;
+    const done = e.turnover?.done ?? e.totalWagered ?? 0;
+    const progress = required > 0 ? Math.min((done / required) * 100, 100) : (e.wageringProgress ?? 0);
+    const next: WithdrawEligibility = {
+      ...e,
+      canWithdraw: !!(e.canWithdraw ?? e.can_withdraw),
+      minRechargeHistoryMet: e.minRechargeHistoryMet ?? true,
+      wageringRequirementMet: e.turnover?.met ?? e.wageringRequirementMet ?? false,
+      totalWagered: done,
+      lastRechargeAmount: e.lastRechargeAmount ?? 0,
+      requiredWagering: required,
+      wageringProgress: progress,
+    };
+    lastValidEligibilityRef.current = next;
+    return next;
+  }, [serverEligibility]);
+
+  const getWithdrawEligibility = useCallback(() => {
+    return withdrawEligibility;
+  }, [withdrawEligibility]);
+
+  const login = async (username: string, password: string, rememberMe = false) => {
+    setLoading(true); setError(null);
+    try {
+      const response = await api.login({ username, password, rememberMe });
+      const initData = await api.getInitData(response.user_id);
+      applyInitData(initData);
+      setIsAuthenticated(true);
+      userRef.current = {
+        ...initData.user,
+        total_wagered: (initData.user as any).verified_betting_amount ?? 0,
+        last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
+      };
+      isAuthenticatedRef.current = true;
+      return response;
+    } catch (err: any) {
+      const msg = err.response?.data?.detail || t("login_failed");
+      setError(msg); throw new Error(msg);
+    } finally { setLoading(false); }
+  };
+
+  const register = async (username: string, phone: string, password: string, inviteCode?: string) => {
+    setLoading(true); setError(null);
+    try {
+      const response = await api.register({ username, phone, password, inviteCode });
+      const initData = await api.getInitData(response.user_id);
+      applyInitData(initData);
+      setIsAuthenticated(true);
+      userRef.current = {
+        ...initData.user,
+        total_wagered: (initData.user as any).verified_betting_amount ?? 0,
+        last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
+      };
+      isAuthenticatedRef.current = true;
+      return response;
+    } catch (err: any) {
+      const msg = err.response?.data?.detail || t("register_failed");
+      setError(msg); throw new Error(msg);
+    } finally { setLoading(false); }
+  };
+
+  const logout = async () => {
+    try { await api.logout(); } catch (err) { console.error('Logout error:', err); }
+    finally { disconnectUser(); }
+  };
+
+  const checkAuth = async () => {
+    if (isAuthenticatedRef.current && userRef.current) return true;
+    if (!userRef.current) setLoading(true);
+    try {
+      const userData = await api.getCurrentUser();
+      if (userData) {
+        const initData = await api.getInitData(userData.user_id);
+        applyInitData(initData);
+        setIsAuthenticated(true);
+        userRef.current = {
+          ...initData.user,
+          total_wagered: (initData.user as any).verified_betting_amount ?? 0,
+          last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
+        };
+        isAuthenticatedRef.current = true;
+        return true;
+      }
+    } catch (err) { 
+      console.error('Auth check failed:', err); 
+    } finally { setLoading(false); }
+    return false;
+  };
+
+  const clearReconnectTimers = () => {
+    if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+    if (connectTimeoutRef.current) { clearTimeout(connectTimeoutRef.current); connectTimeoutRef.current = null; }
+  };
+
+  const detachSocket = (ws: WebSocket | null) => {
+    if (!ws) return;
+    ws.onopen = null; ws.onmessage = null; ws.onclose = null; ws.onerror = null;
+    try { ws.close(); } catch { /* already closed */ }
+  };
+
+  // Re-fetch what could have changed while the socket was down (throttled).
+  // Public, server-owned switches (payment hours, live area, ticker). Safe to call logged-out.
+  const refreshPaymentStatus = async () => {
+    try { setPaymentStatus(await newApi.getPaymentStatus()); } catch (e) { /* keep last known */ }
+  };
+  const refreshLiveDisplay = async () => {
+    try { setLiveDisplay(await newApi.getLiveDisplay()); } catch (e) { /* keep last known */ }
+  };
+  const refreshTicker = async () => {
+    try { setTicker(await newApi.getTicker()); } catch (e) { /* keep last known */ }
+  };
+  const refreshPublicState = () => { refreshPaymentStatus(); refreshLiveDisplay(); refreshTicker(); };
+
+  // One timer for the whole waiting period: the server tells us how long ago betting closed.
+  const refreshDrawWaitSnapshot = async () => {
+    try {
+      const d = await newApi.getDrawWait();
+      if (d && d.drawing_id != null && typeof d.elapsed_sec === 'number') {
+        handleDrawWaitMessage({ type: 'draw_wait', ...d });
+      }
+    } catch (e) { /* the stream flag falls back to a local timer */ }
+  };
+
+  const resync = () => {
+    const now = Date.now();
+    if (now - lastResyncAtRef.current < 2000) return;
+    lastResyncAtRef.current = now;
+    refreshDrawing();
+    refreshSettings();
+    refreshCurrentDrawingBets();
+    refreshBalance();
+    refreshPublicState();
+    refreshDrawWaitSnapshot();
+    refreshEligibility();
+    setWalletTick(x => x + 1); setVipTick(x => x + 1); setCashbackTick(x => x + 1);
+  };
+
+  // Never gives up while the user is logged in; backs off 1s, 2s, 4s ... 15s.
+  const scheduleReconnect = () => {
+    if (!isMountedRef.current || !userRef.current?.user_id || !isAuthenticatedRef.current) return;
+    if (reconnectTimerRef.current) return;
+    const delay = Math.min(1000 * 2 ** connectionAttemptRef.current, 15000);
+    connectionAttemptRef.current += 1;
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      const uid = userRef.current?.user_id;
+      if (isMountedRef.current && uid && isAuthenticatedRef.current) connectWebSocket(uid);
+    }, delay);
+  };
+
+  const connectWebSocket = useCallback((uid: string) => {
+    if (!uid) return;
+    clearReconnectTimers();
+    detachSocket(wsRef.current);
+    wsRef.current = null;
+    isConnectingRef.current = true;
+
+    const websocket = new WebSocket(`${WS_URL}/${uid}?token=${encodeURIComponent(localStorage.getItem("token") || "")}`);
+    wsRef.current = websocket;
+
+    // A socket stuck in CONNECTING (common right after the phone wakes up) is retried.
+    connectTimeoutRef.current = window.setTimeout(() => {
+      if (wsRef.current === websocket && websocket.readyState !== WebSocket.OPEN) {
+        detachSocket(websocket);
+        wsRef.current = null;
+        isConnectingRef.current = false;
+        setIsConnected(false);
+        scheduleReconnect();
+      }
+    }, 10000);
+
+    websocket.onopen = () => {
+      if (wsRef.current !== websocket) return;
+      clearReconnectTimers();
+      isConnectingRef.current = false;
+      connectionAttemptRef.current = 0;
+      lastMessageAtRef.current = Date.now();
+      setIsConnected(true);
+      setError(null);
+      if (hasOpenedRef.current) resync();
+      hasOpenedRef.current = true;
+    };
+
+    websocket.onmessage = (event) => {
+      if (wsRef.current !== websocket) return;
+      lastMessageAtRef.current = Date.now();
+      try {
+        handleWebSocketMessage(JSON.parse(event.data) as WebSocketMessage);
+      } catch (error) {
+        console.error('Error parsing WebSocket message:', error);
+      }
+    };
+
+    websocket.onclose = () => {
+      if (wsRef.current !== websocket) return;
+      wsRef.current = null;
+      isConnectingRef.current = false;
+      setIsConnected(false);
+      scheduleReconnect();
+    };
+
+    websocket.onerror = () => {
+      if (wsRef.current !== websocket) return;
+      isConnectingRef.current = false;
+      if (document.visibilityState === 'visible') setError(t("websocket_connection_error"));
+    };
+  }, []);
+
+  const handleWebSocketMessage = useCallback((message: WebSocketMessage) => {
+    handleDrawWaitMessage(message);
+    switch (message.type) {
+      case 'online_count':
+        setOnlineUsersCount(message.count)
+        // alert("online users count:" + message.count)
+        break;
+      case 'pong':
+      case 'ping':
+        break;
+      case 'stream_changed':
+        setSettings(prev => ({ ...prev, video: message.video }));
+        break;  
+      case 'video_status':               
+         try { localStorage.setItem("video_status", message.status); } catch {}
+         setSettings(prev => ({ ...prev, video_status: message.status }));
+         break;  
+      case 'cleared_drawing_bets':
+        break;      
+      case "betting_status_changed":
+        setSettings(prev => ({ ...prev, betting_status: message.betting_status }));
+        break;  
+      case 'drawing_status':
+      case 'drawing_update':
+        setCurrentDrawing(previous=>preferDrawing(previous,message.data));
+        break;
+      case 'balance_update':
+        setUser(prev => {
+          if (!prev) return prev;
+          const updatedUser = {
+            ...prev,
+            balance: message.data.balance !== undefined ? message.data.balance : prev.balance,
+            commission_balance: message.data.commission_balance !== undefined ? message.data.commission_balance : prev.commission_balance,
+            withdraw_hold: message.data.withdraw_hold !== undefined ? message.data.withdraw_hold : prev.withdraw_hold,
+          };
+          if (message.data.verified_recharge_amount !== undefined) {
+            updatedUser.verified_recharge_amount = message.data.verified_recharge_amount;
+          }
+          if (userRef.current) {
+            userRef.current = { ...userRef.current, ...updatedUser };
+          }
+          return updatedUser;
+        });
+        break;
+      case 'betting_closed':
+        refreshDrawing();
+        if (!isMutedRef.current) playSound('/songs/close.mp3');
+        break;
+      case 'drawing_cancelled':
+        refreshDrawing();
+        refreshBalance() 
+        if (!isMutedRef.current) playSound('/songs/cancelled.mp3');
+        break;
+      case 'closed_for_today':
+        setTimeout(() => {
+          refreshDrawing();
+          if (!isMutedRef.current) playSound('/songs/end.mp3');
+        }, 8000);
+        break;
+      case 'betting_opened':
+        
+        refreshDrawing();
+        setDrawingBets(null);
+        if (!isMutedRef.current) playSound('/songs/start.mp3');
+        break;
+      case 'drawing_bets_update': {
+        const now = Date.now();
+        const msgData = JSON.stringify(message.data);
+        if (now - (lastUpdateRef.current || 0) > 2000 || msgData !== lastBetsStateRef.current) {
+          setDrawingBets({
+            play_id: message.play_id,
+            one_bets: message.data.one_bets,
+            two_bets: message.data.two_bets,
+            total_bets_count: message.data.total_bets_count,
+            total_bets_amount: message.data.total_bets_amount
+          });
+          lastUpdateRef.current = now;
+          lastBetsStateRef.current = msgData;
+        }
+        break;
+      }
+      case 'results_announced':
+        setCurrentDrawing(prev => {
+          if (!prev || (message.drawing_id && Number(message.drawing_id)!==prev.id)) return prev;
+          setTimeout(() => refreshBalance(), 3000);
+          return {
+            ...prev,
+            betting_state: {
+              ...prev.betting_state,
+              results: message.results,
+              type: 'results_announced',
+              message: message.message || t("results_announced_message"),
+              icon: '\u2705', can_bet: false
+            }
+          };
+        });
+        if (!isMutedRef.current) playSound('/songs/resultsOpened.mp3');
+        refreshDrawing(); refreshBets(); refreshDrawingHistory();
+        setTimeout(() => refreshResultsWithStatus(), 3000);
+        break;
+      case 'results_with_status':
+        processResultsWithStatus(message);
+        break;
+      case 'public_notification':
+        if (message.message == undefined || null){
+          setNotifications(prev =>
+            [...prev, { message: message.data.message, timestamp: message.data.timestamp }]
+          );
+        }else{
+          setNotifications(prev =>
+            [...prev, { message: message.message, timestamp: message.timestamp }]
+          );
+        }
+        break;
+      case 'private_notification': {
+        const newNotif: PrivateNotification = {
+          id: message.id,
+          user_id: userRef.current?.user_id || message.user_id || '',
+          message: message.message,
+          read: false,
+          type: message.notification_type || message.type,
+          myanmar_message: message.myanmar_message || '',
+          created_at: message.timestamp || new Date().toISOString(),
+          mode: message.mode || 'info'
+        };
+        setPrivateNotifications(prev => [newNotif, ...prev].slice(0, 50));
+        setUnreadNotificationCount(prev => {
+          const newCount = prev + 1;
+          window.dispatchEvent(new CustomEvent('new_notification', { detail: { count: newCount } }));
+          return newCount;
+        });
+        break;
+      }
+      case 'private_notifications_history':
+        if (Array.isArray(message.notifications)) {
+          setPrivateNotifications(message.notifications);
+          if (message.unread_count !== undefined) setUnreadNotificationCount(message.unread_count);
+        }
+        break;
+      case 'notifications_marked_read':
+        refreshPrivateNotifications();
+        break;
+      case 'system_notification': {
+        const newSysNotif: SystemNotification = {
+          id: message.id,
+          user_id: message.user_id ?? null,
+          title: message.title,
+          message: message.message,
+          notification_type: message.notification_type || 'info',
+          created_at: message.timestamp || new Date().toISOString(),
+          read: false,
+        };
+        setSystemNotifications(prev => {
+          if (prev.some(notif => notif.id === newSysNotif.id)) {
+            return prev;
+          }
+          return [newSysNotif, ...prev].slice(0, 50);
+        });
+        setSystemNotificationsUnreadCount(prev => prev + 1);
+        break;
+      }
+      case 'system_notifications_list':
+        if (Array.isArray(message.notifications)) {
+          setSystemNotifications(message.notifications);
+          if (message.unread_count !== undefined) setSystemNotificationsUnreadCount(message.unread_count);
+        }
+        break;
+      case 'unclaimed_bonuses':
+        setUnclaimedBonusCount(message.count ?? 0);
+        break;
+      case 'new_bonus': {
+        const newBonus: Bonus = {
+          id: message.bonus_id,
+          amount: message.amount,
+          description: message.description,
+          status: 'pending',
+          bonus_type: message.bonus_type || 'admin',
+          created_at: message.timestamp || new Date().toISOString(),
+          claimed_at: null,
+        };
+        setBonuses(prev => [newBonus, ...prev]);
+        setUnclaimedBonusCount(prev => prev + 1);
+        break;
+      }
+      case 'bonus_claimed': {
+        setBonuses(prev =>
+          prev.map(b =>
+            b.id === message.bonus_id
+              ? { ...b, status: 'claimed', claimed_at: message.timestamp || new Date().toISOString() }
+              : b
+          )
+        );
+        setUnclaimedBonusCount(prev => Math.max(0, prev - 1));
+        if (message.new_balance !== undefined) {
+          setUser(prev => prev ? { ...prev, balance: message.new_balance } : null);
+        }
+        // window.location.reload();
+        break;
+      }
+      // ── Deposit / Withdraw / VIP / Cashback / Payment / Live / Ticker ──
+      case 'support_presence_changed':
+      case 'support_chat_updated':
+        window.dispatchEvent(new Event('galone:support-changed'));
+        break;
+      case 'recharge_approved':
+      case 'recharge_rejected':
+        refreshBalance();
+        refreshPendingRecharges();
+        refreshRechargeHistory();
+        refreshPrivateNotifications();
+        setWalletTick(x => x + 1);
+        break;
+      case 'withdraw_approved':
+      case 'withdraw_rejected':
+        refreshBalance();
+        refreshPendingWithdrawals();
+        refreshWithdrawHistory();
+        refreshPrivateNotifications();
+        setWalletTick(x => x + 1);
+        break;
+      case 'vip_update':
+        setUser(prev => prev ? {
+          ...prev,
+          vip_level: message.data?.level ?? prev.vip_level,
+          lifetime_deposit: message.data?.lifetime_deposit ?? prev.lifetime_deposit,
+        } : prev);
+        setVipTick(x => x + 1);
+        refreshPrivateNotifications();
+        break;
+      case 'cashback_available':
+      case 'cashback_claimed':
+        if (message.type === 'cashback_claimed') refreshBalance();
+        setCashbackTick(x => x + 1);
+        refreshPrivateNotifications();
+        break;
+      case 'payment_status':
+        setPaymentStatus(prev => ({ ...(prev ?? {}), open: !!(message.data?.open ?? message.open), mode: message.data?.mode ?? message.mode ?? prev?.mode } as PaymentStatus));
+        refreshPaymentStatus(); // pulls the localized message + Myanmar time
+        break;
+      case 'live_display_changed':
+        setLiveDisplay((message.data ?? message) as LiveDisplay);
+        break;
+      case 'live_state':
+        setLiveDisplay(prev => prev ? { ...prev, live_ended: !!(message.data?.live_ended ?? message.live_ended) } : prev);
+        refreshLiveDisplay();
+        break;
+      case 'ticker_changed': {
+        const d = message.data ?? message;
+        setTicker(d && d.active ? (d as TickerInfo) : { active: false });
+        break;
+      }
+      case 'bonuses_list':
+        if (Array.isArray(message.bonuses)) {
+          setBonuses(message.bonuses);
+          if (message.unclaimed_count !== undefined) setUnclaimedBonusCount(message.unclaimed_count);
+        }
+        break;
+      case 'bonus_update':
+        if (message.data?.auto_credited) { refreshBalance(); refreshPrivateNotifications(); setWalletTick(x => x + 1); }
+        if (message.data && Array.isArray(message.data.bonuses)) {
+          setBonuses(message.data.bonuses);
+          if (message.data.total_pending !== undefined) {
+            setUnclaimedBonusCount(message.data.total_pending);
+          }
+        }
+        break;
+    }
+  }, []);
+
+  const disconnectWebSocket = useCallback(() => {
+    clearReconnectTimers();
+    isConnectingRef.current = false;
+    detachSocket(wsRef.current);
+    wsRef.current = null;
+    setIsConnected(false);
+    connectionAttemptRef.current = 0;
+    hasOpenedRef.current = false;
+  }, []);
+
+  const sendWebSocketMessage = useCallback((message: any) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(message));
+    }
+  }, []);
+
+  const connectUser = async (id: string) => {
+    if (!userRef.current) setLoading(true);
+    setError(null);
+    try {
+      const initData = await api.getInitData(id);
+      applyInitData(initData);
+      setIsAuthenticated(true);
+      userRef.current = {
+        ...initData.user,
+        total_wagered: (initData.user as any).verified_betting_amount ?? 0,
+        last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
+      };
+      isAuthenticatedRef.current = true;
+      connectWebSocket(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("connect_user_failed"));
+    } finally { setLoading(false); }
+  };
+
+  const disconnectUser = () => {
+    disconnectWebSocket();
+    userRef.current = null;
+    isAuthenticatedRef.current = false;
+    hasConnectedRef.current = false;
+    setUser(null); setCurrentDrawing(null); setRecentBets(null);
+    setDrawingBets(null); setDrawingHistory([]);
+    setPendingWithdrawals([]); setWithdrawHistory([]);
+    setPendingRecharges([]); setRechargeHistory([]);
+    setPersonalResult(null); setNotifications([]);
+    setPrivateNotifications([]); setUnreadNotificationCount(0);
+    setIsAuthenticated(false);
+    setBonuses([]); setUnclaimedBonusCount(0);
+    setSystemNotifications([]); setSystemNotificationsUnreadCount(0);
+    setPendingCommissionWithdrawals([]); setCommissionWithdrawHistory([]);
+    setProfile(null);
+  };
+
+  const refreshDrawing = async () => {
+    try { const incoming=await api.getCurrentDrawing();setCurrentDrawing(previous=>preferDrawing(previous,incoming)); }
+    catch (err) { console.error('Failed to refresh drawing:', err); }
+  };
+  
+  const refreshSettings = async () => {
+    try {
+      const s = await api.getSettings();
+      if (s?.video_status) { try { localStorage.setItem("video_status", s.video_status); } catch {} }
+      // keep the known status if the server response doesn't include it
+      setSettings(prev => ({ ...prev, ...s, video_status: s?.video_status ?? prev.video_status }));
+    }
+    catch (err) { console.error("Failed to refresh settings:", err); }
+  };
+
+  const refreshDrawingHistory = async (limit = 10) => {
+    try { setDrawingHistory((await api.getDrawingHistory(limit)).history); }
+    catch (err) { console.error('Failed to refresh drawing history:', err); }
+  };
+
+  const refreshCurrentDrawingBets = async () => {
+    try { setDrawingBets(await api.getCurrentDrawingBets(userRef.current?.user_id)); }
+    catch (err) { console.error('Failed to refresh current drawing bets:', err); }
+  };
+
+  const refreshBalance = useCallback(() => {
+    if (isConnected) { sendWebSocketMessage({ type: 'get_balance' }); }
+    else if (userRef.current) { 
+      api.getUser(userRef.current.user_id).then(data => {
+        setUser(prev => {
+          if (!prev) return data;
+          return {
+            ...prev,
+            ...data,
+            verified_recharge_amount: data.verified_recharge_amount ?? prev.verified_recharge_amount,
+          };
+        });
+      }).catch(console.error);
+    }
+  }, [isConnected, sendWebSocketMessage]);
+
+  const refreshBets = async () => {
+    if (!userRef.current) return;
+    try { setRecentBets(await api.getUserRecentBets(userRef.current.user_id)); }
+    catch (err) { console.error('Failed to refresh bets:', err); }
+  };
+
+  const refreshPrivateNotifications = async () => {
+    if (!userRef.current) return;
+    try {
+      const data = await api.getPrivateNotifications(userRef.current.user_id);
+      setPrivateNotifications(data.notifications);
+      setUnreadNotificationCount(data.unread_count);
+      return true;
+    } catch (err) { console.error('Failed to refresh private notifications:', err); return false; }
+  };
+
+  const markPrivateNotificationSeen=async(id:number)=>{
+    const row=privateNotifications.find(n=>n.id===id);if(!row||row.read)return;
+    await api.markPrivateNotificationSeen(id);
+    setPrivateNotifications(prev=>prev.map(n=>n.id===id?{...n,read:true}:n));
+    setUnreadNotificationCount(prev=>Math.max(0,prev-1));
+  };
+  const markAllNotificationsAsRead = async () => {
+    try {
+      await api.markAllNotificationsAsRead();
+      setPrivateNotifications(prev => prev.map(n => ({ ...n, read: true })));
+      setUnreadNotificationCount(0);
+      if (isConnected) sendWebSocketMessage({ type: 'mark_all_notifications_read' });
+    } catch (err) { console.error('Failed to mark all as read:', err); throw err; }
+  };
+
+  const createWithdrawRequest = async (data: Omit<WithdrawRequest, 'user_id'>) => {
+    if (!userRef.current) throw new Error(t("user_not_connected"));
+    const result = await api.createWithdrawRequest({ ...data, user_id: userRef.current.user_id });
+    await refreshPendingWithdrawals();
+    return result;
+  };
+
+  const refreshPendingWithdrawals = async () => {
+    if (!userRef.current) return;
+    try { setPendingWithdrawals((await api.getPendingWithdrawals(userRef.current.user_id)).pending_withdrawals); }
+    catch (err) { console.error('Failed to refresh pending withdrawals:', err); }
+  };
+
+  const refreshWithdrawHistory = async (limit = 20) => {
+    if (!userRef.current) return;
+    try { setWithdrawHistory((await api.getWithdrawHistory(userRef.current.user_id, limit)).history); }
+    catch (err) { console.error('Failed to refresh withdraw history:', err); }
+  };
+
+  const refreshWithdrawData = async (userId?: string) => {
+    const id = userId || userRef.current?.user_id;
+    if (!id) return;
+    try {
+      const [p, h] = await Promise.all([api.getPendingWithdrawals(id), api.getWithdrawHistory(id, 20)]);
+      setPendingWithdrawals(p.pending_withdrawals);
+      setWithdrawHistory(h.history);
+    } catch (err) { console.error('Failed to refresh withdraw data:', err); }
+  };
+
+  const createRechargeRequest = async (data: Omit<RechargeRequest, 'user_id'>) => {
+    if (!userRef.current) throw new Error(t("user_not_connected"));
+    const result = await api.createRechargeRequest({ ...data, user_id: userRef.current.user_id });
+    await refreshPendingRecharges();
+    return result;
+  };
+
+  const refreshPendingRecharges = async () => {
+    if (!userRef.current) return;
+    try { setPendingRecharges((await api.getPendingRecharges(userRef.current.user_id)).pending_recharges); }
+    catch (err) { console.error('Failed to refresh pending recharges:', err); }
+  };
+
+  const refreshRechargeHistory = async (limit = 20) => {
+    if (!userRef.current) return;
+    try { setRechargeHistory((await api.getRechargeHistory(userRef.current.user_id, limit)).history); }
+    catch (err) { console.error('Failed to refresh recharge history:', err); }
+  };
+
+  const processResultsWithStatus = useCallback((message: any) => {
+    setCurrentDrawing(prev => {
+      if (!prev || (message.drawing_id && Number(message.drawing_id)!==prev.id)) return prev;
+      return {
+        ...prev,
+        betting_state: {
+          ...prev.betting_state,
+          results: message.results,
+          type: 'results_announced',
+          message: t("results_announced_message"),
+          icon: '✅',
+          can_bet: false
+        }
+      };
+    });
+
+    if (message.user) {
+      setUser(prev => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          balance: message.user.balance,
+          total_wagered: message.user.verified_betting_amount ?? prev.total_wagered,
+          last_recharge_amount: message.user.last_recharge_amount ?? prev.last_recharge_amount,
+          verified_recharge_amount: message.user.verified_recharge_amount ?? prev.verified_recharge_amount,
+          commission_balance: message.user.commission_balance ?? prev.commission_balance
+        };
+        if (userRef.current) {
+          userRef.current = { ...userRef.current, ...updated };
+        }
+        return updated;
+      });
+
+      setPersonalResult({
+        drawing_id: message.drawing_id,
+        user_id: message.user.user_id,
+        username: message.user.username,
+        balance: message.user.balance,
+        total_won: message.user.total_won,
+        has_won: message.user.has_won,
+        bets: message.user.bets
+      });
+    }
+
+    refreshBets();
+    refreshDrawingHistory();
+    refreshDrawing();
+  }, [refreshBets, refreshDrawingHistory, refreshDrawing]);
+
+  const refreshResultsWithStatus = useCallback(async () => {
+    if (!userRef.current) {
+      console.error('No user connected');
+      return;
+    }
+    try {
+      if (isConnected && wsRef.current?.readyState === WebSocket.OPEN) {
+        sendWebSocketMessage({ 
+          type: 'get_results_with_status',
+          user_id: userRef.current.user_id 
+        });
+      } else {
+        const data = await api.getResultsWithStatus(userRef.current.user_id);
+        processResultsWithStatus(data);
+      }
+    } catch (err) {
+      console.error('Failed to refresh results with status:', err);
+      setError(t("cannot_get_results"));
+    }
+  }, [isConnected, sendWebSocketMessage, processResultsWithStatus]);
+
+  const refreshRechargeData = async (userId?: string) => {
+    const id = userId || userRef.current?.user_id;
+    if (!id) return;
+    try {
+      const [p, h] = await Promise.all([api.getPendingRecharges(id), api.getRechargeHistory(id, 20)]);
+      setPendingRecharges(p.pending_recharges);
+      setRechargeHistory(h.history);
+    } catch (err) { console.error('Failed to refresh recharge data:', err); }
+  };
+
+  const refreshBonuses = async () => {
+    if (!userRef.current) return;
+    try {
+      const data = await api.getBonuses(userRef.current.user_id);
+      setBonuses(data.bonuses);
+      setUnclaimedBonusCount(data.unclaimed_count);
+      return true;
+    } catch (err) { console.error('Failed to refresh bonuses:', err); return false; }
+  };
+
+  const claimBonus = async (bonusId: number): Promise<ClaimBonusResponse> => {
+    if (!userRef.current) throw new Error(t("user_not_connected"));
+    if (claimingBonusId !== null) throw new Error(t("claiming_bonus_wait"));
+    setClaimingBonusId(bonusId);
+    try {
+      const result = await api.claimBonus(bonusId);
+      setBonuses(prev =>
+        prev.map(b => b.id === bonusId ? { ...b, status: 'claimed', claimed_at: new Date().toISOString() } : b)
+      );
+      setUnclaimedBonusCount(prev => Math.max(0, prev - 1));
+      setUser(prev => prev ? { ...prev, balance: result.new_balance } : null);
+      return result;
+    } finally {
+      setClaimingBonusId(null);
+    }
+  };
+
+  const refreshSystemNotifications = async () => {
+    if (!userRef.current) return;
+    try {
+      const data = await api.getSystemNotifications(userRef.current.user_id);
+      setSystemNotifications(data.notifications);
+      setSystemNotificationsUnreadCount(data.unread_count);
+      return true;
+    } catch (err) { console.error('Failed to refresh system notifications:', err); return false; }
+  };
+
+  const markSystemNotificationSeen = async (notifId: number) => {
+    try {
+      await api.markSystemNotificationSeen(notifId);
+      setSystemNotifications(prev =>
+        prev.map(n => n.id === notifId ? { ...n, read: true } : n)
+      );
+      setSystemNotificationsUnreadCount(prev => Math.max(0, prev - 1));
+      return true;
+    } catch (err) { console.error('Failed to mark system notification seen:', err); return false; }
+  };
+
+  const markAllSystemNotificationsSeen = async () => {
+    if (!userRef.current || systemNotificationsUnreadCount === 0) return;
+    try {
+      await api.markAllSystemNotificationsSeen(userRef.current.user_id);
+      setSystemNotifications(prev => prev.map(n => ({ ...n, read: true })));
+      setSystemNotificationsUnreadCount(0);
+      return true;
+    } catch (err) { console.error('Failed to mark all system notifications seen:', err); return false; }
+  };
+
+  const createCommissionWithdrawRequest = async (data: Omit<CommissionWithdrawRequest, 'user_id'>): Promise<CommissionWithdrawResponse> => {
+    if (!userRef.current) throw new Error(t("user_not_connected"));
+    const result = await api.createCommissionWithdrawRequest({ ...data, user_id: userRef.current.user_id });
+    setUser(prev => prev ? { ...prev, commission_balance: result.new_commission_balance } : null);
+    await refreshPendingCommissionWithdrawals();
+    return result;
+  };
+
+  const refreshPendingCommissionWithdrawals = async () => {
+    if (!userRef.current) return;
+    try {
+      const data = await api.getPendingCommissionWithdrawals(userRef.current.user_id);
+      setPendingCommissionWithdrawals(data.pending_commission_withdrawals);
+    } catch (err) { console.error('Failed to refresh pending commission withdrawals:', err); }
+  };
+
+  const refreshCommissionWithdrawHistory = async (limit = 20) => {
+    if (!userRef.current) return;
+    try {
+      const data = await api.getCommissionWithdrawHistory(userRef.current.user_id, limit);
+      setCommissionWithdrawHistory(data.history);
+    } catch (err) { console.error('Failed to refresh commission withdraw history:', err); }
+  };
+
+  const refreshCommissionWithdrawData = async () => {
+    if (!userRef.current) return;
+    try {
+      const [p, h] = await Promise.all([
+        api.getPendingCommissionWithdrawals(userRef.current.user_id),
+        api.getCommissionWithdrawHistory(userRef.current.user_id, 20),
+      ]);
+      setPendingCommissionWithdrawals(p.pending_commission_withdrawals);
+      setCommissionWithdrawHistory(h.history);
+    } catch (err) { console.error('Failed to refresh commission withdraw data:', err); }
+  };
+
+  const refreshProfile = async () => {
+    if (!userRef.current) return;
+    try {
+      const data = await api.getFullProfile(userRef.current.user_id);
+      setProfile(data);
+    } catch (err) { console.error('Failed to refresh profile:', err); }
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
+    if (!userRef.current) throw new Error(t("user_not_connected"));
+    await api.changePassword(currentPassword, newPassword);
+  };
+
+  const isUserFrozen = useCallback((): { frozen: boolean; reason: string | null } => {
+    if (!user) return { frozen: false, reason: null };
+    return {
+      frozen: user.is_frozen === true,
+      reason: user.freeze_reason || null
+    };
+  }, [user]);
+
+  const placeOneNumberBet = async (animal: string, amount: number) => {
+    try {
+      if (!userRef.current) throw new Error(t("user_not_connected"));
+      if (!currentDrawing?.betting_state?.can_bet) throw new Error(t("betting_not_allowed"));
+      const result = await api.placeOneNumberBet(userRef.current.user_id, currentDrawing.id, animal, amount);
+      refreshBalance();
+      return { success: true, betId: result.bet_id };
+    } catch (error: any) {
+      console.error('Bet placement error details:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status
+      });
+      console.error('Bet placement error:', error);
+      throw new Error(betErrorMessage(error));
+    }
+  };
+
+  const placeTwoNumberBet = async (animal1: string, animal2: string, amount: number) => {
+    try {
+      if (!userRef.current) throw new Error(t("user_not_connected"));
+      if (!currentDrawing?.betting_state?.can_bet) throw new Error(t("betting_not_allowed"));
+      const result = await api.placeTwoNumberBet(userRef.current.user_id, currentDrawing.id, animal1, animal2, amount);
+      refreshBalance();
+      return { success: true, betId: result.bet_id };
+    } catch (error: any) {
+      console.error('Bet placement error details:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status
+      });
+      console.error('Bet placement error:', error);
+      throw new Error(betErrorMessage(error));
+    }
+  };
+
+  const placeThreeNumberBet = async (animal1: string, animal2: string, animal3: string, amount: number) => {
+    try {
+      if (!userRef.current) throw new Error(t("user_not_connected"));
+      if (!currentDrawing?.betting_state?.can_bet) throw new Error(t("betting_not_allowed"));
+      const result = await api.placeThreeNumberBet(userRef.current.user_id, currentDrawing.id, animal1, animal2, animal3, amount);
+      refreshBalance();
+      return { success: true, betIds: result.bet_ids, totalAmount: result.total_amount };
+    } catch (error: any) {
+      console.error('Bet placement error details:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status
+      });
+      console.error('Bet placement error:', error);
+      throw new Error(betErrorMessage(error));
+    }
+  };
+
+  const checkBetWin = async (betId: number, betType: 'one' | 'two') => {
+    return await api.checkBetResult(betId, betType);
+  };
+
+  const setMuted = (muted: boolean) => {
+    isMutedRef.current = muted;
+  };
+
+  const clearPersonalResult = () => setPersonalResult(null);
+  const clearNotifications = () => setNotifications([]);
+  const clearPrivateNotifications = () => { setPrivateNotifications([]); setUnreadNotificationCount(0); };
+  
+  const refreshUnreadCount = async () => {
+    if (!userRef.current) return;
+    try { setUnreadNotificationCount((await api.getPrivateNotifications(userRef.current.user_id)).unread_count); }
+    catch (err) { console.error('Failed to refresh unread count:', err); }
+  };
+
+  const getWinningBets = useCallback((overrideResult?: PersonalResult | null) => {
+    const result = overrideResult !== undefined ? overrideResult : personalResult;
+    if (!result) return { one: [], two: [] };
+    return {
+      one: result.bets.one_number.filter(b => b.won),
+      two: result.bets.two_number.filter(b => b.won)
+    };
+  }, [personalResult]);
+
+  const getDrawingBets = useCallback(() => drawingBets, [drawingBets]);
+
+  const getBetsByAnimal = useCallback((animal: string) => {
+    if (!drawingBets) return { one: [], two: [] };
+    return {
+      one: drawingBets.one_bets.filter(b => b.animal === animal),
+      two: drawingBets.two_bets.filter(b => b.animal1 === animal || b.animal2 === animal)
+    };
+  }, [drawingBets]);
+
+  const getTotalAmountForAnimal = useCallback((animal: string) => {
+    if (!drawingBets) return 0;
+    return drawingBets.one_bets.filter(b => b.animal === animal).reduce((s, b) => s + b.amount, 0)
+      + drawingBets.two_bets.filter(b => b.animal1 === animal || b.animal2 === animal).reduce((s, b) => s + b.amount, 0);
+  }, [drawingBets]);
+
+  useEffect(() => {
+    if (!user?.user_id) return;
+    let active = true;
+    setNotifications([]);
+    const sync = async () => {
+      try {
+        const response = await axios.post(API_BASE_URL_PORT + '/user/change-language', {language: uiLanguage});
+        if (!active) return;
+        if (response.data.token) localStorage.setItem('token', response.data.token);
+        const data = await api.getInitData(user.user_id);
+        if (!active) return;
+        setNotifications(data.public_notifications.slice().reverse());
+        setPrivateNotifications(data.private_notifications);
+        setSystemNotifications(data.system_notifications ?? []);
+      } catch { /* Keep the current page usable while disconnected. */ }
+    };
+    void sync();
+    return () => { active = false; };
+  }, [uiLanguage, user?.user_id]);
+
+  const totalUnreadCount = unreadNotificationCount + systemNotificationsUnreadCount + unclaimedBonusCount;
+  const pendingBonuses = bonuses.filter(b => b.status === 'pending');
+
+  useEffect(() => {
+    if (user?.user_id) refreshEligibility();
+  }, [user?.user_id, walletTick]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    refreshPublicState();
+    // safety net for the three public switches (the websocket normally pushes changes instantly)
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refreshPublicState();
+    }, 60000);
+    return () => { isMountedRef.current = false; window.clearInterval(poll); disconnectWebSocket(); };
+  }, []);
+
+  useEffect(() => {
+    if (user && isAuthenticated && !hasConnectedRef.current) {
+      hasConnectedRef.current = true;
+      connectWebSocket(user.user_id);
+    }
+  }, [user, isAuthenticated]);
+
+  // Heartbeat + watchdog: a socket the OS silently killed still says OPEN, so
+  // if nothing has arrived for 90s we drop it and reconnect.
+  useEffect(() => {
+    if (!isConnected) return;
+    const interval = window.setInterval(() => {
+      if (document.hidden) return;
+      sendWebSocketMessage({ type: 'ping' });
+      const uid = userRef.current?.user_id;
+      if (uid && isAuthenticatedRef.current && Date.now() - lastMessageAtRef.current > 90000) {
+        connectionAttemptRef.current = 0;
+        connectWebSocket(uid);
+      }
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [isConnected, sendWebSocketMessage]);
+
+  useEffect(() => { refreshSettings(); }, []);
+
+  // Coming back from another app / lock screen / airplane mode: reconnect and re-sync.
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState !== 'visible') return;
+      const uid = userRef.current?.user_id;
+      if (!uid || !isAuthenticatedRef.current) return;
+      const hiddenFor = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
+      hiddenAtRef.current = 0;
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN || hiddenFor > 15000) {
+        connectionAttemptRef.current = 0;
+        connectWebSocket(uid);
+      }
+      resync();
+      refreshSettings();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') hiddenAtRef.current = Date.now();
+      else resume();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, []);
+
+  return {
+    user, isAuthenticated, login, register, logout, checkAuth,
+    currentDrawing, drawingBets, drawingHistory,
+    refreshDrawing, refreshDrawingHistory, refreshCurrentDrawingBets,
+    canBet: currentDrawing?.betting_state?.can_bet ?? false,
+    drawingStatus: currentDrawing?.betting_state?.type ?? 'unknown',
+    uiLanguage,
+    statusMessage: t(({betting_open:'betting_open',betting_closed_no_results:'betting_closed',results_announced:'results_announced',cancelled_refund:'round_cancelled',closed_for_today:'closed_for_today',game_paused:'pause_title'} as Record<string,string>)[currentDrawing?.betting_state?.type ?? ''] ?? 'loading'),
+    statusIcon: currentDrawing?.betting_state?.icon ?? '\u2753',
+    drawingResults: currentDrawing?.betting_state?.results ?? [],
+    placeOneNumberBet, placeTwoNumberBet, placeThreeNumberBet,
+    checkBetWin, refreshBets, clearPersonalResult, personalResult,
+    getWinningBets, getDrawingBets, getBetsByAnimal, getTotalAmountForAnimal,
+    pendingWithdrawals, withdrawHistory,
+    createWithdrawRequest, refreshPendingWithdrawals,
+    refreshWithdrawHistory, refreshWithdrawData,
+    pendingRecharges, rechargeHistory,
+    createRechargeRequest, refreshPendingRecharges,
+    refreshRechargeHistory, refreshRechargeData,
+    notifications, clearNotifications,
+    privateNotifications, unreadNotificationCount,
+    refreshPrivateNotifications, markAllNotificationsAsRead, markPrivateNotificationSeen,
+    clearPrivateNotifications, refreshUnreadCount,
+    systemNotifications, systemNotificationsUnreadCount,
+    refreshSystemNotifications, markSystemNotificationSeen,
+    markAllSystemNotificationsSeen,
+    bonuses, pendingBonuses, unclaimedBonusCount, claimingBonusId,
+    claimBonus, refreshBonuses,
+    totalUnreadCount, recentBets,
+    loading, error, isConnected,
+    connectUser, disconnectUser, refreshBalance,
+    sendMessage: sendWebSocketMessage,
+    pendingCommissionWithdrawals, commissionWithdrawHistory,
+    createCommissionWithdrawRequest, refreshPendingCommissionWithdrawals,
+    refreshCommissionWithdrawHistory, refreshCommissionWithdrawData,
+    getFullProfile: api.getFullProfile,
+    profile, refreshProfile,
+    changePassword,
+    setMuted,
+    onlineUsersCount,
+    drawWait,
+    paymentStatus, liveDisplay, ticker,
+    paymentOpen: paymentStatus ? paymentStatus.open !== false : true,
+    refreshPaymentStatus, refreshLiveDisplay, refreshTicker,
+    vipTick, cashbackTick, walletTick,
+    getWithdrawEligibility, refreshEligibility,
+    settings,
+videoStatus: settings.video_status,   // <-- add
+    bettingSystemOpen: settings.betting_status === "open",
+    refreshSettings, isUserFrozen,
+    userFrozen: user?.is_frozen ?? false,
+    userFreezeReason: user?.freeze_reason ?? null,
+  };
+};
+
+type GameValue = ReturnType<typeof useGameInternal>;
+const GameContext = createContext<GameValue | null>(null);
+
+// One shared game instance (one WebSocket, one set of requests) for the whole app.
+export const GameProvider = ({ children }: { children: ReactNode }) => {
+  const game = useGameInternal();
+  return createElement(GameContext.Provider, { value: game }, children);
+};
+
+export const useGame = (): GameValue => {
+  const ctx = useContext(GameContext);
+  if (!ctx) throw new Error('useGame must be used inside <GameProvider>');
+  return ctx;
+};

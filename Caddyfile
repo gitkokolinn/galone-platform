@@ -1,0 +1,3 @@
+galonegalonebet.com, www.galonegalonebet.com {
+    reverse_proxy galone-app:8080
+}

@@ -1,0 +1,331 @@
+// Isolated, dummy-money Live Staff portal. Never accepts owner or bot credentials.
+import crypto from "node:crypto";
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import { fetchDrawing } from "../../plugins/helpers.js";
+import {
+  createRound,
+  closeRound,
+  startDraw,
+  settleRound,
+  requestDayClose,
+  broadcastRound,
+} from "../../services/roundLifecycle.js";
+import { setTestingStream } from "../../services/streamControl.js";
+import {
+  publishTiltedVideo,
+  MAX_REPLAY_BYTES,
+} from "../../services/tiltedVideo.js";
+import { normalizeCameraRecording } from "../../services/cameraRecording.js";
+import {
+  liveGuardView,
+  reportLiveAutoPause,
+} from "../../services/liveAutoPause.js";
+const cookieName = "galone_live_staff";
+const fail = (message, statusCode = 400) => {
+  throw Object.assign(new Error(message), { statusCode });
+};
+const equal = (a, b) => {
+  const x = Buffer.from(String(a || "")),
+    y = Buffer.from(String(b || ""));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+export default async function liveStaffRoutes(app) {
+  if (process.env.GALONE_TESTING !== "true")
+    throw new Error("Live Staff portal is testing-only.");
+  const secret = crypto
+    .createHmac(
+      "sha256",
+      process.env.ADMIN_JWT_SECRET ||
+        process.env.ADMIN_SECRET_KEY ||
+        process.env.ADMIN_TOKEN,
+    )
+    .update("live-staff-testing-v1")
+    .digest("hex");
+  const cookieOptions = {
+    path: "/api/live-staff",
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.LIVE_STAFF_SECURE_COOKIE === "true",
+    maxAge: 8 * 3600,
+  };
+  await app.mysql.query(
+    `CREATE TABLE IF NOT EXISTS staff_accounts(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,name VARCHAR(100) NOT NULL,username VARCHAR(80) NOT NULL UNIQUE,password_hash VARCHAR(255) NOT NULL,role VARCHAR(30) NOT NULL DEFAULT 'live_staff',is_active TINYINT NOT NULL DEFAULT 1,session_version INT NOT NULL DEFAULT 1,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+  );
+  await app.mysql.query(
+    `CREATE TABLE IF NOT EXISTS staff_action_audit(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,staff_id INT UNSIGNED NOT NULL,action VARCHAR(60) NOT NULL,drawing_id INT NULL,outcome VARCHAR(20) NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+  );
+  const username = process.env.TEST_LIVE_STAFF_USERNAME,
+    password = process.env.TEST_LIVE_STAFF_PASSWORD;
+  if (username && password) {
+    if (!/^[a-zA-Z0-9_.-]{3,80}$/.test(username) || password.length < 16)
+      throw new Error("Invalid testing Live Staff credentials.");
+    const [[account]] = await app.mysql.query(
+      "SELECT * FROM staff_accounts WHERE username=?",
+      [username],
+    );
+    if (!account)
+      await app.mysql.query(
+        "INSERT INTO staff_accounts(name,username,password_hash) VALUES(?,?,?)",
+        ["Live Staff", username, await bcrypt.hash(password, 12)],
+      );
+    else if (account.role !== "live_staff")
+      app.log.warn("Live bootstrap account is managed under another role.");
+
+  }
+  const attempts = new Map();
+  const cleanup = setInterval(() => {
+    for (const [k, v] of attempts) if (v.until < Date.now()) attempts.delete(k);
+  }, 60000);
+  cleanup.unref();
+  app.addHook("onClose", async () => clearInterval(cleanup));
+  app.addContentTypeParser(
+    "video/mp4",
+    { parseAs: "buffer", bodyLimit: MAX_REPLAY_BYTES },
+    (req, body, done) => done(null, body),
+  );
+  app.addContentTypeParser(
+    "video/webm",
+    { parseAs: "buffer", bodyLimit: MAX_REPLAY_BYTES },
+    (req, body, done) => done(null, body),
+  );
+  app.addHook("onRequest", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const path = req.url.split("?")[0];
+    const origin = req.headers.origin;
+    if (origin && !/^http:\/\/(127\.0\.0\.1|localhost):517[345]$/.test(origin))
+      return reply.code(403).send({ detail: "Origin not allowed." });
+    if (path === "/api/live-staff/login") return;
+    let token;
+    try {
+      token = jwt.verify(req.cookies[cookieName] || "", secret, {
+        algorithms: ["HS256"],
+        issuer: "galone-testing",
+        audience: "live-staff",
+      });
+    } catch {
+      return reply.code(401).send({ detail: "အကောင့်ပြန်ဝင်ပေးပါ။" });
+    }
+    const [[account]] = await app.mysql.query(
+      "SELECT id,name,username,role,session_version FROM staff_accounts WHERE id=? AND is_active=1 AND role='live_staff'",
+      [token.sub],
+    );
+    if (!account || account.session_version !== token.version)
+      return reply.code(401).send({ detail: "အကောင့်ပြန်ဝင်ပေးပါ။" });
+    req.liveStaff = { ...account, csrf: token.csrf };
+    if (
+      req.method !== "GET" &&
+      req.method !== "HEAD" &&
+      !equal(req.headers["x-live-staff-csrf"], token.csrf)
+    )
+      return reply
+        .code(403)
+        .send({ detail: "စာမျက်နှာကို ပြန်ဖွင့်ပြီး ထပ်လုပ်ပေးပါ။" });
+  });
+  app.post("/login", async (req, reply) => {
+    const key = req.ip,
+      now = Date.now();
+    let limit = attempts.get(key);
+    if (!limit || limit.until < now) {
+      limit = { count: 0, until: now + 600000 };
+      attempts.set(key, limit);
+    }
+    if (++limit.count > 12)
+      return reply.code(429).send({ detail: "ခဏနားပြီး ထပ်ဝင်ပေးပါ။" });
+    const body = req.body || {};
+    if (
+      typeof body.username !== "string" ||
+      typeof body.password !== "string" ||
+      body.password.length > 200
+    )
+      return reply
+        .code(401)
+        .send({ detail: "အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။" });
+    const [[account]] = await app.mysql.query(
+      "SELECT * FROM staff_accounts WHERE username=? AND role='live_staff' AND is_active=1",
+      [body.username.trim()],
+    );
+    // A fixed dummy hash prevents an obvious timing-based account enumeration.
+    const hash =
+      account?.password_hash ||
+      "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i";
+    const valid = await bcrypt.compare(body.password, hash);
+    if (!account || !valid)
+      return reply
+        .code(401)
+        .send({ detail: "အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။" });
+    attempts.delete(key);
+    const csrf = crypto.randomBytes(24).toString("hex");
+    const token = jwt.sign({ version: account.session_version, csrf }, secret, {
+      algorithm: "HS256",
+      subject: String(account.id),
+      issuer: "galone-testing",
+      audience: "live-staff",
+      expiresIn: "8h",
+    });
+    reply.setCookie(cookieName, token, cookieOptions);
+    return {
+      staff: {
+        name: account.name,
+        username: account.username,
+        role: account.role,
+      },
+      csrf,
+      environment: "testing",
+      real_money: false,
+    };
+  });
+  app.get("/session", async (req) => ({
+    staff: {
+      name: req.liveStaff.name,
+      username: req.liveStaff.username,
+      role: req.liveStaff.role,
+    },
+    csrf: req.liveStaff.csrf,
+    environment: "testing",
+    real_money: false,
+  }));
+  app.post("/logout", async (req, reply) => {
+    reply.clearCookie(cookieName, cookieOptions);
+    return { ok: true };
+  });
+  app.get("/state", async (req) => {
+    const after = Number(req.query.after);
+    const incremental = Number.isSafeInteger(after) && after >= 0;
+    const [events] = await app.mysql.query(
+      incremental
+        ? "SELECT id,kind,drawing_id,message,created_at FROM staff_round_events WHERE id>? ORDER BY id LIMIT 100"
+        : "SELECT id,kind,drawing_id,message,created_at FROM staff_round_events ORDER BY id DESC LIMIT 15",
+      incremental ? [after] : [],
+    );
+    const [[cursor]] = await app.mysql.query(
+      "SELECT COALESCE(MAX(id),0) AS id FROM staff_round_events",
+    );
+    const [[live]] = await app.mysql.query(
+      "SELECT video,video_status FROM settings WHERE id=1",
+    );
+    return {
+      drawing: await fetchDrawing(app.mysql),
+      live: { ...live, ...(await liveGuardView(app.mysql, live?.video || "")) },
+      events: incremental ? events : events.reverse(),
+      cursor: incremental ? (events.at(-1)?.id ?? after) : cursor.id,
+      server_time: new Date().toISOString(),
+      environment: "testing",
+      real_money: false,
+    };
+  });
+  async function audited(req, action, fn) {
+    try {
+      const result = await fn();
+      await app.mysql.query(
+        "INSERT INTO staff_action_audit(staff_id,action,drawing_id,outcome) VALUES(?,?,?,?)",
+        [
+          req.liveStaff.id,
+          action,
+          Number(req.body?.drawing_id || req.params.id) || null,
+          "success",
+        ],
+      );
+      return result;
+    } catch (error) {
+      await app.mysql.query(
+        "INSERT INTO staff_action_audit(staff_id,action,drawing_id,outcome) VALUES(?,?,?,?)",
+        [
+          req.liveStaff.id,
+          action,
+          Number(req.body?.drawing_id || req.params.id) || null,
+          "failed",
+        ],
+      );
+      throw error;
+    }
+  }
+  app.post("/round/:action", async (req) =>
+    audited(req, `round:${req.params.action}`, async () => {
+      const { action } = req.params,
+        body = req.body || {},
+        drawing = await fetchDrawing(app.mysql),
+        actor = `live-staff:${req.liveStaff.id}`;
+      if (
+        !Number.isSafeInteger(body.drawing_id) ||
+        body.drawing_id !== drawing?.id
+      )
+        fail("ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။", 409);
+      const id = drawing.id;
+      if (action === "start" || action === "restart")
+        await createRound(app, {
+          restart: action === "restart",
+          actor,
+          expectedDrawingId: id,
+        });
+      else if (action === "close") await closeRound(app, id);
+      else if (action === "draw") await startDraw(app, id);
+      else if (action === "finish")
+        await requestDayClose(app, { expectedDrawingId: id });
+      else if (action === "result")
+        await settleRound(app, id, { results: body.results, actor });
+      else if (action === "cancel") {
+        if (!["an_sao", "manual"].includes(body.reason))
+          fail("ပယ်ဖျက်ရသည့်အကြောင်းကို ရွေးပေးပါ။");
+        await settleRound(app, id, { reason: body.reason, actor });
+      } else fail("Unknown action.");
+      return { ok: true };
+    }),
+  );
+  app.post("/live-auto-pause", async (req) =>
+    reportLiveAutoPause(app, {
+      video: req.body?.video,
+      revision: req.body?.revision,
+      reason: req.body?.reason,
+      observation: req.body?.observation,
+      actor: `live-staff:${req.liveStaff.id}`,
+    }),
+  );
+  app.post("/live", async (req) =>
+    audited(req, "live", () =>
+      setTestingStream(app, {
+        url: req.body?.url,
+        status: req.body?.status,
+        actor: `live-staff:${req.liveStaff.id}`,
+      }),
+    ),
+  );
+  app.post(
+    "/replay-recording/:id",
+    { bodyLimit: MAX_REPLAY_BYTES },
+    async (req) =>
+      audited(req, "camera-video", async () => {
+        const drawing = await fetchDrawing(app.mysql);
+        if (
+          drawing?.id !== Number(req.params.id) ||
+          drawing?.tilted_video?.status !== "waiting"
+        )
+          fail(
+            "ဒီပွဲအတွက် ဗီဒီယိုတင်ပြီးသား ဖြစ်နေပါပြီ သို့မဟုတ် ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။",
+            409,
+          );
+        const buffer = await normalizeCameraRecording(
+          req.body,
+          req.headers["content-type"]?.split(";")[0],
+        );
+        const result = await publishTiltedVideo(app, {
+          drawingId: req.params.id,
+          buffer,
+          actor: `live-staff:${req.liveStaff.id}`,
+        });
+        if (!result.duplicate) await broadcastRound(app, "tilted_video_ready");
+        return result;
+      }),
+  );
+  app.post("/replay/:id", { bodyLimit: MAX_REPLAY_BYTES }, async (req) =>
+    audited(req, "tilted-video", async () => {
+      const result = await publishTiltedVideo(app, {
+        drawingId: req.params.id,
+        buffer: req.body,
+        actor: `live-staff:${req.liveStaff.id}`,
+      });
+      if (!result.duplicate) await broadcastRound(app, "tilted_video_ready");
+      return result;
+    }),
+  );
+}

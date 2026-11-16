@@ -1,0 +1,1161 @@
+import AlertToggle from '../shared/AlertToggle';
+import {useAlerts} from '../shared/useAlerts';
+import {youtubeWatchLink} from './youtubeLink';
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Bell,
+  Volume2,
+  VolumeX,
+  LogOut,
+  Radio,
+  RefreshCw,
+  Play,
+  Square,
+  Check,
+  AlertTriangle,
+  Video,
+  Upload,
+  ExternalLink,
+  ClipboardPaste,
+  Settings,
+  History,
+  X,
+  ChevronRight,
+} from "lucide-react";
+import "./style.css";
+import useAutoLivePause from "./useAutoLivePause.js";
+import { roundReminder } from "./roundReminders.js";
+import { liveWarning, broadcastReport } from "./liveHealth.js";
+import { words } from "./messages.js";
+import CameraRecorder from "./CameraRecorder.jsx";
+import ResultPicker, { animals } from "./ResultPicker.jsx";
+const API = import.meta.env.DEV
+  ? "http://127.0.0.1:4000/api/live-staff"
+  : "/api/live-staff";
+function App() {
+  const lang = "my";
+  const t = words[lang];
+  const [session, setSession] = useState(null),
+    [loaded, setLoaded] = useState(false),
+    [data, setData] = useState(null),
+    [connected, setConnected] = useState(false),
+    [now, setNow] = useState(Date.now()),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(null),
+    [confirmation, setConfirmation] = useState(null),
+    [selected, setSelected] = useState([]),
+    [url, setUrl] = useState(""),
+    [pasteBusy,setPasteBusy]=useState(false),
+    [volume, setVolume] = useState(0.8),
+    [file, setFile] = useState(null),
+    [recorded, setRecorded] = useState(false),
+    [cameraActive, setCameraActive] = useState(false),
+    [clip, setClip] = useState(""),
+    [progress, setProgress] = useState(0),
+    [reload, setReload] = useState(0),
+    [videoState, setVideoState] = useState("unknown"),
+    [broadcast, setBroadcast] = useState("unknown"),
+    [aux, setAux] = useState(null);
+  const alerts=useAlerts(volume);
+  const sound=alerts.enabled;
+  const completedLocally = useRef(null),
+    startedLocally = useRef(null);
+  const reminderPlayed = useRef(new Set()),
+    lastBeep = useRef(0);
+  const auxDialog = useRef(null),
+    lastNotice = useRef({ signature: "", at: 0 });
+  const csrf = useRef(""),
+    cursor = useRef(null),
+    audio = useRef(null),
+    soundEnabled = useRef(false),
+    volumeRef = useRef(0.8),
+    lastSound = useRef(0),
+    lastGood = useRef(0),
+    refreshing = useRef(false),
+    frame = useRef(null),
+    dialog = useRef(null),
+    cancelButton = useRef(null),
+    offset = useRef(0),
+    lastVideoMessage = useRef(0),
+    videoStarted = useRef(Date.now()),
+    videoStateSince = useRef(Date.now());
+  const request = useCallback(async (path, { method = "GET", body } = {}) => {
+    const response = await fetch(API + path, {
+      method,
+      credentials: "include",
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(method !== "GET" ? { "X-Live-Staff-CSRF": csrf.current } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      if (response.status === 401) {
+        setSession(null);
+        csrf.current = "";
+      }
+      throw new Error(result.detail || "ဆောင်ရွက်မရသေးပါ။ ပြန်စမ်းပေးပါ။");
+    }
+    return result;
+  }, []);
+  const playSound=alerts.play;
+  const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const result = await request(
+        "/state" + (cursor.current === null ? "" : `?after=${cursor.current}`),
+      );
+      offset.current = Date.parse(result.server_time) - Date.now();
+      const initial = cursor.current === null;
+      cursor.current = result.cursor;
+      lastGood.current = Date.now();
+      setConnected(true);
+      setData((old) => ({
+        ...result,
+        events: initial
+          ? result.events
+          : [...(old?.events || []), ...result.events]
+              .filter((v, i, a) => a.findIndex((x) => x.id === v.id) === i)
+              .slice(-20),
+      }));
+      if (!initial) {
+        const latest = result.events
+          .filter(
+            (e) =>
+              e.kind === "betting_closed" &&
+              Number(e.drawing_id) === Number(result.drawing?.id) &&
+              result.drawing?.status === "closed" &&
+              result.drawing?.resultOne === "none" &&
+              Number(result.drawing?.id) !== completedLocally.current &&
+              !result.drawing?.game_paused,
+          )
+          .at(-1);
+        if (latest && latest.id > lastSound.current) {
+          lastSound.current = latest.id;
+          await playSound(latest.kind);
+        }
+      }
+    } catch (error) {
+      if (!lastGood.current) setNotice({ error: true, text: error.message });
+      setConnected(false);
+    } finally {
+      refreshing.current = false;
+    }
+  }, [request, playSound]);
+  useEffect(() => {
+    request("/session")
+      .then((value) => {
+        csrf.current = value.csrf;
+        setSession(value.staff);
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+    return () => audio.current?.pause();
+  }, [request]);
+  useEffect(() => {
+    if (!session) return;
+    cursor.current = null;
+    lastGood.current = 0;
+    completedLocally.current = null;
+    startedLocally.current = null;
+    lastSound.current = 0;
+    reminderPlayed.current.clear();
+    setData(null);
+    refresh();
+    const interval = setInterval(refresh, 2000);
+    return () => clearInterval(interval);
+  }, [session, refresh]);
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNow(Date.now());
+      if (lastGood.current && Date.now() - lastGood.current > 6500)
+        setConnected(false);
+    }, 500);
+    return () => clearInterval(interval);
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = "my";
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(
+      () => setNotice((current) => (current === notice ? null : current)),
+      notice.error ? 7000 : 2500,
+    );
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    if (aux) {
+      auxDialog.current?.showModal();
+    } else auxDialog.current?.close();
+  }, [aux]);
+
+  useEffect(() => {
+    setSelected([]);
+    setFile(null);
+    setRecorded(false);
+  }, [data?.drawing?.id]);
+  useEffect(() => {
+    setUrl(data?.live?.video || "");
+    setVideoState("unknown");
+    setBroadcast("unknown");
+    lastVideoMessage.current = 0;
+    videoStarted.current = Date.now();
+    videoStateSince.current = Date.now();
+  }, [data?.live?.video, data?.live?.revision, reload]);
+  useEffect(() => {
+    if (!file) {
+      setClip("");
+      return;
+    }
+    const object = URL.createObjectURL(file);
+    setClip(object);
+    return () => URL.revokeObjectURL(object);
+  }, [file]);
+  useEffect(() => {
+    if (confirmation) {
+      dialog.current?.showModal();
+      cancelButton.current?.focus();
+    } else dialog.current?.close();
+  }, [confirmation]);
+  useEffect(() => {
+    const onMessage = (event) => {
+      if (
+        ![
+          "https://www.youtube.com",
+          "https://www.youtube-nocookie.com",
+        ].includes(event.origin) ||
+        event.source !== frame.current?.contentWindow
+      )
+        return;
+      let value;
+      try {
+        value =
+          typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      const reportedVideo = value?.info?.videoData?.video_id;
+      const currentVideo = frame.current?.src.split('/embed/')[1]?.split('?')[0];
+      if (reportedVideo && reportedVideo !== currentVideo) return;
+      lastVideoMessage.current = Date.now();
+      if (value?.info?.muted === false || value?.event === "onReady") {
+        for (const [func, args] of [
+          ["mute", []],
+          ["setVolume", [0]],
+        ])
+          frame.current?.contentWindow?.postMessage(
+            JSON.stringify({ event: "command", func, args }),
+            event.origin,
+          );
+      }
+      const report = broadcastReport(value?.info);
+      if (report) setBroadcast(report);
+      if (value?.event === "onAutoplayBlocked") setVideoState("blocked");
+      if (value?.event === "onReady") {
+        for (const func of ["mute", "playVideo"])
+          frame.current?.contentWindow?.postMessage(
+            JSON.stringify({ event: "command", func, args: [] }),
+            event.origin,
+          );
+        for (const name of ["onStateChange", "onError", "onAutoplayBlocked"])
+          frame.current?.contentWindow?.postMessage(
+            JSON.stringify({
+              event: "command",
+              func: "addEventListener",
+              args: [name],
+            }),
+            event.origin,
+          );
+      }
+      const playerState =
+        ["infoDelivery", "initialDelivery"].includes(value?.event)
+          ? value.info?.playerState
+          : value?.event === "onStateChange"
+            ? value.info
+            : undefined;
+      if (playerState !== undefined) {
+        const nextState =
+          { 1: "playing", 2: "stopped", 3: "buffering", 0: "ended" }[
+            playerState
+          ] || "unknown";
+        setVideoState((previous) => {
+          if (previous !== nextState) videoStateSince.current = Date.now();
+          return nextState;
+        });
+      }
+      if (value?.event === "onError") setVideoState("playerError");
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  useAutoLivePause({
+    live: data?.live,
+    state: videoState,
+    broadcast,
+    lastMessage: lastVideoMessage,
+    connected,
+    request,
+    refresh,
+  });
+  const drawing = data?.drawing,
+    id = drawing?.id,
+    unfinished = drawing?.resultOne === "none",
+    evidence = drawing?.tilted_video,
+    pendingEvidence = evidence && evidence.status !== "complete",
+    canUse = !!session && !!data && connected && !busy;
+  const state = unfinished
+    ? drawing.status === "active"
+      ? "open"
+      : drawing.draw_started_at
+        ? "drawn"
+        : "closed"
+    : "done";
+  const remaining =
+    Math.max(
+      0,
+      Math.ceil(
+        (Date.parse(drawing?.betting_deadline_at || "") -
+          (now + offset.current)) /
+          1000,
+      ),
+    ) || 0;
+  const videoURL = (() => {
+    try {
+      const parsed = new URL(data?.live?.video);
+      if (
+        parsed.protocol !== "https:" ||
+        !["www.youtube.com", "www.youtube-nocookie.com"].includes(
+          parsed.hostname,
+        ) ||
+        !/^\/embed\/[\w-]{11}$/.test(parsed.pathname)
+      )
+        return "";
+      parsed.search =
+        "?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&disablekb=1&rel=0&origin=" +
+        encodeURIComponent(location.origin);
+      return parsed.href;
+    } catch {
+      return "";
+    }
+  })();
+  const liveAlert = videoURL
+    ? liveWarning({
+        state: videoState,
+        broadcast,
+        lastMessage: lastVideoMessage.current,
+        started: videoStarted.current,
+        stateSince: videoStateSince.current,
+        now,
+        publicStatus: data?.live?.video_status,
+      })
+    : null;
+  const livePaused = data?.live?.video_status === "pause";
+  const liveWarningText = livePaused
+    ? data?.live?.auto_pause_reason === "ended"
+      ? "တိုက်ရိုက် ပြီးဆုံးသွားလို့ ရပ်ထားပါတယ်။"
+      : data?.live?.auto_pause_reason === "not_live"
+        ? "တိုက်ရိုက် တိုက်ရိုက် မဟုတ်လို့ ရပ်ထားပါတယ်။"
+        : "တိုက်ရိုက် ရပ်ထားပါတယ်။"
+    : t[liveAlert];
+  const autoNext =
+    !!drawing?.ended_at &&
+    !drawing.cancel_reason &&
+    !drawing.game_paused &&
+    !drawing.closing_requested &&
+    drawing.operation !== "break";
+  const nextSeconds = Math.max(
+    0,
+    Math.ceil(
+      (Date.parse(drawing?.ended_at || "") + 10000 - now - offset.current) /
+        1000,
+    ),
+  );
+  const reminder = roundReminder(drawing, Date.now() + offset.current);
+  useEffect(() => {
+    if (
+      !sound ||
+      busy ||
+      !connected ||
+      Date.now() - lastGood.current > 6500 ||
+      !reminder ||
+      reminderPlayed.current.has(reminder.key) ||
+      (reminder.kind === "draw" &&
+        startedLocally.current === Number(drawing?.id)) ||
+      completedLocally.current === Number(drawing?.id)
+    )
+      return;
+    reminderPlayed.current.add(reminder.key);
+    if (reminderPlayed.current.size > 300)
+      reminderPlayed.current = new Set([reminder.key]);
+    void playSound("reminder");
+  }, [reminder?.key, sound, connected, busy, playSound]);
+  useEffect(() => {
+    if (drawing && (drawing.resultOne !== "none" || drawing.game_paused))
+      audio.current?.pause();
+  }, [drawing?.id, drawing?.resultOne, drawing?.game_paused]);
+  const announce = (text, error = false) => {
+    const at = Date.now(),
+      signature = String(error) + text;
+    if (
+      lastNotice.current.signature === signature &&
+      at - lastNotice.current.at < 3000
+    )
+      return;
+    lastNotice.current = { signature, at };
+    setNotice({ text, error });
+  };
+  async function operate(path, body) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await request(path, { method: "POST", body });
+      if (path === "/round/draw")
+        startedLocally.current = Number(body.drawing_id);
+      if (path === "/round/result" || path === "/round/cancel") {
+        completedLocally.current = Number(body.drawing_id);
+        audio.current?.pause();
+      }
+      announce(t.success);
+      await refresh();
+    } catch (error) {
+      announce(error.message, true);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  function ask(label, action, extra = {}, help) {
+    setConfirmation({ label, action, extra, help, drawingId: id });
+  }
+  async function pasteStreamLink(){
+    if(pasteBusy)return;setPasteBusy(true);
+    try{
+      if(!navigator.clipboard?.readText)throw Error('clipboard');
+      const value=await navigator.clipboard.readText(),link=youtubeWatchLink(value);
+      if(!link){announce(t.pasteInvalid,true);return}
+      setUrl(link);announce(t.pasteReady);
+    }catch{announce(t.pasteHelp,true)}finally{setPasteBusy(false)}
+  }
+  async function confirm() {
+    const item = confirmation;
+    setConfirmation(null);
+    if (item.action === "logout") {
+      await operate("/logout", {});
+      setSession(null);
+      setData(null);
+
+      audio.current?.pause();
+      return;
+    }
+    if (item.action === "upload") {
+      await upload(item.drawingId);
+      return;
+    }
+    await operate("/round/" + item.action, {
+      drawing_id: item.drawingId,
+      ...item.extra,
+    });
+  }
+  async function upload(drawingId) {
+    if (!file) return;
+    setBusy(true);
+    setProgress(0);
+    setNotice(null);
+    try {
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(
+          "POST",
+          API + (recorded ? "/replay-recording/" : "/replay/") + drawingId,
+        );
+        xhr.withCredentials = true;
+        xhr.setRequestHeader(
+          "Content-Type",
+          recorded ? file.type.split(";")[0] : "video/mp4",
+        );
+        xhr.setRequestHeader("X-Live-Staff-CSRF", csrf.current);
+        xhr.timeout = recorded ? 180000 : 120000;
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable)
+            setProgress(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.onload = () => {
+          let result;
+          try {
+            result = JSON.parse(xhr.responseText);
+          } catch {
+            result = {};
+          }
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error(result.detail || t.error));
+        };
+        xhr.onerror = () => reject(new Error(t.error));
+        xhr.ontimeout = () => reject(new Error(t.error));
+        xhr.send(file);
+      });
+      setFile(null);
+      announce(t.success);
+      await refresh();
+    } catch (error) {
+      announce(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const noticeBox = notice && (
+    <div
+      data-operation-notice={notice.error ? "error" : "success"}
+      className={`notice ${notice.error ? "error" : "success"}`}
+      role={notice.error ? "alert" : "status"}
+    >
+      {notice.error ? <AlertTriangle size={19} /> : <Check size={19} />}
+      <span>{notice.key ? t[notice.key] : notice.text}</span>
+      <button onClick={() => setNotice(null)} aria-label={t.back}>
+        ×
+      </button>
+    </div>
+  );
+  if (!loaded)
+    return (
+      <main className="login">
+        <p>{t.checking}</p>
+      </main>
+    );
+  if (!session)
+    return (
+      <main className="login">
+        <form
+          className="login-card"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            setBusy(true);
+            setNotice(null);
+            try {
+              const value = await request("/login", {
+                method: "POST",
+                body: {
+                  username: fields.get("username"),
+                  password: fields.get("password"),
+                },
+              });
+              csrf.current = value.csrf;
+              alerts.enable();
+              setSession(value.staff);
+            } catch (error) {
+              announce(error.message, true);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <img
+            className="brand"
+            src={`${import.meta.env.BASE_URL}logo.png`}
+            alt="GALONE"
+          />
+          <div className="eyebrow">GALONE • ပွဲထိန်းချုပ်ရေး</div>
+          <h1>{t.login}</h1>
+
+          {noticeBox}
+          <label>
+            {t.username}
+            <input
+              name="username"
+              autoComplete="username"
+              required
+              maxLength={80}
+            />
+          </label>
+          <label>
+            {t.password}
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              maxLength={200}
+            />
+          </label>
+          <button className="primary" disabled={busy}>
+            {busy ? t.busy : t.enter}
+            <ChevronRight size={20} />
+          </button>
+        </form>
+      </main>
+    );
+  return (
+    <div className="staff-shell" data-round-state={state}>
+
+      <header>
+        <div className="heading">
+          <img
+            className="brand"
+            src={`${import.meta.env.BASE_URL}logo.png`}
+            alt="GALONE"
+          />
+          <h1>ပွဲထိန်းချုပ်ရေး</h1>
+        </div>
+        <div className="header-actions">
+          <AlertToggle alerts={alerts}/>
+          <button
+            className="quiet icon-only"
+            title={t.out}
+            aria-label={t.out}
+            onClick={() => ask(t.logout, "logout")}
+          >
+            <LogOut size={18} />
+          </button>
+        </div>
+      </header>
+      <main className="workspace">
+        <div className="connection">
+          <span className={connected ? "online-dot" : "offline-dot"} />
+          <span>
+            {connected ? t.connect : t.checking} · {session.name}
+          </span>
+          {notice && (!aux || !notice.error) ? (
+            noticeBox
+          ) : (
+            youtubeWatchLink(data?.live?.video) ? <a href={youtubeWatchLink(data?.live?.video)} target="_blank" rel="noopener noreferrer" data-staff-youtube-link>
+              {t.player}
+              <ExternalLink size={13} />
+            </a> : null
+          )}
+        </div>
+        {!connected && data && (
+          <div className="connection-error" role="alert">
+            {t.offline}
+            <button onClick={refresh}>{t.retry}</button>
+          </div>
+        )}
+        {drawing ? (
+          <>
+            <section className={`round-banner ${state}`}>
+              <div>
+                <span>{t.round}</span>
+                <strong>#{id}</strong>
+              </div>
+              <h2>
+                <span className="status-dot" />
+                {drawing.game_paused ? t.modePaused : t[state]}
+              </h2>
+              {state === "open" && (
+                <time>
+                  {String(Math.floor(remaining / 60)).padStart(2, "0")}:
+                  {String(remaining % 60).padStart(2, "0")}
+                </time>
+              )}
+            </section>
+            <div className="dashboard-grid">
+              <section className="panel monitor-panel">
+                <div className="monitor-heading">
+                  <h2>
+                    <Radio size={17} />
+                    {t.live}
+                  </h2>
+                  <span className="muted">ဗီဒီယိုအသံ ပိတ်ထားသည်</span>
+                </div>
+                <div className="monitor-content">
+                  <div className="video-frame">
+                    {videoURL && !livePaused ? (
+                      <iframe
+                        ref={frame}
+                        key={videoURL + reload + String(data?.live?.revision)}
+                        title={t.live}
+                        src={videoURL}
+                        tabIndex={-1}
+                        allow="autoplay; encrypted-media; fullscreen"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        onLoad={() => {
+                          setVideoState("unknown");
+                          frame.current?.contentWindow?.postMessage(
+                            JSON.stringify({
+                              event: "listening",
+                              id: "galone-staff",
+                            }),
+                            new URL(videoURL).origin,
+                          );
+                        }}
+                      />
+                    ) : null}
+                    {(!videoURL || liveAlert) && (
+                      <div
+                        className="video-empty"
+                        role={liveAlert ? "alert" : "status"}
+                        aria-label={liveAlert ? liveWarningText : t.noVideo}
+                        data-live-warning={liveAlert || undefined}
+                        data-live-staff-stopped={videoURL && livePaused
+                          ? data?.live?.auto_pause_reason || "paused"
+                          : undefined}
+                      >
+                        {liveAlert ? <AlertTriangle size={20} /> : <Video size={25} />}
+                        <span>{liveAlert ? liveWarningText : t.noVideo}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="monitor-info">
+                    {!liveAlert && (
+                      <p className="monitor-status">{t[videoState]}</p>
+                    )}
+                    <div className="monitor-tools">
+                      <button
+                        className="quiet refresh-live"
+                        aria-label={t.refresh}
+                        title={t.refresh}
+                        disabled={!videoURL || livePaused}
+                        onClick={() => setReload((v) => v + 1)}
+                      >
+                        <RefreshCw size={15} />
+                        <span>{t.refresh}</span>
+                      </button>
+                      <button
+                        className="quiet"
+                        onClick={() => setAux("settings")}
+                      >
+                        <Settings size={15} />
+                        တိုက်ရိုက် သတ်မှတ်ချက်များ
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section className="panel operations">
+                <h2>{t.actions}</h2>
+                <div className="primary-actions">
+                  {autoNext && (
+                    <div className="auto-next" role="status">
+                      <RefreshCw size={18} />
+                      <span>
+                        {t.autoNext} <strong>{nextSeconds}</strong> {t.seconds}
+                      </span>
+                    </div>
+                  )}
+                  {!unfinished && !pendingEvidence && !autoNext && (
+                    <button
+                      className="primary"
+                      disabled={!canUse}
+                      onClick={() => ask(t.restart, "restart")}
+                    >
+                      <Play size={20} />
+                      {t.restart}
+                    </button>
+                  )}
+                  {unfinished && drawing.status === "active" && (
+                    <button
+                      className="primary amber"
+                      disabled={!canUse}
+                      onClick={() => ask(t.close, "close")}
+                    >
+                      <Square size={20} />
+                      {t.close}
+                    </button>
+                  )}
+                  {unfinished &&
+                    drawing.status === "closed" &&
+                    !drawing.draw_started_at && (
+                      <button
+                        className={`primary ${reminder?.kind === "draw" ? "reminder-due" : ""}`}
+                        data-reminder={
+                          reminder?.kind === "draw" ? "draw" : undefined
+                        }
+                        disabled={!canUse}
+                        onClick={() => ask(t.draw, "draw")}
+                      >
+                        {reminder?.kind === "draw" ? (
+                          <Bell size={20} />
+                        ) : (
+                          <Play size={20} />
+                        )}
+                        {t.draw}
+                      </button>
+                    )}
+                  {pendingEvidence && (
+                    <button
+                      className="primary"
+                      disabled={!canUse}
+                      onClick={() => setAux("evidence")}
+                    >
+                      <Upload size={20} />
+                      {evidence.status === "waiting" ? t.upload : t.showing}
+                    </button>
+                  )}
+                </div>
+                {unfinished && drawing.draw_started_at ? (
+                  <ResultPicker
+                    {...{
+                      t:
+                        reminder?.kind === "result"
+                          ? { ...t, choose: "ရလဒ် ပို့ပေးပါ" }
+                          : t,
+                      lang,
+                      selected,
+                      setSelected,
+                      canUse,
+                      busy,
+                      ask,
+                    }}
+                  />
+                ) : (
+                  <p className="operation-hint">
+                    {pendingEvidence
+                      ? evidence.status === "waiting"
+                        ? t.waitingHelp
+                        : t.showingHelp
+                      : state === "open"
+                        ? t.closeHelp
+                        : state === "closed"
+                          ? t.resultHelp
+                          : ""}
+                  </p>
+                )}
+                <div className="bottom-actions">
+                  {unfinished && (
+                    <div className="secondary-actions">
+                      <button
+                        className="warning"
+                        disabled={!canUse}
+                        onClick={() =>
+                          ask(
+                            t.tilted,
+                            "cancel",
+                            { reason: "an_sao" },
+                            t.tiltedHelp,
+                          )
+                        }
+                      >
+                        <AlertTriangle size={17} />
+                        {t.tilted}
+                      </button>
+                      <button
+                        className="quiet"
+                        disabled={!canUse || !!drawing.draw_started_at}
+                        onClick={() =>
+                          ask(
+                            t.cancelRound,
+                            "cancel",
+                            { reason: "manual" },
+                            t.manualHelp,
+                          )
+                        }
+                      >
+                        {t.cancelRound}
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    className="quiet finish"
+                    disabled={
+                      !canUse ||
+                      drawing.closing_requested ||
+                      drawing.game_paused
+                    }
+                    onClick={() => ask(t.finish, "finish", {}, t.finishHelp)}
+                  >
+                    <Square size={15} />
+                    {t.finish}
+                  </button>
+                </div>
+              </section>
+            </div>
+          </>
+        ) : (
+          <section className="panel">
+            <p>{t.checking}</p>
+            <button onClick={refresh}>{t.retry}</button>
+          </section>
+        )}
+        <footer className="utility-bar">
+          <button className="quiet" onClick={() => setAux("history")}>
+            <History size={17} />
+            {t.events}
+          </button>
+          <button className="quiet" onClick={() => setAux("settings")}>
+            <Settings size={17} />
+            ဆက်တင်များ
+          </button>
+          {pendingEvidence && (
+            <button className="warning" onClick={() => setAux("evidence")}>
+              <Video size={17} />
+              {t.upload}
+            </button>
+          )}
+        </footer>
+      </main>
+      <dialog
+        ref={auxDialog}
+        className="aux-dialog"
+        aria-labelledby="aux-title"
+        onCancel={() => setAux(null)}
+      >
+        <div className="aux-heading">
+          <h2 id="aux-title">
+            {aux === "history"
+              ? t.events
+              : aux === "evidence"
+                ? "အံစောင်းဗီဒီယို"
+                : "ဆက်တင်များ"}
+          </h2>
+          <button
+            className="quiet icon-only"
+            aria-label="ပိတ်မည်"
+            onClick={() => setAux(null)}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        {aux && notice?.error && (
+          <div className="aux-feedback">{noticeBox}</div>
+        )}
+        <div className="aux-content">
+          {aux === "settings" && (
+            <section className="settings-content">
+              <p className="help">{t.liveHelp}</p>
+              <form
+                className="stream-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  operate("/live", { url });
+                }}
+              >
+                <label>
+                  {t.url}
+                  <div className="stream-url-entry">
+                  <input
+                    type="url"
+                    aria-label={t.url}
+                    placeholder="https://www.youtube.com/live/…"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    required
+                  />
+                  <button type="button" className="quiet paste-button" disabled={pasteBusy||busy} onClick={pasteStreamLink}><ClipboardPaste size={16}/>{pasteBusy?t.pasting:t.paste}</button>
+                  </div>
+                </label>
+                <button disabled={!canUse || url === data.live?.video}>
+                  <Check size={17} />
+                  {t.save}
+                </button>
+              </form>
+              <div className="button-row">
+                <button
+                  disabled={
+                    !canUse ||
+                    !data.live?.video ||
+                    data.live.video_status === "resume"
+                  }
+                  onClick={() => operate("/live", { status: "resume" })}
+                >
+                  <Play size={17} />
+                  {t.resume}
+                </button>
+                <button
+                  disabled={!canUse || data.live?.video_status === "pause"}
+                  onClick={() => operate("/live", { status: "pause" })}
+                >
+                  <Square size={16} />
+                  {t.pause}
+                </button>
+              </div>
+              <label className="volume-setting">
+                သတိပေးသံ အတိုးအကျယ်
+                <input
+                  type="range"
+                  min="0.1"
+                  max="1"
+                  step="0.1"
+                  value={volume}
+                  onChange={(e) => {
+                    setVolume(Number(e.target.value));
+                    volumeRef.current = Number(e.target.value);
+                    if (audio.current) audio.current.volume = volumeRef.current;
+                  }}
+                />
+              </label>
+              <p className="help">{t.audioHelp}</p>
+            </section>
+          )}
+          {aux === "history" && data && (
+            <section className="panel activity">
+              <h2>{t.events}</h2>
+              <ol>
+                {data.events
+                  .slice(-12)
+                  .reverse()
+                  .map((event) => (
+                    <li key={event.id}>
+                      <span className={`event-dot ${event.kind}`} />
+                      <div>
+                        <p>{eventText(event, t, lang)}</p>
+                        <small>
+                          #{event.drawing_id} ·{" "}
+                          {new Date(event.created_at).toLocaleTimeString(
+                            lang === "my" ? "my-MM" : "zh-CN",
+                            { hour: "2-digit", minute: "2-digit" },
+                          )}
+                        </small>
+                      </div>
+                    </li>
+                  ))}
+              </ol>
+              {!data.events.length && <p className="help">{t.none}</p>}
+            </section>
+          )}
+          {aux === "evidence" && pendingEvidence ? (
+            <section className="panel evidence">
+              <h2>
+                <Video size={21} />
+                {evidence.status === "waiting" ? t.waiting : t.showing}
+              </h2>
+              <p className="help">
+                {evidence.status === "waiting" ? t.waitingHelp : t.showingHelp}
+              </p>
+              {evidence.status === "waiting" ? (
+                <>
+                  <CameraRecorder
+                    roundId={id}
+                    busy={busy}
+                    onActive={setCameraActive}
+                    onClip={(value) => {
+                      setFile(value);
+                      setRecorded(true);
+                    }}
+                  />
+                  <details className="camera-fallback">
+                    <summary>ကင်မရာမရလျှင် အရန်နည်းဖြင့် ပို့မည်</summary>
+                    <label className="upload-picker">
+                      {" "}
+                      <Upload size={25} />
+                      <strong>{t.selectFile}</strong>
+                      <span>{t.fileHelp}</span>
+                      <input
+                        type="file"
+                        accept="video/mp4,.mp4"
+                        disabled={!canUse}
+                        onChange={(e) => {
+                          const item = e.target.files?.[0];
+                          if (item && item.size > 20 * 1024 * 1024) {
+                            announce(t.fileHelp, true);
+                            e.target.value = "";
+                            return;
+                          }
+                          setRecorded(false);
+                          setFile(item || null);
+                        }}
+                      />
+                    </label>
+                  </details>
+                  {file && !cameraActive && (
+                    <>
+                      <p className="file-name">{file.name}</p>
+                      <video
+                        key={clip}
+                        src={clip}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        aria-label={t.preview}
+                      />
+                    </>
+                  )}
+                  {busy && file && (
+                    <progress max="100" value={progress}>
+                      {progress}%
+                    </progress>
+                  )}
+                </>
+              ) : (
+                <>
+                  <video
+                    src={evidence.url}
+                    controls
+                    playsInline
+                    preload="metadata"
+                  />
+                  <p className="evidence-timer">
+                    {Math.max(
+                      0,
+                      Math.ceil(
+                        (Date.parse(evidence.show_until_at) -
+                          (now + offset.current)) /
+                          1000,
+                      ),
+                    ) || 0}{" "}
+                    {t.seconds}
+                  </p>
+                </>
+              )}
+            </section>
+          ) : aux === "evidence" ? (
+            <p className="help">
+              ဗီဒီယိုပြပြီးပါပြီ။ နောက်ပွဲအခြေအနေကို ပင်မစာမျက်နှာမှာ
+              ကြည့်နိုင်ပါပြီ။
+            </p>
+          ) : null}
+        </div>
+        {aux === "evidence" &&
+          pendingEvidence &&
+          evidence.status === "waiting" &&
+          file &&
+          !cameraActive && (
+            <div className="aux-footer">
+              <button
+                className="primary"
+                disabled={!canUse}
+                onClick={() =>
+                  recorded
+                    ? upload(id)
+                    : ask(t.upload, "upload", {}, t.clipConfirm)
+                }
+              >
+                <Upload size={19} />
+                {recorded ? "ရိုက်ထားသော ဗီဒီယိုကို ပို့မည်" : t.upload}
+              </button>
+              {busy && (
+                <p className="help" role="status">
+                  {progress < 100
+                    ? `ပို့နေပါသည်… ${progress}%`
+                    : "ကစားသူများ ကြည့်နိုင်ရန် ပြင်ဆင်နေပါသည်…"}
+                </p>
+              )}
+            </div>
+          )}
+      </dialog>
+      <dialog
+        aria-labelledby="confirm-title"
+        ref={dialog}
+        onCancel={() => setConfirmation(null)}
+      >
+        <div className="dialog-content">
+          <span className="eyebrow">
+            {t.round} #{confirmation?.drawingId}
+          </span>
+          <h2 id="confirm-title">{confirmation?.label}</h2>
+          {confirmation?.help && <p>{confirmation.help}</p>}
+          <p className="help">{t.confirmHelp}</p>
+          <div className="button-row">
+            <button ref={cancelButton} onClick={() => setConfirmation(null)}>
+              {t.back}
+            </button>
+            <button
+              className="primary"
+              onClick={confirm}
+              disabled={!connected && confirmation?.action !== "logout"}
+            >
+              {t.confirm}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+function eventText(event, t, lang) {
+  return event.message;
+}
+createRoot(document.getElementById("root")).render(<App />);

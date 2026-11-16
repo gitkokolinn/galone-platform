@@ -1,0 +1,33 @@
+import{useCallback,useEffect,useRef,useState}from'react';
+const BASE='/api/support-staff';
+export function useSupport(){
+ const[session,setSession]=useState(null),[ready,setReady]=useState(false),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true);
+ const invalidate=useCallback(()=>setTick(n=>n+1),[]);
+ const tell=useCallback((text,error=false)=>{setNotice({text,error});clearTimeout(timer.current);timer.current=setTimeout(()=>setNotice(null),error?7000:3500)},[]);
+ const request=useCallback(async(path,{method='GET',body,signal}={})=>{const gen=epoch.current,r=await fetch(BASE+path,{method,credentials:'include',headers:{...(body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Support-CSRF':csrf.current}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal||AbortSignal.timeout(12000)});let data;try{data=await r.json()}catch{throw Error('ချိတ်ဆက်မှု မကောင်းပါ။ ခဏအကြာ ပြန်စမ်းပါ။')}if(gen!==epoch.current)throw new DOMException('Stale session','AbortError');if(!r.ok){if(r.status===401){epoch.current++;csrf.current='';setSession(null);setConnected(false)}throw Object.assign(Error(data.detail||'မဆောင်ရွက်နိုင်သေးပါ။'),{status:r.status})}return data},[]);
+ useEffect(()=>{alive.current=true;const abort=new AbortController();request('/session',{signal:abort.signal}).then(d=>{csrf.current=d.csrf;setSession(d.staff)}).catch(()=>{}).finally(()=>{if(alive.current)setReady(true)});return()=>{alive.current=false;abort.abort();clearTimeout(timer.current)}},[request]);
+ useEffect(()=>{if(!session)return;let stopped=false,socket,retry,heartbeat,delay=1000,last=0;
+ const connect=()=>{if(stopped)return;socket=new WebSocket(location.origin.replace(/^http/,'ws')+BASE+'/events');socket.onopen=()=>{if(stopped)return;last=Date.now();delay=1000;setConnected(true);invalidate()};socket.onmessage=e=>{if(stopped)return;last=Date.now();try{const d=JSON.parse(e.data);if(d.type==='chat_changed'||d.type==='ready')invalidate()}catch{}};socket.onerror=()=>{};socket.onclose=()=>{clearInterval(heartbeat);if(stopped)return;setConnected(false);retry=setTimeout(connect,delay);delay=Math.min(delay*2,30000);void request('/session').catch(()=>{})};heartbeat=setInterval(()=>{if(socket?.readyState===1){if(Date.now()-last>50000)socket.close();else socket.send(JSON.stringify({type:'ping'}))}},20000)};
+ connect();const poll=setInterval(()=>{if(document.visibilityState==='visible')invalidate()},15000),focus=()=>{if(document.visibilityState==='visible')invalidate()};document.addEventListener('visibilitychange',focus);window.addEventListener('focus',focus);
+ return()=>{stopped=true;clearTimeout(retry);clearInterval(heartbeat);clearInterval(poll);socket?.close();document.removeEventListener('visibilitychange',focus);window.removeEventListener('focus',focus)};
+ },[session,request,invalidate]);
+ async function login(values){epoch.current++;const d=await request('/login',{method:'POST',body:values});csrf.current=d.csrf;setSession(d.staff)}
+ async function logout(){epoch.current++;try{await request('/logout',{method:'POST'})}catch(e){if(e.status!==401&&e.name!=='AbortError'){tell('ချိတ်ဆက်မှု မကောင်းသဖြင့် အကောင့်မထွက်ရသေးပါ။ ပြန်စမ်းပေးပါ။',true);return}}csrf.current='';setSession(null);setConnected(false)}
+ return{session,ready,connected,tick,request,login,logout,tell,notice,invalidate};
+}
+export function useInbox(support,filter,q,page){const[data,setData]=useState(null),[error,setError]=useState('');
+ useEffect(()=>{if(!support.session)return;let active=true;const abort=new AbortController();support.request(`/conversations?filter=${filter}&q=${encodeURIComponent(q)}&page=${page}`,{signal:abort.signal}).then(d=>{if(active){setData(d);setError('')}}).catch(e=>{if(active&&e.name!=='AbortError')setError(e.message)});return()=>{active=false;abort.abort()}},[support.session,support.request,support.tick,filter,q,page]);return{data,error};
+}
+const merge=(a,b)=>[...new Map([...a,...b].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id);
+export function useThread(support,id){const[state,setState]=useState({id:null,data:null,error:'',loading:true}),messages=useRef([]),generation=useRef(0),busy=useRef(false),active=useRef(false),readTo=useRef(0),queued=useRef(false);
+ const refresh=useCallback(async()=>{if(!id||!active.current)return;if(busy.current){queued.current=true;return}busy.current=true;const gen=generation.current;
+ try{let last=messages.current.at(-1)?.id,data;for(let n=0;n<5;n++){data=await support.request(`/conversations/${id}/messages`+(last?'?after='+last:''));if(gen!==generation.current)return;messages.current=merge(messages.current,data.messages);if(!data.has_newer)break;last=messages.current.at(-1)?.id}if(gen===generation.current)setState(p=>({id,data:{...data,messages:messages.current,has_older:p.id===id&&p.data?p.data.has_older:data.has_older},error:'',loading:false}));
+ }catch(e){if(gen===generation.current)setState(p=>({...p,error:e.message,loading:false}))}finally{if(gen===generation.current){busy.current=false;if(queued.current){queued.current=false;void refresh()}}}
+ },[id,support.request]);
+ useEffect(()=>{generation.current++;active.current=true;messages.current=[];busy.current=false;queued.current=false;readTo.current=0;setState({id,data:null,error:'',loading:!!id});void refresh();return()=>{active.current=false;generation.current++;busy.current=false;queued.current=false}},[id,refresh]);
+ useEffect(()=>{if(id)void refresh()},[support.tick,refresh,id]);
+ async function send(text,clientId){const gen=generation.current,data=await support.request(`/conversations/${id}/messages`,{method:'POST',body:{text,client_id:clientId}});if(gen===generation.current){messages.current=merge(messages.current,[data.message]);setState(p=>({...p,data:p.data?{...p.data,messages:messages.current}:p.data}));void refresh();support.invalidate()}return data}
+ async function markRead(last){if(last<=readTo.current)return;const gen=generation.current;readTo.current=last;try{await support.request(`/conversations/${id}/read`,{method:'POST',body:{last_id:last}});if(gen===generation.current)support.invalidate()}catch{if(gen===generation.current)readTo.current=0}}
+ async function older(){const first=messages.current[0]?.id;if(!first)return;const gen=generation.current,data=await support.request(`/conversations/${id}/messages?before=${first}`);if(gen===generation.current){messages.current=merge(messages.current,data.messages);setState(p=>({...p,data:{...data,messages:messages.current}}))}}
+ return{data:state.id===id?state.data:null,error:state.id===id?state.error:'',loading:state.id!==id||state.loading,refresh,send,older,markRead};
+}

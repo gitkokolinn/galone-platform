@@ -1,0 +1,29 @@
+{
+  "name": "galone-local-testing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "db:up": "docker compose -f compose.testing.yml up -d --wait",
+    "db:init": "npm --prefix api run db:init",
+    "start": "node scripts/start.mjs",
+    "test": "npm --prefix api test",
+    "build": "npm --prefix user run build && npm --prefix admin run build && npm --prefix admin run build:live-staff && npm --prefix admin run build:finance-staff-shared && npm --prefix admin run build:support-staff",
+    "db:stop": "docker compose -f compose.testing.yml stop",
+    "test:ux": "node testing/public-preview.cjs",
+    "test:localization": "node testing/localization.cjs",
+    "test:ux:previous": "node testing/responsive.cjs && node testing/mobile-flow.cjs && node testing/guest-dialog.cjs",
+    "test:preview": "node testing/public-preview.cjs",
+    "test:readiness": "node scripts/check-readiness.mjs",
+    "test:live-staff": "node testing/live-staff.cjs",
+    "test:live-staff-live": "node --test testing/live-health.test.mjs && node testing/live-staff-live.cjs",
+    "sandbox:staff": "npm --prefix admin run build:finance-staff && node sandbox/server.mjs",
+    "test:sandbox-staff": "node testing/finance-sandbox.cjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

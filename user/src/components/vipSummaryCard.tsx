@@ -1,0 +1,12 @@
+import {Link} from 'react-router-dom';
+import {formatMoney,translate} from '../i18n';
+import type {AppLanguage} from '../i18n';
+import type {VipInfo} from '../utils/api';
+import {vipAppearance} from '../utils/vipAppearance';
+export default function VipSummaryCard({vip,busy,error,onRetry,language}:{vip:VipInfo|null;busy:boolean;error:boolean;onRetry:()=>void;language:AppLanguage}){
+ const t=(key:string)=>translate(key,language);
+ if(busy)return <p role="status" className="my-4 rounded-xl border border-[var(--gold)]/20 p-4 text-xs text-white/65">{t('loading')}</p>;
+ if(error||!vip)return <div role="alert" className="my-4 rounded-xl border border-[var(--gold)]/25 p-4"><p className="text-xs leading-loose text-white/70">{t('vip_load_error')}</p><button type="button" onClick={onRetry} className="mt-2 min-h-11 rounded-lg border border-[var(--gold)]/30 px-3 text-xs text-[var(--gold)]">{t('retry')}</button></div>;
+ const next=vip.next_level,look=vipAppearance(vip.level),progress=next?Math.min(100,Math.max(0,vip.lifetime_deposit/next.required_deposit*100)):100;
+ return <section data-vip-summary className="my-4 overflow-hidden rounded-2xl border border-[var(--gold)]/35 bg-gradient-to-br from-[var(--gold)]/10 to-black/30 p-4"><div className="flex items-center gap-3"><img src={look.image} alt="" className="h-14 w-14 rounded-full"/><div className="min-w-0"><p className="text-[10px] text-white/60">{t('vip_your_tier')}</p><h2 className="text-xl font-bold text-[var(--gold)]">VIP {vip.level}</h2></div></div><div className="my-3 grid grid-cols-2 gap-3 text-[10px] leading-relaxed text-white/65"><p>{t('vip_daily_short')}<strong className="mt-1 block text-lg text-[var(--gold)]">{vip.benefits.daily_first_deposit_bonus_pct}%</strong></p><p>{t('vip_cashback_short')}<strong className="mt-1 block text-lg text-[var(--gold)]">{vip.benefits.loss_cashback_pct}%</strong></p></div>{next?<><div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[var(--gold)]" style={{width:progress+'%'}}/></div><p className="mt-2 text-[10px] leading-loose text-white/70">{t('vip_to_next').replace('{level}',String(next.level)).replace('{amount}',formatMoney(next.remaining,language))}</p></>:<p className="text-xs text-[var(--gold)]">{t('vip_max_level')}</p>}<Link to="/vip" className="mt-3 flex min-h-11 items-center justify-center rounded-xl border border-[var(--gold)]/35 bg-[var(--gold)]/10 px-3 text-xs font-bold text-[var(--gold)]">{t('vip_view')} →</Link></section>;
+}

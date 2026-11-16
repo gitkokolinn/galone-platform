@@ -1,0 +1,21 @@
+name: galone-testing
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: galone_test
+      MYSQL_USER: galone_test
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Run npm run setup first}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Run npm run setup first}
+    ports:
+      - "127.0.0.1:33306:3306"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - testing-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -u$$MYSQL_USER -D$$MYSQL_DATABASE -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+volumes:
+  testing-db:

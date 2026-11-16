@@ -1,0 +1,35 @@
+{
+  "name": "admin-panel",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "dev:live-staff": "vite --mode live-staff",
+    "build:live-staff": "vite build --mode live-staff",
+    "dev:finance-staff": "VITE_FINANCE_SHARED_TEST=true vite --mode finance-staff",
+    "build:finance-staff": "VITE_FINANCE_SHARED_TEST=true vite build --mode finance-staff",
+    "build:finance-staff-shared": "VITE_FINANCE_SHARED_TEST=true vite build --mode finance-staff",
+    "dev:support-staff": "vite --mode support-staff",
+    "build:support-staff": "vite build --mode support-staff"
+  },
+  "dependencies": {
+    "@reduxjs/toolkit": "^2.12.0",
+    "axios": "^1.20.0",
+    "lucide-react": "^1.43.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-redux": "^9.3.0",
+    "react-router-dom": "^7.18.3",
+    "recharts": "^3.10.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "postcss": "^8.5.28",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.2.2"
+  }
+}

@@ -1,0 +1,20 @@
+import { placeOneNumberBet, placeTwoNumberBet, placeThreeNumberBet, clearBet, clearAllBets, getUserRecentBets, checkBetResult} from "../../controllers/api/bet.js"
+export default async function betRoutes(fastify, opts) {
+  fastify.addHook('preValidation', async (request, reply) => {
+    if (!request.url.match(/\/bet\/(one|two|three)(?:\?|$)/)) return;
+    const b = request.body || {};
+    const animals = [b.animal, b.animal1, b.animal2, b.animal3].filter(v => v !== undefined);
+    const valid = ['ကြက်','ငါး','ကျား','ဆင်','လိပ်','ပုဇွန်'];
+    const expected = request.url.split('?')[0].endsWith('/one') ? 1 : request.url.split('?')[0].endsWith('/two') ? 2 : 3;
+    if (!Number.isSafeInteger(b.amount) || b.amount < 500 || b.amount > 100000 || animals.length !== expected || animals.some(v => !valid.includes(v)) || new Set(animals).size !== expected) {
+      return reply.code(400).send({ detail:'Invalid test bet: use distinct animals and an integer amount from 500 to 100000.' });
+    }
+  });
+  fastify.post('/bet/one', { preHandler: [fastify.authenticate] }, placeOneNumberBet );
+  fastify.post('/bet/two', { preHandler: [fastify.authenticate] }, placeTwoNumberBet);
+  fastify.post('/bet/three', { preHandler: [fastify.authenticate] }, placeThreeNumberBet);
+  fastify.post('/bet/clear', { preHandler: [fastify.authenticate] }, clearBet);
+  fastify.post('/bet/clear-all', { preHandler: [fastify.authenticate] }, clearAllBets);
+  fastify.get('/bets/recent/:user_id', { preHandler: [fastify.authenticate] }, getUserRecentBets);
+  fastify.get('/bet/check/:bet_type/:bet_id', { preHandler: [fastify.authenticate] }, checkBetResult);
+}

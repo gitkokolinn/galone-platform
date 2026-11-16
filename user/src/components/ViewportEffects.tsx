@@ -1,0 +1,2 @@
+import {useEffect} from 'react';
+export default function ViewportEffects(){useEffect(()=>{let frame=0;const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--app-viewport-height',`${window.visualViewport?.height||window.innerHeight}px`)})};update();window.addEventListener('resize',update);window.visualViewport?.addEventListener('resize',update);return()=>{cancelAnimationFrame(frame);window.removeEventListener('resize',update);window.visualViewport?.removeEventListener('resize',update)}},[]);return null}

@@ -1,0 +1,113 @@
+import { NavLink, useNavigate } from 'react-router-dom'
+import { useDispatch, useSelector } from 'react-redux'
+import {
+  LayoutGrid, Users, ArrowDownToLine, ArrowUpFromLine,
+  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone
+} from 'lucide-react'
+import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useLogoutMutation } from '../services/adminApi'
+import { selectCurrentAdmin, loggedOut } from '../features/auth/authSlice'
+import { useI18n } from '../lib/i18n.jsx'
+
+
+export default function Sidebar({ open, onNavigate }) {
+  const { t } = useI18n()
+  const dispatch = useDispatch()
+  const navigate = useNavigate()
+  const admin = useSelector(selectCurrentAdmin)
+  const [logoutRequest] = useLogoutMutation()
+
+  // limit:1 — we only need `total` for the badge, not the rows themselves
+  const { data: rechargeData } = useGetRechargeQuery({ page: 1, limit: 1, status: 'pending' })
+  const { data: withdrawData } = useGetWithdrawQuery({ page: 1, limit: 1, status: 'pending' })
+  const { data: fraudData } = useGetFraudQuery({ page: 1, limit: 1, resolved: false })
+
+  const NAV = [
+    { to: '/', label: t('dashboard'), icon: LayoutGrid, end: true },
+    { to: '/drawings', label: t('drawings'), icon: Dices },
+    { to: '/users', label: t('users'), icon: Users },
+    { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
+    { to: '/withdraw', label: t('withdraw_requests'), icon: ArrowUpFromLine, badge: withdrawData?.total, badgeColor: 'gold' },
+    // { to: '/cashback', label: t('cashback'), icon: PiggyBank },
+    { to: '/fraud', label: t('fraud_alerts'), icon: ShieldAlert, badge: fraudData?.total, badgeColor: 'coral' },
+    { to: '/announcements', label: t('announcements'), icon: Megaphone },
+    ...(admin?.role==='super_admin'?[{to:'/staff',label:'ဝန်ထမ်းများ',icon:Users},{to:'/support-overview',label:"ကစားသူဝန်ဆောင်မှု",icon:Users},{to:'/audit',label:'လုပ်ဆောင်မှု မှတ်တမ်း',icon:FileBarChart}]:[]),
+    { to: '/settings', label: t('settings'), icon: Settings },
+  ]
+
+  async function handleLogout() {
+    try { await logoutRequest().unwrap() } catch { /* token may already be dead — log out locally regardless */ }
+    dispatch(loggedOut())
+    navigate('/login', { replace: true })
+  }
+
+  const initials = admin?.name ? admin.name.split(' ').map(n => n[0]).slice(0, 2).join('') : '—'
+  const roleLabel = admin?.role === 'super_admin' ? "အဓိကစီမံခန့်ခွဲသူ" : "စီမံခန့်ခွဲရေးဝန်ထမ်း"
+
+  return (
+    <aside id="admin-navigation" className={`admin-sidebar ${open ? 'is-open' : ''} w-[232px] shrink-0 sticky top-0 flex flex-col bg-panel border-r border-line`}>
+      <div className="flex items-center gap-2.5 px-5 h-16 border-b border-line">
+        <div className="w-8 h-8 rounded-lg bg-gold/15 flex items-center justify-center">
+          <Gem size={16} className="text-gold" />
+        </div>
+        <span className="font-display font-semibold text-[17px] tracking-tight">GALONE စီမံခန့်ခွဲရေး</span>
+      </div>
+
+      <nav className="flex-1 py-4 px-3 flex flex-col gap-0.5 overflow-y-auto">
+        {NAV.map(({ to, label, icon: Icon, end, badge, badgeColor }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `group flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13.5px] transition-colors ${
+                isActive
+                  ? 'bg-panel-raised text-text'
+                  : 'text-text-dim hover:text-text hover:bg-panel-raised/60'
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <Icon size={17} strokeWidth={1.8} className={isActive ? 'text-gold' : ''} />
+                <span className="flex-1">{label}</span>
+                {Boolean(badge) && (
+                  <span
+                    className={`tnum text-[11px] font-mono min-w-[20px] text-center px-1.5 py-0.5 rounded-full ${
+                      badgeColor === 'coral' ? 'bg-coral/20 text-coral' :
+                      badgeColor === 'jade' ? 'bg-jade/20 text-jade' :
+                      'bg-gold/20 text-gold'
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="p-3 border-t border-line flex flex-col gap-3">
+
+        <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-panel-raised">
+          <div className="w-7 h-7 rounded-full bg-jade/20 flex items-center justify-center text-[11px] font-medium text-jade shrink-0">
+            {initials}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[12.5px] font-medium truncate">{admin?.name==='Test Owner'?'အဓိကစီမံခန့်ခွဲသူ':admin?.name||'စီမံခန့်ခွဲသူ'}</div>
+            <div className="text-[11px] text-text-faint">{roleLabel}</div>
+          </div>
+          <button
+            onClick={handleLogout}
+            title="အကောင့်ထွက်ရန်"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-text-faint hover:text-coral hover:bg-coral/10 transition-colors shrink-0"
+          >
+            <LogOut size={14} />
+          </button>
+        </div>
+      </div>
+    </aside>
+  )
+}
+

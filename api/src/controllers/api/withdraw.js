@@ -1,0 +1,301 @@
+'use strict'
+
+import { getTranslation } from '../../plugins/translations.js'
+import { GROUPS, sendTelegram, fetchPendingWithdrawals, fetchWithdrawHistory , checkAndReportFraud } from '../../plugins/helpers.js'
+import { esc } from '../../services/telegram.js'
+import { notifyUser } from '../../services/notify.js'
+import { postRequestMessage } from '../../services/requestMessages.js'
+import { evaluateGate, gateMessages, MIN_WITHDRAW } from '../../services/withdrawGate.js'
+
+export async function fraudCheckTransaction(fastify, args) {
+  const conn = await fastify.mysql.getConnection()
+  try {
+    await checkAndReportFraud(conn, args, fastify)
+  } catch (e) {
+    fastify.log.error(e, `Fraud check (${args.eventType}) failed for user ${args.userId}`)
+  } finally {
+    conn.release()
+  }
+}
+
+// POST /withdraw
+// Rules (Task 06): payment open · no unsettled bet · turnover met · no pending withdraw · balance enough.
+// On success the requested amount is moved from balance into withdraw_hold (cannot be bet or withdrawn again).
+export async function createWithdrawRequest(request, reply) {
+  const fastify = request.server
+  const { user_id, method, acc_name, acc_number } = request.body
+  const amount = Math.trunc(Number(request.body.amount))
+  if (String(user_id) !== String(request.currentUser.user_id)) {
+    return reply.code(403).send({ detail: '不能替他人发起提现' })
+  }
+
+  const [rows] = await fastify.mysql.query(
+    'SELECT user_id, username, balance, ip_address, commisionBalance, language FROM users WHERE user_id = ?',
+    [user_id]
+  )
+  const user = rows[0]
+  if (!user) return reply.code(404).send({ detail: getTranslation('ch', 'user_not_found') })
+  const lang = user.language || 'ch'
+
+  if (!Number.isFinite(amount) || amount < MIN_WITHDRAW) return reply.code(400).send({ detail: getTranslation(lang, 'min_withdraw_amount') })
+
+  const conn = await fastify.mysql.getConnection()
+  let withdrawId, balanceBefore, commissionBalance, warningText = ''
+  try {
+    await conn.beginTransaction()
+    const [[locked]] = await conn.query('SELECT balance, commisionBalance FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    balanceBefore = Math.trunc(Number(locked.balance))
+    commissionBalance = Math.trunc(Number(locked.commisionBalance))
+
+    const gate = await evaluateGate(fastify, conn, user_id)
+    if (!gate.can_withdraw) {
+      await conn.commit() // turnover sync may have written; nothing else changed
+      const msgs = gateMessages(gate, lang)
+      const first = gate.reasons[0]
+      const status = first === 'payment_closed' ? 403 : 400
+      return reply.code(status).send({ detail: msgs[first].text, code: first, reasons: gate.reasons, messages: msgs })
+    }
+    if (balanceBefore < amount) {
+      await conn.rollback()
+      return reply.code(400).send({ detail: getTranslation(lang, 'insufficient_balance'), code: 'insufficient_balance' })
+    }
+
+    const [result] = await conn.query(`
+      INSERT INTO withdraw_requests (user_id, amount, method, acc_name, acc_number, status, hold_state, created_at)
+      VALUES (?, ?, ?, ?, ?, 'pending', 'held', NOW())
+    `, [user_id, amount, method, acc_name, acc_number])
+    withdrawId = result.insertId
+    await conn.query('UPDATE users SET balance = balance - ?, withdraw_hold = withdraw_hold + ? WHERE user_id = ?', [amount, amount, user_id])
+    await conn.commit()
+  } catch (err) {
+    await conn.rollback().catch(() => {})
+    throw err
+  } finally {
+    conn.release()
+  }
+
+  const newBalance = balanceBefore - amount
+  fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance, withdraw_hold: amount } })
+
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const [[{ v: todayBet }]] = await fastify.mysql.query(`
+    SELECT COALESCE(SUM(amount),0) AS v FROM (
+      SELECT amount FROM requestone WHERE user_id = ? AND DATE(created_at) = ?
+      UNION ALL
+      SELECT amount FROM requesttwo WHERE user_id = ? AND DATE(created_at) = ?
+    ) t
+  `, [user_id, todayStr, user_id, todayStr])
+  const [[{ v: todayWithdraw }]] = await fastify.mysql.query(`
+    SELECT COALESCE(SUM(ABS(amount)),0) AS v FROM transactions
+    WHERE user_id = ? AND type = 'withdraw' AND DATE(created_at) = ?
+  `, [user_id, todayStr])
+  const [[{ v: todayDeposit }]] = await fastify.mysql.query(`
+    SELECT COALESCE(SUM(amount),0) AS v FROM transactions
+    WHERE user_id = ? AND type = 'recharge' AND DATE(created_at) = ?
+  `, [user_id, todayStr])
+
+  fraudCheckTransaction(fastify, {
+    userId: user_id, username: user.username, ipAddress: user.ip_address,
+    eventType: 'withdraw', phoneNumber: acc_number, method, requestId: withdrawId
+  })
+
+  fastify.broadcastToAdmins('withdraw_created', {
+    id: withdrawId, userId: user_id, userName: user.username, amount: Number(amount), method
+  })
+  notifyUser(fastify, user_id, 'notif_withdraw_submitted', {}, { type: 'withdraw', push: true, data: { request_id: withdrawId } }).catch(() => {})
+
+  const methodDisplay = method === 'kpay' ? 'K Pay' : 'Wave Pay'
+  const baseText =
+    `💰 <b>ငွေထုတ်တောင်းဆိုမှု အသစ်</b>\n\n` +
+    `တောင်းဆိုမှုအမှတ်: <b>#${withdrawId}</b>\n` +
+    `အသုံးပြုသူ အမှတ်: <b>${user_id}</b>\n` +
+    `အသုံးပြုသူအမည်: <b>${esc(user.username)}</b>\n\n` +
+    `📤 ငွေပမာဏ: <b>${Number(amount).toLocaleString()}Ks</b> (ယာယီထိန်းထား)\n` +
+    `ငွေပေးချေမှုနည်းလမ်း: <b>${methodDisplay}</b>\n` +
+    `အကောင့်အမည်: <b>${esc(acc_name)}</b>\n` +
+    `ဖုန်းနံပါတ်: <b>${esc(acc_number)}</b>\n\n` +
+    `လက်ကျန်ငွေ (ထိန်းပြီးနောက်): <b>${newBalance.toLocaleString()}Ks</b>\n` +
+    `မိတ်ဆက်ခ လက်ကျန်ငွေ: <b>${commissionBalance.toLocaleString()}Ks</b>\n` +
+    `ယနေ့ လောင်းငွေ: <b>${Number(todayBet).toLocaleString()}Ks</b>\n` +
+    `ယနေ့ ငွေသွင်း: <b>${Number(todayDeposit).toLocaleString()}Ks</b>\n` +
+    `ယနေ့ ငွေထုတ်: <b>${Number(todayWithdraw).toLocaleString()}Ks</b>\n\n` +
+    `↩️ ငွေလွှဲပြီးလျှင် ဒီစာကို Reply: <code>-${amount}</code> → [Confirm]\n` +
+    `❌ ပယ်ချလျှင် Reply: <code>reject အကြောင်းပြချက်</code>`
+  postRequestMessage(fastify, 'withdraw', withdrawId, user_id, baseText).catch(e => fastify.log.error(e, 'post withdraw message failed'))
+
+  return {
+    status: 'success', request_status: 'pending',
+    message: getTranslation(lang, 'withdraw_success', { amount: amount.toLocaleString('en-US') }),
+    withdraw_id: withdrawId, held_amount: amount, new_balance: newBalance
+  }
+}
+
+// GET /withdraw/pending/:user_id
+export async function getPending(request, reply) {
+  const fastify = request.server
+  const { user_id } = request.params
+  if (!fastify.requireSelf(request, reply, user_id)) return
+  const data = await fetchPendingWithdrawals(fastify.mysql, user_id)
+  return { pending_withdrawals: data, count: data.length }
+}
+
+// GET /withdraw/history/:user_id
+export async function getHistory(request, reply) {
+  const fastify = request.server
+  const { user_id } = request.params
+  const limit = Number(request.query.limit) || 20
+  if (!fastify.requireSelf(request, reply, user_id)) return
+  const data = await fetchWithdrawHistory(fastify.mysql, user_id, limit)
+  return { history: data, count: data.length }
+}
+
+// GET /withdraw/eligibility/:user_id
+// Keeps the old field names (canWithdraw, totalWagered, requiredWagering, wageringProgress …) so the
+// existing Wallet UI keeps working, and adds the new ones (reasons, messages, turnover, held amount).
+export async function checkEligibility(request, reply) {
+  const fastify = request.server
+  const { user_id } = request.params
+  if (!fastify.requireSelf(request, reply, user_id)) return
+
+  const lang = request.currentUser.language === 'my' ? 'my' : 'ch'
+  const conn = await fastify.mysql.getConnection()
+  let gate
+  try {
+    await conn.beginTransaction()
+    const [[u]] = await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    if (!u) { await conn.rollback(); return reply.code(404).send({ detail: '用户不存在' }) }
+    gate = await evaluateGate(fastify, conn, user_id)
+    await conn.commit()
+  } catch (err) {
+    await conn.rollback().catch(() => {})
+    throw err
+  } finally {
+    conn.release()
+  }
+
+  const t = gate.turnover
+  const [lastRows] = await fastify.mysql.query(
+    `SELECT amount FROM recharge_requests WHERE user_id = ? AND status = 'completed' ORDER BY updated_at DESC LIMIT 1`, [user_id])
+  const lastRechargeAmount = lastRows[0] ? Number(lastRows[0].amount) : 0
+  const messages = gateMessages(gate, lang)
+
+  return {
+    canWithdraw: gate.can_withdraw,
+    can_withdraw: gate.can_withdraw,
+    reasons: gate.reasons,
+    messages,
+    message: gate.can_withdraw ? messages.turnover_status.text : messages[gate.reasons[0]].text,
+    // legacy names
+    minRechargeHistoryMet: gate.has_qualifying_deposit,
+    wageringRequirementMet: t.met,
+    totalWagered: t.done,
+    requiredWagering: t.required,
+    wageringProgress: t.required > 0 ? Math.min((t.done / t.required) * 100, 100) : 100,
+    lastRechargeAmount,
+    // new
+    turnover: t,
+    remainingTurnover: t.remaining,
+    hasUnsettledBet: gate.unsettled_bets > 0,
+    unsettledBets: gate.unsettled_bets,
+    paymentOpen: gate.payment_open,
+    hasPendingWithdraw: gate.has_pending_withdraw,
+    balance: gate.balance,
+    withdrawableAmount: gate.can_withdraw ? gate.balance : 0,
+    heldAmount: gate.withdraw_hold
+  }
+}
+
+// POST /withdraw/commission
+export async function createCommissionWithdrawRequest(request, reply) {
+  const fastify = request.server
+  const { user_id, amount, method, acc_name, acc_number } = request.body
+  if (String(user_id) !== String(request.currentUser.user_id)) {
+    return reply.code(403).send({ detail: 'ကိုယ်တိုင်မဟုတ်သော အကောင့်အတွက် ကော်မရှင် ထုတ်၍မရပါ' })
+  }
+
+  const [rows] = await fastify.mysql.query(
+    'SELECT user_id, username, commisionBalance, language FROM users WHERE user_id = ?', [user_id]
+  )
+  const user = rows[0]
+  if (!user) return reply.code(404).send({ detail: getTranslation('ch', 'user_not_found') })
+
+  const lang = user.language || 'ch'
+  const commissionBalance = Number(user.commisionBalance) || 0
+
+  if (commissionBalance < amount) return reply.code(400).send({ detail: getTranslation(lang, 'commission_insufficient') })
+  if (amount < 1000) return reply.code(400).send({ detail: getTranslation(lang, 'min_commission_withdraw') })
+
+  const [[pending]] = await fastify.mysql.query(
+    `SELECT id FROM commission_withdraw_requests WHERE user_id = ? AND status = 'pending'`, [user_id]
+  )
+  if (pending) return reply.code(400).send({ detail: getTranslation(lang, 'commission_pending_exists') })
+
+  const newCommissionBalance = commissionBalance - amount
+  const [result] = await fastify.mysql.query(`
+    INSERT INTO commission_withdraw_requests (user_id, amount, method, acc_name, acc_number, status, created_at)
+    VALUES (?, ?, ?, ?, ?, 'pending', NOW())
+  `, [user_id, amount, method, acc_name, acc_number])
+  const withdrawId = result.insertId
+
+  fastify.broadcastToAdmins('commission_withdraw_created', {
+    id: withdrawId, userId: user_id, userName: user.username, amount: Number(amount), method
+  })
+
+  const methodDisplay = method === 'kpay' ? 'K Pay' : 'Wave Pay'
+  sendTelegram(GROUPS.WITHDRAW,
+    `💎 <b>ကော်မရှင် ငွေထုတ်ခြင်း တောင်းဆိုမှု</b>\n\n` +
+    `တောင်းဆိုမှု အမှတ်: <b>#${withdrawId}</b>\n` +
+    `အသုံးပြုသူ အမှတ်: <b>${user_id}</b>\n` +
+    `အသုံးပြုသူအမည်: <b>${user.username}</b>\n` +
+    `ငွေပမာဏ: <b>${Number(amount).toLocaleString()} Ks</b>\n` +
+    `နည်းလမ်း: <b>${methodDisplay}</b>\n` +
+    `အကောင့်အမည်: <b>${acc_name}</b>\n` +
+    `ဖုန်းနံပါတ်: <b>${acc_number}</b>\n` +
+    `အချိန်: <b>${new Date().toISOString()}</b>\n\n` +
+    `⏳ အခြေအနေ: စောင့်ဆိုင်းဆဲ`
+  )
+
+  return {
+    status: 'success', message: getTranslation(lang, 'commission_withdraw_success'),
+    withdraw_id: withdrawId, new_commission_balance: newCommissionBalance
+  }
+}
+
+// GET /withdraw/commission/pending/:user_id
+export async function getCommissionPending(request, reply) {
+  const fastify = request.server
+  const { user_id } = request.params
+  if (!fastify.requireSelf(request, reply, user_id)) return
+
+  const [rows] = await fastify.mysql.query(`
+    SELECT id, amount, method, acc_name, acc_number, created_at, status
+    FROM commission_withdraw_requests WHERE user_id = ? AND status = 'pending' ORDER BY created_at DESC
+  `, [user_id])
+  const data = rows.map(r => ({
+    id: r.id, amount: Number(r.amount), method: r.method, acc_name: r.acc_name, acc_number: r.acc_number,
+    created_at: r.created_at ? r.created_at.toISOString() : null, status: r.status
+  }))
+  return { pending_commission_withdrawals: data, count: data.length }
+}
+
+// GET /withdraw/commission/history/:user_id
+export async function getCommissionHistory(request, reply) {
+  const fastify = request.server
+  const { user_id } = request.params
+  const limit = Number(request.query.limit) || 20
+  if (!fastify.requireSelf(request, reply, user_id)) return
+
+  const [rows] = await fastify.mysql.query(`
+    SELECT id, amount, method, acc_name, acc_number, status, created_at, updated_at
+    FROM commission_withdraw_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+  `, [user_id, limit])
+  const data = rows.map(r => ({
+    id: r.id, amount: Number(r.amount), method: r.method, acc_name: r.acc_name, acc_number: r.acc_number,
+    status: r.status,
+    created_at: r.created_at ? r.created_at.toISOString() : null,
+    updated_at: r.updated_at ? r.updated_at.toISOString() : null
+  }))
+  return { history: data, count: data.length }
+}
+
+

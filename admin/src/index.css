@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+
+@theme {
+  /* ── surfaces: deep aubergine, not flat black ──────────── */
+  --color-ink: #1A1420;
+  --color-panel: #241B2E;
+  --color-panel-raised: #2D2238;
+  --color-line: #3D2F49;
+  --color-line-soft: #2D2238;
+
+  /* ── text: warm ivory, not stark white ─────────────────── */
+  --color-text: #F3EDE0;
+  --color-text-dim: #B9A9C7;
+  --color-text-faint: #7C6B8E;
+
+  /* ── jewel accents, each with one job ──────────────────── */
+  --color-gold: #C9A24B;
+  --color-gold-dim: #7D6530;
+  --color-jade: #3E8E6E;
+  --color-jade-dim: #2A5E49;
+  --color-coral: #B23A48;
+  --color-coral-dim: #75252F;
+
+  /* ── type ───────────────────────────────────────────────── */
+  --font-display: 'Cormorant Garamond', 'Noto Serif Myanmar', serif;
+  --font-body: 'Manrope', 'Noto Sans Myanmar', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 1200px 600px at 15% -10%, rgba(201, 162, 75, 0.06), transparent),
+    var(--color-ink);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+* {
+  border-color: var(--color-line);
+}
+
+::selection {
+  background: var(--color-gold-dim);
+  color: var(--color-text);
+}
+
+/* tabular figures for every number in the product */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* thin scrollbar to match the control-room feel */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-gold-dim);
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+.live-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none; }
+  * { transition: none !important; }
+}
+
+/* ── live-update + feedback animations ───────────────────── */
+@keyframes row-flash {
+  0% { background-color: rgba(201, 162, 75, 0.28); }
+  100% { background-color: transparent; }
+}
+.row-flash {
+  animation: row-flash 2.2s ease-out;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.toast-in { animation: toast-in 0.22s ease-out; }
+
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.modal-in { animation: modal-in 0.18s ease-out; }
+
+@keyframes skeleton {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+.skeleton {
+  background: var(--color-panel-raised);
+  border-radius: 6px;
+  animation: skeleton 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-flash, .toast-in, .modal-in, .skeleton { animation: none; }
+}
+

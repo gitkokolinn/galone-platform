@@ -1,0 +1,293 @@
+import { useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, X, LoaderCircle, ExternalLink, AlertCircle } from 'lucide-react'
+import {
+  useGetUserDetailQuery,
+  useApproveRechargeMutation, useRejectRechargeMutation,
+  useApproveWithdrawMutation, useRejectWithdrawMutation,
+  useApproveCommissionWithdrawMutation, useRejectCommissionWithdrawMutation,
+} from '../services/adminApi'
+import { mmk, dateTime, timeAgo } from '../lib/format'
+import { useI18n } from '../lib/i18n.jsx'
+import { useToast } from '../lib/useToast'
+import StatusPill from '../components/StatusPill'
+import ConfirmDialog from '../components/ConfirmDialog'
+
+const KIND = {
+  recharge: { label: 'Recharge', accent: 'text-jade', back: '/recharge' },
+  withdraw: { label: 'Withdraw', accent: 'text-gold', back: '/withdraw' },
+  commission: { label: 'Commission withdraw', accent: 'text-gold', back: '/withdraw' },
+}
+
+// Pending rows come back in two shapes: the queue lists use camelCase, the
+// per-user arrays inside /admin/users/:id use snake_case. Normalise both.
+function normaliseRequest(r) {
+  if (!r) return null
+  return {
+    id: r.id,
+    amount: r.amount,
+    method: r.method,
+    reference: r.transactionNumber || r.transaction_number || r.accNumber || r.acc_number || null,
+    accName: r.accName || r.acc_name || null,
+    createdAt: r.createdAt || r.created_at,
+  }
+}
+
+const byNewest = (a, b) => new Date(b.created_at) - new Date(a.created_at)
+
+export default function RequestReview() {
+  const { kind, userId, requestId } = useParams()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { t } = useI18n()
+  const toast = useToast()
+  const meta = KIND[kind] || KIND.recharge
+
+  // always refetch on open: the "still pending?" check below must not use a stale cache
+  const { data: user, isLoading, isError, error } = useGetUserDetailQuery(userId, { refetchOnMountOrArgChange: true })
+
+  const [approveRecharge] = useApproveRechargeMutation()
+  const [rejectRecharge] = useRejectRechargeMutation()
+  const [approveWithdraw] = useApproveWithdrawMutation()
+  const [rejectWithdraw] = useRejectWithdrawMutation()
+  const [approveCommission] = useApproveCommissionWithdrawMutation()
+  const [rejectCommission] = useRejectCommissionWithdrawMutation()
+
+  const [busy, setBusy] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
+
+  const { recharges, withdrawals, request, stillPending } = useMemo(() => {
+    if (!user) return { recharges: [], withdrawals: [], request: null, stillPending: false }
+    const recharges = [...(user.rechargeHistory || [])].sort(byNewest).slice(0, 10)
+    const withdrawals = [...(user.withdrawHistory || [])].sort(byNewest).slice(0, 10)
+
+    const pendingList = kind === 'recharge' ? user.pendingRecharge
+      : kind === 'withdraw' ? user.pendingWithdraw
+      : null
+    const found = pendingList?.find(r => String(r.id) === String(requestId))
+    const fromState = state?.request && String(state.request.id) === String(requestId) ? state.request : null
+
+    return {
+      recharges,
+      withdrawals,
+      request: normaliseRequest(found || fromState),
+      // commission withdrawals aren't in the user payload, so trust the queue row we came from
+      stillPending: found ? true : kind === 'commission' && Boolean(fromState),
+    }
+  }, [user, kind, requestId, state])
+
+  const sums = useMemo(() => {
+    const ok = (r) => ['completed', 'approved'].includes(String(r.status).toLowerCase())
+    return {
+      recharged: recharges.filter(ok).reduce((s, r) => s + Number(r.amount), 0),
+      withdrawn: withdrawals.filter(ok).reduce((s, r) => s + Number(r.amount), 0),
+    }
+  }, [recharges, withdrawals])
+
+  async function approve() {
+    setBusy(true)
+    try {
+      if (kind === 'recharge') await approveRecharge(Number(requestId)).unwrap()
+      else if (kind === 'withdraw') await approveWithdraw(Number(requestId)).unwrap()
+      else await approveCommission(Number(requestId)).unwrap()
+      toast.success('Approved', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
+      navigate(meta.back)
+    } catch (err) {
+      toast.error(err, "အတည်ပြုမရသေးပါ")
+      setBusy(false)
+    }
+  }
+
+  async function reject(reason) {
+    try {
+      if (kind === 'recharge') await rejectRecharge({ id: Number(requestId), reason }).unwrap()
+      else if (kind === 'withdraw') await rejectWithdraw({ id: Number(requestId), reason }).unwrap()
+      else await rejectCommission({ id: Number(requestId), reason }).unwrap()
+      toast.success('Rejected', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
+      navigate(meta.back)
+    } catch (err) {
+      toast.error(err, "ပယ်ဖျက်မရသေးပါ")
+      throw err
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-4 max-w-5xl">
+        <div className="skeleton h-24" />
+        <div className="skeleton h-28" />
+        <div className="grid grid-cols-2 gap-4"><div className="skeleton h-72" /><div className="skeleton h-72" /></div>
+      </div>
+    )
+  }
+
+  if (isError || !user) {
+    return (
+      <div className="rounded-xl border border-coral/25 bg-coral/5 p-10 text-center max-w-xl">
+        <p className="text-[13px] text-coral">ကစားသူအချက်အလက် ဖတ်မရသေးပါ</p>
+        <p className="text-[12px] text-text-faint mt-1">{error?.data?.detail || "တောင်းဆိုချက်စာရင်းမှ ပြန်ဖွင့်ပြီး စမ်းပေးပါ။"}</p>
+        <button onClick={() => navigate(meta.back)} className="mt-4 text-[12.5px] text-text-dim hover:text-text">← နောက်သို့</button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-5 max-w-5xl">
+      <button
+        onClick={() => navigate(meta.back)}
+        className="flex items-center gap-1.5 text-[12.5px] text-text-dim hover:text-text w-fit transition-colors"
+      >
+        <ArrowLeft size={14} /> {kind === 'recharge' ? t('recharge_requests') : t('withdraw_requests')}
+      </button>
+
+      {/* who is asking */}
+      <div className="rounded-xl bg-panel border border-line p-5 flex items-center gap-5 flex-wrap">
+        <div className="w-12 h-12 rounded-full bg-jade/15 flex items-center justify-center font-display font-semibold text-jade text-[17px] shrink-0">
+          {user.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
+        </div>
+        <div className="flex-1 min-w-[200px]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="font-display font-semibold text-[18px]">{user.name}</h2>
+            {user.isFrozen && <span className="text-[11px] px-2 py-0.5 rounded-full bg-coral/15 text-coral">{t('frozen')}</span>}
+            {user.isAgent && <span className="text-[11px] px-2 py-0.5 rounded-full bg-jade/15 text-jade">ကိုယ်စားလှယ်</span>}
+          </div>
+          <p className="text-[12px] text-text-faint font-mono mt-0.5">#{user.id} · {user.phone}</p>
+        </div>
+        <Stat label={t('balance')} value={mmk(user.balance)} />
+        <Stat label={t('commission')} value={mmk(user.commissionBalance)} tone="text-jade" />
+        <Link
+          to={`/users/${user.id}`}
+          className="flex items-center gap-1.5 text-[12px] text-text-dim hover:text-gold transition-colors"
+        >
+          ကစားသူအသေးစိတ် <ExternalLink size={12} />
+        </Link>
+      </div>
+
+      {/* the request itself */}
+      {request ? (
+        <div className={`rounded-xl border p-5 flex items-center gap-6 flex-wrap ${stillPending ? 'border-gold/30 bg-gold/5' : 'border-line bg-panel'}`}>
+          <div className="min-w-[160px]">
+            <div className="text-[11.5px] text-text-dim mb-1">{meta.label} တောင်းဆိုချက်</div>
+            <div className={`font-display font-semibold text-[26px] tnum ${meta.accent}`}>{mmk(request.amount)}</div>
+          </div>
+          <Detail label="ငွေလွှဲနည်း" value={request.method} />
+          <Detail label="မှတ်တမ်းအမှတ်" value={request.reference || '—'} mono />
+          {request.accName && <Detail label="အကောင့်အမည်" value={request.accName} />}
+          <Detail label="တောင်းဆိုထား" value={request.createdAt ? `${dateTime(request.createdAt)} (${timeAgo(request.createdAt)})` : '—'} />
+          <div className="flex-1" />
+          {stillPending ? (
+            busy ? (
+              <LoaderCircle size={16} className="animate-spin text-text-faint" />
+            ) : (
+              <div className="flex gap-2">
+                <button
+                  onClick={approve}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-jade text-ink text-[13px] font-medium hover:bg-jade/90 transition-colors"
+                >
+                  <Check size={14} /> {t('approve')}
+                </button>
+                <button
+                  onClick={() => setRejecting(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-coral/15 text-coral text-[13px] font-medium hover:bg-coral/25 transition-colors"
+                >
+                  <X size={14} /> {t('reject')}
+                </button>
+              </div>
+            )
+          ) : (
+            <div className="flex items-center gap-1.5 text-[12.5px] text-text-dim">
+              <AlertCircle size={14} className="text-text-faint" /> ဆောင်ရွက်ပြီးသားဖြစ်ပါသည်
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-xl border border-line bg-panel p-5 flex items-center gap-2 text-[12.5px] text-text-dim">
+          <AlertCircle size={14} className="text-text-faint" />
+          ဒီတောင်းဆိုချက်ကို အတည်ပြု / ပယ်ဖျက်ပြီးပါပြီ။ ကစားသူ၏ မှတ်တမ်းကို အောက်မှာ ကြည့်နိုင်ပါသည်။
+        </div>
+      )}
+
+      {/* last 10 of each, always both */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <HistoryPanel
+          title={t('recent_recharges')}
+          total={sums.recharged}
+          totalLabel="ဒီစာရင်းတွင် အတည်ပြုထားမှု"
+          items={recharges}
+          accent="text-jade"
+          highlightId={kind === 'recharge' ? requestId : null}
+        />
+        <HistoryPanel
+          title={t('recent_withdrawals')}
+          total={sums.withdrawn}
+          totalLabel="ဒီစာရင်းတွင် အတည်ပြုထားမှု"
+          items={withdrawals}
+          accent="text-gold"
+          highlightId={kind === 'withdraw' ? requestId : null}
+        />
+      </div>
+
+      {rejecting && (
+        <ConfirmDialog
+          title="ဒီတောင်းဆိုချက်ကို ပယ်ဖျက်မလား။"
+          body={`${user.name} · ${mmk(request?.amount ?? 0)}`}
+          confirmLabel={t('reject')}
+          withReason
+          onConfirm={reject}
+          onClose={() => setRejecting(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function Stat({ label, value, tone = '' }) {
+  return (
+    <div>
+      <div className="text-[11.5px] text-text-dim mb-1">{label}</div>
+      <div className={`font-display font-semibold text-[19px] tnum ${tone}`}>{value}</div>
+    </div>
+  )
+}
+
+function Detail({ label, value, mono }) {
+  return (
+    <div>
+      <div className="text-[11.5px] text-text-dim mb-1">{label}</div>
+      <div className={`text-[13px] ${mono ? 'font-mono text-[12px]' : ''}`}>{value}</div>
+    </div>
+  )
+}
+
+function HistoryPanel({ title, total, totalLabel, items, accent, highlightId }) {
+  return (
+    <div className="rounded-xl bg-panel border border-line overflow-hidden">
+      <div className="flex items-baseline justify-between px-4 py-3 border-b border-line">
+        <h3 className="font-display font-semibold text-[15px]">{title}</h3>
+        <span className="text-[11.5px] text-text-faint">
+          <span className={`tnum font-medium ${accent}`}>{mmk(total)}</span> {totalLabel}
+        </span>
+      </div>
+      {!items.length ? (
+        <p className="text-[12.5px] text-text-faint py-10 text-center">မှတ်တမ်း မရှိသေးပါ</p>
+      ) : (
+        <div className="flex flex-col divide-y divide-line">
+          {items.map(r => (
+            <div
+              key={r.id}
+              className={`flex items-center gap-3 py-2.5 px-4 ${String(r.id) === String(highlightId) ? 'bg-gold/10' : ''}`}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] truncate">{r.method}</div>
+                <div className="text-[11.5px] text-text-faint">{dateTime(r.created_at)}</div>
+              </div>
+              <span className={`tnum text-[13px] font-medium ${accent}`}>{mmk(r.amount)}</span>
+              <StatusPill status={r.status} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+

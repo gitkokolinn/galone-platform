@@ -1,0 +1,95 @@
+'use strict'
+
+import { getTranslation } from '../../plugins/translations.js'
+import { fetchUserBonuses, fetchUnclaimedBonusCount } from '../../plugins/helpers.js'
+export async function getUserBonuses(request, reply) {
+  const fastify = request.server
+  const { user_id } = request.params
+  const limit = Number(request.query.limit) || 20
+  if (!fastify.requireSelf(request, reply, user_id)) return
+
+  const [bonuses, unclaimed] = await Promise.all([
+    fetchUserBonuses(fastify.mysql, user_id, limit),
+    fetchUnclaimedBonusCount(fastify.mysql, user_id)
+  ])
+  return { bonuses, unclaimed_count: unclaimed, total: bonuses.length }
+}
+
+// POST /bonus/claim/:bonus_id
+// Atomic claim: the UPDATE ... WHERE status = 'pending' + rowcount check is what prevents
+// a double-claim race if the same bonus_id is hit twice in quick succession.
+export async function claimBonus(request, reply) {
+  const fastify = request.server
+  const { bonus_id } = request.params
+  const userId = request.currentUser.user_id
+
+  const conn = await fastify.mysql.getConnection()
+  let amount, description, lang, newBalance
+  try {
+    await conn.beginTransaction()
+
+    const [rows] = await conn.query(`
+      SELECT b.id, b.user_id, b.amount, b.description, b.status, u.language
+      FROM bonuses b JOIN users u ON b.user_id = u.user_id
+      WHERE b.id = ? AND b.user_id = ?
+    `, [bonus_id, userId])
+    const bonus = rows[0]
+    if (!bonus) {
+      await conn.rollback()
+      return reply.code(404).send({ detail: getTranslation('ch', 'bonus_not_found') })
+    }
+    lang = bonus.language || 'ch'
+    if (bonus.status !== 'pending') {
+      await conn.rollback()
+      return reply.code(400).send({ detail: getTranslation(lang, 'bonus_already_claimed') })
+    }
+
+    amount = Number(bonus.amount)
+    description = bonus.description
+
+    const [updateResult] = await conn.query(
+      `UPDATE bonuses SET status = 'claimed', claimed_at = NOW() WHERE id = ? AND status = 'pending'`,
+      [bonus_id]
+    )
+    if (updateResult.affectedRows === 0) {
+      await conn.rollback()
+      return reply.code(409).send({ detail: getTranslation(lang, 'bonus_already_claimed') })
+    }
+
+    await conn.query(
+      `UPDATE users SET balance = balance + ?, verified_recharge_amount = verified_recharge_amount + ? WHERE user_id = ?`,
+      [amount, amount, userId]
+    )
+    const [[balRow]] = await conn.query('SELECT balance FROM users WHERE user_id = ?', [userId])
+    newBalance = Number(balRow.balance)
+
+    await conn.query(`
+      INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
+      VALUES (?, 'bonus', ?, ?, NOW(), 0)
+    `, [
+      userId,
+      `✅ 奖金 ${amount.toLocaleString()} MMK 领取成功！（${description}）`,
+      `✅ ဘောနပ်စ် ${amount.toLocaleString()} MMK ကို အောင်မြင်စွာ ထုတ်ယူပြီးပါပြီ။ (${description})`
+    ])
+
+    await conn.commit()
+  } catch (err) {
+    await conn.rollback()
+    fastify.log.error(err, `Error claiming bonus ${bonus_id}`)
+    return reply.code(500).send({ detail: err.message })
+  } finally {
+    conn.release()
+  }
+
+  fastify.broadcastToUser(userId, {
+    type: 'bonus_claimed', bonus_id: Number(bonus_id), amount, new_balance: newBalance,
+    description, timestamp: new Date().toISOString()
+  })
+
+  fastify.log.info(`User ${userId} claimed bonus #${bonus_id} of ${amount} MMK`)
+  return {
+    status: 'success', message: getTranslation(lang, 'bonus_claimed'),
+    bonus_id: Number(bonus_id), amount, new_balance: newBalance
+  }
+}
+

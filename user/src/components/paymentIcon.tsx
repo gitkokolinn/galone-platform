@@ -1,0 +1,3 @@
+export default function PaymentIcon({direction='both',className='h-5 w-5'}:{direction?:'in'|'out'|'both';className?:string}){
+ return <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="18" height="13" rx="3" fill="currentColor" fillOpacity=".1"/><path d="M5 10h1m10 5h1"/><circle cx="11" cy="12.5" r="2.4"/>{direction==='both'?<path d="m18 2 3 2-3 2m3 16-3-2 3-2"/>:<><circle cx="19" cy="5" r="4" fill="var(--bg-primary,#111)"/><path d={direction==='in'?'M17 5h4m-2-2v4':'M17 5h4'}/></>}</svg>;
+}

@@ -1,0 +1,15 @@
+
+data/
+restore/
+backups/
+app.env*
+.env*
+.preview-runtime.env
+node_modules/
+dist*/
+exports/
+testing-results/
+*.tar.gz
+*.log
+*.pem
+*.key

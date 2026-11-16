@@ -1,0 +1,29 @@
+:root { --test-notice-height: 36px; }
+html,body { margin: 0; min-width: 320px; }
+.testing-notice { position: fixed; inset: 0 0 auto; height: var(--test-notice-height); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 4px 12px; color: white; background: #78350f; text-align: center; font: 13px/1.5 system-ui, sans-serif; }
+#root { padding-top: var(--test-notice-height); }
+.admin-shell { min-height: calc(100dvh - var(--test-notice-height)); }
+.admin-sidebar { height: calc(100dvh - var(--test-notice-height)); top: var(--test-notice-height); }
+.admin-topbar { top: var(--test-notice-height); }
+.admin-menu-toggle { display: none; }
+.admin-content { min-width: 0; }
+.admin-content table { min-width: 640px; }
+.admin-content :is(div,section):has(> table) { overflow-x: auto; max-width: 100%; overscroll-behavior-x: contain; }
+.admin-content select, .admin-content input { min-height: 44px; min-width: 0; font-size: 16px; }
+.admin-content :is(button,a), .admin-sidebar button { min-height: 44px; }
+.admin-content :is(p,h1,h2,h3) { overflow-wrap: anywhere; }
+.admin-content :is(button,a,input,select):focus-visible, .admin-sidebar a:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
+.admin-content section[aria-label='Local test round controls'] button { border: 1px solid #a78038; border-radius: 8px; padding: 8px 12px; }
+.admin-content section[aria-label='Local test round controls'] button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .admin-sidebar { display: none; }
+  .admin-sidebar.is-open { display: flex; position: fixed; left: 0; bottom: 0; z-index: 40; }
+  .admin-nav-backdrop { position: fixed; inset: var(--test-notice-height) 0 0; z-index: 30; background: #000a; }
+  .admin-menu-toggle { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 8px; }
+  .admin-content table { min-width: 640px; }
+  .admin-content :is(div,section):has(> table) { overflow-x: auto; max-width: 100%; overscroll-behavior-x: contain; }
+  .admin-content .grid-cols-4 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-content .grid-cols-3 { grid-template-columns: 1fr; }
+}
+
+:root { --test-notice-height: 0px; }

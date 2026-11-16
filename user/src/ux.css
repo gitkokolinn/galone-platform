@@ -1,0 +1,30 @@
+/* Testing-frame accommodation only. Visual styling comes from the original components/index.css. */
+:root { --test-notice-height: 44px; color-scheme: dark; }
+body { margin: 0; }
+.testing-notice { position: fixed; inset: 0 0 auto; height: var(--test-notice-height); z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 4px 12px; background: #78350f; color: #fff; text-align: center; font: 13px/1.5 system-ui, sans-serif; }
+#root { min-height: calc(100dvh - var(--test-notice-height)); margin-top: var(--test-notice-height); }
+.legacy-shell { top: var(--test-notice-height); }
+.legacy-shell > div { height: 100%; }
+.legacy-auth { height: calc(100dvh - var(--test-notice-height)); }
+.legacy-auth-language { top: calc(var(--test-notice-height) + 1rem); }
+@media (min-width: 640px) { :root { --test-notice-height: 36px; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Requested short-phone preview fix: allow scrolling to the original betting button. */
+.legacy-shell > div { min-height: 0; }
+.legacy-shell main { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+@media (max-width: 1023px) {
+  .legacy-shell main > div { min-height: 100%; }
+  .legacy-shell main .h-screen { height: auto; min-height: 0; }
+  .legacy-shell main .bottom-10 { position: relative; bottom: auto; }
+}
+
+.preview-route { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* Full viewport, without the retired top notice. */
+:root { --test-notice-height: 0px; }
+@media(min-width:640px){:root{--test-notice-height:0px}}
+/* Responsive behavior only; the player's colors and visual design are unchanged. */
+html,body{min-width:320px;overscroll-behavior-y:contain}button,a{touch-action:manipulation}input,textarea,select{max-width:100%;scroll-margin-block:90px}.legacy-shell>div{height:var(--app-viewport-height,100dvh)}.legacy-auth{height:var(--app-viewport-height,100dvh);min-height:0}.legacy-auth>div:has(form){min-height:0;overflow-y:auto}.legacy-shell main{overscroll-behavior-y:contain;scroll-padding-block:12px}.legacy-shell img,.preview-route img{max-width:100%}button:disabled{cursor:not-allowed}a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--gold,#d4af37);outline-offset:3px}textarea{overflow-wrap:anywhere}.legacy-shell header{flex-shrink:0}.legacy-shell main:has(input:focus),.legacy-shell main:has(textarea:focus){scroll-padding-bottom:30px}@media(max-width:767px){.legacy-shell input,.legacy-shell textarea,.legacy-auth input,.legacy-auth textarea{font-size:16px!important}.legacy-shell main,.preview-route{padding-bottom:env(safe-area-inset-bottom)}.legacy-auth form{scroll-margin-bottom:20px}.legacy-auth-language{top:max(12px,env(safe-area-inset-top))}.legacy-shell [role=dialog]{max-height:calc(var(--app-viewport-height,100dvh) - 24px);overflow-y:auto}.legacy-shell p,.legacy-shell label{overflow-wrap:anywhere}}

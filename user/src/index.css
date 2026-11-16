@@ -1,0 +1,449 @@
+
+@import "tailwindcss";
+
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Casino Red Colors */
+  --casino-red: #B8942A;
+  --casino-dark-red: #8B0000;
+  --casino-bright-red: #FF0000;
+  --casino-red-glow: rgba(220, 20, 60, 0.3);
+  
+  /* Gold Accents */
+  --gold: #D4AF37;
+  --gold-dim: #B8942A;
+  --gold-subtle: rgba(212, 175, 55, 0.2);
+  
+  /* Dark Casino Background */
+  --bg-primary: #0D0208;
+  --bg-secondary: #1A0F0F;
+  --bg-tertiary: #2A1515;
+  --bg-card: rgba(26, 15, 15, 0.9);
+  
+  /* Casino Green Table */
+  --casino-green: #006B3D;
+  --casino-green-dark: #004D2C;
+  --casino-green-light: rgba(0, 107, 61, 0.9);
+  
+  /* Text Colors */
+  --text-primary: #FFFFFF;
+  --text-secondary: #E8E8E8;
+  --text-dim: #AAAAAA;
+  
+  /* Accent Colors */
+  --success: #00FF00;
+  --danger: #FF0000;
+  --warning: #FFA500;
+  
+  /* Shadows */
+  --red-glow: 0 0 10px rgba(220, 20, 60, 0.4);
+  --gold-glow-subtle: 0 0 8px rgba(212, 175, 55, 0.2);
+
+  /* Motion tokens */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.396 0.141 25.723);
+  --destructive-foreground: oklch(0.637 0.237 25.331);
+  --border: oklch(0.269 0 0);
+  --input: oklch(0.269 0 0);
+  --ring: oklch(0.439 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.269 0 0);
+  --sidebar-ring: oklch(0.439 0 0);
+}
+
+.bg-sec {
+  background-color: #0D0D0F;
+}
+@theme inline {
+  --font-sans: 'Geist', 'Geist Fallback';
+  --font-mono: 'Geist Mono', 'Geist Mono Fallback';
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    height: 100%;
+    overflow: hidden;
+  }
+  body {
+    height: 100%;
+    overflow: hidden;
+    position: fixed;
+    width: 100%;
+    background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 50%, var(--bg-tertiary) 100%);
+  }
+  
+  /* Casino Pattern Background */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: repeating-linear-gradient(45deg, transparent, transparent 35px, rgba(220, 20, 60, 0.03) 35px, rgba(220, 20, 60, 0.03) 70px);
+    pointer-events: none;
+    z-index: 1;
+    transform: translateZ(0);
+    contain: strict;
+  }
+}
+
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  html {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    height: 100%;
+    overflow: hidden;
+    position: fixed;
+    width: 100%;
+  }
+
+  /* Touch UX: no 300ms tap delay, no double-tap zoom */
+  a, button, [role="button"], input, select, textarea, label, summary {
+    touch-action: manipulation;
+  }
+
+  /* Prevent zoom on input */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+@layer utilities {
+  .animate-spin-slow {
+    animation: spin 1s linear infinite;
+  }
+
+  .animate-spin-reverse {
+    animation-direction: reverse;
+  }
+
+  .z-1 {
+    z-index: 1;
+  }
+
+  .z-100 {
+    z-index: 100;
+  }
+
+  .z-1000 {
+    z-index: 1000;
+  }
+
+  .z-10000 {
+    z-index: 10000;
+  }
+
+  .scale-98 {
+    transform: scale(0.98);
+  }
+}
+
+/* Custom animations */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* Custom scrollbar */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #B8942A;
+  border: 1px solid #D4AF37;
+}
+
+/* Safe area */
+@supports (padding: max(0px)) {
+  .header {
+    padding-left: max(15px, env(safe-area-inset-left));
+    padding-right: max(15px, env(safe-area-inset-right));
+  }
+  
+  .controls-panel {
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+  }
+  
+  .place-bet-btn {
+    margin-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
+
+/* ==========================================================================
+   Motion performance layer
+   Goal: every animation runs on the GPU (opacity / transform only) and
+   nothing forces a repaint of large areas while the user scrolls or taps.
+   ========================================================================== */
+
+/* 1. `transition-all` animated width/height/padding/etc. and caused layout every frame.
+      Limit it to the compositor-friendly properties the UI actually changes. */
+.transition-all {
+  /* Tailwind v4 animates scale/translate/rotate through their own properties, not `transform` */
+  transition-property: color, background-color, border-color, opacity, transform, translate, scale, rotate, box-shadow;
+  transition-timing-function: var(--ease-out);
+}
+.transition-transform, .transition-opacity, .transition-colors, .transition {
+  transition-timing-function: var(--ease-out);
+}
+
+/* 2. Touch devices: backdrop-filter re-blurs everything behind the element on every
+      frame (very expensive on phones, worst over the live video). Replace it with a
+      slightly denser solid tint so the look stays the same. */
+@media (hover: none) and (pointer: coarse) {
+  [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .sticky[class*="backdrop-blur"] {
+    background-color: rgba(11, 11, 11, 0.97) !important;
+  }
+  .fixed[class*="backdrop-blur"][class*="bg-black/"] {
+    background-color: rgba(0, 0, 0, 0.88) !important;
+  }
+
+  /* Instant, crisp press feedback instead of a lagging fade */
+  .active\:scale-95:active { transition-duration: 90ms; }
+}
+
+/* 3. Route / page content fade (opacity only, so fixed children are never re-parented) */
+@keyframes routeFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.route-fade {
+  animation: routeFade 180ms var(--ease-out) both;
+}
+
+/* 4. Respect the OS "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* ==========================================================================
+   Readability floor on phones (< 640px). Tiny labels (5-10px) were unreadable,
+   especially Myanmar and Chinese glyphs. Desktop (sm:+) keeps its own sizes.
+   ========================================================================== */
+@media (max-width: 639.98px) {
+  .text-\[0\.35rem\] { font-size: 10px; }
+  .text-\[0\.38rem\] { font-size: 10px; }
+  .text-\[0\.4rem\] { font-size: 10px; }
+  .text-\[0\.42rem\] { font-size: 10px; }
+  .text-\[0\.44rem\] { font-size: 10px; }
+  .text-\[0\.45rem\] { font-size: 10px; }
+  .text-\[0\.46rem\] { font-size: 11px; }
+  .text-\[0\.48rem\] { font-size: 11px; }
+  .text-\[0\.5rem\] { font-size: 11px; }
+  .text-\[0\.52rem\] { font-size: 11px; }
+  .text-\[0\.55rem\] { font-size: 11px; }
+  .text-\[0\.6rem\] { font-size: 11px; }
+  .text-\[0\.60rem\] { font-size: 11px; }
+  .text-\[0\.65rem\] { font-size: 11px; }
+  .text-\[9px\] { font-size: 11px; }
+  .text-\[8px\] { font-size: 10px; }
+  .text-\[10px\] { font-size: 11px; }
+}
+
+/* ==========================================================================
+   Bigger touch area for small buttons without changing their look (44px target)
+   ========================================================================== */
+.hit-area::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.hit-area:not(.absolute):not(.fixed):not(.sticky):not(.relative) { position: relative; }
+
+/* ==========================================================================
+   Skeleton loaders (opacity only: cheap on phones)
+   ========================================================================== */
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 0.7; }
+}
+.skeleton {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 0.5rem;
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+
+
+/* Same readability floor for inline font sizes (stream screens use style={{ fontSize }}) */
+@media (max-width: 639.98px) {
+  [style*="font-size: 0.32rem"],
+  [style*="font-size: 0.34rem"],
+  [style*="font-size: 0.35rem"],
+  [style*="font-size: 0.36rem"],
+  [style*="font-size: 0.38rem"],
+  [style*="font-size: 0.4rem"],
+  [style*="font-size: 0.41rem"],
+  [style*="font-size: 0.45rem"],
+  [style*="font-size: 0.46rem"] { font-size: 10px !important; }
+  [style*="font-size: 0.48rem"],
+  [style*="font-size: 0.5rem"],
+  [style*="font-size: 0.52rem"],
+  [style*="font-size: 0.54rem"],
+  [style*="font-size: 0.55rem"],
+  [style*="font-size: 0.6rem"],
+  [style*="font-size: 0.62rem"],
+  [style*="font-size: 0.65rem"],
+  [style*="font-size: 9px"],
+  [style*="font-size: 10px"] { font-size: 11px !important; }
+}
+/* ── Scrolling announcement ticker ─────────────────────────────── */
+@keyframes tickerScroll {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
+}
+.ticker-bar:hover .ticker-text { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .ticker-bar { white-space: normal; }
+  .ticker-text { animation: none !important; padding-left: 0.75rem; display: block; }
+}
+
+/* Only the Live video surface: neutral sides and a complete portrait iframe. */
+.user-live-video-surface {
+  background: #08090b;
+  container-type: size;
+}
+@supports (width: 1cqh) {
+  .user-live-video-surface > [data-live-player-shell] {
+    width: min(100cqw, 56.25cqh);
+    height: min(100cqh, 177.777778cqw);
+  }
+}

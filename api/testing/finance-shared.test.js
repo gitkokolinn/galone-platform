@@ -1,0 +1,32 @@
+import './guard.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import bcrypt from 'bcrypt';import {getPool} from '../src/lib/db.js';
+const base='http://127.0.0.1:4000/api';
+async function api(path,{method='GET',body,token,staff,status=200,headers={}}={}){const r=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});const d=await r.json();assert.equal(r.status,status,`${path}: ${JSON.stringify(d)}`);return{data:d,response:r}}
+async function login(username=process.env.TEST_FINANCE_STAFF_USERNAME,password=process.env.TEST_FINANCE_STAFF_PASSWORD){const{data,response}=await api('/finance-staff/login',{method:'POST',body:{username,password}});return{...data,cookie:response.headers.get('set-cookie').split(';')[0]}}
+const get=(path,staff)=>api('/finance-staff'+path,{staff}).then(r=>r.data);
+const act=async(staff,type,id,action,body={},status=200)=>{const d=await get(`/requests/${type}/${id}`,staff);return api(`/finance-staff/requests/${type}/${id}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID(),review_token:d.review_token,risk_checked:true,...body},status}).then(r=>r.data)};
+test('original User API and Finance Staff share a local-only test ledger',{timeout:60000},async()=>{
+const db=getPool(),staff=await login(),suffix=Date.now().toString().slice(-9),password='TestFinanceShared#2026';let uid,staff2id;
+try{
+assert.equal((await get('/config',staff)).real_money,false);assert.equal((await get('/summary',staff)).environment,'testing');await api('/finance-staff/summary',{status:401});
+const u=(await api('/auth/register',{method:'POST',body:{username:'fshared_'+suffix,phone:'09'+suffix,password,language:'my'}})).data;uid=u.user_id;const token=u.token;
+const balance=async()=>Number((await db.query('SELECT balance FROM users WHERE user_id=?',[uid]))[0][0].balance);
+const account={user_id:uid,method:'kpay',acc_name:'TEST ONLY NO CASH',acc_number:'09000000000'};
+const deposit=(await api('/recharge',{method:'POST',token,body:{...account,amount:10000,transaction_number:'TEST-FINANCE-'+suffix}})).data.recharge_id;
+assert((await get('/requests/deposit?status=pending&q='+encodeURIComponent('fshared_'+suffix),staff)).data.some(r=>r.id===deposit));assert.equal(await balance(),0);
+const d=await get('/requests/deposit/'+deposit,staff);assert.equal(d.request.transaction_number,'TEST-FINANCE-'+suffix);assert(!('tg_chat_id' in d.request));
+await api(`/finance-staff/requests/deposit/${deposit}/approve`,{method:'POST',staff,headers:{'X-Finance-CSRF':'wrong'},body:{review_token:d.review_token,amount:10000,bank_checked:true},status:403});
+await act(staff,'deposit',deposit,'approve',{amount:5000,bank_checked:true},409);await act(staff,'deposit',deposit,'hold',{reason:'Local test review hold'});await act(staff,'deposit',deposit,'approve',{amount:10000,bank_checked:true},409);await act(staff,'deposit',deposit,'release-hold',{reason:'Local test review complete'});
+const review=await get('/requests/deposit/'+deposit,staff),payload={amount:10000,bank_checked:true,risk_checked:true,review_token:review.review_token};await Promise.all([api(`/finance-staff/requests/deposit/${deposit}/approve`,{method:'POST',staff,body:payload}),api(`/finance-staff/requests/deposit/${deposit}/approve`,{method:'POST',staff,body:payload})]);const credited=await balance();assert(credited>=10000);const [[ledger]]=await db.query("SELECT COUNT(*) AS n FROM transactions WHERE user_id=? AND ref_type='deposit' AND ref_id=? AND type='recharge'",[uid,deposit]);assert.equal(Number(ledger.n),1);const [[req]]=await db.query('SELECT bonus_amount FROM recharge_requests WHERE id=?',[deposit]);assert.equal(credited,10000+Number(req.bonus_amount||0));
+await db.query('UPDATE users SET turnover_done=turnover_required WHERE user_id=?',[uid]);
+const withdraw=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;
+const [second]=await db.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'finance_staff')",['Test staff 2','finance_second_'+suffix,await bcrypt.hash(password,4)]);staff2id=second.insertId;const other=await login('finance_second_'+suffix,password);
+await act(staff,'withdraw',withdraw,'claim');await act(other,'withdraw',withdraw,'claim',{},409);await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix},409);
+await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'hold',{reason:'Review again'});await act(staff,'withdraw',withdraw,'release-hold',{reason:'Checked again'});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix},409);await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix});assert.equal(await balance(),credited-5000);
+const cancelId=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;await act(staff,'withdraw',cancelId,'cancel',{reason_key:'player_request'});assert.equal(await balance(),credited-5000);
+for(const action of ['unfreeze','password','bonus','balance'])await api(`/finance-staff/users/${uid}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID()},status:403});
+const body={operation_id:randomUUID(),template:'review'};await api(`/finance-staff/users/${uid}/notify`,{method:'POST',staff,body});await api(`/finance-staff/users/${uid}/notify`,{method:'POST',staff,body});const profile=await get('/users/'+uid,staff);assert.equal(profile.notifications.length,1);assert(!('password' in profile.user));assert(!('auth_version' in profile.user));
+await api(`/finance-staff/users/${uid}/freeze`,{method:'POST',staff,body:{operation_id:randomUUID(),reason:'Local fixture freeze'}});await api('/auth/me',{token,status:401});
+console.log('Verified original-user requests reach Finance Staff; duplicate protection, holds, claim ownership, verification, refunds, permissions and notifications.');
+}finally{if(uid){for(const table of ['finance_user_notes','notifications','fraud_alerts'])await db.query(`DELETE FROM ${table} WHERE user_id=?`,[uid]);}if(staff2id)await db.query('DELETE FROM staff_accounts WHERE id=?',[staff2id]);await db.end()}
+});

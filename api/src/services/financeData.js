@@ -1,0 +1,74 @@
+import crypto from 'node:crypto';
+import {financeFail} from './financeAuth.js';
+export const TABLES={deposit:'recharge_requests',withdraw:'withdraw_requests'};
+export const actorOf=staff=>'finance#'+staff.id;
+export const idOf=value=>{const id=Number(value);if(!Number.isSafeInteger(id)||id<1)financeFail('အမှတ် မမှန်ပါ။');return id};
+export const textOf=(value,max=1000)=>{if(typeof value!=='string'||!value.trim()||value.trim().length>max)financeFail('အကြောင်းအရာကို သတ်မှတ်ထားသော အရှည်အတွင်း ဖြည့်ပေးပါ။');return value.trim()};
+export function kindOf(value){if(!Object.hasOwn(TABLES,value))financeFail('ငွေသွင်း သို့မဟုတ် ငွေထုတ်ကို ရွေးပေးပါ။');return value}
+export const fingerprint=(type,r)=>crypto.createHash('sha256').update(JSON.stringify([type,String(r.id),String(r.user_id),String(r.amount),r.method,r.acc_name,r.acc_number,r.transaction_number??null,r.pending_edit_amount??null])).digest('hex');
+export const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export async function auditFinance(db,staff,action,type,id,detail={}){await db.query('INSERT INTO finance_audit(staff_id,action,target_type,target_id,detail) VALUES(?,?,?,?,?)',[staff.id,action,type,id,JSON.stringify(detail)])}
+export function pageOf(q={}){const page=Number(q.page||1),limit=Number(q.limit||25);if(!Number.isInteger(page)||page<1||page>10000||!Number.isInteger(limit)||limit<1||limit>100)financeFail('စာမျက်နှာ အမှတ် မမှန်ပါ။');return{page,limit,offset:(page-1)*limit}}
+export function dateOf(s,end=false){if(!s)return null;if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||!Number.isFinite(Date.parse(s+'T00:00:00Z'))||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)financeFail('ရက်စွဲ မမှန်ပါ။');return new Date(Date.parse(s+'T00:00:00+06:30')+(end?86400000:0))}
+const like=q=>'%'+q.replace(/[\\%_]/g,'\\$&')+'%';
+export function requestFilter(type,q={},actor){
+ const w=['1=1'],p=[];
+ if(q.status&&q.status!=='all'){if(!['pending','completed','cancelled'].includes(q.status))financeFail('အခြေအနေ မမှန်ပါ။');w.push('r.status=?');p.push(q.status)}
+ if(q.method&&q.method!=='all'){if(!['kpay','wave'].includes(q.method))financeFail('ငွေလွှဲနည်း မမှန်ပါ။');w.push('r.method=?');p.push(q.method)}
+ const search=String(q.q||'').trim().slice(0,100);if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR r.acc_number LIKE ? OR r.id=?'+(type==='deposit'?' OR r.transaction_number LIKE ?':'')+')');p.push(like(search),like(search),like(search),/^\d+$/.test(search)?Number(search):0);if(type==='deposit')p.push(like(search))}
+ if(q.mine==='true'){w.push(type==='withdraw'?'r.claimed_by=?':'r.processing_by=?');p.push(actor)}
+ if(q.alerts==='true')w.push("(EXISTS(SELECT 1 FROM fraud_alerts f WHERE f.user_id=r.user_id AND f.review_status='open') OR u.is_frozen='true' OR h.on_hold=1)");
+ const from=dateOf(q.from),to=dateOf(q.to,true);if(from&&to&&from>=to)financeFail('စတင်ရက်နှင့် ဆုံးရက်ကို ပြန်စစ်ပေးပါ။');if(from){w.push('r.created_at>=?');p.push(from)}if(to){w.push('r.created_at<?');p.push(to)}
+ return{where:w.join(' AND '),params:p};
+}
+export const pageResult=(data,total,page,limit)=>({data,total:Number(total),page,limit,total_pages:Math.max(1,Math.ceil(Number(total)/limit))});
+export async function staffNames(db){const[rows]=await db.query("SELECT id,name FROM staff_accounts WHERE role IN ('finance_staff','live_staff')");return Object.fromEntries(rows.map(r=>['finance#'+r.id,r.name]))}
+function shapeRequest(type,row,names={}){const n={...row,type,amount:Number(row.amount),balance:Number(row.balance||0),withdraw_hold:Number(row.withdraw_hold||0),open_alerts:Number(row.open_alerts||0),is_frozen:row.is_frozen==='true',on_hold:!!row.on_hold,processing_name:names[row.processing_by]||row.processing_by||null,claimed_name:names[row.claimed_by]||row.claimed_by||null};for(const k of ['original_amount','pending_edit_amount','bonus_amount'])if(k in n)n[k]=n[k]==null?null:Number(n[k]);return n}
+export async function listFinanceRequests(app,type,q={},actor){
+ kindOf(type);const{page,limit,offset}=pageOf(q),f=requestFilter(type,q,actor),table=TABLES[type];
+ const joins=`FROM ${table} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id`;
+ const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total ${joins} WHERE ${f.where}`,[type,...f.params]);
+ const extra=type==='deposit'?'r.transaction_number,r.original_amount,r.pending_edit_amount,r.bonus_amount,r.recipient_phone,r.recipient_name':'r.claimed_by,r.claimed_at,r.amount_verified_at,r.hold_state';
+ const[rows]=await app.mysql.query(`SELECT r.id,r.user_id,r.amount,r.method,r.acc_name,r.acc_number,r.status,r.cancel_reason,r.processing_by,r.processing_at,r.completed_by,r.created_at,r.updated_at,${extra},u.username,u.phone,u.is_frozen,h.on_hold,h.reason AS hold_reason,(SELECT COUNT(*) FROM fraud_alerts f WHERE f.user_id=r.user_id AND f.review_status='open') AS open_alerts ${joins} WHERE ${f.where} ORDER BY r.created_at ${q.status==='pending'?'ASC':'DESC'},r.id ${q.status==='pending'?'ASC':'DESC'} LIMIT ? OFFSET ?`,[type,...f.params,limit,offset]);
+ const names=await staffNames(app.mysql);return pageResult(rows.map(r=>shapeRequest(type,r,names)),total,page,limit);
+}
+export async function financeSummary(app,staff){
+ const start=new Date(Date.parse(new Date(Date.now()+390*60000).toISOString().slice(0,10)+'T00:00:00+06:30'));
+ const totals={};
+ for(const[type,table]of Object.entries(TABLES)){
+  const[[r]]=await app.mysql.query(`SELECT SUM(status='pending') AS pending_count,COALESCE(SUM(IF(status='pending',amount,0)),0) AS pending_amount,SUM(status='completed' AND updated_at>=?) AS today_count,COALESCE(SUM(IF(status='completed' AND updated_at>=?,amount,0)),0) AS today_amount,SUM(status='pending' AND created_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)) AS overdue FROM ${table}`,[start,start]);totals[type]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Number(v||0)]));
+ }
+ const[[r]]=await app.mysql.query("SELECT COUNT(*) AS n FROM fraud_alerts WHERE review_status='open'");const[[mine]]=await app.mysql.query("SELECT COUNT(*) AS n FROM withdraw_requests WHERE status='pending' AND claimed_by=?",[actorOf(staff)]);const[[holds]]=await app.mysql.query('SELECT COUNT(*) AS n FROM finance_request_holds WHERE on_hold=1');
+ return{...totals,open_alerts:Number(r.n),my_withdrawals:Number(mine.n),holds:Number(holds.n),day_start:start,server_time:new Date(),environment:'testing',real_money:false,large_amount:500000,payment:await app.paymentState()};
+}
+export async function riskRows(db,userId){const[rows]=await db.query('SELECT id,user_id,risk_type,reason,flag,evidence,related_refs,related_user_ids,review_status,reviewed_by,reviewed_at,created_at FROM fraud_alerts WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 30',[userId]);return rows}
+export async function requestDetail(app,type,id){
+ kindOf(type);id=idOf(id);const[[r]]=await app.mysql.query(`SELECT r.*,u.username,u.phone,u.balance,u.withdraw_hold,u.vip_level,u.language,u.is_frozen,u.freeze_reason,u.turnover_required,u.turnover_done,u.created_at AS user_created_at,h.on_hold,h.reason AS hold_reason FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id WHERE r.id=?`,[type,id]);
+ if(!r)financeFail('ဒီတောင်းဆိုချက်ကို ရှာမတွေ့ပါ။',404);
+ const[risks,audit,notes,names]=await Promise.all([riskRows(app.mysql,r.user_id),app.mysql.query('SELECT id,action,actor,detail,created_at FROM request_audit WHERE request_type=? AND request_id=? ORDER BY id DESC LIMIT 50',[type,id]),app.mysql.query('SELECT n.id,n.note,n.created_at,s.name AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 20',[r.user_id]),staffNames(app.mysql)]);
+ const[[check]]=type==='withdraw'?await app.mysql.query('SELECT staff_id,verified_at,fingerprint FROM finance_withdraw_checks WHERE request_id=?',[id]):[[null]];
+ const[[receipt]]=type==='withdraw'?await app.mysql.query('SELECT reference,created_at FROM finance_transfer_receipts WHERE request_id=?',[id]):[[null]];
+ const safe=shapeRequest(type,r,names);for(const k of ['tg_chat_id','tg_message_id','tg_base_text','reminder_3_at','reminder_5_at','reminder_10_at'])delete safe[k];
+ return{request:safe,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt,review_fingerprint:fingerprint(type,r),server_time:new Date()};
+}
+export async function listFinanceUsers(app,q={}){
+ const{page,limit,offset}=pageOf(q),w=["u.role='user'"],p=[],search=String(q.q||'').trim().slice(0,100);
+ if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR u.user_id=?)');p.push(like(search),like(search),/^\d+$/.test(search)?Number(search):0)}
+ if(q.frozen==='true')w.push("u.is_frozen='true'");const where=w.join(' AND ');
+ const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total FROM users u WHERE ${where}`,p);
+ const[rows]=await app.mysql.query(`SELECT u.user_id,u.username,u.phone,u.balance,u.withdraw_hold,u.vip_level,u.is_frozen,u.created_at,(SELECT COUNT(*) FROM fraud_alerts f WHERE f.user_id=u.user_id AND f.review_status='open') AS open_alerts FROM users u WHERE ${where} ORDER BY u.user_id DESC LIMIT ? OFFSET ?`,[...p,limit,offset]);return pageResult(rows.map(r=>({...r,balance:Number(r.balance),withdraw_hold:Number(r.withdraw_hold),is_frozen:r.is_frozen==='true',open_alerts:Number(r.open_alerts)})),total,page,limit);
+}
+export async function financeUser(app,id){
+ id=idOf(id);const[[u]]=await app.mysql.query("SELECT user_id,username,phone,language,balance,withdraw_hold,vip_level,is_frozen,freeze_reason,turnover_required,turnover_done,created_at FROM users WHERE user_id=? AND role='user'",[id]);if(!u)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
+ const[deposits,withdrawals,risks,notes,notifications,bets]=await Promise.all([
+  app.mysql.query('SELECT id,amount,method,status,created_at,updated_at FROM recharge_requests WHERE user_id=? ORDER BY id DESC LIMIT 20',[id]),
+  app.mysql.query('SELECT id,amount,method,status,created_at,updated_at FROM withdraw_requests WHERE user_id=? ORDER BY id DESC LIMIT 20',[id]),riskRows(app.mysql,id),
+  app.mysql.query('SELECT n.id,n.note,n.created_at,s.name AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 30',[id]),
+  app.mysql.query("SELECT id,type,myanmar_notification,notification,is_seen,created_at FROM notifications WHERE user_id=? AND type IN ('finance_support','finance_freeze') ORDER BY id DESC LIMIT 20",[id]),
+  app.mysql.query("SELECT 'one' AS kind,id,play_id,amount,status,created_at FROM requestone WHERE user_id=? UNION ALL SELECT 'two',id,play_id,amount,status,created_at FROM requesttwo WHERE user_id=? ORDER BY created_at DESC LIMIT 20",[id,id]),
+ ]);
+ const[[sum]]=await app.mysql.query("SELECT (SELECT COALESCE(SUM(amount),0) FROM recharge_requests WHERE user_id=? AND status='completed') AS deposited,(SELECT COALESCE(SUM(amount),0) FROM withdraw_requests WHERE user_id=? AND status='completed') AS withdrawn",[id,id]);
+ return{user:{...u,balance:Number(u.balance),withdraw_hold:Number(u.withdraw_hold),is_frozen:u.is_frozen==='true',turnover_remaining:Math.max(0,Number(u.turnover_required)-Number(u.turnover_done)),deposited:Number(sum.deposited),withdrawn:Number(sum.withdrawn),online:app.wsConnections?.has(String(id))||false},deposits:deposits[0],withdrawals:withdrawals[0],risks,notes:notes[0],notifications:notifications[0],bets:bets[0]};
+}
+export async function listFinanceRisks(app,q={}){const{page,limit,offset}=pageOf(q),status=q.status||'open';if(!['open','reviewed','dismissed'].includes(status))financeFail('သတိပေးချက်အခြေအနေ မမှန်ပါ။');const[[{total}]]=await app.mysql.query('SELECT COUNT(*) AS total FROM fraud_alerts WHERE review_status=?',[status]);const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE f.review_status=? ORDER BY f.id DESC LIMIT ? OFFSET ?',[status,limit,offset]);return pageResult(rows,total,page,limit)}
+export async function listFinanceAudit(app,q={},staff){const{page,limit,offset}=pageOf(q),w=q.mine==='true'?'WHERE a.staff_id=?':'',p=q.mine==='true'?[staff.id]:[];const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total FROM finance_audit a ${w}`,p);const[rows]=await app.mysql.query(`SELECT a.id,a.action,a.target_type,a.target_id,a.detail,a.created_at,s.name AS staff_name FROM finance_audit a LEFT JOIN staff_accounts s ON s.id=a.staff_id ${w} ORDER BY a.id DESC LIMIT ? OFFSET ?`,[...p,limit,offset]);return pageResult(rows,total,page,limit)}

@@ -1,0 +1,12 @@
+import {readFile,writeFile,readdir,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const root=new URL('../',import.meta.url),dist=new URL('admin/dist-finance-staff/assets/',root);
+const files=await readdir(dist);
+const js=(await readFile(new URL(files.find(f=>f.endsWith('.js')),dist),'utf8')).replaceAll('</script','<\\/script');
+const css=await readFile(new URL(files.find(f=>f.endsWith('.css')),dist),'utf8');
+const hash=text=>createHash('sha256').update(text).digest('base64');
+const csp=`default-src 'none'; script-src 'sha256-${hash(js)}'; style-src 'sha256-${hash(css)}'; img-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'`;
+const html=`<!doctype html><html lang="my"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>GALONE — Staff Demo</title><style>${css}</style></head><body><div id="root"></div><script type="module">${js}</script></body></html>`;
+await mkdir(new URL('exports/',root),{recursive:true});
+await writeFile(new URL('exports/GALONE-Staff-Demo.html',root),html);
+console.log('Exported exports/GALONE-Staff-Demo.html (offline standalone; no API).');
