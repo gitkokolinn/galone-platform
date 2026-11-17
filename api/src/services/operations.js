@@ -25,7 +25,7 @@ export async function runFixed(command,args,options={}){
 export async function archiveRuntime(root,{dump=backupDatabase}={}){
  const directory=resolve(root,'backups','operations',Date.now()+'-'+randomUUID());await mkdir(directory,{recursive:true,mode:0o700});
  const sql=await dump({directory,password:process.env.DB_PASSWORD,port:Number(process.env.DB_PORT||3306)}),items=[sql.slice(root.length+1)];
- for(const name of ['.preview-runtime.env','.application-runtime.env','.application-settings.json','.production-state.json','.bot-state','.testing-media'])try{await access(resolve(root,name));items.push(name)}catch{}
+ for(const name of ['.preview-runtime.env','.application-runtime.env','.application-settings.json','.production-state.json','.cutover-receipt.json','.bot-migration-receipt.json','.capacity-status.json','.bot-state','.testing-media'])try{await access(resolve(root,name));items.push(name)}catch{}
  const file=resolve(directory,'runtime.tar.gz');await runFixed('tar',['-czf',file,'-C',root,'--',...items]);await chmod(file,0o600);return file;
 }
 export async function offsiteArchive(root){

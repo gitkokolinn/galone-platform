@@ -268,8 +268,10 @@ async function fetchPrivateNotifications(conn, userId, limit = 20, lang = 'ch') 
 async function fetchPublicNotifications(conn, limit = 20, lang = 'ch') {
   const [rows] = await conn.query(`
     SELECT id, user_id, message, myanmar_message, created_at
-    FROM public_notifications ORDER BY id DESC LIMIT ?
-  `, [limit])
+    FROM public_notifications
+    WHERE (? IS NULL OR created_at >= ?) ORDER BY id DESC LIMIT ?
+  `, [process.env.NOTIFICATIONS_SINCE ? new Date(process.env.NOTIFICATIONS_SINCE) : null,
+       process.env.NOTIFICATIONS_SINCE ? new Date(process.env.NOTIFICATIONS_SINCE) : null, limit])
   return rows.map(r => ({
     id: r.id, user_id: r.user_id,
     message: lang === 'my' && r.myanmar_message ? r.myanmar_message : r.message,

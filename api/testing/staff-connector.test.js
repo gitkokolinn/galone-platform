@@ -54,4 +54,13 @@ test('wallet detail is staff-only, type/id validated and includes the original m
   const r=response.json().request;assert.equal(r.amount,5000);assert.equal(r.status,'pending');assert.equal(String(r.tg_chat_id),'-102');assert.equal(Number(r.tg_message_id),99);assert.equal('password' in r,false);
  }finally{await db.query('DELETE FROM recharge_requests WHERE id=?',[insert.insertId]);}
 });
+test('production cutover suppresses historical automatic notices while preserving staff access to old requests',async()=>{
+ const prior=process.env.NOTIFICATIONS_SINCE,headers={'x-staff-key':process.env.STAFF_API_KEY};const ids=[];
+ try{
+  for(const days of [-2,2]){const [r]=await db.query("INSERT INTO recharge_requests(user_id,amount,method,acc_name,acc_number,transaction_number,status,created_at) VALUES(1,5000,'kpay','ISOLATED FIXTURE','09000000000',?,'pending',DATE_ADD(UTC_TIMESTAMP(),INTERVAL ? DAY))",['cutover-'+Date.now()+'-'+days,days]);ids.push(r.insertId)}
+  process.env.NOTIFICATIONS_SINCE=new Date().toISOString();
+  const response=await app.inject({url:'/api/staff/requests',headers});assert.equal(response.statusCode,200);const found=response.json().deposits.map(r=>r.id);assert(!found.includes(ids[0]));assert(found.includes(ids[1]));
+  const detail=await app.inject({url:'/api/staff/requests/deposit/'+ids[0],headers});assert.equal(detail.statusCode,200);assert.equal(detail.json().request.status,'pending');
+ }finally{if(prior===undefined)delete process.env.NOTIFICATIONS_SINCE;else process.env.NOTIFICATIONS_SINCE=prior;for(const id of ids)await db.query('DELETE FROM recharge_requests WHERE id=?',[id])}
+});
 test.after(async()=>{if(original===undefined)delete process.env.STAFF_API_KEY;else process.env.STAFF_API_KEY=original;await app.close();await db.end();});
