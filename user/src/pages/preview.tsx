@@ -1,6 +1,8 @@
 import { translate,useLanguage } from '../i18n';
 import { useEffect, useState } from "react";
 import { Outlet, useSearchParams } from "react-router-dom";
+import BackHome from "../components/backHome";
+import {useLocation} from "react-router-dom";
 import HeaderPreview from "../components/headerPreview";
 import { PublicTickerBar } from "../components/tickerBar";
 import { FaTimes } from "react-icons/fa";
@@ -17,6 +19,7 @@ export interface PreviewOutletContext {
 
 export default function Preview() {
   useLanguage();
+  const location = useLocation();
   const [isMuted,setIsMuted]=useState(false);
   const [searchParams] = useSearchParams();
   const [authView, setAuthView] = useState<AuthView>(null);
@@ -70,6 +73,7 @@ export default function Preview() {
           onOpenRegister={openRegister}
         />
 
+        {location.pathname !== "/preview" && <BackHome guest/>}
         <main className="preview-route flex min-h-0 flex-col"><Outlet context={{ openLogin, openRegister } satisfies PreviewOutletContext} /></main>
       </div>
 

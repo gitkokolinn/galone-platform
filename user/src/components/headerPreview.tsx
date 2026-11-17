@@ -194,10 +194,10 @@ import { useLanguage, translate } from '../i18n';
 //           onClick={() => handleMenuItemClick("/preview")}
 //         >
 //           <div className="relative h-10 w-10 sm:h-12 sm:w-12 shrink-0 border-2 border-[var(--gold)] flex items-center justify-center rounded-full overflow-hidden shadow-[0_0_8px_rgba(212,175,55,0.4)]">
-//             <img loading="lazy" decoding="async"
+//             <img data-brand-logo loading="lazy" decoding="async"
 //      src={t("logo_src")}
 //   alt={t("brand_name")}
-//               className="w-full h-full object-cover"
+//               className="w-full h-full object-contain p-1"
 //             />
 //           </div>
 
@@ -641,10 +641,10 @@ border-b border-[var(--gold)]/30 py-2 sm:py-3">
           onClick={() => handleMenuItemClick("/preview")}
         >
           <div className="relative h-10 w-10 sm:h-12 sm:w-12 shrink-0 border-2 border-[var(--gold)] flex items-center justify-center rounded-full overflow-hidden shadow-[0_0_8px_rgba(212,175,55,0.4)]">
-            <img loading="lazy" decoding="async"
+            <img data-brand-logo loading="lazy" decoding="async"
      src={t("logo_src")}
   alt={t("brand_name")}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain p-1"
             />
           </div>
 

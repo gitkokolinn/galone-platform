@@ -1,3 +1,4 @@
+import {openNotifications} from "../../utils/notificationNavigation";
 import BetNotice from '../betNotice';
 import type {BetReceipt} from '../betNotice';
 import {MIN_BET,MAX_BET} from "../../utils/betLimits";
@@ -132,7 +133,7 @@ const BettingTab = ({
   const [isPlacing, setIsPlacing] = useState(false)
   const placing=useRef(false)
   const confirmRef=useDialogFocus(showConfirm,()=>{if(!placing.current)setShowConfirm(false)})
-  const [showImportantAlert, setShowImportantAlert] = useState(hasImportantNotification)
+  const [, setShowImportantAlert] = useState(hasImportantNotification)
   const [showRechargeRestrictionModal, setShowRechargeRestrictionModal] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -419,88 +420,15 @@ const BettingTab = ({
       )}
 
       {/* Important Alert */}
-      {showImportantAlert && latestImportantNotification && (
-        <div className="mb-3">
-          <div className={`rounded-lg p-3 ${
-            latestImportantNotification.mode === "warning" 
-              ? "bg-gradient-to-r from-red-900/60 to-red-900/30 border-2 border-red-500 animate-pulse"
-              : "bg-gradient-to-r from-purple-900/60 to-purple-900/30 border-2 border-purple-500"
-          }`}>
-            <div className="flex items-start gap-2">
-              <div className="flex-shrink-0">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                  latestImportantNotification.mode === "warning" 
-                    ? "bg-red-500/20" 
-                    : "bg-purple-500/20"
-                }`}>
-                  <span className={latestImportantNotification.mode === "warning" ? "text-red-400 text-lg" : "text-purple-400 text-lg"}>
-                    {latestImportantNotification.mode === "warning" ? "⚠️" : "🎁"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex-1">
-                <h4 className={`text-xs font-black uppercase tracking-wider mb-1 ${
-                  latestImportantNotification.mode === "warning" ? "text-red-400" : "text-purple-400"
-                }`}>
-                  {latestImportantNotification.mode === "warning" ? t("important_system_warning") : t("promo_activity_notice")}
-                </h4>
-                <p className="text-xs text-white/80 leading-relaxed">
-                  {importantMessage.length > 100 
-                    ? importantMessage.substring(0, 100) + "..." 
-                    : importantMessage}
-                </p>
-              </div>
-              <button
-                onClick={() => navigate("/notifications")}
-                className={`hit-area flex-shrink-0 text-[10px] font-bold px-3 py-1.5 rounded-lg transition-all duration-200 whitespace-nowrap border ${
-                  latestImportantNotification.mode === "warning"
-                    ? "bg-red-500/20 hover:bg-red-500/30 text-red-400 border-red-500/30"
-                    : "bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 border-purple-500/30"
-                }`}
-              >
-                {t("view_details")} →
-              </button>
-            </div>
-          </div>
-        </div>
+      {hasImportantNotification && latestImportantNotification && (
+        <button type="button" data-notice-summary="important" onClick={()=>openNotifications('private', latestImportantNotification.id)} className="mb-2 flex min-h-14 w-full items-center gap-3 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-left text-white transition-colors hover:bg-amber-400/15">
+          <span aria-hidden="true" className="text-xl text-amber-300">!</span><span className="min-w-0 flex-1"><span className="block text-xs font-bold text-amber-200">{t('important_system_warning')}</span><span className="mt-1 block line-clamp-2 break-words text-xs leading-relaxed text-white/80">{importantMessage}</span></span><span className="text-xs font-bold text-amber-200">{t('view_details')} →</span>
+        </button>
       )}
-
-      {/* Notifications and Bonuses */}
       {(unreadNotificationCount > 0 || unclaimedBonusCount > 0) && (
-        <div className="mb-3 space-y-2">
-          {unreadNotificationCount > 0 && (
-            <div className="bg-gradient-to-r from-blue-900/40 to-blue-900/20 border border-blue-500/50 rounded-lg px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-blue-900/60 transition-all duration-200">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-blue-300">
-                  {/* {t("you_have")}  {t("unread_notifications_suffix")} <span className="text-white font-black text-sm">{unreadNotificationCount}</span> */}
- {getLanguage() == "ch" ? `您有 ${unreadNotificationCount} 条未读通知` : `မဖတ်ရသေးသော အသိပေးချက် ${unreadNotificationCount} ခုရှိနေသည်။`}
-
-                </span>
-              </div>
-              <button 
-                onClick={() => navigate("/notifications")}
-                className="hit-area text-[10px] bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 px-2 py-1 rounded transition"
-              >
-                {t("view")}
-              </button>
-            </div>
-          )}
-          
-          {unclaimedBonusCount > 0 && (
-            <div className="bg-gradient-to-r from-[#D4AF37]/20 to-[#D4AF37]/5 border border-[#D4AF37]/50 rounded-lg px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-[#D4AF37]/30 transition-all duration-200">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#D4AF37]">
-                  {t("you_have")}  {t("unclaimed_bonuses_suffix")}<span className="text-white font-black text-sm">{unclaimedBonusCount}</span> {t("exist")}
-                </span>
-              </div>
-              <button 
-                onClick={() => navigate("/notifications")}
-                className="hit-area text-[10px] bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 text-[#D4AF37] px-2 py-1 rounded transition"
-              >
-                {t("claim")}
-              </button>
-            </div>
-          )}
+        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          {unreadNotificationCount > 0 && <button type="button" data-notice-summary="private" onClick={()=>openNotifications('private', undefined, true)} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--gold)]/25 bg-white/5 p-3 text-left transition-colors hover:bg-white/10"><span aria-hidden="true" className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-[var(--gold)]/10 text-sm font-bold text-[var(--gold)]">{unreadNotificationCount}</span><span className="flex-1 text-xs leading-relaxed text-white/90">{t('ui_new_notification')}<span className="mt-1 block font-bold text-[var(--gold)]">{t('ui_view_new')} →</span></span></button>}
+          {unclaimedBonusCount > 0 && <button type="button" data-notice-summary="bonus" onClick={()=>openNotifications('bonus', undefined, true)} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--gold)]/35 bg-[var(--gold)]/10 p-3 text-left transition-colors hover:bg-[var(--gold)]/15"><span aria-hidden="true" className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-[var(--gold)]/15 text-sm font-bold text-[var(--gold)]">{unclaimedBonusCount}</span><span className="flex-1 text-xs leading-relaxed text-white/90">{t('ui_bonus_available')}<span className="mt-1 block font-bold text-[var(--gold)]">{t('ui_view_bonus')} →</span></span></button>}
         </div>
       )}
 

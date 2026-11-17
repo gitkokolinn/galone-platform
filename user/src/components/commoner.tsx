@@ -2,6 +2,9 @@ import { useLanguage, translate } from '../i18n';
 import { useEffect, useState, useRef, Suspense } from "react";
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
 import Header from "./header";
+import BackHome from "./backHome";
+import NotificationDrawer from "./notificationDrawer";
+import NotificationToast from "./notificationToast";
 import TickerBar from "./tickerBar";
 import PushPrompt from "./pushPrompt";
 import { useGame } from "../hooks/useGame";
@@ -26,17 +29,13 @@ const STATIC_VIEWERS = 5234;
 const Commoner = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const panelOpen = new URLSearchParams(location.search).has("notice");
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [showFreezeModal, setShowFreezeModal] = useState<boolean>(false);
   const [freezeReason, setFreezeReason] = useState<string>("");
   const [language] = useLanguage();
-  const [showRegisterBonusModal, setShowRegisterBonusModal] = useState(false);
-  const [showFirstTimeBonusModal, setShowFirstTimeBonusModal] = useState(false);
-  const [registerBonus, setRegisterBonus] = useState<typeof game.bonuses[0] | null>(null);
-  const [firstTimeBonus, setFirstTimeBonus] = useState<typeof game.bonuses[0] | null>(null);
-  
   const game = useGame();
 
   // Get translation function
@@ -59,27 +58,6 @@ const Commoner = () => {
       setShowFreezeModal(false);
     }
   }, [game.user?.is_frozen, game.user?.freeze_reason]);
-
-  // Check for bonuses
-  useEffect(() => {
-    // Check for register bonus
-    const register = game.bonuses.find(
-      (b) => b.bonus_type === 'register' && b.status === 'pending'
-    );
-    if (register && sessionStorage.getItem(`galone:bonus-dismissed:${register.id}`) !== 'true') {
-      setRegisterBonus(register);
-      setShowRegisterBonusModal(true);
-    }
-    
-    // Check for first_time_bonus
-    const firstTime = game.bonuses.find(
-      (b) => b.bonus_type === 'first_time_bonus' && b.status === 'pending'
-    );
-    if (firstTime && sessionStorage.getItem(`galone:bonus-dismissed:${firstTime.id}`) !== 'true') {
-      setFirstTimeBonus(firstTime);
-      setShowFirstTimeBonusModal(true);
-    }
-  }, [game.bonuses]);
 
   useEffect(() => {
     if (game.isAuthenticated && !bgStarted.current) {
@@ -141,29 +119,6 @@ const Commoner = () => {
     navigate("/preview");
   };
 
-  const handleClaimRegister = async () => {
-    if (!registerBonus) return;
-    try {
-      await game.claimBonus(registerBonus.id);
-      setShowRegisterBonusModal(false);
-      setRegisterBonus(null);
-    } catch (err) {
-      console.error('Failed to claim register bonus:', err);
-    }
-  };
-
-  const handleClaimFirstTime = async () => {
-    if (!firstTimeBonus) return;
-    try {
-      await game.claimBonus(firstTimeBonus.id);
-      setShowFirstTimeBonusModal(false);
-      setFirstTimeBonus(null);
-      // window.location.reload();
-    } catch (err) {
-      console.error('Failed to claim first time bonus:', err);
-    }
-  };
-
   if (!authChecked || game.loading) {
     return (
       <div className="fixed inset-0 bg-black flex items-center justify-center">
@@ -206,325 +161,6 @@ const Commoner = () => {
 
   return (
     <>
-      {/* Register Bonus Modal */}
-      {showRegisterBonusModal && registerBonus && location.pathname!=='/customer-service' && (
-        <div
-          role="dialog" aria-modal="true" aria-label={t("claim_now")} className="fixed inset-0 z-50 flex items-center justify-center px-4"
-          style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(6px)' }}
-        >
-          <div
-            className="relative w-full max-w-sm overflow-hidden rounded-3xl"
-            style={{
-              background: 'linear-gradient(160deg, #1c1500 0%, #0e0b00 60%, #080600 100%)',
-              border: '1px solid rgba(212,175,55,0.35)',
-              boxShadow: '0 0 0 1px rgba(212,175,55,0.08), 0 32px 80px rgba(0,0,0,0.7), 0 0 60px rgba(212,175,55,0.08)',
-            }}
-          >
-            <div
-              className="h-0.5 w-full"
-              style={{
-                background: 'linear-gradient(90deg, transparent, #D4AF37, rgba(212,175,55,0.4), transparent)',
-              }}
-            />
-
-            <div
-              className="absolute inset-0 flex items-center justify-center select-none pointer-events-none"
-              style={{
-                fontSize: '180px',
-                fontWeight: 900,
-                color: 'rgba(212,175,55,0.03)',
-                fontFamily: "'Georgia', serif",
-                lineHeight: 1,
-              }}
-            >
-              ¥
-            </div>
-
-            <div className="relative px-8 pt-8 pb-8 flex flex-col items-center text-center">
-              <div className="relative mb-4">
-                <div
-                  className="w-20 h-20 rounded-full flex items-center justify-center text-4xl"
-                  style={{
-                    background: 'radial-gradient(circle, rgba(212,175,55,0.2) 0%, rgba(212,175,55,0.05) 70%)',
-                    border: '1px solid rgba(212,175,55,0.3)',
-                    boxShadow: '0 0 30px rgba(212,175,55,0.15)',
-                  }}
-                >
-                  🎁
-                </div>
-                <div
-                  className="absolute inset-0 rounded-full animate-ping"
-                  style={{
-                    background: 'transparent',
-                    border: '1px solid rgba(212,175,55,0.25)',
-                    animationDuration: '2s',
-                  }}
-                />
-              </div>
-
-              <h2
-                className="text-2xl font-black mb-1 tracking-wide"
-                style={{ color: '#D4AF37', fontFamily: "'Georgia', serif" }}
-              >
-                {t("new_user_bonus_title")}
-              </h2>
-              <p className="text-xs mb-6" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                {registerBonus.description || t("new_user_bonus_desc")}
-              </p>
-
-              <div
-                className="w-full rounded-2xl py-5 px-6 mb-6 relative overflow-hidden"
-                style={{
-                  background: 'rgba(212,175,55,0.07)',
-                  border: '1px solid rgba(212,175,55,0.2)',
-                }}
-              >
-                <div
-                  className="absolute top-0 left-0 right-0 h-px"
-                  style={{ background: 'linear-gradient(90deg, transparent, rgba(212,175,55,0.4), transparent)' }}
-                />
-                <p className="text-[10px] font-bold tracking-widest uppercase mb-2"
-                  style={{ color: 'rgba(212,175,55,0.45)' }}>
-                  {t("bonus_amount")}
-                </p>
-                <div className="flex items-end justify-center gap-2">
-                  <span
-                    className="text-5xl font-black leading-none"
-                    style={{ color: '#D4AF37', fontFamily: "'Georgia', serif", textShadow: '0 0 40px rgba(212,175,55,0.4)' }}
-                  >
-                    {registerBonus.amount.toLocaleString()}
-                  </span>
-                  <span
-                    className="text-lg font-bold mb-1"
-                    style={{ color: 'rgba(212,175,55,0.5)' }}
-                  >
-                    {translate("currency_short")}
-                  </span>
-                </div>
-              </div>
-
-              <div className="w-full space-y-2 mb-7">
-                {[
-                  { icon: '⚡', text: t("bonus_immediate") },
-                  { icon: '🔒', text: t("bonus_new_user_only") },
-                ].map((item) => (
-                  <div
-                    key={item.text}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2"
-                    style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}
-                  >
-                    <span className="text-sm">{item.icon}</span>
-                    <span className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{item.text}</span>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                onClick={handleClaimRegister}
-                disabled={game.claimingBonusId === registerBonus.id}
-                className="w-full py-4 rounded-2xl font-black text-base tracking-wide transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed relative overflow-hidden"
-                style={{
-                  background: game.claimingBonusId === registerBonus.id
-                    ? 'rgba(212,175,55,0.2)'
-                    : 'linear-gradient(135deg, #D4AF37 0%, #c9a227 50%, #b8942e 100%)',
-                  color: game.claimingBonusId === registerBonus.id ? 'rgba(212,175,55,0.6)' : '#000',
-                  boxShadow: game.claimingBonusId === registerBonus.id
-                    ? 'none'
-                    : '0 4px 24px rgba(212,175,55,0.35), 0 1px 0 rgba(255,255,255,0.15) inset',
-                }}
-              >
-                {game.claimingBonusId !== registerBonus.id && (
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                      background: 'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.15) 50%, transparent 60%)',
-                    }}
-                  />
-                )}
-                <span className="relative">
-                  {game.claimingBonusId === registerBonus.id ? t("claiming") : `🎉 ${t("claim_now")}`}
-                </span>
-              </button>
-
-              <button className="mt-3 min-h-11 w-full rounded-xl border border-white/30 text-sm text-white" onClick={() => { sessionStorage.setItem(`galone:bonus-dismissed:${registerBonus.id}`, 'true'); setShowRegisterBonusModal(false); }}>
-                {language === 'ch' ? translate("ui_claim_later") : 'နောက်မှ ယူမည်'}
-              </button>
-
-              <p className="text-[10px] mt-4" style={{ color: 'rgba(255,255,255,0.15)' }}>
-                {t("terms_accept")}
-              </p>
-            </div>
-
-            <div
-              className="h-0.5 w-full"
-              style={{
-                background: 'linear-gradient(90deg, transparent, rgba(212,175,55,0.2), transparent)',
-              }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* First Time Bonus Modal */}
-      {showFirstTimeBonusModal && firstTimeBonus && location.pathname!=='/customer-service' && (
-        <div
-          role="dialog" aria-modal="true" aria-label={t("claim_now")} className="fixed inset-0 z-50 flex items-center justify-center px-4"
-          style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(6px)' }}
-        >
-          <div
-            className="relative w-full max-w-sm overflow-hidden rounded-3xl"
-            style={{
-              background: 'linear-gradient(160deg, #1c1500 0%, #0e0b00 60%, #080600 100%)',
-              border: '1px solid rgba(212,175,55,0.35)',
-              boxShadow: '0 0 0 1px rgba(212,175,55,0.08), 0 32px 80px rgba(0,0,0,0.7), 0 0 60px rgba(212,175,55,0.08)',
-            }}
-          >
-            <div
-              className="h-0.5 w-full"
-              style={{
-                background: 'linear-gradient(90deg, transparent, #D4AF37, rgba(212,175,55,0.4), transparent)',
-              }}
-            />
-
-            <div
-              className="absolute inset-0 flex items-center justify-center select-none pointer-events-none"
-              style={{
-                fontSize: '180px',
-                fontWeight: 900,
-                color: 'rgba(212,175,55,0.03)',
-                fontFamily: "'Georgia', serif",
-                lineHeight: 1,
-              }}
-            >
-              🎯
-            </div>
-
-            <div className="relative px-8 pt-8 pb-8 flex flex-col items-center text-center">
-              <div className="relative mb-4">
-                <div
-                  className="w-20 h-20 rounded-full flex items-center justify-center text-4xl"
-                  style={{
-                    background: 'radial-gradient(circle, rgba(212,175,55,0.2) 0%, rgba(212,175,55,0.05) 70%)',
-                    border: '1px solid rgba(212,175,55,0.3)',
-                    boxShadow: '0 0 30px rgba(212,175,55,0.15)',
-                  }}
-                >
-                  🏆
-                </div>
-                <div
-                  className="absolute inset-0 rounded-full animate-ping"
-                  style={{
-                    background: 'transparent',
-                    border: '1px solid rgba(212,175,55,0.25)',
-                    animationDuration: '2s',
-                  }}
-                />
-              </div>
-
-              <h2
-                className="text-2xl font-black mb-1 tracking-wide"
-                style={{ color: '#D4AF37', fontFamily: "'Georgia', serif" }}
-              >
-                {t("first_deposit_bonus_title")}
-              </h2>
-              <p className="text-xs mb-6" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                {firstTimeBonus.description || t("first_deposit_bonus_desc")}
-              </p>
-
-              <div
-                className="w-full rounded-2xl py-5 px-6 mb-6 relative overflow-hidden"
-                style={{
-                  background: 'rgba(212,175,55,0.07)',
-                  border: '1px solid rgba(212,175,55,0.2)',
-                }}
-              >
-                <div
-                  className="absolute top-0 left-0 right-0 h-px"
-                  style={{ background: 'linear-gradient(90deg, transparent, rgba(212,175,55,0.4), transparent)' }}
-                />
-                <p className="text-[10px] font-bold tracking-widest uppercase mb-2"
-                  style={{ color: 'rgba(212,175,55,0.45)' }}>
-                  {t("bonus_amount")}
-                </p>
-                <div className="flex items-end justify-center gap-2">
-                  <span
-                    className="text-5xl font-black leading-none"
-                    style={{ color: '#D4AF37', fontFamily: "'Georgia', serif", textShadow: '0 0 40px rgba(212,175,55,0.4)' }}
-                  >
-                    {firstTimeBonus.amount.toLocaleString()}
-                  </span>
-                  <span
-                    className="text-lg font-bold mb-1"
-                    style={{ color: 'rgba(212,175,55,0.5)' }}
-                  >
-                    {translate("currency_short")}
-                  </span>
-                </div>
-              </div>
-
-              <div className="w-full space-y-2 mb-7">
-                {[
-                  { icon: '⚡', text: t("bonus_immediate") },
-                  { icon: '🎯', text: t("first_deposit_only") },
-                  { icon: '💎', text: t("bonus_stackable") },
-                ].map((item) => (
-                  <div
-                    key={item.text}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2"
-                    style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}
-                  >
-                    <span className="text-sm">{item.icon}</span>
-                    <span className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{item.text}</span>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                onClick={handleClaimFirstTime}
-                disabled={game.claimingBonusId === firstTimeBonus.id}
-                className="w-full py-4 rounded-2xl font-black text-base tracking-wide transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed relative overflow-hidden"
-                style={{
-                  background: game.claimingBonusId === firstTimeBonus.id
-                    ? 'rgba(212,175,55,0.2)'
-                    : 'linear-gradient(135deg, #D4AF37 0%, #c9a227 50%, #b8942e 100%)',
-                  color: game.claimingBonusId === firstTimeBonus.id ? 'rgba(212,175,55,0.6)' : '#000',
-                  boxShadow: game.claimingBonusId === firstTimeBonus.id
-                    ? 'none'
-                    : '0 4px 24px rgba(212,175,55,0.35), 0 1px 0 rgba(255,255,255,0.15) inset',
-                }}
-              >
-                {game.claimingBonusId !== firstTimeBonus.id && (
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                      background: 'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.15) 50%, transparent 60%)',
-                    }}
-                  />
-                )}
-                <span className="relative">
-                  {game.claimingBonusId === firstTimeBonus.id ? t("claiming") : `🎉 ${t("claim_first_deposit")}`}
-                </span>
-              </button>
-
-              <button className="mt-3 min-h-11 w-full rounded-xl border border-white/30 text-sm text-white" onClick={() => { sessionStorage.setItem(`galone:bonus-dismissed:${firstTimeBonus.id}`, 'true'); setShowFirstTimeBonusModal(false); }}>
-                {language === 'ch' ? translate("ui_claim_later") : 'နောက်မှ ယူမည်'}
-              </button>
-
-              <p className="text-[10px] mt-4" style={{ color: 'rgba(255,255,255,0.15)' }}>
-                {t("first_deposit_terms")}
-              </p>
-            </div>
-
-            <div
-              className="h-0.5 w-full"
-              style={{
-                background: 'linear-gradient(90deg, transparent, rgba(212,175,55,0.2), transparent)',
-              }}
-            />
-          </div>
-        </div>
-      )}
-  
       {/* Freeze Modal */}
       {showFreezeModal && location.pathname!=='/customer-service' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -616,7 +252,7 @@ const Commoner = () => {
       <PushPrompt enabled={game.isAuthenticated && !!game.user && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} />
 
       {/* Main content with blur when frozen */}
-      <div className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
+      <div inert={panelOpen} aria-hidden={panelOpen || undefined} className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
         <div className="relative z-10 h-screen flex flex-col overflow-hidden bg-gradient-to-br from-[var(--bg-primary)] via-[var(--bg-secondary)] to-[var(--bg-tertiary)]">
           <TickerBar ticker={game.ticker} />
           <Header
@@ -624,6 +260,7 @@ const Commoner = () => {
             setIsMuted={setIsMuted}
             game={game}
           />
+          {location.pathname !== "/" && <BackHome/>}
           <Suspense fallback={<div className="flex-1" />}>
           <main id="main-content" key={location.pathname} className="route-fade flex-1 min-h-0 flex flex-col" tabIndex={-1}>
           <Outlet context={{
@@ -640,6 +277,8 @@ const Commoner = () => {
           </Suspense>
         </div>
       </div>
+      {panelOpen && <NotificationDrawer game={game}/>}
+      <NotificationToast userId={game.user?.user_id} panelOpen={panelOpen}/>
     </>
   );
 };

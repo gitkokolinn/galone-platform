@@ -863,7 +863,7 @@
   "notification_save_failed": "暂时无法标记为已读，请重试。",
   "notification_claim_failed": "暂时无法确认领取结果，请先刷新余额和奖励状态。",
   "notification_refreshing": "正在刷新消息…",
-  "notification_intro": "进入此页不会自动标记已读，已读消息也会保持清晰可读。",
+  "notification_intro": "点击通知查看详情，展开后会标记为已读。奖励需单独领取。",
   "notification_filter": "消息筛选",
   "notification_all": "全部",
   "notification_mark_all": "本组全部标为已读",
@@ -1055,5 +1055,18 @@
   "deposit_recipient_loading": "正在获取收款账号…",
   "deposit_recipient_unavailable": "暂时无法获取收款账号，请重试或联系客服。",
   "deposit_recipient_retry": "重新获取收款账号",
-  "deposit_recipient_expired": "收款账号已过期。尚未转账请重新获取，已转账请联系客服。"
+  "deposit_recipient_expired": "收款账号已过期。尚未转账请重新获取，已转账请联系客服。",
+  "ui_back_home": "返回首页",
+  "ui_back_to_game": "返回原页面",
+  "ui_new_notification": "您有新通知",
+  "ui_view_new": "查看未读通知",
+  "ui_bonus_available": "您有可领取的奖励",
+  "ui_view_bonus": "查看奖励",
+  "ui_claim_bonus": "领取奖励",
+  "ui_bonus_claim_note": "请核对奖励金额和说明。领取成功后将加入账户余额。",
+  "ui_hide_details": "收起详情",
+  "ui_payment_history": "近期申请记录",
+  "ui_payment_history_note": "以下按申请编号显示最新状态，请核对编号和金额。",
+  "ui_no_payment_history": "暂无申请记录。",
+  "ui_notification_unavailable": "暂时无法打开该通知，请刷新列表后重试。"
 }

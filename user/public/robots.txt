@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /owner-testing
+Disallow: /live-staff
+Disallow: /finance-staff
+Disallow: /support-staff
+Disallow: /api/
+Disallow: /profile
+Disallow: /notifications
+Disallow: /recharge
+Disallow: /withdraw
+Disallow: /change-password
+Sitemap: https://galonegalone.com/sitemap.xml

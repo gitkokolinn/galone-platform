@@ -569,6 +569,16 @@ const useGameInternal = () => {
   const [unclaimedBonusCount, setUnclaimedBonusCount] = useState<number>(0);
   const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
   const [systemNotificationsUnreadCount, setSystemNotificationsUnreadCount] = useState<number>(0);
+  const receivedIds=useRef({private:new Set<number>(),system:new Set<number>(),bonus:new Set<number>()});
+  useEffect(()=>{receivedIds.current={private:new Set(),system:new Set(),bonus:new Set()}},[user?.user_id]);
+  useEffect(()=>{for(const row of privateNotifications)receivedIds.current.private.add(Number(row.id))},[privateNotifications]);
+  useEffect(()=>{for(const row of systemNotifications)receivedIds.current.system.add(Number(row.id))},[systemNotifications]);
+  useEffect(()=>{for(const row of bonuses)receivedIds.current.bonus.add(Number(row.id))},[bonuses]);
+  const receiveOnce=(kind:'private'|'system'|'bonus',id:unknown)=>{
+    const value=Number(id);if(!Number.isSafeInteger(value)||value<=0)return false;
+    const set=receivedIds.current[kind];if(set.has(value))return false;set.add(value);
+    if(set.size>2000)set.delete(set.values().next().value!);return true;
+  };
   const [claimingBonusId, setClaimingBonusId] = useState<number | null>(null);
   const [pendingCommissionWithdrawals, setPendingCommissionWithdrawals] = useState<PendingCommissionWithdrawItem[]>([]);
   const [commissionWithdrawHistory, setCommissionWithdrawHistory] = useState<CommissionWithdrawHistoryItem[]>([]);
@@ -1147,8 +1157,10 @@ const useGameInternal = () => {
         }
         break;
       case 'private_notification': {
+        if (!Number.isSafeInteger(Number(message.id)) || Number(message.id)<=0) {void refreshPrivateNotifications();break;}
+        if (!receiveOnce('private',message.id)) break;
         const newNotif: PrivateNotification = {
-          id: message.id,
+          id: Number(message.id),
           user_id: userRef.current?.user_id || message.user_id || '',
           message: message.message,
           read: false,
@@ -1158,11 +1170,8 @@ const useGameInternal = () => {
           mode: message.mode || 'info'
         };
         setPrivateNotifications(prev => [newNotif, ...prev].slice(0, 50));
-        setUnreadNotificationCount(prev => {
-          const newCount = prev + 1;
-          window.dispatchEvent(new CustomEvent('new_notification', { detail: { count: newCount } }));
-          return newCount;
-        });
+        setUnreadNotificationCount(prev => prev + 1);
+        window.dispatchEvent(new CustomEvent('galone:notice-received',{detail:{id:newNotif.id,kind:'private',message:newNotif.message,myanmar_message:newNotif.myanmar_message}}));
         break;
       }
       case 'private_notifications_history':
@@ -1175,8 +1184,10 @@ const useGameInternal = () => {
         refreshPrivateNotifications();
         break;
       case 'system_notification': {
+        if (message.user_id != null && String(message.user_id)!==String(userRef.current?.user_id)) break;
+        if (!receiveOnce('system',message.id)) break;
         const newSysNotif: SystemNotification = {
-          id: message.id,
+          id: Number(message.id),
           user_id: message.user_id ?? null,
           title: message.title,
           message: message.message,
@@ -1191,6 +1202,7 @@ const useGameInternal = () => {
           return [newSysNotif, ...prev].slice(0, 50);
         });
         setSystemNotificationsUnreadCount(prev => prev + 1);
+        window.dispatchEvent(new CustomEvent('galone:notice-received',{detail:{id:newSysNotif.id,kind:'system',message:newSysNotif.message}}));
         break;
       }
       case 'system_notifications_list':
@@ -1203,6 +1215,7 @@ const useGameInternal = () => {
         setUnclaimedBonusCount(message.count ?? 0);
         break;
       case 'new_bonus': {
+        if (!receiveOnce('bonus',message.bonus_id)) break;
         const newBonus: Bonus = {
           id: message.bonus_id,
           amount: message.amount,
@@ -1411,6 +1424,12 @@ const useGameInternal = () => {
     } catch (err) { console.error('Failed to refresh private notifications:', err); return false; }
   };
 
+  const loadNotification=async(kind:'private'|'system',id:number)=>{
+    const {data}=await axios.get(`${API_BASE_URL_PORT}/notifications/item/${kind}/${id}`);
+    if(kind==='private')setPrivateNotifications(rows=>[data.notification,...rows.filter(n=>Number(n.id)!==id)]);
+    else setSystemNotifications(rows=>[data.notification,...rows.filter(n=>Number(n.id)!==id)]);
+  };
+
   const markPrivateNotificationSeen=async(id:number)=>{
     const row=privateNotifications.find(n=>n.id===id);if(!row||row.read)return;
     await api.markPrivateNotificationSeen(id);
@@ -1435,14 +1454,14 @@ const useGameInternal = () => {
 
   const refreshPendingWithdrawals = async () => {
     if (!userRef.current) return;
-    try { setPendingWithdrawals((await api.getPendingWithdrawals(userRef.current.user_id)).pending_withdrawals); }
-    catch (err) { console.error('Failed to refresh pending withdrawals:', err); }
+    try { setPendingWithdrawals((await api.getPendingWithdrawals(userRef.current.user_id)).pending_withdrawals); return true; }
+    catch (err) { console.error('Failed to refresh pending withdrawals:', err); return false; }
   };
 
   const refreshWithdrawHistory = async (limit = 20) => {
     if (!userRef.current) return;
-    try { setWithdrawHistory((await api.getWithdrawHistory(userRef.current.user_id, limit)).history); }
-    catch (err) { console.error('Failed to refresh withdraw history:', err); }
+    try { setWithdrawHistory((await api.getWithdrawHistory(userRef.current.user_id, limit)).history); return true; }
+    catch (err) { console.error('Failed to refresh withdraw history:', err); return false; }
   };
 
   const refreshWithdrawData = async (userId?: string) => {
@@ -1464,14 +1483,14 @@ const useGameInternal = () => {
 
   const refreshPendingRecharges = async () => {
     if (!userRef.current) return;
-    try { setPendingRecharges((await api.getPendingRecharges(userRef.current.user_id)).pending_recharges); }
-    catch (err) { console.error('Failed to refresh pending recharges:', err); }
+    try { setPendingRecharges((await api.getPendingRecharges(userRef.current.user_id)).pending_recharges); return true; }
+    catch (err) { console.error('Failed to refresh pending recharges:', err); return false; }
   };
 
   const refreshRechargeHistory = async (limit = 20) => {
     if (!userRef.current) return;
-    try { setRechargeHistory((await api.getRechargeHistory(userRef.current.user_id, limit)).history); }
-    catch (err) { console.error('Failed to refresh recharge history:', err); }
+    try { setRechargeHistory((await api.getRechargeHistory(userRef.current.user_id, limit)).history); return true; }
+    catch (err) { console.error('Failed to refresh recharge history:', err); return false; }
   };
 
   const processResultsWithStatus = useCallback((message: any) => {
@@ -1625,7 +1644,7 @@ const useGameInternal = () => {
     try {
       const data = await api.getPendingCommissionWithdrawals(userRef.current.user_id);
       setPendingCommissionWithdrawals(data.pending_commission_withdrawals);
-    } catch (err) { console.error('Failed to refresh pending commission withdrawals:', err); }
+    } catch (err) { console.error('Failed to refresh pending commission withdrawals:', err); return false; }
   };
 
   const refreshCommissionWithdrawHistory = async (limit = 20) => {
@@ -1633,7 +1652,7 @@ const useGameInternal = () => {
     try {
       const data = await api.getCommissionWithdrawHistory(userRef.current.user_id, limit);
       setCommissionWithdrawHistory(data.history);
-    } catch (err) { console.error('Failed to refresh commission withdraw history:', err); }
+    } catch (err) { console.error('Failed to refresh commission withdraw history:', err); return false; }
   };
 
   const refreshCommissionWithdrawData = async () => {
@@ -1879,7 +1898,7 @@ const useGameInternal = () => {
     refreshRechargeHistory, refreshRechargeData,
     notifications, clearNotifications,
     privateNotifications, unreadNotificationCount,
-    refreshPrivateNotifications, markAllNotificationsAsRead, markPrivateNotificationSeen,
+    loadNotification, refreshPrivateNotifications, markAllNotificationsAsRead, markPrivateNotificationSeen,
     clearPrivateNotifications, refreshUnreadCount,
     systemNotifications, systemNotificationsUnreadCount,
     refreshSystemNotifications, markSystemNotificationSeen,

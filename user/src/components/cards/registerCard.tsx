@@ -153,10 +153,10 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
     <div className="max-h-[85vh] overflow-y-auto custom-scrollbar rounded-xl border border-[var(--gold)]/30 bg-gradient-to-br from-[#0f0f0f] to-black p-5 sm:p-6 shadow-2xl">
       <div className="text-center mb-5">
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-full border-2 border-[var(--gold)] bg-gradient-to-b from-[var(--casino-green)] to-[var(--casino-green-dark)] mb-3 shadow-[var(--gold-glow-subtle)] overflow-hidden">
-          <img loading="lazy" decoding="async"
+          <img data-brand-logo loading="lazy" decoding="async"
   src={t("logo_src")}
   alt={t("brand_name")}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-contain p-1"
           />
         </div>
         <h1 className="text-xl sm:text-2xl font-black tracking-wider">

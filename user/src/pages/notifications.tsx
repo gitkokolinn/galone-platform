@@ -2,6 +2,7 @@ import {moneyWording} from "../i18n";
 import { formatDate as localizedDate } from '../i18n';
 import { useLanguage, translate } from '../i18n';
 
+import {normalizeStatus,statusText,pickText} from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
 import { useState, useMemo, useEffect, useRef } from "react";
 import {Link,useOutletContext,useSearchParams} from "react-router-dom";
@@ -150,7 +151,7 @@ const TabButton = ({ label, icon, active, badge, onClick, t }: TabButtonProps) =
   </button>
 );
 
-const PrivateNotifCard = ({ item, t, lang,onMarkSeen,busy }: { item: PrivateNotification; t: (key: string) => string; lang: Language;onMarkSeen:(id:number)=>void;busy:boolean }) => {
+const PrivateNotifCard = ({ item, t, lang,onMarkSeen,busy,onOpen,expanded,game }: { item: PrivateNotification; t: (key: string) => string; lang: Language;onMarkSeen:(id:number)=>void;busy:boolean;onOpen:()=>void;expanded:boolean;game:ReturnType<typeof useGame> }) => {
   const type = item.type || "default";
   const isWin = type === "win";
   const isReminder = type === "reminder";
@@ -189,7 +190,7 @@ const PrivateNotifCard = ({ item, t, lang,onMarkSeen,busy }: { item: PrivateNoti
         ? "bg-[#151515] border border-l-4 border-l-[#D4AF37] border-white/5 shadow-[0_0_15px_rgba(212,175,55,0.1)]"
         : "bg-[#151515] border border-l-4 border-l-transparent border-white/10"
     }`}>
-      <div className="flex gap-3">
+      <button type="button" onClick={onOpen} aria-expanded={expanded} className="w-full text-left"><div className="flex gap-3">
         <div className={`flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-lg ${config.bgColor} border ${config.color}`}>
           <div className={config.color}>
             {isReminder ? <FaExclamationTriangle className="w-4 h-4" /> : config.icon}
@@ -215,12 +216,14 @@ const PrivateNotifCard = ({ item, t, lang,onMarkSeen,busy }: { item: PrivateNoti
               {formatRelativeTime(item.created_at, lang)}
             </span>
           </div>
-          <p className={`text-xs mt-1.5 leading-relaxed break-words ${!item.read ? "text-white/70" : "text-white/80"}`}>
+          <p className={`text-sm mt-1.5 leading-relaxed break-words ${expanded ? "whitespace-pre-line" : "line-clamp-2"} text-white/85`}>
             {moneyWording(displayMessage)}
           </p>
         </div>
       </div>
       
+      <span className="mt-2 block min-h-8 text-xs font-bold text-[var(--gold)]">{t(expanded?"ui_hide_details":"view_details")} {expanded?"↑":"→"}</span></button>
+      {expanded&&["recharge","withdraw","commission_withdraw"].includes(type)&&<PaymentActivity game={game} kind={type} t={t}/>}
       {!item.read&&<button type="button" disabled={busy} onClick={()=>onMarkSeen(item.id)} className="mt-2 min-h-11 rounded-lg border border-white/15 px-3 text-xs font-bold text-white disabled:opacity-60">{t(busy?"notification_saving":"mark_read")}</button>}
       {isReminder && (
         <div className="flex justify-end gap-2 mt-3 pt-2 border-t border-white/10">
@@ -258,8 +261,8 @@ const BonusCard = ({ bonus, isClaiming, onClaim, t, lang }: BonusCardProps) => {
       )}
 
       <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <div className={`w-12 h-12 flex-shrink-0 flex items-center justify-center rounded-xl text-2xl ${
               isPending 
                 ? "bg-gradient-to-br from-[#D4AF37]/20 to-[#D4AF37]/5 border border-[#D4AF37]/30" 
@@ -272,7 +275,7 @@ const BonusCard = ({ bonus, isClaiming, onClaim, t, lang }: BonusCardProps) => {
               )}
             </div>
 
-            <div>
+            <div className="min-w-0 break-words">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
                 <span className={`text-xs font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
                   isPending
@@ -303,7 +306,7 @@ const BonusCard = ({ bonus, isClaiming, onClaim, t, lang }: BonusCardProps) => {
             <button
               onClick={() => onClaim(bonus.id)}
               disabled={isClaiming}
-              className="flex-shrink-0 relative overflow-hidden bg-[#D4AF37] hover:bg-yellow-400 disabled:bg-[#D4AF37]/50 text-black font-black text-xs px-4 py-2.5 rounded-xl transition-all duration-200 hover:scale-105 active:scale-95 disabled:scale-100 disabled:cursor-not-allowed shadow-[0_4px_15px_rgba(212,175,55,0.3)]"
+              className="flex-shrink-0 relative overflow-hidden bg-[#D4AF37] hover:bg-yellow-400 disabled:bg-[#D4AF37]/50 text-black font-black text-xs min-h-11 px-4 py-2.5 rounded-xl transition-all duration-200 hover:scale-105 active:scale-95 disabled:scale-100 disabled:cursor-not-allowed shadow-[0_4px_15px_rgba(212,175,55,0.3)]"
             >
               {isClaiming ? (
                 <span className="flex items-center gap-1.5">
@@ -312,14 +315,15 @@ const BonusCard = ({ bonus, isClaiming, onClaim, t, lang }: BonusCardProps) => {
                 </span>
               ) : (
                 <span className="flex items-center gap-1">
-                  <FaGift className="text-xs" /> {t("claim")}
+                  <FaGift className="text-xs" /> {t("ui_claim_bonus")}
                 </span>
               )}
             </button>
           )}
         </div>
 
-        <div className="flex justify-between mt-3 pt-2.5 border-t border-white/5">
+        {isPending&&<p className="mt-3 text-xs leading-relaxed text-white/70">{t("ui_bonus_claim_note")}</p>}
+        <div className="flex flex-wrap gap-2 justify-between mt-3 pt-2.5 border-t border-white/5">
           <span className="text-xs text-white/60 flex items-center gap-1">
             <FaCalendarAlt className="text-xs" />
             {formatRelativeTime(bonus.created_at, lang)}
@@ -342,9 +346,11 @@ interface SysNotifCardProps {
   t: (key: string) => string;
   lang: Language;
   busy:boolean;
+  expanded:boolean;
+  onOpen:()=>void;
 }
 
-const SysNotifCard = ({ item, onMarkSeen, t, lang,busy }: SysNotifCardProps) => {
+const SysNotifCard = ({ item, onMarkSeen, t, lang,busy,expanded,onOpen }: SysNotifCardProps) => {
   const notificationType = item.notification_type || "info";
   const config = SYS_TYPE_CONFIG[notificationType] || SYS_TYPE_CONFIG.info;
   
@@ -359,7 +365,7 @@ const SysNotifCard = ({ item, onMarkSeen, t, lang,busy }: SysNotifCardProps) => 
       }`}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex gap-3 items-start">
+        <button type="button" onClick={onOpen} aria-expanded={expanded} className="w-full text-left"><div className="flex gap-3 items-start">
           <div className={`w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-xl ${
             !item.read ? `${config.bgColor} border ${config.color}` : "bg-white/3 border border-white/5"
           }`}>
@@ -385,7 +391,7 @@ const SysNotifCard = ({ item, onMarkSeen, t, lang,busy }: SysNotifCardProps) => 
                 {formatRelativeTime(item.created_at, lang)}
               </span>
             </div>
-            <p className={`text-xs mt-1.5 leading-relaxed ${!item.read ? "text-white/70" : "text-white/80"}`}>
+            <p className={`mt-1.5 break-words text-sm leading-relaxed text-white/85 ${expanded?"whitespace-pre-line":"line-clamp-2"}`}>
               {moneyWording(item.message)}
             </p>
             {item.user_id === null && !item.read && !isReminder && (
@@ -398,6 +404,7 @@ const SysNotifCard = ({ item, onMarkSeen, t, lang,busy }: SysNotifCardProps) => 
           {!item.read && !isReminder && <div className={`w-2 h-2 rounded-full flex-shrink-0 mt-1.5 ${config.color.replace('text', 'bg')}`} />}
         </div>
         
+        <span className="mt-2 block min-h-8 text-xs font-bold text-[var(--gold)]">{t(expanded?"ui_hide_details":"view_details")} {expanded?"↑":"→"}</span></button>
         {!item.read&&!isReminder&&<button type="button" disabled={busy} onClick={()=>onMarkSeen(item.id)} className="min-h-11 self-end rounded-lg border border-white/15 px-3 text-xs font-bold text-white disabled:opacity-60">{t(busy?"notification_saving":"mark_read")}</button>}
         {isReminder && (
           <div className="flex gap-2 pt-2 border-t border-red-500/20">
@@ -425,6 +432,19 @@ const SysNotifCard = ({ item, onMarkSeen, t, lang,busy }: SysNotifCardProps) => 
   );
 };
 
+const PaymentActivity=({game,kind,t}:{game:ReturnType<typeof useGame>;kind:string;t:(key:string)=>string})=>{
+ const rows=kind==='recharge'?[...game.rechargeHistory,...game.pendingRecharges]:kind==='commission_withdraw'?[...game.commissionWithdrawHistory,...game.pendingCommissionWithdrawals]:[...game.withdrawHistory,...game.pendingWithdrawals];
+ const unique=[...new Map(rows.map(row=>[Number(row.id),row])).values()].sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,8);
+ const[busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
+ const refresh=async()=>{if(busy)return;setBusy(true);setFailed(false);try{const results=await Promise.all(kind==='recharge'?[game.refreshRechargeHistory(),game.refreshPendingRecharges()]:kind==='commission_withdraw'?[game.refreshCommissionWithdrawHistory(),game.refreshPendingCommissionWithdrawals()]:[game.refreshWithdrawHistory(),game.refreshPendingWithdrawals()]);if(results.some(result=>result===false))setFailed(true)}catch{setFailed(true)}finally{setBusy(false)}};
+ useEffect(()=>{void refresh()},[kind]);
+ return <section data-notice-payments className="mt-3 space-y-2 border-t border-white/10 pt-3"><h3 className="text-sm font-bold text-[var(--gold)]">{t('ui_payment_history')}</h3><p className="text-xs leading-relaxed text-white/65">{t('ui_payment_history_note')}</p>
+  {unique.map(row=>{const status=normalizeStatus(row.status);return <div key={row.id} data-payment-request={row.id} className="rounded-lg border border-white/10 bg-black/30 p-3"><div className="flex flex-wrap justify-between gap-2 text-xs"><span className="font-bold text-white">#{row.id} · {Number(row.amount).toLocaleString()} {t('currency_short')}</span><span className={status==='completed'?'text-emerald-300':status==='cancelled'?'text-red-300':'text-amber-200'}>{statusText(row.status)}</span></div><p className="mt-1 text-xs text-white/60">{row.created_at?localizedDate(row.created_at,'datetime'):''}</p>{'reason' in row&&!!row.reason&&<p className="mt-2 break-words text-xs text-red-200">{pickText(row.reason as Parameters<typeof pickText>[0])}</p>}</div>})}
+  {!unique.length&&<p className="text-xs text-white/70">{t('ui_no_payment_history')}</p>}{failed&&<p role="alert" className="text-xs text-red-200">{t('wallet_status_failed')}</p>}
+  <button type="button" disabled={busy} onClick={()=>void refresh()} className="min-h-11 rounded-lg border border-[var(--gold)]/30 px-3 text-xs text-[var(--gold)]">{t(busy?'wallet_checking_status':'wallet_check_status')}</button>
+ </section>;
+};
+
 const EmptyState = ({ icon, message, sub }: { icon: React.ReactNode; message: string; sub?: string;  }) => (
   <div className="text-center py-16 bg-[#0a0a0a] rounded-2xl border border-white/5">
     <div className="text-5xl text-white/10 flex justify-center mb-3">{icon}</div>
@@ -446,41 +466,57 @@ const FooterStats = ({ total, unread, label, unreadLabel }: { total: number; unr
   </div>
 );
 
-const NotificationsAndBonuses = () => {
- const{game}=useOutletContext<{game:ReturnType<typeof useGame>}>();
+export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeof useGame>;embedded?:boolean}) => {
  const[language]=useLanguage();const t=(key:string)=>translate(key,language);
- const[params]=useSearchParams();const bonusTab=params.get('tab')==='bonus';
- const[activeTab,setActiveTab]=useState<Tab>(bonusTab?'bonus':'private'),[onlyNew,setOnlyNew]=useState(false),[isRefreshing,setIsRefreshing]=useState(false);
- useEffect(()=>{if(bonusTab)setActiveTab('bonus')},[bonusTab]);
+ const[params,setParams]=useSearchParams();const requested=params.get(embedded?'notice':'tab');
+ const requestedTab:Tab=requested==='bonus'||requested==='system'?requested:'private';
+ const requestedId=Number(params.get('notification'))||null;
+ const[activeTab,setActiveTab]=useState<Tab>(requestedTab),[onlyNew,setOnlyNew]=useState(params.get('unread')==='1'),[isRefreshing,setIsRefreshing]=useState(false);
+ const[selected,setSelected]=useState<string|null>(requestedId?requestedTab+':'+requestedId:null);
+ const readAttempts=useRef(new Set<string>());
+ useEffect(()=>{setActiveTab(requestedTab);setOnlyNew(params.get('unread')==='1');setSelected(requestedId?requestedTab+':'+requestedId:null)},[requestedTab,requestedId,params.get('unread')]);
+ const changeTab=(tab:Tab)=>{const next=new URLSearchParams(params);next.set(embedded?'notice':'tab',tab);next.delete('notification');next.delete('unread');setParams(next,{replace:true,state:window.history.state?.usr});};
  const[error,setError]=useState(''),[claimSuccess,setClaimSuccess]=useState<number|null>(null),[marking,setMarking]=useState<string|null>(null);
  const claimGuard=useRef(false),markGuard=useRef(false),refreshGuard=useRef(false);
- const sortedPrivate=useMemo(()=>[...(game.privateNotifications??[])].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[game.privateNotifications]);
+ const sortedPrivate=useMemo(()=>[...new Map((game.privateNotifications??[]).map(n=>[n.id,n])).values()].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[game.privateNotifications]);
  const sortedSystem=useMemo(()=>[...new Map((game.systemNotifications??[]).map(n=>[n.id,n])).values()].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[game.systemNotifications]);
  const sortedBonuses=useMemo(()=>[...(game.bonuses??[])].sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[game.bonuses]);
- const privateRows=onlyNew?sortedPrivate.filter(n=>!n.read):sortedPrivate,systemRows=onlyNew?sortedSystem.filter(n=>!n.read):sortedSystem,bonusRows=onlyNew?sortedBonuses.filter(b=>b.status==='pending'):sortedBonuses;
+ const privateRows=onlyNew?sortedPrivate.filter(n=>!n.read||selected==='private:'+n.id):sortedPrivate,systemRows=onlyNew?sortedSystem.filter(n=>!n.read||selected==='system:'+n.id):sortedSystem,bonusRows=onlyNew?sortedBonuses.filter(b=>b.status==='pending'):sortedBonuses;
  const sysUnread=sortedSystem.filter(n=>!n.read).length;
  const activeUnread=activeTab==='private'?game.unreadNotificationCount:activeTab==='system'?sysUnread:game.unclaimedBonusCount;
- const refresh=async()=>{if(refreshGuard.current)return;refreshGuard.current=true;setIsRefreshing(true);setError('');try{const results=await Promise.all([game.refreshPrivateNotifications(),game.refreshBonuses(),game.refreshSystemNotifications()]);if(results.some(r=>r===false))setError(t('notification_refresh_failed'))}catch{setError(t('notification_refresh_failed'))}finally{refreshGuard.current=false;setIsRefreshing(false)}};
- useEffect(()=>{if(game.user?.user_id)void refresh()},[game.user?.user_id]);
+ const refresh=async()=>{if(refreshGuard.current)return;refreshGuard.current=true;setIsRefreshing(true);setError('');try{const results=await Promise.all([game.refreshPrivateNotifications(),game.refreshBonuses(),game.refreshSystemNotifications()]);if(results.some(r=>r===false))setError(t('notification_refresh_failed'));if(requestedId&&requestedTab!=='bonus')await game.loadNotification(requestedTab,requestedId)}catch{setError(t('notification_refresh_failed'))}finally{refreshGuard.current=false;setIsRefreshing(false)}};
+ useEffect(()=>{if(game.user?.user_id)void refresh()},[game.user?.user_id,requestedId,requestedTab]);
  const mark=async(kind:'private'|'system',id?:number)=>{if(markGuard.current)return;markGuard.current=true;const key=kind+':'+(id??'all');setMarking(key);setError('');try{const ok=kind==='private'?(id===undefined?await game.markAllNotificationsAsRead():await game.markPrivateNotificationSeen(id)):(id===undefined?await game.markAllSystemNotificationsSeen():await game.markSystemNotificationSeen(id));if(ok===false)throw Error('read')}catch{setError(t('notification_save_failed'))}finally{markGuard.current=false;setMarking(null)}};
  const claim=async(id:number)=>{if(claimGuard.current)return;claimGuard.current=true;setError('');setClaimSuccess(null);try{const result=await game.claimBonus(id);setClaimSuccess(result.amount)}catch(e){setError(readableError(e instanceof Error?e.message:'',t('notification_claim_failed')))}finally{claimGuard.current=false}};
+ const openRow=(kind:'private'|'system',id:number)=>setSelected(value=>value===kind+':'+id?null:kind+':'+id);
+ useEffect(()=>{
+   if(!selected||activeTab==='bonus'||marking!==null)return;
+   const row=(activeTab==='private'?sortedPrivate:sortedSystem).find(n=>selected===activeTab+':'+n.id);
+   if(!row||row.read||readAttempts.current.has(selected))return;
+   readAttempts.current.add(selected);void mark(activeTab,row.id);
+ },[selected,activeTab,sortedPrivate,sortedSystem,marking]);
+ useEffect(()=>{
+   if(!selected)return;
+   const timer=requestAnimationFrame(()=>{const [kind,id]=selected.split(':');document.querySelector<HTMLElement>(`[data-notification-kind="${kind}"][data-notification-id="${id}"]`)?.scrollIntoView({block:'nearest'});});
+   return()=>cancelAnimationFrame(timer);
+ },[selected,sortedPrivate.length,sortedSystem.length]);
  if(game.loading&&!game.user)return <div data-notification-center className="p-6 text-white" role="status">{t('notification_refreshing')}</div>;
  if(!game.user&&!game.loading)return <div className="p-6 text-center text-white">{t('login_to_view')}</div>;
- return <div data-notification-center className="mx-auto min-h-screen w-full max-w-4xl space-y-3 bg-black p-3 pb-12 text-white">
+ return <div data-notification-center className={`mx-auto w-full max-w-4xl space-y-3 bg-black p-3 pb-12 text-white ${embedded?"":"min-h-screen"}`}>
   <header className="flex flex-wrap items-center justify-between gap-2"><h1 className="flex items-center gap-2 text-lg font-bold text-[var(--gold)]"><FaBell/>{t('message_center')}</h1><button type="button" disabled={isRefreshing} onClick={()=>void refresh()} aria-label={t('refresh')} className="flex min-h-11 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm disabled:opacity-60"><FaSync className={isRefreshing?'animate-spin':''}/>{t(isRefreshing?'notification_refreshing':'refresh')}</button></header>
   <p className="text-xs leading-relaxed text-white/75">{t('notification_intro')}</p>
-  <nav data-notification-tabs aria-label={t('message_center')} className="grid grid-cols-3 gap-2">{(['private','bonus','system']as Tab[]).map((tab,i)=><TabButton key={tab} label={['Notifications','Bonuses','Announcements'][i]} icon={[<FaBell/>,<FaGift/>,<FaBullhorn/>][i]} active={activeTab===tab} badge={[game.unreadNotificationCount,game.unclaimedBonusCount,sysUnread][i]} onClick={()=>{setActiveTab(tab);setOnlyNew(false)}} t={t}/>)}</nav>
+  <nav data-notification-tabs aria-label={t('message_center')} className="grid grid-cols-3 gap-2">{(['private','bonus','system']as Tab[]).map((tab,i)=><TabButton key={tab} label={['Notifications','Bonuses','Announcements'][i]} icon={[<FaBell/>,<FaGift/>,<FaBullhorn/>][i]} active={activeTab===tab} badge={[game.unreadNotificationCount,game.unclaimedBonusCount,sysUnread][i]} onClick={()=>changeTab(tab)} t={t}/>)}</nav>
   <div className="flex flex-wrap items-center justify-between gap-2"><div role="group" aria-label={t('notification_filter')} className="flex gap-1 rounded-lg border border-white/10 p-1">{[false,true].map(value=><button type="button" key={String(value)} aria-pressed={onlyNew===value} onClick={()=>setOnlyNew(value)} className={`min-h-11 rounded-md px-3 text-xs ${onlyNew===value?'bg-white/15 font-bold text-[var(--gold)]':'text-white/80'}`}>{t(value?(activeTab==='bonus'?'unclaimed':'unread'):'notification_all')}</button>)}</div>{activeTab!=='bonus'&&activeUnread>0&&<button type="button" disabled={marking!==null} onClick={()=>void mark(activeTab)} className="min-h-11 rounded-lg border border-[var(--gold)]/30 px-3 text-xs font-bold text-[var(--gold)] disabled:opacity-60">{t(marking?'notification_saving':'notification_mark_all')}</button>}</div>
   {error&&<div role="alert" className="rounded-lg border border-red-400/40 bg-red-950/30 p-3 text-sm leading-relaxed text-red-100">{error}</div>}
   {claimSuccess!==null&&<p role="status" className="rounded-lg border border-green-400/30 bg-green-950/30 p-3 text-sm text-green-100">✓ {t('success_claimed')} {claimSuccess.toLocaleString()} {t('currency_short')}</p>}
   {isRefreshing&&<p role="status" className="text-xs text-white/70">{t('notification_refreshing')}</p>}
   <section aria-label={t(activeTab==='private'?'notifications_tab':activeTab==='bonus'?'bonuses_tab':'announcements_tab')} className="space-y-3">
-   {activeTab==='private'&&(privateRows.length?privateRows.map(item=><PrivateNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('private',id)}/>):<EmptyState icon={<FaBell/>} message={t(onlyNew?'notification_no_unread':'no_notifications')}/>)}
-   {activeTab==='system'&&(systemRows.length?systemRows.map(item=><SysNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('system',id)}/>):<EmptyState icon={<FaBullhorn/>} message={t(onlyNew?'notification_no_unread':'no_announcements')}/>)}
+   {activeTab==='private'&&(privateRows.length?privateRows.map(item=><PrivateNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('private',id)} game={game} expanded={selected==='private:'+item.id} onOpen={()=>openRow('private',item.id)}/>):<EmptyState icon={<FaBell/>} message={t(onlyNew?'notification_no_unread':'no_notifications')}/>)}
+   {activeTab==='system'&&(systemRows.length?systemRows.map(item=><SysNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('system',id)} expanded={selected==='system:'+item.id} onOpen={()=>openRow('system',item.id)}/>):<EmptyState icon={<FaBullhorn/>} message={t(onlyNew?'notification_no_unread':'no_announcements')}/>)}
    {activeTab==='bonus'&&<><CashbackCard userId={game.user?.user_id} tick={game.cashbackTick} t={t} onClaimed={()=>{void game.refreshBalance();void game.refreshPrivateNotifications()}}/>{bonusRows.length?bonusRows.map(bonus=><BonusCard key={bonus.id} bonus={bonus} isClaiming={game.claimingBonusId!==null} onClaim={id=>void claim(id)} t={t} lang={language}/>):<EmptyState icon={<FaGift/>} message={t(onlyNew?'notification_no_bonus':'no_bonuses')}/>}</>}
   </section>
   <FooterStats total={activeTab==='private'?sortedPrivate.length:activeTab==='system'?sortedSystem.length:sortedBonuses.length} unread={activeUnread} label={t(activeTab==='private'?'notifications':activeTab==='bonus'?'bonuses':'announcements')} unreadLabel={t(activeTab==='bonus'?'unclaimed':'unread')}/>
-  <Link to="/" className="flex min-h-11 items-center justify-center text-sm text-[var(--gold)] underline">{t('back')}</Link>
+
  </div>;
 };
-export default NotificationsAndBonuses;
+export default function NotificationsAndBonuses(){const{game}=useOutletContext<{game:ReturnType<typeof useGame>}>();return <NotificationContent game={game}/>;}

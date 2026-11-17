@@ -1,4 +1,6 @@
 import ViewportEffects from './components/ViewportEffects';
+import NotificationBridge from './components/notificationBridge';
+import {NoticeHost} from './components/noticePortal';
 import { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
@@ -45,7 +47,9 @@ root.render(
     <LanguageEffects />
     <ViewportEffects />
     <GameProvider>
+      <NoticeHost/>
       <BrowserRouter>
+        <NotificationBridge/>
         <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#000' }} />}>
           <Routes>
             <Route path="/" element={<SessionLayout />} >

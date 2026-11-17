@@ -43,18 +43,13 @@ export async function sendSystemNotificationToUser(request, reply) {
   const notificationId = privResult.insertId
 
   fastify.broadcastToUser(user_id, {
-    type: 'system_notification', id: notifId, title, message,
+    type: 'system_notification', id: notifId, user_id, title, message,
     notification_type, timestamp: new Date().toISOString()
   })
   fastify.broadcastToUser(user_id, {
     type: 'private_notification', id: notificationId, user_id, message,
     mode: title, timestamp: new Date().toISOString()
   })
-  fastify.broadcastToAll({
-    type: 'system_notification', id: notifId, title, message,
-    notification_type, timestamp: new Date().toISOString()
-  })
-
   fastify.log.info(`System notification sent to user ${user_id}: ${title}`)
   return { status: 'success', notification_id: notifId, user_id, title }
 }
@@ -91,7 +86,7 @@ export async function sendSystemNotificationToRange(request, reply) {
   for (const { uid, notifId, notificationId } of notifIds) {
     try {
       fastify.broadcastToUser(uid, {
-        type: 'system_notification', id: notifId, title, message,
+        type: 'system_notification', id: notifId, user_id:uid, title, message,
         notification_type, timestamp: new Date().toISOString()
       })
       fastify.broadcastToUser(uid, {
@@ -103,7 +98,6 @@ export async function sendSystemNotificationToRange(request, reply) {
     }
   }
 
-  fastify.broadcastToAll({ type: 'system_notification', title, message, notification_type, timestamp: new Date().toISOString() })
 
   fastify.log.info(`System notification '${title}' sent to ${notifIds.length} users (range ${start_user_id}–${end_user_id})`)
   return { status: 'success', users_count: notifIds.length, start_user_id, end_user_id, title }
@@ -180,7 +174,7 @@ export async function sendSystemNotificationByRole(request, reply) {
   for (const { uid, notifId, notificationId } of notifIds) {
     try {
       fastify.broadcastToUser(uid, {
-        type: 'system_notification', id: notifId, title, message,
+        type: 'system_notification', id: notifId, user_id:uid, title, message,
         notification_type, timestamp: new Date().toISOString()
       })
       fastify.broadcastToUser(uid, {
@@ -192,7 +186,6 @@ export async function sendSystemNotificationByRole(request, reply) {
     }
   }
 
-  fastify.broadcastToAll({ type: 'system_notification', title, message, notification_type, timestamp: new Date().toISOString() })
 
   fastify.log.info(`Role-based system notification '${title}' (role=${r}, target=${t}) sent to ${notifIds.length} users`)
   return { status: 'success', users_count: notifIds.length, role: r, target: t, title }

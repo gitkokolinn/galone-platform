@@ -19,7 +19,7 @@ async function pushToUser(fastify, userId, title, body, data = {}) {
         const keys = typeof sub.subscription_keys === 'string' ? JSON.parse(sub.subscription_keys) : sub.subscription_keys
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys },
-          JSON.stringify({ title, body, icon: '/laodao.png', badge: '/laodao.png', data, vibrate: [200, 100, 200] })
+          JSON.stringify({ title, body, icon: '/brand-myanmar.webp', badge: '/favicon.png', data, vibrate: [200, 100, 200] })
         )
         sent++
       } catch (err) {
@@ -71,7 +71,8 @@ export async function notifyUser(fastify, userId, key, params = {}, opts = {}) {
   if (push) {
     const lang = await getUserLanguage(fastify.mysql, userId)
     const title = getTranslation(lang, 'push_title')
-    pushToUser(fastify, userId, title, pickText(texts, lang), { type, ...data }) // not awaited: never slow a money flow
+    const url = notificationId ? `/notifications?tab=private&notification=${notificationId}` : '/notifications';
+    pushToUser(fastify, userId, title, pickText(texts, lang), { ...data, type, notification_id: notificationId, url }) // not awaited: never slow a money flow
   }
   return { id: notificationId, texts }
 }
