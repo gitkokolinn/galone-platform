@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import Fastify from 'fastify';import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes} from 'node:crypto';
+import Fastify from 'fastify';import {mkdtemp,readFile,writeFile,rm,stat,readdir} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes} from 'node:crypto';
 import {sealSettings,openSettings} from '../../preview/sealed-settings.mjs';
 import {encryptBackup,decryptBackup} from '../../preview/encrypted-backup.mjs';
 import {fingerprintDatabase} from '../src/services/operations.js';import routes from '../src/routes/api/admin/operations.js';
@@ -10,7 +10,9 @@ test('sealed bootstrap authenticates private settings, rejecting wrong keys, tam
 test('offsite archives decrypt only with the recovery key and reject modified ciphertext atomically',async()=>{
  const root=await mkdtemp(join(tmpdir(),'galone-encrypted-')),input=join(root,'data'),enc=join(root,'data.enc'),output=join(root,'restored'),key=randomBytes(32).toString('base64');
  try{await writeFile(input,'private wallet fixture');await encryptBackup(input,enc,key);assert(!(await readFile(enc)).includes('private wallet fixture'));assert.equal((await stat(enc)).mode&0o777,0o600);await decryptBackup(enc,output,key);assert.equal(await readFile(output,'utf8'),'private wallet fixture');
-  const bytes=await readFile(enc);bytes[55]^=1;await writeFile(enc,bytes);await assert.rejects(decryptBackup(enc,join(root,'bad'),key));await assert.rejects(stat(join(root,'bad')));await assert.rejects(decryptBackup(enc,join(root,'wrong'),randomBytes(32).toString('base64')));
+  await assert.rejects(decryptBackup(enc,output,key),{code:'EEXIST'});assert.equal(await readFile(output,'utf8'),'private wallet fixture');
+  assert(!(await readdir(root)).some(name=>name.includes('.part-')));
+  const bytes=await readFile(enc);bytes[55]^=1;await writeFile(enc,bytes);await assert.rejects(decryptBackup(enc,output,key));assert.equal(await readFile(output,'utf8'),'private wallet fixture');await assert.rejects(decryptBackup(enc,join(root,'bad'),key));await assert.rejects(stat(join(root,'bad')));await assert.rejects(decryptBackup(enc,join(root,'wrong'),randomBytes(32).toString('base64')));
  }finally{await rm(root,{recursive:true,force:true})}
 });
 test('database comparison fingerprints ignore row order and detect changed financial values',async()=>{
