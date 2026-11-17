@@ -1,3 +1,5 @@
+import operationsRoutes from './routes/api/admin/operations.js';
+import {maintenanceState,rootReadOnly} from './services/operations.js';
 import {ensureMainAdmin} from './services/mainAdmin.js';
 import mainControlRoutes from './routes/api/admin/control.js';
 import {ensureAuthSessions} from './services/authSessions.js'
@@ -106,6 +108,10 @@ await ensureNotificationReads(fastify.mysql)
 await ensureMainAdmin(fastify.mysql)
 await ensureAuthSessions(fastify.mysql)
 await ensureDepositReceiverSchema(fastify.mysql)
+const initialMaintenance=await maintenanceState();
+fastify.decorate('operationsMaintenance',initialMaintenance.enabled===true);
+fastify.addHook('onRequest',async(req,reply)=>{if(fastify.operationsMaintenance&&!['GET','HEAD','OPTIONS'].includes(req.method)&&!/^\/api\/(?:admin\/(?:auth\/login|operations\/)|(?:auth|live-staff|finance-staff|support-staff)\/login)/.test(req.url))return reply.code(503).send({detail:'စနစ်ပြောင်းရွှေ့နေပါသည်။ ခဏအကြာ ပြန်ဝင်ပေးပါ။'})});
+fastify.addHook('onReady',async()=>{if(fastify.operationsMaintenance)await rootReadOnly(true)});
 await fastify.register(roundLifecycle)
 await fastify.register(authPlugin)
 await fastify.register(wsPlugin)
@@ -141,6 +147,7 @@ await fastify.register(async function apiGroup(fastify) {
 await fastify.register(async function adminGroup(fastify) {
   fastify.register(adminAuthRoutes, { prefix: '/api' })
   fastify.register(mainControlRoutes, {prefix:'/api'})
+  fastify.register(operationsRoutes, {prefix:'/api'})
   fastify.register(adminAdminsRoutes, { prefix: '/api' })
   fastify.register(adminAuthBaseRoutes, { prefix: '/api' })
   fastify.register(adminCashbackRoutes, { prefix: '/api' })

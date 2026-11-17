@@ -15,6 +15,8 @@ if [ ! -f "$runtime_env" ]; then
   umask 077
   printf 'export DB_PASSWORD=%q\nexport MYSQL_ROOT_PASSWORD=%q\nexport JWT_SECRET=%q\nexport ADMIN_JWT_SECRET=%q\nexport ADMIN_TOKEN=%q\n' "$DB_PASSWORD" "$MYSQL_ROOT_PASSWORD" "$JWT_SECRET" "$ADMIN_JWT_SECRET" "$ADMIN_TOKEN" > "$runtime_env"
 fi
+node /app/preview/sealed-settings.mjs
+if [ -f "$runtime_root/.application-runtime.env" ]; then source "$runtime_root/.application-runtime.env"; fi
 export PREVIEW_PORT="${PORT:-8080}"
 mysql_data_args=()
 if [ -n "${TEST_DATA_ROOT:-}" ]; then mysql_data_args+=("--datadir=$TEST_DATA_ROOT/mysql"); fi
