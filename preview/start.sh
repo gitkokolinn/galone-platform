@@ -41,6 +41,6 @@ PORT=4000 node src/app.js &
 api_pid=$!
 node /app/preview/server.mjs &
 gateway_pid=$!
-node /app/preview/backups.mjs &
+node /app/preview/backup-scheduler.mjs &
 backup_pid=$!
 wait -n "$database_pid" "$api_pid" "$gateway_pid" "$backup_pid"
