@@ -80,7 +80,8 @@ JavaScript errors. Earlier responsive checks cover widths 320–1440px. User des
 is preserved; administrative interfaces remain Myanmar only.
 
 The read-only tablet display at `/live-board/` shows the server-synchronized
-Myanmar clock, Burmese date and weekday, and current round number. Eight browser
+large Myanmar clock, numeric DD/MM/YYYY date, and current round number in red.
+Only No., the number, time and date remain visible on the table display. Eight browser
 viewports pass, including landscape/portrait tablets; round changes, stale-network
 handling, full screen, screen wake requests and resume after sleep are covered.
 See [LIVE-BOARD.md](LIVE-BOARD.md).

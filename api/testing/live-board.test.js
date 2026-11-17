@@ -19,8 +19,8 @@ test('public display response contains only time and round identity/phase, witho
 });
 test('Myanmar time and date use UTC+06:30 across midnight regardless of the tablet time zone',()=>{
  const before=myanmarCalendar(Date.parse('2026-11-17T17:29:59Z')),after=myanmarCalendar(Date.parse('2026-11-17T17:30:00Z'));
- assert.equal(before.time,'23:59:59');assert.equal(before.isoDate,'2026-11-17');assert.equal(after.time,'00:00:00');assert.equal(after.isoDate,'2026-11-18');assert.notEqual(before.date,after.date);assert.notEqual(before.weekday,after.weekday);
- assert.equal(before.weekday,'အင်္ဂါနေ့');assert.equal(before.date,'၁၇ နိုဝင်ဘာ ၂၀၂၆');assert.equal(after.weekday,'ဗုဒ္ဓဟူးနေ့');assert.equal(after.date,'၁၈ နိုဝင်ဘာ ၂၀၂၆');
+ assert.equal(before.time,'23:59:59');assert.equal(before.isoDate,'2026-11-17');assert.equal(after.time,'00:00:00');assert.equal(after.isoDate,'2026-11-18');assert.notEqual(before.date,after.date);
+ assert.equal(before.date,'17/11/2026');assert.equal(after.date,'18/11/2026');
 });
 test('server-synchronized clock advances monotonically without depending on an incorrect device clock',()=>{
  const clock=createServerClock();assert.equal(clock.now(500),null);clock.sync(now.toISOString(),100,300);assert.equal(clock.now(1300),now.getTime()+1100);assert.throws(()=>clock.sync('broken',0,10));assert.throws(()=>clock.sync(now.toISOString(),200,100));clock.reset();assert.equal(clock.now(5000),null);

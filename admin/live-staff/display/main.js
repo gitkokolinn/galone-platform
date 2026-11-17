@@ -1,5 +1,5 @@
 import './style.css';
-import {PHASE_LABELS,createServerClock,myanmarCalendar,readBoardSnapshot} from './boardData.js';
+import {createServerClock,myanmarCalendar,readBoardSnapshot} from './boardData.js';
 
 const $ = id => document.getElementById(id);
 const clock = createServerClock();
@@ -14,7 +14,7 @@ function setText(element, text) { if (element.textContent !== text) element.text
 function fitRoundNumber() {
   roundElement.style.fontSize = '';
   const box = roundElement.parentElement;
-  const available = box.clientWidth-box.querySelector('.round-hash').getBoundingClientRect().width-16;
+  const available = box.clientWidth-box.querySelector('.round-prefix').getBoundingClientRect().width-parseFloat(getComputedStyle(box).columnGap);
   const width = roundElement.getBoundingClientRect().width;
   if (available > 0 && width > available) roundElement.style.fontSize = `${parseFloat(getComputedStyle(roundElement).fontSize)*available/width*.97}px`;
 }
@@ -29,14 +29,12 @@ function render() {
   document.body.dataset.phase = round?.phase || 'waiting';
   document.body.dataset.connection = connected ? 'connected' : freshAt === null && epoch === null ? 'checking' : 'stale';
   setText($('connection-label'),connected?'ချိတ်ဆက်ထားသည်':epoch===null?'အချိန်နှင့် ပွဲစဉ် ချိတ်ဆက်နေသည်':'ချိတ်ဆက်မှု ပြတ်နေသည်');
-  setText($('round-phase'),connected?PHASE_LABELS[round?.phase || 'waiting']:'ပွဲစဉ် အပ်ဒိတ်ကို စောင့်နေသည်');
   if (epoch !== null) {
     const parts = myanmarCalendar(epoch);
     setText($('clock'),parts.time); $('clock').dateTime = new Date(epoch).toISOString();
     setText($('date'),parts.date); $('date').dateTime = parts.isoDate;
-    setText($('weekday'),parts.weekday);
   } else {
-    setText($('clock'),'--:--:--'); setText($('date'),'—'); setText($('weekday'),'—');
+    setText($('clock'),'--:--:--'); setText($('date'),'—');
     $('clock').removeAttribute('datetime'); $('date').removeAttribute('datetime');
   }
 }
