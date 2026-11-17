@@ -111,7 +111,9 @@ jobs:
           ssh -i ~/.ssh/galone_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
             "root@$VPS_HOST" "deploy $GITHUB_SHA"
-          curl -fsS --retry 4 --retry-delay 3 https://galonegalonebet.com/health
+          for host in galonegalone.com www.galonegalone.com galonegalonebet.com www.galonegalonebet.com; do
+            curl -fsS --retry 4 --retry-delay 3 "https://$host/health"
+          done
       - name: Remove temporary SSH identity
         if: always()
         run: rm -f ~/.ssh/galone_deploy

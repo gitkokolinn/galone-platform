@@ -1,6 +1,7 @@
 # VPS operation and recovery
 
-The customer site and all five portals run on the Namecheap VPS. Caddy terminates
+The customer site at **https://galonegalone.com** and all five portals run on the
+Namecheap VPS. The www and legacy domains reach the same application. Caddy terminates
 HTTPS; the private application container supervises MySQL, the API, gateway,
 backup worker and staff bot. Database/API/bot ports remain private.
 
@@ -28,7 +29,8 @@ MySQL datadir, database credentials and loopback ports, then removes that instan
   `GALONE_OFFSITE_RECOVERY_KEY`. Retrieve it only through the owner's authenticated
   Railway account. It must never appear in a ticket, repository, terminal recording
   or chat. Store a separate owner-controlled encrypted copy when convenient.
-- GitHub's `GALONE uptime and recovery health` workflow checks both HTTPS hosts
+- GitHub's `GALONE uptime and recovery health` workflow checks the apex/www of
+  `galonegalone.com` and the retained `galonegalonebet.com` domains
   every 30 minutes and can be dispatched manually. GitHub account notification
   preferences determine delivery of workflow failures. No separate SMS/email
   recipient was configured.

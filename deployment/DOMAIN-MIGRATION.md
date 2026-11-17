@@ -6,7 +6,7 @@ balances, signing keys and bot state stay on the same VPS. Existing saved logins
 on the old origin remain valid. Browsers require an initial login and notification
 permission on the new origin because storage and permissions belong to a domain.
 
-## Prepared in this release
+## Applied configuration
 
 - The approved production runtime selects `https://galonegalone.com` as its site
   origin. Existing launch receipts for `https://galonegalonebet.com` remain valid;
@@ -35,7 +35,7 @@ The helper can be run again; it retains private timestamped backups under
 
 ## Namecheap DNS
 
-Observed on 17 November 2026: Namecheap BasicDNS (`dns1.registrar-servers.com`,
+Before the change on 17 November 2026: Namecheap BasicDNS (`dns1.registrar-servers.com`,
 `dns2.registrar-servers.com`), apex A `159.198.76.158`, no www record and no AAAA or
 CAA records. Recheck the current panel before editing. Save the current DNS values.
 
@@ -54,7 +54,21 @@ IP until the recorded TTL expires (observed TTL: 1,800 seconds).
 
 ## Verify and finish
 
-Check public Google/Cloudflare DNS, valid HTTPS certificates, `/health`, public
+Cutover was verified on 17 November 2026: public Google and Cloudflare DNS return
+203.161.50.234 for both names. Caddy obtained both Let's Encrypt certificates.
+Both HTTPS health endpoints report production mode, a healthy database and current
+offsite backup. All five portal logins and retained sessions pass on mobile and
+desktop for both apex and www; both tablet displays pass the red numeric layout,
+full screen, current round/time and Live Staff shortcut checks. Public round IDs
+match the legacy host's backend. No payment or betting mutations were used.
+
+The user-facing canonical and Open Graph URL select `https://galonegalone.com/`.
+The deployment health probes and independent 30-minute health workflow check both
+primary hostnames and both legacy hostnames. Legacy users retain the original
+origin's saved sessions; first use of the new origin requires login because a
+browser's cookies, local storage and notification permission belong to its origin.
+
+For future changes, check public Google/Cloudflare DNS, valid HTTPS certificates, `/health`, public
 preview, each portal login, same-origin authenticated reads, guest WebSocket and
 the tablet display on apex and www. Run browser checks without real bets or
 payment mutations. Then move the independent health monitor to the new domain

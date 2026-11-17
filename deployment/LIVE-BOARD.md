@@ -1,6 +1,6 @@
 # Live table display
 
-Open **https://galonegalonebet.com/live-board/** on the tablet, or choose
+Open **https://galonegalone.com/live-board/** on the tablet, or choose
 **ခုံပေါ်တင်ပြရန်** in the Live Staff footer. Tap the full-screen icon at the bottom right to enter full screen. Touching the
 screen reveals the icon again. Only **No.**, the current round number, the large
 24-hour clock and the **DD/MM/YYYY** date are shown, all in red with 0–9 digits.

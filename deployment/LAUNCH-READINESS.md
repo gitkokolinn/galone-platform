@@ -30,7 +30,7 @@ against a real account, and no external payment-provider API is implied.
   upload. A real VPS object was downloaded, authenticated, decrypted and restored
   into a separate disposable database: 55 tables, all 10 existing accounts and
   the financial table counts matched. See [RECOVERY.md](RECOVERY.md).
-- Independent GitHub monitoring checks both HTTPS domains and backup freshness
+- Independent GitHub monitoring checks primary and legacy HTTPS entry points and backup freshness
   every 30 minutes. A manual/push-triggered run succeeded. Workflow failure delivery
   follows the owner's GitHub notification preferences; no separate SMS recipient
   has been configured.
@@ -86,9 +86,12 @@ viewports pass, including landscape/portrait tablets; round changes, stale-netwo
 handling, full screen, screen wake requests and resume after sleep are covered.
 See [LIVE-BOARD.md](LIVE-BOARD.md).
 
-The requested move to `galonegalone.com` is prepared in source. Host Caddy routing
-and Namecheap DNS must be applied and HTTPS verified before the new domain is
-reported live. The old domain remains available during this transition. See
+The requested move to `galonegalone.com` is live. Namecheap apex A points to
+203.161.50.234 and www is a CNAME to the apex. Both hostnames have valid HTTPS;
+all five portal logins, retained browser sessions, responsive layouts and the
+tablet display pass on each. The old domain reaches the same database and stays
+available during this transition. Monitoring and deployment probes cover all four
+hostnames. See
 [DOMAIN-MIGRATION.md](DOMAIN-MIGRATION.md).
 
 Production dependency audits previously reported no known advisories. No claim of
