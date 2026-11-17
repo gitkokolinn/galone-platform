@@ -32,3 +32,4 @@ html,body{min-width:320px;overscroll-behavior-y:contain}button,a{touch-action:ma
 /* The brand is square artwork: preserve its complete lettering and edges. */
 :is(div,button):has(>img[data-brand-logo]){border-radius:12px}
 img[data-brand-logo]{object-fit:contain}
+body:has([data-notification-drawer]) [data-selection-notice]{display:none}
