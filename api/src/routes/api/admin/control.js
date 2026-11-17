@@ -1,3 +1,4 @@
+import {runtimeInfo} from '../../../services/runtime.js';
 import {validUserPassword,hashUserPassword,normalizeUsername,validUsername} from '../../../services/userCredentials.js';
 import bcrypt from 'bcrypt';
 const roles=['live_staff','finance_staff','support_staff'];
@@ -53,6 +54,6 @@ export default async function control(app){
  q(`SELECT u.user_id,u.username,SUM(b.amount) stake,SUM(b.commision) payout,SUM(b.commision-b.amount) net FROM (SELECT user_id,play_id,amount,commision,status FROM requestone UNION ALL SELECT user_id,play_id,amount,commision,status FROM requesttwo) b JOIN drawing d ON d.id=b.play_id JOIN users u ON u.user_id=b.user_id WHERE b.status IN ('true','false') AND d.ended_at>=? AND d.ended_at<? GROUP BY u.user_id,u.username ORDER BY net DESC`,range),
  q(`SELECT DATE(DATE_ADD(d.ended_at,INTERVAL 390 MINUTE)) day,SUM(b.amount) stake,SUM(b.commision) payout FROM (SELECT play_id,amount,commision,status FROM requestone UNION ALL SELECT play_id,amount,commision,status FROM requesttwo) b JOIN drawing d ON d.id=b.play_id WHERE b.status IN ('true','false') AND d.ended_at>=? AND d.ended_at<? GROUP BY day ORDER BY day`,range),
  q('SELECT id,status,resultOne,cancel_reason FROM drawing ORDER BY id DESC LIMIT 1')]);
- const s=settled[0],gross=Number(s.stake)-Number(s.payout);return{range:{start:p.start,end:p.end,timezone:'Asia/Yangon'},deposits,withdrawals,commissionWithdraw,bonus,cashback,players,staff,chat,risk,game:{...s,gross},cash_flow:Number(deposits.amount)-Number(withdrawals.amount)-Number(commissionWithdraw.amount),after_rewards:gross-Number(bonus.amount)-Number(cashback.amount),winners:leaders.filter(x=>Number(x.net)>0).slice(0,10),losers:leaders.filter(x=>Number(x.net)<0).reverse().slice(0,10),daily,live:live[0]||null,online:app.wsConnections.size,environment:'testing',real_money:false};
+ const s=settled[0],gross=Number(s.stake)-Number(s.payout);return{range:{start:p.start,end:p.end,timezone:'Asia/Yangon'},deposits,withdrawals,commissionWithdraw,bonus,cashback,players,staff,chat,risk,game:{...s,gross},cash_flow:Number(deposits.amount)-Number(withdrawals.amount)-Number(commissionWithdraw.amount),after_rewards:gross-Number(bonus.amount)-Number(cashback.amount),winners:leaders.filter(x=>Number(x.net)>0).slice(0,10),losers:leaders.filter(x=>Number(x.net)<0).reverse().slice(0,10),daily,live:live[0]||null,online:app.wsConnections.size,...runtimeInfo()};
  });
 }

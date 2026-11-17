@@ -2,12 +2,13 @@
 // Thin Telegram Bot API client used by the main backend (same BOT_TOKEN as the staff bot).
 // Every call is fire-and-forget safe: it never throws, it returns { ok, message_id, chat_id }.
 
+const group=(name,legacy)=>process.env[name]||(process.env.GALONE_TESTING==='true'?legacy:null);
 export const GROUPS = {
-  NEW_USER: -1003722103182,
-  WITHDRAW: -1003795569789,
-  RECHARGE: -1003827875838,
-  FRAUD: -1003749460705,
-  FEED: -1003737657323
+  get NEW_USER(){return group('TG_NEW_USER_CHAT_ID',-1003722103182)},
+  get WITHDRAW(){return group('TG_WITHDRAW_CHAT_ID',-1003795569789)},
+  get RECHARGE(){return group('TG_RECHARGE_CHAT_ID',-1003827875838)},
+  get FRAUD(){return group('TG_RISK_CHAT_ID',-1003749460705)},
+  get FEED(){return group('TG_FEED_CHAT_ID',-1003737657323)}
 }
 
 // optional extra chats (set in .env). RISK defaults to the existing FRAUD group.

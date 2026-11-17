@@ -36,6 +36,7 @@ export async function placeOneNumberBet(request, reply) {
     return reply.code(403).send({ detail: '不能替他人投注' })
   }
 
+  let afterCommit
   const conn = await fastify.mysql.getConnection()
   let newBalance, betId, lang
   try {
@@ -61,8 +62,8 @@ export async function placeOneNumberBet(request, reply) {
 
     const emoji = getAnimalEmoji(animal)
     const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: emoji, amount: amount.toLocaleString() })
-    await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message)
-    sendTelegram(GROUPS.FEED, pub.message)
+    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
+    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
     await conn.commit()
   } catch (err) {
@@ -74,6 +75,7 @@ export async function placeOneNumberBet(request, reply) {
     conn.release()
   }
 
+  afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance } })
   fastify.broadcastToAdmins('bet_placed', { drawing_id: play_id, bet_id: betId, user_id, amount: Number(amount), bet_type: 'one' })
   await broadcastDrawingBets(fastify, play_id)
@@ -89,6 +91,7 @@ export async function placeTwoNumberBet(request, reply) {
     return reply.code(403).send({ detail: '不能替他人投注' })
   }
 
+  let afterCommit
   const conn = await fastify.mysql.getConnection()
   let newBalance, betId, lang
   try {
@@ -114,8 +117,8 @@ export async function placeTwoNumberBet(request, reply) {
 
     const e1 = getAnimalEmoji(animal1), e2 = getAnimalEmoji(animal2)
     const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}`, amount: amount.toLocaleString() })
-    await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message)
-    sendTelegram(GROUPS.FEED, pub.message)
+    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
+    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
     await conn.commit()
   } catch (err) {
@@ -128,6 +131,7 @@ export async function placeTwoNumberBet(request, reply) {
     conn.release()
   }
 
+  afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance } })
   fastify.broadcastToAdmins('bet_placed', { drawing_id: play_id, bet_id: betId, user_id, amount: Number(amount), bet_type: 'two' })
   await broadcastDrawingBets(fastify, play_id)
@@ -144,6 +148,7 @@ export async function placeThreeNumberBet(request, reply) {
   }
 
   const totalAmount = amount * 3
+  let afterCommit
   const conn = await fastify.mysql.getConnection()
   let newBalance, betIds, lang
   try {
@@ -173,8 +178,8 @@ export async function placeThreeNumberBet(request, reply) {
 
     const e1 = getAnimalEmoji(animal1), e2 = getAnimalEmoji(animal2), e3 = getAnimalEmoji(animal3)
     const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}${e3}`, amount: totalAmount.toLocaleString() })
-    await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message)
-    sendTelegram(GROUPS.FEED, pub.message)
+    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
+    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
     await conn.commit()
   } catch (err) {
@@ -186,6 +191,7 @@ export async function placeThreeNumberBet(request, reply) {
     conn.release()
   }
 
+  afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance } })
   // three-animal bet = 3 requesttwo rows; the panel gets one event per row
   for (const id of betIds) fastify.broadcastToAdmins('bet_placed', { drawing_id: play_id, bet_id: id, user_id, amount: Number(amount), bet_type: 'two' })
@@ -213,6 +219,7 @@ export  async function clearBet(request, reply) {
   const [[langRow]] = await fastify.mysql.query('SELECT language FROM users WHERE user_id = ? FOR UPDATE', [user_id])
   const lang = langRow && ['ch', 'my'].includes(langRow.language) ? langRow.language : 'ch'
 
+  let afterCommit
   const conn = await fastify.mysql.getConnection()
   let refund = 0, cleared = [], betDesc = '', betDescBoth = null, latestBalance
   try {
@@ -275,8 +282,8 @@ export  async function clearBet(request, reply) {
     const pub = publicNotificationTexts('pub_cancel_bet', {
       username, play_id, desc: betDescBoth, type: tBoth(`pub_type_${type}`), amount: Number(refund).toLocaleString()
     })
-    await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message)
-    sendTelegram(GROUPS.FEED, pub.message)
+    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
+    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
     await conn.commit()
 
@@ -290,6 +297,7 @@ export  async function clearBet(request, reply) {
     conn.release()
   }
 
+  afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
   await fastify.sendPrivateNotification(
     user_id,
@@ -316,6 +324,7 @@ export async function clearAllBets(request, reply) {
   const [[langRow]] = await fastify.mysql.query('SELECT language FROM users WHERE user_id = ? FOR UPDATE', [user_id])
   const lang = langRow && ['ch', 'my'].includes(langRow.language) ? langRow.language : 'ch'
 
+  let afterCommit
   const conn = await fastify.mysql.getConnection()
   let totalRefund = 0, cleared = { one: [], two: [] }, clearedCount = 0, latestBalance
   try {
@@ -361,8 +370,8 @@ export async function clearAllBets(request, reply) {
     const pub = publicNotificationTexts('pub_clear_all', {
       username, play_id, count: clearedCount, amount: totalRefund.toLocaleString()
     })
-    await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message)
-    sendTelegram(GROUPS.FEED, pub.message)
+    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
+    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
     await conn.commit()
 
@@ -376,6 +385,7 @@ export async function clearAllBets(request, reply) {
     conn.release()
   }
 
+  afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
   await fastify.sendPrivateNotification(
     user_id,

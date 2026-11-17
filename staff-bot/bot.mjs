@@ -10,7 +10,7 @@ export const animals=new Set(['ကျား','ဆင်','ငါး','လိပ�
 export function config(env=process.env){
  const groups={control:env.TG_CONTROL_GROUP_ID,deposit:env.TG_DEPOSIT_GROUP_ID,withdraw:env.TG_WITHDRAW_GROUP_ID,admin:env.TG_ADMIN_GROUP_ID,...extraGroups(env)};
  const ready=Object.values(groups).every(v=>/^-\d+$/.test(v||''))&&new Set(Object.values(groups)).size===Object.keys(groups).length&&(env.STAFF_API_KEY||'').length>=32;
- return{token:env.GALONE_TELEGRAM_BOT_TOKEN||'',groups,ready,dry:env.TG_ENABLE_SENDING!=='true',api:env.GALONE_TEST_API_URL||'https://player-preview-testing.up.railway.app/api/staff',key:env.STAFF_API_KEY||'',stateDir:env.BOT_STATE_DIR||'/tmp/galone-dedicated-test-bot',roundSeconds:Number(env.ROUND_BETTING_SECONDS||89)};
+ return{launchAt:env.NOTIFICATIONS_SINCE||null,environment:env.GALONE_APP_MODE==='production'?'production':'testing',token:env.GALONE_TELEGRAM_BOT_TOKEN||'',groups,ready,dry:env.TG_ENABLE_SENDING!=='true',api:env.GALONE_TEST_API_URL||'https://player-preview-testing.up.railway.app/api/staff',key:env.STAFF_API_KEY||'',stateDir:env.BOT_STATE_DIR||'/tmp/galone-dedicated-test-bot',roundSeconds:Number(env.ROUND_BETTING_SECONDS||89)};
 }
 export function parseRound(text){
  const action={'ပွဲစတင်မည်':'restart','လောင်းကြေးပိတ်မည်':'close','ယနေ့ပွဲများ ပြီးဆုံးမည်':'finish','ပွဲပယ်ဖျက်မည်':'cancel','အံစောင်းပယ်ဖျက်မည်':'cancel','စတင်':'restart','ရပ်':'close','အလုံးစဆွဲမည်':'draw','ပြီးဆုံး':'finish','ပြန်လည်စတင်':'restart','ပြန်လည်စတင်မည်':'restart','ပယ်ဖျက်':'cancel','အံစောင်း':'cancel'}[text.trim()];
@@ -57,6 +57,7 @@ export async function start(c=config(),transport=fetch,{signal,onHealthy=()=>{}}
  const send=(chat,text,keyboard)=>tg('sendMessage',{chat_id:chat,text,link_preview_options:{is_disabled:true},...(keyboard?{reply_markup:keyboard}:{})});
  await mkdir(c.stateDir,{recursive:true,mode:0o700});const stateFile=resolve(c.stateDir,'state.json');let state={offset:0,event:0,initialized:false,auto:false,rejections:{}};try{state={...state,...JSON.parse(await readFile(stateFile,'utf8'))};}catch(error){if(error.code!=='ENOENT')throw Error('Bot state ကို ဖတ်မရပါ။ အရင် state ကို ထိန်းထားပြီး တာဝန်ရှိသူ စစ်ဆေးပေးပါ။');}
  const save=async()=>{await writeFile(stateFile+'.tmp',JSON.stringify(state),{mode:0o600});await rename(stateFile+'.tmp',stateFile);};
+ if(c.environment==='production'&&c.launchAt&&state.productionFence!==c.launchAt){const pending=await tg('getUpdates',{offset:-1,timeout:0,allowed_updates:['message','callback_query']});state.offset=Math.max(state.offset,(pending.at(-1)?.update_id??-1)+1);state.productionFence=c.launchAt;state.auto=false;await save()}
  if(!state.offset){const pending=await tg('getUpdates',{offset:-1,timeout:0,allowed_updates:['message','callback_query']});state.offset=(pending.at(-1)?.update_id??-1)+1;await save();}
  const commandGroupSignature=JSON.stringify(c.groups);
  if(state.commandUiVersion!==3||state.commandGroupSignature!==commandGroupSignature){
@@ -129,9 +130,9 @@ export async function start(c=config(),transport=fetch,{signal,onHealthy=()=>{}}
    }
    for(const key of Object.keys(state.cardVersions))if(!pendingKeys.has(key)){try{const[type,id]=key.split(':');const current=(await api(`/requests/${type}/${id}`)).request;if(current.tg_message_id&&String(current.tg_chat_id)===c.groups[type])await tg('editMessageText',{chat_id:c.groups[type],message_id:current.tg_message_id,...requestCard(type,current)});delete state.cardVersions[key];await save();}catch{console.error('Completed wallet notice refresh pending; polling will continue.')} }
 
-   if(state.auto){const{drawing:d}=await api('/snapshot');if(d?.game_paused||d?.operation==='break')state.auto=false;else if(d?.ended_at&&!d.tilted_video&&!d.closing_requested&&Date.now()-new Date(d.ended_at)>=10000&&!d.game_paused)await api('/round/start',{actor:'test-bot-timer'});}
-   await save();onHealthy(Date.now());if(!connected){connected=true;console.log('Testing bot connected to Telegram and the isolated backend.');}
+   if(state.auto){const{drawing:d}=await api('/snapshot');if(d?.game_paused||d?.operation==='break')state.auto=false;else if(d?.ended_at&&!d.tilted_video&&!d.closing_requested&&Date.now()-new Date(d.ended_at)>=10000&&!d.game_paused)await api('/round/start',{actor:'staff-bot-timer'});}
+   await save();onHealthy(Date.now());if(!connected){connected=true;console.log('Staff bot connected to Telegram and its configured backend.');}
   }
- }catch{console.error('Testing bot connection failed; retrying without printing credentials.');await new Promise(resolve=>setTimeout(resolve,5000));}}
+ }catch{console.error('Staff bot connection failed; retrying without printing credentials.');await new Promise(resolve=>setTimeout(resolve,5000));}}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)start().catch(error=>{console.error(error.message);process.exitCode=1});

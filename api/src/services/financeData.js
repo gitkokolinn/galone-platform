@@ -1,3 +1,4 @@
+import {runtimeInfo} from './runtime.js';
 import crypto from 'node:crypto';
 import {financeFail} from './financeAuth.js';
 export const TABLES={deposit:'recharge_requests',withdraw:'withdraw_requests'};
@@ -39,7 +40,7 @@ export async function financeSummary(app,staff){
   const[[r]]=await app.mysql.query(`SELECT SUM(status='pending') AS pending_count,COALESCE(SUM(IF(status='pending',amount,0)),0) AS pending_amount,SUM(status='completed' AND updated_at>=?) AS today_count,COALESCE(SUM(IF(status='completed' AND updated_at>=?,amount,0)),0) AS today_amount,SUM(status='pending' AND created_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)) AS overdue FROM ${table}`,[start,start]);totals[type]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Number(v||0)]));
  }
  const[[r]]=await app.mysql.query("SELECT COUNT(*) AS n FROM fraud_alerts WHERE review_status='open'");const[[mine]]=await app.mysql.query("SELECT COUNT(*) AS n FROM withdraw_requests WHERE status='pending' AND claimed_by=?",[actorOf(staff)]);const[[holds]]=await app.mysql.query('SELECT COUNT(*) AS n FROM finance_request_holds WHERE on_hold=1');
- return{...totals,open_alerts:Number(r.n),my_withdrawals:Number(mine.n),holds:Number(holds.n),day_start:start,server_time:new Date(),environment:'testing',real_money:false,large_amount:500000,payment:await app.paymentState()};
+ return{...totals,open_alerts:Number(r.n),my_withdrawals:Number(mine.n),holds:Number(holds.n),day_start:start,server_time:new Date(),...runtimeInfo(),large_amount:500000,payment:await app.paymentState()};
 }
 export async function riskRows(db,userId){const[rows]=await db.query('SELECT id,user_id,risk_type,reason,flag,evidence,related_refs,related_user_ids,review_status,reviewed_by,reviewed_at,created_at FROM fraud_alerts WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 30',[userId]);return rows}
 export async function requestDetail(app,type,id){

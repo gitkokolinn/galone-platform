@@ -1,10 +1,11 @@
+import {runtimeInfo} from '../../services/runtime.js';
 import {ensureFinanceSchema} from '../../services/financeSchema.js';
 import {registerFinanceAuth,financeFail} from '../../services/financeAuth.js';
 import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit} from '../../services/financeData.js';
 import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons} from '../../services/financeControl.js';
 export default async function financeStaffRoutes(app){
  await ensureFinanceSchema(app.mysql);const{secret}=await registerFinanceAuth(app);
- app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,permissions:{approve_deposit:true,complete_withdraw:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false},large_amount:500000,environment:'testing',real_money:false}));
+ app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,permissions:{approve_deposit:true,complete_withdraw:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false},large_amount:500000,...runtimeInfo()}));
  app.get('/summary',async req=>financeSummary(app,req.financeStaff));
  app.get('/requests/:type',async req=>listFinanceRequests(app,kindOf(req.params.type),req.query,actorOf(req.financeStaff)));
  app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});

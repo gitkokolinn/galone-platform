@@ -1,10 +1,11 @@
+import {validateSubscription} from '../../services/pushSubscriptions.js';
 'use strict'
 import webpush from 'web-push'
 
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY // ⚠️ Python's snippet never showed the public key being used server-side, but web-push needs it — set this in env
-const VAPID_EMAIL = 'mailto:admin@example.com'
-const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || 'put-a-long-random-string-here-not-baka'
+const VAPID_EMAIL = process.env.VAPID_SUBJECT || 'https://galonegalonebet.com'
+const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET
 
 if (VAPID_PUBLIC_KEY) {
   webpush.setVapidDetails(VAPID_EMAIL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
@@ -13,7 +14,8 @@ if (VAPID_PUBLIC_KEY) {
 // POST /push/subscribe
 export async function subscribe(request, reply) {
   const fastify = request.server
-  const { endpoint, subscription_keys, expirationTime } = request.body
+  const validated=validateSubscription(request.body);
+  const endpoint=validated.endpoint,subscription_keys=validated.keys
   const userId = request.currentUser.user_id
 
   const [[existing]] = await fastify.mysql.query(
@@ -37,7 +39,7 @@ export async function subscribe(request, reply) {
   fastify.log.info(`Push subscription saved for user ${userId}`)
 
   fastify.broadcastToUser(userId, {
-    type: 'private_notification', message: '✅ Push notifications enabled successfully!',
+    type: 'private_notification', message: 'အသိပေးချက်များ လက်ခံရန် ဖွင့်ပြီးပါပြီ။',
     mode: 'success', timestamp: new Date().toISOString()
   })
 
@@ -47,7 +49,7 @@ export async function subscribe(request, reply) {
 export async function sendToUser(request, reply) {
   const fastify = request.server
   const secret = request.headers['x-internal-secret']
-  if (secret !== INTERNAL_API_SECRET) {
+  if (!INTERNAL_API_SECRET || secret !== INTERNAL_API_SECRET) {
     return reply.code(403).send({ detail: 'Forbidden' })
   }
 

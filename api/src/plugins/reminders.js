@@ -19,7 +19,7 @@ export default fp(async function reminders(fastify) {
   let running = false
 
   async function tick() {
-    if (running) return
+    if (running||fastify.operationsMaintenance) return
     running = true
     try {
       for (const { kind, table, chat } of KINDS) {
@@ -29,8 +29,9 @@ export default fp(async function reminders(fastify) {
             FROM ${table}
            WHERE status = 'pending' AND reminder_10_at IS NULL
              AND created_at > NOW() - INTERVAL 7 DAY
+             AND (? IS NULL OR created_at >= ?)
              AND TIMESTAMPDIFF(SECOND, created_at, NOW()) >= 180
-        `)
+        `, [process.env.NOTIFICATIONS_SINCE?new Date(process.env.NOTIFICATIONS_SINCE):null,process.env.NOTIFICATIONS_SINCE?new Date(process.env.NOTIFICATIONS_SINCE):null])
         for (const r of rows) {
           const minutes = r.age >= 600 ? 10 : r.age >= 300 ? 5 : 3
           const col = `reminder_${minutes}_at`

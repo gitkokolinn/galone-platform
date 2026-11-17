@@ -1,3 +1,4 @@
+import {runtimeInfo,assertSupportedRuntime} from '../../services/runtime.js';
 // Isolated, dummy-money Live Staff portal. Never accepts owner or bot credentials.
 import crypto from "node:crypto";
 import bcrypt from "bcrypt";
@@ -32,8 +33,7 @@ const equal = (a, b) => {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
 export default async function liveStaffRoutes(app) {
-  if (process.env.GALONE_TESTING !== "true")
-    throw new Error("Live Staff portal is testing-only.");
+  assertSupportedRuntime();
   const secret = crypto
     .createHmac(
       "sha256",
@@ -174,8 +174,7 @@ export default async function liveStaffRoutes(app) {
         role: account.role,
       },
       csrf,
-      environment: "testing",
-      real_money: false,
+      ...runtimeInfo(),
     };
   });
   app.get("/session", async (req) => ({
@@ -185,8 +184,7 @@ export default async function liveStaffRoutes(app) {
       role: req.liveStaff.role,
     },
     csrf: req.liveStaff.csrf,
-    environment: "testing",
-    real_money: false,
+    ...runtimeInfo(),
   }));
   app.post("/logout", async (req, reply) => {
     await app.mysql.query("UPDATE staff_accounts SET session_version=session_version+1 WHERE id=?",[req.liveStaff.id]);
@@ -214,8 +212,7 @@ export default async function liveStaffRoutes(app) {
       events: incremental ? events : events.reverse(),
       cursor: incremental ? (events.at(-1)?.id ?? after) : cursor.id,
       server_time: new Date().toISOString(),
-      environment: "testing",
-      real_money: false,
+      ...runtimeInfo(),
     };
   });
   async function audited(req, action, fn) {

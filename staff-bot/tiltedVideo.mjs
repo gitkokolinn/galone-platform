@@ -14,7 +14,7 @@ export async function handleTiltedVideo({message,c,chat,user,isAdmin,api,tg,tran
  if(!mp4||!video.file_id){await send(chat,'🎬 အံစောင်းဗီဒီယိုကို MP4 ဗီဒီယိုအဖြစ် ပို့ပေးပါ။');return true;}
  if(Number(video.file_size)>MAX_BYTES){await send(chat,'🎬 ဗီဒီယိုကို 20 MB အတွင်း ချုံ့ပြီး ပြန်ပို့ပေးပါ။');return true;}
  const snapshot=await api('/snapshot');
- if(snapshot.environment!=='testing'||snapshot.real_money!==false)throw Error('ဒီဗီဒီယိုလုပ်ဆောင်ချက်ကို စမ်းသပ်စနစ်မှာသာ သုံးနိုင်ပါတယ်။');
+ if(snapshot.environment!==(c.environment||'testing')||snapshot.real_money!==((c.environment||'testing')==='production'))throw Error('စနစ်ချိတ်ဆက်မှု မကိုက်ညီပါ။ တာဝန်ခံထံ အကြောင်းကြားပေးပါ။');
  const{drawing}=snapshot;
  const explicit=/^\/(?:clip|replay)(?:@galone_test_control_bot)?\s+(\d+)\s*$/.exec(message.caption||'');
  const replied=/အံစောင်းဗီဒီယို ပွဲစဉ် #(\d+)/.exec(message.reply_to_message?.text||'');

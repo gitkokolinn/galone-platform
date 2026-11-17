@@ -1,0 +1,3 @@
+// Only the private capacity fixture may exercise production-mode routes without external delivery.
+if(process.env.DB_PORT!=='3307'||!String(process.env.TEST_DATA_ROOT||'').startsWith('/tmp/galone-capacity-'))throw Error('Offline production smoke transport is restricted to the isolated capacity database');
+const transport=globalThis.fetch;globalThis.fetch=(input,init)=>{const url=new URL(input instanceof Request?input.url:String(input));if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return Promise.reject(Error('External delivery is disabled for the isolated production smoke check'));return transport(input,init)};

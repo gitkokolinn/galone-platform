@@ -277,12 +277,16 @@ async function fetchPublicNotifications(conn, limit = 20, lang = 'ch') {
   }))
 }
 
-async function insertPublicNotification(fastify, conn, userId, message, type, myanmarMessage = null) {
+async function insertPublicNotification(fastify, conn, userId, message, type, myanmarMessage = null, defer = false) {
   await conn.query(
     `INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())`,
     [userId, message, myanmarMessage]
   )
-  fastify.broadcastPublicNotification({ user_id: userId, message, myanmar_message: myanmarMessage })
+  const publish = () => (type === 'bet' && fastify.queueBetPublicNotification
+    ? fastify.queueBetPublicNotification({ user_id: userId, message, myanmar_message: myanmarMessage })
+    : fastify.broadcastPublicNotification({ user_id: userId, message, myanmar_message: myanmarMessage }))
+  if (defer) return publish
+  publish()
 }
 
 async function fetchUserBonuses(conn, userId, limit = 20) {
@@ -362,7 +366,7 @@ async function validateDrawingForBet(conn, playId, amount) {
     const err = new Error('min_bet_amount'); err.statusCode = 400; throw err
   }
   const [rows] = await conn.query(`
-    SELECT status, resultOne, resultTwo, resultThree, operation, betting_deadline_at FROM drawing WHERE id = ? FOR UPDATE
+    SELECT status, resultOne, resultTwo, resultThree, operation, betting_deadline_at FROM drawing WHERE id = ? FOR SHARE
   `, [playId])
   const drawing = rows[0]
   if (!drawing) {

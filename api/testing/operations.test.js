@@ -23,3 +23,8 @@ test('operations endpoints require owner authentication and reject untyped maint
   assert.equal((await app.inject({method:'POST',url:'/api/admin/operations/maintenance',headers:{authorization:'Bearer owner'},payload:{enabled:'invalid'}})).statusCode,400);
  }finally{await app.close()}
 });
+test('maintenance updates the root application state across an encapsulated admin router',async()=>{
+ let enabled=false;const app=Fastify();app.decorate('authenticateAdmin',async req=>{req.currentAdmin={admin_id:1,role:'super_admin'}});app.decorate('requireSuperAdmin',async()=>{});app.decorate('setOperationsMaintenance',value=>{enabled=value});app.decorate('mysql',{query:async()=>[[]]});
+ await app.register(routes,{prefix:'/api',changeMaintenance:async value=>({enabled:value})});
+ try{assert.equal((await app.inject({method:'POST',url:'/api/admin/operations/maintenance',payload:{enabled:true}})).statusCode,200);assert.equal(enabled,true);await app.inject({method:'POST',url:'/api/admin/operations/maintenance',payload:{enabled:false}});assert.equal(enabled,false)}finally{await app.close()}
+});

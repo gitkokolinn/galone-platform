@@ -1,0 +1,4 @@
+import {spawn} from 'node:child_process';import {resolve} from 'node:path';
+const names=['GALONE_APP_MODE','TG_ENABLE_SENDING','GALONE_TELEGRAM_BOT_TOKEN','GALONE_TELEGRAM_BOT_USERNAME','STAFF_API_KEY','TG_CONTROL_GROUP_ID','TG_DEPOSIT_GROUP_ID','TG_WITHDRAW_GROUP_ID','TG_ADMIN_GROUP_ID','TG_REPORT_GROUP_ID','TG_SYSTEM_GROUP_ID','TG_USER_CONTROL_GROUP_ID','NOTIFICATIONS_SINCE'];
+const env={PATH:process.env.PATH,PORT:'4011',GALONE_TEST_API_URL:'http://127.0.0.1:4000/api/staff',BOT_STATE_DIR:resolve(process.env.TEST_DATA_ROOT||'/app','.bot-state')};for(const name of names)if(process.env[name])env[name]=process.env[name];
+const child=spawn(process.execPath,['/app/staff-bot/hosting.mjs'],{env,stdio:'inherit'});process.once('SIGTERM',()=>child.kill('SIGTERM'));process.once('SIGINT',()=>child.kill('SIGINT'));child.once('error',()=>{process.exitCode=1});child.once('exit',code=>{process.exitCode=code||0});

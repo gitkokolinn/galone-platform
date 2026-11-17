@@ -17,15 +17,18 @@ if [ ! -f "$runtime_env" ]; then
 fi
 node /app/preview/sealed-settings.mjs
 if [ -f "$runtime_root/.application-runtime.env" ]; then source "$runtime_root/.application-runtime.env"; fi
+node /app/preview/production-settings.mjs
+if [ -f "$runtime_root/.mode-runtime.env" ]; then source "$runtime_root/.mode-runtime.env"; fi
 export PREVIEW_PORT="${PORT:-8080}"
 mysql_data_args=()
 if [ -n "${TEST_DATA_ROOT:-}" ]; then mysql_data_args+=("--datadir=$TEST_DATA_ROOT/mysql"); fi
-/usr/local/bin/docker-entrypoint.sh mysqld "${mysql_data_args[@]}" --bind-address=127.0.0.1 --mysqlx=OFF --innodb-buffer-pool-size=64M --performance-schema=OFF --max-connections=30 --table-open-cache=200 &
+/usr/local/bin/docker-entrypoint.sh mysqld "${mysql_data_args[@]}" --bind-address=127.0.0.1 --mysqlx=OFF --innodb-buffer-pool-size=512M --performance-schema=OFF --max-connections=100 --table-open-cache=200 &
 database_pid=$!
 api_pid=''
 gateway_pid=''
 backup_pid=''
-stop() { for pid in "$backup_pid" "$gateway_pid" "$api_pid" "$database_pid"; do if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; done; }
+bot_pid=''
+stop() { for pid in "$bot_pid" "$backup_pid" "$gateway_pid" "$api_pid" "$database_pid"; do if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; done; }
 trap stop TERM INT EXIT
 ready=false
 for attempt in {1..120}; do
@@ -35,12 +38,20 @@ for attempt in {1..120}; do
 done
 if [ "$ready" != true ]; then echo 'Testing database did not become ready.' >&2; exit 1; fi
 cd /app/api
-PORT=4000 node testing/init-db.js
-node testing/remove-activity.js
+if [ "${GALONE_TESTING:-true}" = true ]; then PORT=4000 node testing/init-db.js; else PORT=4000 node runtime/migrate.js; fi
+if [ "${GALONE_TESTING:-true}" = true ]; then node testing/remove-activity.js; fi
+export GALONE_STARTUP_ID="$(secret)"
+node /app/preview/backup-scheduler.mjs &
+backup_pid=$!
+export GALONE_BACKUP_PID="$backup_pid"
 PORT=4000 node src/app.js &
 api_pid=$!
 node /app/preview/server.mjs &
 gateway_pid=$!
-node /app/preview/backup-scheduler.mjs &
-backup_pid=$!
-wait -n "$database_pid" "$api_pid" "$gateway_pid" "$backup_pid"
+if [ "${GALONE_APP_MODE:-testing}" = production ]; then
+  node /app/preview/start-bot.mjs &
+  bot_pid=$!
+else
+  bot_pid=''
+fi
+wait -n "$database_pid" "$api_pid" "$gateway_pid" "$backup_pid" ${bot_pid:+"$bot_pid"}

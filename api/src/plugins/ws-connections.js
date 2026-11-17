@@ -47,7 +47,8 @@ export default fp(async function (fastify, opts) {
 
   for (const sockets of fastify.wsConnections.values()) {
     for (const socket of sockets) {
-      if (socket.readyState !== 1) continue // skip sockets that aren't OPEN
+      if (socket.readyState !== 1) continue
+      if (socket.bufferedAmount > 1048576) { socket.terminate(); continue } // skip sockets that aren't OPEN
       try {
         socket.send(message)
         sentCount++
@@ -60,6 +61,20 @@ export default fp(async function (fastify, opts) {
 
   return { sent: sentCount, failed: failedCount }
 })
+
+  // The public ticker shows the newest bet. Keep every entry in SQL, while
+  // coalescing this display update so a busy round does not fan out N² messages.
+  let betTickerTimer = null, latestBetTicker = null
+  fastify.decorate('queueBetPublicNotification', function (payload) {
+    latestBetTicker = payload
+    if (betTickerTimer) return
+    betTickerTimer = setTimeout(() => {
+      betTickerTimer = null
+      fastify.broadcastPublicNotification(latestBetTicker)
+    }, 250)
+    betTickerTimer.unref()
+  })
+  fastify.addHook('onClose', async () => { if (betTickerTimer) clearTimeout(betTickerTimer) })
 
   // language of each socket ('ch' | 'my'). Set by the websocket route on connect,
   // and kept in sync when the user changes language.
@@ -82,6 +97,7 @@ export default fp(async function (fastify, opts) {
     for (const sockets of fastify.wsConnections.values()) {
       for (const socket of sockets) {
         if (socket.readyState !== 1) continue
+      if (socket.bufferedAmount > 1048576) { socket.terminate(); continue }
         try {
           socket.send(socket.lang === 'my' ? myPayload : chPayload)
           sentCount++

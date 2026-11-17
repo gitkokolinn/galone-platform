@@ -1,8 +1,6 @@
 'use strict'
 import { tBoth } from './translations.js'
 
-const lastBroadcastTime = new Map()
-const lastBroadcastHash = new Map()
 
 // ── "result is late" banner state ──────────────────────────────────────
 // Set by POST /api/broadcast/result-delayed, cleared by result-delay-cleared (and
@@ -87,17 +85,31 @@ export async function getUserBonuses(fastify, userId) {
   }))
 }
 
-// throttled + deduped push of the current bet list for a drawing — called
-// after every bet placement / clear. Skips the broadcast entirely if
-// nothing has changed in the last 2s, or if the underlying data is
-// identical to the last thing sent (same trick as Python's md5 hash check).
+// Serialize and coalesce display snapshots. HTTP bet acknowledgements must not
+// wait for a global fan-out, and a final update must survive a short burst.
+const betBroadcasts = new WeakMap()
 export async function broadcastDrawingBets(fastify, playId) {
-  const now = Date.now() / 1000
-
-  if (lastBroadcastTime.has(playId) && now - lastBroadcastTime.get(playId) < 2.0) {
-    return
+  let states = betBroadcasts.get(fastify)
+  if (!states) { states = new Map(); betBroadcasts.set(fastify, states) }
+  let state = states.get(playId)
+  if (!state) {
+    state = { dirty: false, timer: null, running: false, hash: null, lastSent: 0 }
+    states.set(playId, state)
   }
-
+  state.dirty = true
+  if (state.timer || state.running) return
+  const flush = async () => {
+    state.timer = null; state.running = true; state.dirty = false
+    try { await pushDrawingBets(fastify, playId, state) }
+    catch (error) { fastify.log.error(error, 'Could not refresh drawing bets') }
+    finally {
+      state.running = false; state.lastSent = Date.now()
+      if (state.dirty) { state.timer = setTimeout(flush, 2000); state.timer.unref() }
+    }
+  }
+  state.timer = setTimeout(flush, Math.max(250, state.lastSent + 2000 - Date.now())); state.timer.unref()
+}
+async function pushDrawingBets(fastify, playId, state) {
   const [oneRows] = await fastify.mysql.query(`
     SELECT r.id, r.user_id, u.username, r.resultOne, r.amount, r.status, r.created_at
     FROM requestone r JOIN users u ON r.user_id = u.user_id
@@ -125,11 +137,9 @@ export async function broadcastDrawingBets(fastify, playId) {
 
   // simple content hash to skip redundant broadcasts — doesn't need to be
   // cryptographic, just cheap and stable for the same inputs
-  const dataHash = `${playId}-${totalCount}-${totalAmount}`
-  if (lastBroadcastHash.get(playId) === dataHash) return
-
-  lastBroadcastTime.set(playId, now)
-  lastBroadcastHash.set(playId, dataHash)
+  const dataHash = JSON.stringify([oneBets, twoBets])
+  if (state.hash === dataHash) return
+  state.hash = dataHash
 
   fastify.broadcastToAll({
     type: 'drawing_bets_update',

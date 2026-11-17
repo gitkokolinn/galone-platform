@@ -1,3 +1,4 @@
+import {runtimeInfo} from '../../services/runtime.js';
 import {publishTiltedVideo,MAX_REPLAY_BYTES} from '../../services/tiltedVideo.js';
 import {setRoundReplay} from '../../services/roundReplay.js';
 import {setTestingStream} from '../../services/streamControl.js';
@@ -16,7 +17,7 @@ export default async function staffRoutes(app){
  app.post('/replay',safe(async request=>setRoundReplay(app,{drawingId:request.body?.drawing_id,url:request.body?.url,actor:request.body?.actor})));
  app.get('/live',async()=>{const[[settings]]=await app.mysql.query('SELECT video,video_status FROM settings WHERE id=1');return{video:settings?.video||'',status:settings?.video_status||'pause'};});
  app.post('/live',safe(async request=>{const{url,status,actor}=request.body||{};return setTestingStream(app,{url,status,actor});}));
- app.get('/snapshot',async()=>({drawing:await fetchDrawing(app.mysql),environment:'testing',real_money:false}));
+ app.get('/snapshot',async()=>({drawing:await fetchDrawing(app.mysql),...runtimeInfo()}));
  app.get('/events',async request=>{const after=Math.max(0,Number(request.query.after)||0);const[events]=await app.mysql.query('SELECT * FROM staff_round_events WHERE id>? ORDER BY id LIMIT 50',[after]);return{events};});
  app.get('/requests',async()=>{const[deposits]=await app.mysql.query("SELECT id,user_id,amount,method,acc_name,acc_number,transaction_number,tg_message_id FROM recharge_requests WHERE status='pending' ORDER BY id LIMIT 50");const[withdrawals]=await app.mysql.query("SELECT id,user_id,amount,method,acc_name,acc_number,tg_message_id FROM withdraw_requests WHERE status='pending' ORDER BY id LIMIT 50");return{deposits,withdrawals};});
  app.get('/requests/:type/:id',async(request,reply)=>{

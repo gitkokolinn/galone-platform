@@ -1,3 +1,6 @@
+import {runtimeHealth} from '../../preview/health-state.mjs';
+import '../runtime/boot.js';
+import {runtimeInfo} from './services/runtime.js';
 import operationsRoutes from './routes/api/admin/operations.js';
 import {maintenanceState,rootReadOnly} from './services/operations.js';
 import {ensureMainAdmin} from './services/mainAdmin.js';
@@ -6,7 +9,6 @@ import {ensureAuthSessions} from './services/authSessions.js'
 import {ensureDepositReceiverSchema} from './services/depositReceivers.js';
 import depositReceiverRoutes from './routes/api/admin/deposit-receivers.js';
 import {ensureNotificationReads} from './services/notificationReads.js'
-import '../testing/guard.js'
 import cookie from '@fastify/cookie'
 import Fastify from 'fastify'
 import cors from '@fastify/cors'
@@ -74,10 +76,11 @@ fastify.setErrorHandler((error,request,reply)=>{
  const chinese=request.currentUser?.language==='ch'||request.headers['accept-language']?.startsWith('zh');
  reply.code(status).send({detail:status===500?(chinese?'暂时无法完成，请稍后重试。':'လောလောဆယ် ဆောင်ရွက်မရပါ။ ခဏနေရင် ထပ်စမ်းပေးပါ။'):error.message});
 });
-fastify.get('/health', async () => ({status:'ok',mode:'local-testing',real_money:false}))
+fastify.get('/health/live',async()=>{await fastify.mysql.query('SELECT 1');return{status:'ok'}});
+fastify.get('/health',async(req,reply)=>{const state=await runtimeHealth({db:fastify.mysql});if(state.status!=='ok')reply.code(503);return{...state,mode:runtimeInfo().real_money?'production':'local-testing',real_money:runtimeInfo().real_money}});
 fastify.addHook('onRequest', async (request, reply) => {
-  if ((request.url.startsWith('/api/push/') && !['/api/push/prompt','/api/push/prompt/claim'].includes(request.url.split('?')[0])) || request.url.startsWith('/api/auth/telegram/')) {
-    return reply.code(503).send({detail:'External integrations are disabled for local testing.'})
+  if (request.url.startsWith('/api/auth/telegram/') || (process.env.GALONE_TESTING==='true' && request.url.startsWith('/api/push/') && !['/api/push/prompt','/api/push/prompt/claim','/api/push/public-key'].includes(request.url.split('?')[0]))) {
+    return reply.code(503).send({detail:'ဤဝန်ဆောင်မှုကို လောလောဆယ် အသုံးပြု၍ မရပါ။'})
   }
 })
 
@@ -110,6 +113,7 @@ await ensureAuthSessions(fastify.mysql)
 await ensureDepositReceiverSchema(fastify.mysql)
 const initialMaintenance=await maintenanceState();
 fastify.decorate('operationsMaintenance',initialMaintenance.enabled===true);
+fastify.decorate('setOperationsMaintenance',value=>{fastify.operationsMaintenance=value===true});
 fastify.addHook('onRequest',async(req,reply)=>{if(fastify.operationsMaintenance&&!['GET','HEAD','OPTIONS'].includes(req.method)&&!/^\/api\/(?:admin\/(?:auth\/login|operations\/)|(?:auth|live-staff|finance-staff|support-staff)\/login)/.test(req.url))return reply.code(503).send({detail:'စနစ်ပြောင်းရွှေ့နေပါသည်။ ခဏအကြာ ပြန်ဝင်ပေးပါ။'})});
 fastify.addHook('onReady',async()=>{if(fastify.operationsMaintenance)await rootReadOnly(true)});
 await fastify.register(roundLifecycle)

@@ -6,6 +6,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const apiPort=Number(process.env.PREVIEW_API_PORT||4000);
+if(![4000,4010].includes(apiPort))throw Error('Private API port is not allowed');
 const root = fileURLToPath(new URL('../user/dist-preview/', import.meta.url));
 const supportStaffRoot = fileURLToPath(new URL('../admin/dist-support-staff/', import.meta.url));
 const financeStaffRoot = fileURLToPath(new URL('../admin/dist-finance-staff/', import.meta.url));
@@ -15,7 +17,7 @@ const adminEnabled = process.env.ENABLE_TEST_ADMIN === 'true' && (process.env.TE
 const port = Number(process.env.PREVIEW_PORT || 4173);
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.gif':'image/gif','.ico':'image/x-icon','.mp3':'audio/mpeg','.wav':'audio/wav','.mp4':'video/mp4','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf'};
 const csp = "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
-const blocked = path => !(adminEnabled && (/^\/api\/(admin|testing)(?:\/|$)/i.test(path) || /^\/ws\/admin(?:\/|$)/i.test(path))) && !['/api/push/prompt','/api/push/prompt/claim'].includes(path) && (/^\/api\/(admin(?:\/|$)|testing(?:\/|$)|internal(?:\/|$)|broadcast(?:\/|$)|push(?:\/|$)|auth\/telegram(?:\/|$))/i.test(path) || /^\/ws\/admin(?:\/|$)/i.test(path));
+const blocked = path => !(adminEnabled && (/^\/api\/(admin|testing)(?:\/|$)/i.test(path) || /^\/ws\/admin(?:\/|$)/i.test(path))) && !['/api/push/prompt','/api/push/prompt/claim',...(process.env.GALONE_APP_MODE==='production'?['/api/push/public-key','/api/push/subscribe','/api/push/unsubscribe']:[])].includes(path) && !(process.env.GALONE_APP_MODE==='production'&&/^\/api\/push\/subscription-status\/\d+$/.test(path)) && (/^\/api\/(admin(?:\/|$)|testing(?:\/|$)|internal(?:\/|$)|broadcast(?:\/|$)|push(?:\/|$)|auth\/telegram(?:\/|$))/i.test(path) || /^\/ws\/admin(?:\/|$)/i.test(path));
 const buckets = new Map();
 function limited(req, path) {
   const key = address(req) + (['/api/auth/login','/api/admin/auth/login','/api/live-staff/login','/api/finance-staff/login','/api/support-staff/login'].includes(path) ? ':login' : ':api');
@@ -47,20 +49,20 @@ const server = http.createServer(async (req,res) => {
   res.setHeader('Content-Security-Policy',csp);
   let path;
   try { path = pathname(req); } catch { return json(res,400,{detail:'Invalid path'}); }
-  if (blocked(path)) return json(res,404,{detail:'Not available in the player preview'});
+  if (blocked(path)) return json(res,404,{detail:'ဤလုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်ပါ။'});
   if (path === '/health' || path.startsWith('/api/')) {
     const origin = req.headers.origin;
     if (origin && ![`https://${req.headers.host}`,`http://${req.headers.host}`].includes(origin)) return json(res,403,{detail:'Origin not allowed'});
     if (limited(req,path)) { res.setHeader('Retry-After','60'); return json(res,429,{detail:'Please try again shortly'}); }
     const bodyLimit=req.method==='POST'&&/^\/api\/(?:staff\/replay-video|live-staff\/(?:replay|replay-recording))\/\d+$/.test(path)?20*1024*1024:1048576;
     if (Number(req.headers['content-length'] || 0) > bodyLimit) return json(res,413,{detail:'Request too large'});
-    const proxy = http.request({hostname:'127.0.0.1',port:4000,path:req.url,method:req.method,headers:headers(req)},upstream => {
+    const proxy = http.request({hostname:'127.0.0.1',port:apiPort,path:req.url,method:req.method,headers:headers(req)},upstream => {
       const responseHeaders = {...upstream.headers,'cache-control':'no-store'};
       delete responseHeaders['access-control-allow-origin'];
       res.writeHead(upstream.statusCode,responseHeaders); upstream.pipe(res);
     });
     proxy.setTimeout(bodyLimit>1048576?120000:15000,() => proxy.destroy());
-    proxy.on('error',() => { if (!res.headersSent) json(res,503,{detail:'Testing service is starting. Please try again.'}); else res.destroy(); });
+    proxy.on('error',() => { if (!res.headersSent) json(res,503,{detail:'ဝန်ဆောင်မှုနှင့် ချိတ်ဆက်နေပါသည်။ ခဏနေရင် ထပ်ကြိုးစားပေးပါ။'}); else res.destroy(); });
     let bytes = 0;
     req.on('data',chunk => { bytes += chunk.length; if (bytes > bodyLimit) { proxy.destroy(); if (!res.headersSent) json(res,413,{detail:'Request too large'}); } });
     req.pipe(proxy); return;
@@ -81,14 +83,14 @@ const server = http.createServer(async (req,res) => {
     const data = await readFile(file);
     res.writeHead(200,{'Content-Type':mime[extname(file)] || 'application/octet-stream','Content-Length':data.length,'Cache-Control':file.endsWith('index.html') ? 'no-store' : 'public, max-age=3600'});
     res.end(req.method === 'HEAD' ? undefined : data);
-  } catch { json(res,503,{detail:'Preview build is not ready'}); }
+  } catch { json(res,503,{detail:'ဝန်ဆောင်မှုကို ပြင်ဆင်နေပါသည်။'}); }
 });
 server.on('upgrade',(req,socket,head) => {
   let path; try { path=pathname(req); } catch { socket.destroy(); return; }
   if ((!/^\/ws\/(guest|\d+)$/.test(path) && path !== '/api/support-staff/events' && !(adminEnabled && path === '/ws/admin')) || blocked(path)) { socket.destroy(); return; }
   const origin=req.headers.origin;
   if (origin && ![`https://${req.headers.host}`,`http://${req.headers.host}`].includes(origin)) { socket.destroy(); return; }
-  const upstream=net.connect(4000,'127.0.0.1',() => {
+  const upstream=net.connect(apiPort,'127.0.0.1',() => {
     const lines=[`${req.method} ${req.url} HTTP/${req.httpVersion}`,...Object.entries(headers(req)).map(([key,value])=>`${key}: ${value}`),'',''];
     upstream.write(lines.join('\r\n')); if(head.length)upstream.write(head); socket.pipe(upstream); upstream.pipe(socket);
   });

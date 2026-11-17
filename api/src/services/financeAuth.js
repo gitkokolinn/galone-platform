@@ -1,3 +1,4 @@
+import {runtimeInfo,assertSupportedRuntime} from './runtime.js';
 import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,upgradeLegacySession} from './sessionPolicy.js';
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
@@ -5,7 +6,7 @@ import jwt from 'jsonwebtoken';
 export const financeFail=(message,statusCode=400)=>{throw Object.assign(new Error(message),{statusCode})};
 export const equal=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 export async function registerFinanceAuth(app) {
- if(process.env.GALONE_TESTING!=='true')throw Error('Finance portal is testing-only.');
+ assertSupportedRuntime();
  const secret=crypto.createHmac('sha256',process.env.ADMIN_JWT_SECRET||process.env.ADMIN_SECRET_KEY||process.env.ADMIN_TOKEN).update('finance-staff-testing-v1').digest('hex');
  const options={path:'/api/finance-staff',httpOnly:true,sameSite:'strict',secure:process.env.FINANCE_STAFF_SECURE_COOKIE==='true'||process.env.LIVE_STAFF_SECURE_COOKIE==='true',maxAge:SESSION_MAX_AGE};
  const username=process.env.TEST_FINANCE_STAFF_USERNAME,password=process.env.TEST_FINANCE_STAFF_PASSWORD;
@@ -38,9 +39,9 @@ export async function registerFinanceAuth(app) {
   const valid=await bcrypt.compare(b.password,a?.password_hash||'$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i');
   if(!a||!valid)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});attempts.delete(req.ip);
   const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(a.session_version),csrf},secret,{algorithm:'HS256',subject:String(a.id),issuer:'galone-testing',audience:'finance-staff',...SESSION_SIGN_OPTIONS});
-  reply.setCookie('galone_finance_staff',token,options);return{staff:view(a),csrf,environment:'testing',real_money:false};
+  reply.setCookie('galone_finance_staff',token,options);return{staff:view(a),csrf,...runtimeInfo()};
  });
- app.get('/session',async req=>({staff:view(req.financeStaff),csrf:req.financeStaff.csrf,environment:'testing',real_money:false}));
+ app.get('/session',async req=>({staff:view(req.financeStaff),csrf:req.financeStaff.csrf,...runtimeInfo()}));
  app.post('/logout',async(req,reply)=>{await app.mysql.query('UPDATE staff_accounts SET session_version=session_version+1 WHERE id=?',[req.financeStaff.id]);reply.clearCookie('galone_finance_staff',options);return{ok:true}});
  return{secret,view};
 }

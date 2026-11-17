@@ -1,3 +1,4 @@
+import {assertSupportedRuntime} from './runtime.js';
 import { youtubeEmbed } from "./youtube.js";
 import { livePayload } from "./announcements.js";
 const fail = (message, statusCode = 409) => {
@@ -39,7 +40,7 @@ export async function reportLiveAutoPause(
   app,
   { video, revision, reason, observation, actor, now = new Date() },
 ) {
-  if (process.env.GALONE_TESTING !== "true") fail("Testing only.", 403);
+  assertSupportedRuntime();
   if (
     !["ended", "not_live"].includes(reason) ||
     !Number.isSafeInteger(revision) ||

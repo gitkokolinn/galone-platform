@@ -1,3 +1,4 @@
+import {assertSupportedRuntime} from './runtime.js';
 import {mkdir,writeFile,rename,unlink,stat} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
@@ -6,7 +7,7 @@ export const MAX_REPLAY_BYTES=20*1024*1024;
 export const MAX_REPLAY_SECONDS=300;
 export const REPLAY_START_BUFFER_MS=3000;
 export function replayError(message,statusCode=409){return Object.assign(new Error(message),{statusCode});}
-export function assertTestingReplay(){if(process.env.GALONE_TESTING!=='true')throw replayError('စမ်းသပ်စနစ်တွင်သာ အသုံးပြုနိုင်ပါတယ်။',403);}
+export function assertTestingReplay(){assertSupportedRuntime();}
 export async function ensureTiltedVideoSchema(db){
  await db.query(`CREATE TABLE IF NOT EXISTS tilted_video_evidence(
  drawing_id BIGINT UNSIGNED PRIMARY KEY,status VARCHAR(16) NOT NULL DEFAULT 'waiting',

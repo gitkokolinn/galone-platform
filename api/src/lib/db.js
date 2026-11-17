@@ -12,7 +12,8 @@ export function getPool(config) {
       database: process.env.DB_NAME,
       waitForConnections: true,
       timezone: 'Z',
-      connectionLimit: 10
+      connectionLimit: Math.min(30,Math.max(5,Number(process.env.DB_POOL_SIZE)||20)),
+      queueLimit: 2000
     })
     pool.on('connection', connection => { connection.query("SET time_zone = '+00:00'"); })
   }

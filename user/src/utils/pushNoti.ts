@@ -1,5 +1,5 @@
 import { TEST_API_BASE } from "../config";
-const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || "";
+
 
 
 
@@ -31,12 +31,17 @@ export async function subscribeToPush(): Promise<boolean> {
 
     const permissionResult = await Notification.requestPermission();
     if (permissionResult !== 'granted') return false;
-    // Native consent is testable; delivery remains disabled without this testing project's own key.
-    if (!VAPID_PUBLIC_KEY || !('PushManager' in window)) return false;
+    if (!('PushManager' in window)) return false;
+    const keyResponse=await fetch(`${API_BASE_URL}/push/public-key`);
+    if(!keyResponse.ok)return false;
+    const keyConfig=await keyResponse.json();
+    if(!keyConfig.enabled||typeof keyConfig.public_key!=='string')return false;
+    const VAPID_PUBLIC_KEY=keyConfig.public_key;
 
 
 
-    const subscription = await registration.pushManager.subscribe({
+    const previous=await registration.pushManager.getSubscription();
+    const subscription = previous || await registration.pushManager.subscribe({
   userVisibleOnly: true,
   applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
 });

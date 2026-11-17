@@ -1,0 +1,24 @@
+name: GALONE uptime and recovery health
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/site-health.yml']
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check both HTTPS entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in galonegalonebet.com www.galonegalonebet.com; do
+            curl --fail --silent --show-error --retry 3 --retry-delay 5 --max-time 20 "https://$host/health" > /tmp/health.json
+            python3 -c 'import json; d=json.load(open("/tmp/health.json")); assert d.get("status")=="ok", "Service is not ready"; assert d.get("offsite_recent", True), "Offsite backup is overdue"'
+            echo "$host healthy" >> "$GITHUB_STEP_SUMMARY"
+          done
