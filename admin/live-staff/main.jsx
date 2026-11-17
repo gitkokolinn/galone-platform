@@ -1,6 +1,7 @@
 import {restoreSession} from '../shared/restoreSession';
 import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
+import {DEFAULT_ALERT_VOLUME} from '../shared/alertSound';
 import {youtubeWatchLink} from './youtubeLink';
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
@@ -48,7 +49,7 @@ function App() {
     [selected, setSelected] = useState([]),
     [url, setUrl] = useState(""),
     [pasteBusy,setPasteBusy]=useState(false),
-    [volume, setVolume] = useState(0.8),
+    [volume, setVolume] = useState(DEFAULT_ALERT_VOLUME),
     [file, setFile] = useState(null),
     [recorded, setRecorded] = useState(false),
     [cameraActive, setCameraActive] = useState(false),
@@ -70,7 +71,7 @@ function App() {
     cursor = useRef(null),
     audio = useRef(null),
     soundEnabled = useRef(false),
-    volumeRef = useRef(0.8),
+    volumeRef = useRef(DEFAULT_ALERT_VOLUME),
     lastSound = useRef(0),
     lastGood = useRef(0),
     refreshing = useRef(false),
