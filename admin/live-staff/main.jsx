@@ -872,6 +872,7 @@ function App() {
           </section>
         )}
         <footer className="utility-bar">
+          <a className="quiet" href="/live-board/" target="_blank" rel="noopener noreferrer" title="ခုံပေါ်တင်ပြမည့် ပွဲစဉ်နှင့် နာရီ"><ExternalLink size={17}/><span>ခုံပေါ်တင်ပြရန်</span></a>
           <button className="quiet" onClick={() => setAux("history")}>
             <History size={17} />
             {t.events}

@@ -1,6 +1,8 @@
 import {serveTiltedVideo} from '../../services/tiltedVideo.js';
+import {getLiveBoard} from '../../services/liveBoard.js';
 import { getCurrentDrawing, getDrawingHistory, getCurrentDrawingBets, getBetHistory, getBetBettedHistory, getRefundVideos, getResultsWithStatus } from "../../controllers/api/drawing.js"
 export default async function drawingRoutes(fastify, opts) {
+  fastify.get('/live-board',getLiveBoard);
   
   fastify.get('/drawing/replay-media/:file',serveTiltedVideo);
   fastify.get('/drawing/current', { preHandler: [] }, getCurrentDrawing);

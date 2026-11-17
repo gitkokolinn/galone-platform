@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
             ),
             emptyOutDir: true,
             ...(finance ? {rollupOptions:{output:{inlineDynamicImports:true}}} : {}),
+            ...(staff ? {rollupOptions:{input:{main:fileURLToPath(new URL('./live-staff/index.html',import.meta.url)),display:fileURLToPath(new URL('./live-staff/display/index.html',import.meta.url))}}} : {}),
           },
         }
       : {}),

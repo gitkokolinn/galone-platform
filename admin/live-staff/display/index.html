@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="my">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#070909" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>GALONE — တိုက်ရိုက်ပွဲစဉ် ပြသရန်</title>
+  </head>
+  <body class="controls-visible">
+    <header class="board-header">
+      <div class="brand">GALONE<span>တိုက်ရိုက်ပွဲစဉ်</span></div>
+      <div class="connection" role="status" aria-live="polite"><span class="connection-dot"></span><span id="connection-label">ချိတ်ဆက်နေသည်</span></div>
+    </header>
+    <main class="board-grid">
+      <section class="round-pane" aria-labelledby="round-label">
+        <h1 id="round-label">ပွဲစဉ်အမှတ်</h1>
+        <div class="round-value"><span class="round-hash" aria-hidden="true">#</span><strong id="round-number" aria-live="polite">—</strong></div>
+        <p id="round-phase" class="round-phase">ပွဲအချက်အလက် ချိတ်ဆက်နေသည်</p>
+      </section>
+      <section class="time-pane" aria-label="မြန်မာစံတော်ချိန်နှင့် နေ့စွဲ">
+        <div class="time-label">မြန်မာစံတော်ချိန်</div>
+        <time id="clock" aria-label="လက်ရှိ မြန်မာစံတော်ချိန်">--:--:--</time>
+        <div class="calendar"><p id="weekday">—</p><time id="date">—</time></div>
+      </section>
+    </main>
+    <footer class="board-footer">
+      <div class="screen-help" id="screen-help" role="status"></div>
+      <button id="fullscreen" type="button" aria-pressed="false">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>
+        <span id="fullscreen-label">မျက်နှာပြင်အပြည့်</span>
+      </button>
+    </footer>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

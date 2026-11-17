@@ -73,11 +73,17 @@ longer delays the financial acknowledgement.
 
 ## Validation
 
-All five interfaces build. The isolated API suite passes 58 checks, the staff bot
+All five interfaces build. The isolated API suite passes 62 checks, the staff bot
 suite passes 31, and deployment recovery checks pass. Hosted browser verification
 covers all five portal logins, retained sessions, mobile/desktop layouts and
 JavaScript errors. Earlier responsive checks cover widths 320–1440px. User design
 is preserved; administrative interfaces remain Myanmar only.
+
+The read-only tablet display at `/live-board/` shows the server-synchronized
+Myanmar clock, Burmese date and weekday, and current round number. Eight browser
+viewports pass, including landscape/portrait tablets; round changes, stale-network
+handling, full screen, screen wake requests and resume after sleep are covered.
+See [LIVE-BOARD.md](LIVE-BOARD.md).
 
 Production dependency audits previously reported no known advisories. No claim of
 penetration-test certification or payment-provider certification is made.

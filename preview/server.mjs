@@ -71,10 +71,11 @@ const server = http.createServer(async (req,res) => {
   const isAdmin = path === '/owner-testing' || path.startsWith('/owner-testing/');
   if(isAdmin && !adminEnabled)return json(res,404,{detail:'Not found'});
   const isLiveStaff = path === '/live-staff' || path.startsWith('/live-staff/');
+  const isLiveBoard = ['/live-board','/live-board/','/live-staff/display','/live-staff/display/'].includes(path);
   const isFinanceStaff = path === '/finance-staff' || path.startsWith('/finance-staff/');
   const isSupportStaff = path === '/support-staff' || path.startsWith('/support-staff/');
-  const fileRoot = isSupportStaff ? supportStaffRoot : isFinanceStaff ? financeStaffRoot : isLiveStaff ? liveStaffRoot : isAdmin ? adminRoot : root;
-  const staticPath = isSupportStaff ? (path.slice('/support-staff'.length) || '/') : isFinanceStaff ? (path.slice('/finance-staff'.length) || '/') : isLiveStaff ? (path.slice('/live-staff'.length) || '/') : isAdmin ? (path.slice('/owner-testing'.length) || '/') : path;
+  const fileRoot = isLiveBoard ? liveStaffRoot : isSupportStaff ? supportStaffRoot : isFinanceStaff ? financeStaffRoot : isLiveStaff ? liveStaffRoot : isAdmin ? adminRoot : root;
+  const staticPath = isLiveBoard ? '/display/index.html' : isSupportStaff ? (path.slice('/support-staff'.length) || '/') : isFinanceStaff ? (path.slice('/finance-staff'.length) || '/') : isLiveStaff ? (path.slice('/live-staff'.length) || '/') : isAdmin ? (path.slice('/owner-testing'.length) || '/') : path;
   let file = resolve(fileRoot,'.' + staticPath);
   if (file !== resolve(fileRoot) && !file.startsWith(fileRoot)) return json(res,404,{detail:'Not found'});
   try { if (!(await stat(file)).isFile()) throw Error(); }
