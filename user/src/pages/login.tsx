@@ -55,8 +55,8 @@ const LoginPage = () => {
 
   useEffect(() => {
     if (searchParams.get("reason") === "password-changed") setErrors(previous => ({ ...previous, general: translate("password_changed_signin", language) }));
-    if (searchParams.get("reason") === "session-expired") {
-      setErrors(previous => ({ ...previous, general: translate("session_expired", language) }));
+    if (["session-expired","session-ended"].includes(searchParams.get("reason") || "")) {
+      setErrors(previous => ({ ...previous, general: translate("session_ended", language) }));
     }
   }, [searchParams, language]);
 
@@ -66,12 +66,14 @@ const LoginPage = () => {
   }, [language]);
 
   useEffect(() => {
+    let active = true;
     const check = async () => {
  
       const status = await game.checkAuth();
-      if (status) navigate(destination);
+      if (active && status) navigate(destination);
     };
     check();
+    return () => { active = false; };
   }, []);
 
   // Get translation function

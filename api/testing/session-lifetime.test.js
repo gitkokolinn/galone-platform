@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import WebSocket from 'ws';
 import {createHmac,randomBytes} from 'node:crypto';
 import {getPool} from '../src/lib/db.js';
 import {SESSION_MAX_AGE} from '../src/services/sessionPolicy.js';
@@ -15,7 +16,7 @@ async function call(path,{body,token,cookie,csrfHeader,csrf,status=200}={}){
 const permanent=token=>{const d=jwt.decode(token);assert.equal(d.exp,undefined);return d};
 const legacy=(token,secret,expired=false)=>{const d=jwt.decode(token),now=Math.floor(Date.now()/1000);return jwt.sign({...d,iat:expired?now-9*3600:d.iat,exp:expired?now-1:d.iat+8*3600},secret,{algorithm:'HS256'})};
 
-test('all five account types retain sessions without a time limit; valid old sessions migrate and revoked/expired ones do not',{timeout:60000},async()=>{
+test('all five account types retain permanent sessions; legacy player deadlines migrate without bypassing revocation',{timeout:60000},async()=>{
  const db=getPool(),stamp=Date.now()+randomBytes(3).toString('hex'),password='123456',hash=await bcrypt.hash(password,4),staff=[];let uid,admin;
  try{
   const[u]=await db.query('INSERT INTO users(username,phone,password,language) VALUES(?,?,?,?)',['session_'+stamp,'session_'+stamp,hash,'my']);uid=u.insertId;
@@ -23,8 +24,16 @@ test('all five account types retain sessions without a time limit; valid old ses
   for(const rememberMe of [false,true]){const d=(await call('/auth/login',{body:{phone:'session_'+stamp,password,language:'my',rememberMe}})).data;permanent(d.token);current=d.token;}
   const old=legacy(current,process.env.JWT_SECRET),up=(await call('/auth/me',{token:old})).r.headers.get('x-session-token');assert.ok(up);permanent(up);assert.equal(jwt.decode(up).iat,jwt.decode(old).iat);
   assert.equal((await call('/auth/me',{token:up})).r.headers.get('x-session-token'),null);
-  assert.equal((await call('/auth/me',{token:legacy(current,process.env.JWT_SECRET,true),status:401})).r.headers.get('x-session-token'),null);
+  const expired=legacy(current,process.env.JWT_SECRET,true),restored=await call('/auth/me',{token:expired});assert.ok(restored.r.headers.get('x-session-token'));permanent(restored.r.headers.get('x-session-token'));
+  const oldVersion=jwt.decode(expired).auth_version;
+  const wsUrl=base.replace(/^http/,'ws').replace(/\/api$/,'/ws/')+uid+'?token='+encodeURIComponent(expired);
+  await new Promise((resolve,reject)=>{const socket=new WebSocket(wsUrl);const timer=setTimeout(()=>{socket.terminate();reject(Error('Old player websocket failed'))},5000);socket.on('error',reject);socket.on('message',raw=>{if(JSON.parse(raw.toString()).type==='balance_update'){clearTimeout(timer);socket.close();resolve()}})});
+  await db.query("UPDATE users SET role='vip' WHERE user_id=?",[uid]);
+  const support=await call('/support/chat',{token:expired});assert.ok(support.r.headers.get('x-session-token'));
   await call('/auth/logout',{token:up,body:{}});await call('/auth/me',{token:up,status:401});assert.equal((await call('/auth/me',{token:old,status:401})).r.headers.get('x-session-token'),null);
+  const revoked=await call('/auth/me',{token:expired,status:401});assert.equal(revoked.data.code,'AUTH_SESSION_REVOKED');assert.equal(revoked.r.headers.get('x-session-token'),null);await call('/support/chat',{token:expired,status:401});
+  await new Promise((resolve,reject)=>{const socket=new WebSocket(wsUrl);const timer=setTimeout(()=>{socket.terminate();reject(Error('Revoked old player websocket was not rejected'))},5000);socket.on('error',reject);socket.on('close',code=>{clearTimeout(timer);if(code===4401)resolve();else reject(Error('Unexpected revoked socket status '+code))})});
+  assert.equal(jwt.decode(expired).auth_version,oldVersion);
 
   const[a]=await db.query("INSERT INTO admin_users(name,email,password,role) VALUES(?,?,?,'super_admin')",['Session fixture','session_'+stamp+'@example.test',hash]);admin=a.insertId;
   const owner=(await call('/admin/auth/login',{body:{email:'session_'+stamp+'@example.test',password}})).data;permanent(owner.token);
@@ -33,6 +42,7 @@ test('all five account types retain sessions without a time limit; valid old ses
   const freshUser=(await call('/auth/login',{body:{phone:'session_'+stamp,password,language:'my'}})).data.token;
   await call('/admin/users/'+uid+'/force-logout',{token:ownerUp,body:{}});
   await call('/auth/me',{token:freshUser,status:401});
+  await call('/auth/me',{token:legacy(freshUser,process.env.JWT_SECRET,true),status:401});
   await call('/admin/auth/logout',{token:ownerUp,body:{}});await call('/admin/auth/me',{token:ownerUp,status:401});
 
   for(const kind of ['live','finance','support']){

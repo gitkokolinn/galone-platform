@@ -111,10 +111,12 @@ const Commoner = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
     let timeoutId: number | undefined;
     
     const checkAuthAndProtect = async () => {
       const status = await game.checkAuth();
+      if (!active) return;
       setAuthChecked(true);
       
       if (!status) {
@@ -127,6 +129,7 @@ const Commoner = () => {
     checkAuthAndProtect();
     
     return () => {
+      active = false;
       if (timeoutId) {
         clearTimeout(timeoutId);
       }

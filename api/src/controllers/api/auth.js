@@ -209,7 +209,7 @@ export async function changePassword(request,reply){
  if(!await verifyUserPassword(current_password,user.password))return reply.code(400).send({detail:text('current_password_wrong')});
  const hashed=await hashUserPassword(new_password);
  const[result]=await fastify.mysql.query('UPDATE users SET password=?,auth_version=auth_version+1 WHERE user_id=? AND password=?',[hashed,id,user.password]);
- if(result.affectedRows!==1)return reply.code(409).send({detail:text('session_expired')});
+ if(result.affectedRows!==1)return reply.code(409).send({detail:text('session_revoked')});
  for(const socket of fastify.wsConnections?.get(String(id))||[])socket.close(4401,'session revoked');
  return{success:true,message:text('password_changed')};
 }

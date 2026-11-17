@@ -1,11 +1,13 @@
 import {runtimeInfo,assertSupportedRuntime} from './runtime.js';
 import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,sessionExpiresAt,upgradeLegacySession} from './sessionPolicy.js';
+import {verifyUserSession,upgradeUserSession} from './userSessions.js';
 import crypto from 'node:crypto';import bcrypt from 'bcrypt';import jwt from 'jsonwebtoken';import {sessionMatches} from './authSessions.js';import {chatFail} from './supportChat.js';
 const equals=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 export function supportOrigin(req){if(req.headers.origin&&!/^http:\/\/(127\.0\.0\.1|localhost):517[34567]$/.test(req.headers.origin))chatFail('ဤနေရာမှ ဆောင်ရွက်ခွင့် မရှိပါ။',403)}
 export async function supportUserAuth(app,req,reply){
- let identity;try{const bearer=/^Bearer (.+)$/i.exec(req.headers.authorization||'');identity=jwt.verify(bearer?.[1]||req.cookies.token||'',process.env.JWT_SECRET,{algorithms:['HS256']})}catch{return reply.code(401).send({detail:'စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',code:'support_auth_required'})}
- const[[u]]=await app.mysql.query("SELECT user_id,auth_version,language FROM users WHERE user_id=? AND role='user'",[identity.user_id]);if(!sessionMatches(identity,u))return reply.code(401).send({detail:'စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',code:'support_auth_required'});
+ let identity;try{const bearer=/^Bearer (.+)$/i.exec(req.headers.authorization||'');identity=verifyUserSession(bearer?.[1]||req.cookies.token||'',process.env.JWT_SECRET)}catch{return reply.code(401).send({detail:'စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',code:'support_auth_required'})}
+ const[[u]]=await app.mysql.query("SELECT user_id,auth_version,language FROM users WHERE user_id=?",[identity.user_id]);if(!sessionMatches(identity,u))return reply.code(401).send({detail:'စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',code:'support_auth_required'});
+ const upgraded=upgradeUserSession(identity,process.env.JWT_SECRET);if(upgraded)reply.header('X-Session-Token',upgraded.token).header('Cache-Control','no-store');
  req.supportUser={id:Number(u.user_id),language:u.language};
 }
 export async function registerSupportAuth(app){

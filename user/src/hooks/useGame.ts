@@ -4,6 +4,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 import { useState, useEffect, useCallback, useRef, useMemo, createContext, createElement, useContext } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
+import {restoreSavedSession} from '../utils/sessionClient';
 import { useDrawWait } from "./useDrawWait";
 import * as newApi from "../utils/api";
 import type { PaymentStatus, LiveDisplay, TickerInfo } from "../utils/api";
@@ -23,37 +24,8 @@ const t = (key: string): string => {
 
 const API_BASE_URL_PORT = TEST_API_BASE;
 const WS_URL = TEST_WS_BASE;
-axios.defaults.withCredentials = true;
-axios.interceptors.request.use((config) => {
-  if(config.headers)config.headers["Accept-Language"]=getLanguage()==="ch"?"zh-CN":"my";
-  const token = localStorage.getItem("token");
-  if (token && config.headers) {
-    config.headers["Authorization"] = `Bearer ${token}`;
-  }
-  return config;
-}, (error) => Promise.reject(error));
-
-let sessionRedirecting = false;
-axios.interceptors.response.use(response => {
-  const renewed=response.headers['x-session-token'];
-  const current=localStorage.getItem('token');
-  if(typeof renewed==='string'&&current&&String(response.config.headers?.Authorization)===`Bearer ${current}`)localStorage.setItem('token',renewed);
-  return response;
-}, error => {
-  const url = String(error.config?.url || "");
-  if (error.response?.status === 401 && localStorage.getItem("token") &&
-      String(error.config?.headers?.Authorization) === `Bearer ${localStorage.getItem('token')}` &&
-      !/\/auth\/(login|register)(?:\?|$)/.test(url) && !sessionRedirecting) {
-    sessionRedirecting = true;
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    window.location.replace("/login?reason=session-expired");
-  }
-  return Promise.reject(error);
-});
-
 function betErrorMessage(error: any): string {
-  if (error.response?.status === 401) return t("session_expired");
+  if (error.response?.status === 401) return readableError(error.response?.data?.detail,t("session_ended"));
   return readableError(error.response?.data?.detail || error.message, t("bet_failed_message"));
 }
 
@@ -615,6 +587,7 @@ const useGameInternal = () => {
   // Keep validation and request helpers aligned with every visible balance update.
   useEffect(() => { userRef.current = user; }, [user]);
   const isAuthenticatedRef = useRef<boolean>(false);
+  const authCheckRef = useRef<Promise<boolean> | null>(null);
   const isMutedRef = useRef<boolean>(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const connectTimeoutRef = useRef<number | null>(null);
@@ -643,14 +616,12 @@ const useGameInternal = () => {
       const response = await axios.get(`${API_BASE_URL_PORT}/settings`);
       return response.data;
     },
-    getCurrentUser: async (): Promise<User | null> => {
-      try {
-        const response = await axios.get(`${API_BASE_URL_PORT}/auth/me`);
-        return response.data;
-      } catch { return null; }
+    getCurrentUser: async (): Promise<User> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/auth/me`,{timeout:12000});
+      return response.data;
     },
     getInitData: async (userId: string): Promise<InitDataResponse> => {
-      const response = await axios.get(`${API_BASE_URL_PORT}/init/${userId}`);
+      const response = await axios.get(`${API_BASE_URL_PORT}/init/${userId}`,{timeout:12000});
       return response.data;
     },
     getUser: async (id: string): Promise<User> => {
@@ -909,17 +880,25 @@ const useGameInternal = () => {
   };
 
   const logout = async () => {
+    const token = localStorage.getItem('token');
     try { await api.logout(); } catch (err) { console.error('Logout error:', err); }
-    finally { disconnectUser(); }
+    finally {
+      if(localStorage.getItem('token')===token){localStorage.removeItem('token');localStorage.removeItem('user');disconnectUser();}
+    }
   };
 
-  const checkAuth = async () => {
-    if (isAuthenticatedRef.current && userRef.current) return true;
+  const checkAuth = (): Promise<boolean> => {
+    if (!localStorage.getItem('token')) { setLoading(false); return Promise.resolve(false); }
+    if (isAuthenticatedRef.current && userRef.current) return Promise.resolve(true);
+    if (authCheckRef.current) return authCheckRef.current;
     if (!userRef.current) setLoading(true);
-    try {
-      const userData = await api.getCurrentUser();
-      if (userData) {
-        const initData = await api.getInitData(userData.user_id);
+    authCheckRef.current = (async () => {
+      try {
+        const initData = await restoreSavedSession(async () => {
+          const userData = await api.getCurrentUser();
+          return api.getInitData(userData.user_id);
+        }, () => isMountedRef.current);
+        if (!initData || !isMountedRef.current) return false;
         applyInitData(initData);
         setIsAuthenticated(true);
         userRef.current = {
@@ -929,11 +908,9 @@ const useGameInternal = () => {
         };
         isAuthenticatedRef.current = true;
         return true;
-      }
-    } catch (err) { 
-      console.error('Auth check failed:', err); 
-    } finally { setLoading(false); }
-    return false;
+      } finally { if(isMountedRef.current)setLoading(false);authCheckRef.current=null; }
+    })();
+    return authCheckRef.current;
   };
 
   const clearReconnectTimers = () => {

@@ -821,6 +821,7 @@
   "cancel_refund_body": "本期投注将全部退还。",
   "auto_cancel_history": "超时3分钟，自动取消",
   "session_expired": "登录已失效，请重新登录。",
+  "session_ended": "本次登录已结束，请重新登录。",
   "history_cancel_an_sao": "因骰子倾斜取消",
   "history_cancel_manual": "本期已手动取消",
   "history_cancel_timeout": "超时3分钟，自动取消",

@@ -1,6 +1,6 @@
 import {sessionMatches} from '../../services/authSessions.js'
+import {verifyUserSession} from '../../services/userSessions.js'
 'use strict'
-import jwt from 'jsonwebtoken'
 import { getUserLanguage } from '../../plugins/translations.js'
 import { drawWaitSnapshot } from '../../plugins/broadcast-helpers.js'
 
@@ -33,7 +33,7 @@ export default async function wsRoutes(fastify, opts) {
     const { user_id } = request.params
     try {
       const token = String(req.query?.token || '')
-      const identity = jwt.verify(token, process.env.JWT_SECRET, {algorithms:['HS256']})
+      const identity = verifyUserSession(token, process.env.JWT_SECRET)
       if (String(identity.user_id) !== String(user_id)) throw new Error('wrong identity')
       const[[account]]=await fastify.mysql.query('SELECT auth_version FROM users WHERE user_id=?',[user_id])
       if(!sessionMatches(identity,account))throw new Error('session revoked')

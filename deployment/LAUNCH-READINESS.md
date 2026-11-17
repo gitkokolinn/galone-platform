@@ -13,7 +13,9 @@ against a real account, and no external payment-provider API is implied.
   Web Push registration/delivery; native browser notification permission still
   requires the device user's consent. Notification sound defaults on; mute asks
   for confirmation.
-- User and administrator JWTs have no time expiry. Valid older sessions upgrade
+- User and administrator JWTs have no time expiry. Signed legacy player tokens migrate even after their former deadline, following
+  signature and persisted session-version checks. Unrelated API refusals and
+  temporary outages do not clear a saved login. Valid older staff sessions upgrade
   silently. Staff cookies slide during authenticated use; browser storage policies
   still apply. Manual logout, password changes and administrator revocation work.
 - The old Railway app, bot and simulation have no active deployment/replicas.
@@ -71,7 +73,7 @@ longer delays the financial acknowledgement.
 
 ## Validation
 
-All five interfaces build. The isolated API suite passes 57 checks, the staff bot
+All five interfaces build. The isolated API suite passes 58 checks, the staff bot
 suite passes 31, and deployment recovery checks pass. Hosted browser verification
 covers all five portal logins, retained sessions, mobile/desktop layouts and
 JavaScript errors. Earlier responsive checks cover widths 320–1440px. User design
