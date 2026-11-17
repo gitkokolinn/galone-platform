@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import {readFile,writeFile,mkdir,chown,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
+import {primarySiteOrigin} from '../../../services/siteDomain.js';
 import {fingerprintDatabase,archiveRuntime,runtimeRoot,maintenanceState,changeMaintenance,backupStatus,runFixed} from '../../../services/operations.js';
 export default async function operations(app,options={}){
  const updateMaintenance=options.changeMaintenance||changeMaintenance;
@@ -43,7 +44,7 @@ export default async function operations(app,options={}){
  app.post('/admin/operations/activate-production',{preHandler:guards,schema:{body:{type:'object',additionalProperties:false,required:['confirm'],properties:{confirm:{const:'activate-production'},receiver_setup:{enum:['configured','deferred']}}}}},async req=>exclusive(async()=>{
   if(process.env.RAILWAY_SERVICE_ID)throw Object.assign(Error('Production ကို VPS တွင်သာ ဖွင့်နိုင်ပါသည်။'),{statusCode:403});const existing=await readStatus('.production-state.json');if(existing?.enabled)return{ok:true,already_activated:true,restart_required:process.env.GALONE_APP_MODE!=='production',activated_at:existing.activated_at};
   const checks=await launchChecks();if(req.body.receiver_setup==='deferred'){checks.checks.payment_receivers=true;checks.ready=Object.values(checks.checks).every(Boolean)}if(!checks.ready)throw Object.assign(Error('Launch အတွက် လိုအပ်ချက် မပြည့်စုံသေးပါ။'),{statusCode:409});
-  const value={schema_version:1,enabled:true,actor:req.currentAdmin.admin_id,activated_at:new Date().toISOString(),origin:'https://galonegalonebet.com',payment_receiver_setup:req.body.receiver_setup||'configured',checks};await writeFile(resolve(runtimeRoot(),'.production-state.json'),JSON.stringify(value),{mode:0o600});return{ok:true,restart_required:true,activated_at:value.activated_at};
+  const value={schema_version:1,enabled:true,actor:req.currentAdmin.admin_id,activated_at:new Date().toISOString(),origin:primarySiteOrigin,payment_receiver_setup:req.body.receiver_setup||'configured',checks};await writeFile(resolve(runtimeRoot(),'.production-state.json'),JSON.stringify(value),{mode:0o600});return{ok:true,restart_required:true,activated_at:value.activated_at};
  }));
 
 }

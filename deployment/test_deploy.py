@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from test_domain import DomainTests
 
 SHA = 'a' * 40
 SCRIPT = Path(__file__).with_name('vps-deploy').read_text()

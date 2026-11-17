@@ -1,10 +1,11 @@
 import {validateSubscription} from '../../services/pushSubscriptions.js';
+import {primarySiteOrigin} from '../../services/siteDomain.js';
 'use strict'
 import webpush from 'web-push'
 
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY // ⚠️ Python's snippet never showed the public key being used server-side, but web-push needs it — set this in env
-const VAPID_EMAIL = process.env.VAPID_SUBJECT || 'https://galonegalonebet.com'
+const VAPID_EMAIL = process.env.VAPID_SUBJECT || primarySiteOrigin
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET
 
 if (VAPID_PUBLIC_KEY) {
