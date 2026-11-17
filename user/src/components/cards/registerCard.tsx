@@ -10,7 +10,7 @@ import {
   FaPhone,
   FaEye,
   FaEyeSlash,
-  FaDice,
+  FaUserPlus,
   FaSpinner,
 } from "react-icons/fa";
 
@@ -240,7 +240,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
             />
             <button
               type="button"
-              aria-label={showPassword ? "စကားဝှက်ဖျောက်ရန်" : "စကားဝှက်ပြရန်"}
+              aria-label={t(showPassword ? "password_hide" : "password_show")}
               aria-pressed={showPassword}
               onClick={() => setShowPassword(!showPassword)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]/50 hover:text-[var(--gold)] transition"
@@ -277,7 +277,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
             />
             <button
               type="button"
-              aria-label={showConfirmPassword ? "စကားဝှက်ဖျောက်ရန်" : "စကားဝှက်ပြရန်"}
+              aria-label={t(showConfirmPassword ? "password_hide" : "password_show")}
               aria-pressed={showConfirmPassword}
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]/50 hover:text-[var(--gold)] transition"
@@ -306,7 +306,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
             </>
           ) : (
             <>
-              <FaDice />
+              <FaUserPlus />
               {t("register_btn")}
             </>
           )}

@@ -436,14 +436,6 @@
   .ticker-text { animation: none !important; padding-left: 0.75rem; display: block; }
 }
 
-/* Only the Live video surface: neutral sides and a complete portrait iframe. */
-.user-live-video-surface {
-  background: #08090b;
-  container-type: size;
-}
-@supports (width: 1cqh) {
-  .user-live-video-surface > [data-live-player-shell] {
-    width: min(100cqw, 56.25cqh);
-    height: min(100cqh, 177.777778cqw);
-  }
-}
+/* The loading cover and iframe share the complete, stable Live viewport. */
+.user-live-video-surface { background:#09090b; isolation:isolate; }
+.user-live-video-surface > [data-live-player-shell] { width:100%;height:100%;min-width:0;min-height:0; }

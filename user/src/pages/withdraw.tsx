@@ -131,6 +131,7 @@ const WithdrawPage = () => {
   const [eligibilityError,setEligibilityError]=useState(false);
 
   const [toast, setToast] = useState<Toast | null>(null);
+  useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>setToast(null),toast.type==='error'?6000:5000);return()=>clearTimeout(timer)},[toast]);
 
   const [hasPendingWithdrawal, setHasPendingWithdrawal] = useState(false);
   const [hasPendingCommission, setHasPendingCommission] = useState(false);
@@ -178,9 +179,9 @@ const WithdrawPage = () => {
         lastRechargeAmount: raw.lastRechargeAmount ?? 0,
         wageringProgress: turnover.required > 0 ? Math.min((turnover.done / turnover.required) * 100, 100) : 0,
       };
-      setEligibility(data);
+      setEligibility(data);return true;
     } catch (err) {
-      setEligibilityError(true);console.error("Eligibility fetch failed:", err);
+      setEligibilityError(true);console.error("Eligibility fetch failed:", err);return false;
     } finally {
       setEligibilityLoading(false);
     }
@@ -354,7 +355,7 @@ const WithdrawPage = () => {
 
   const showToast = (type: ToastType, message: string) => {
     setToast({ type, message });
-    setTimeout(() => setToast(null), 5000);
+    
   };
 
   const submitRequest = async () => {
@@ -383,8 +384,7 @@ const WithdrawPage = () => {
           : "";
         showToast(
           "success",
-          (pickText((result as any).message) ||
-            `${t("withdraw_success_prefix")} #${result.withdraw_id} ${t("withdraw_success_suffix")}`) + heldNote
+          `${t("withdraw_success_prefix")} #${result.withdraw_id} ${t("withdraw_success_suffix")}` + heldNote
         );
         game.refreshBalance();
         setFormData({ accountHolderName: "", phoneNumber: "", amount: "" });
@@ -422,7 +422,7 @@ const WithdrawPage = () => {
     const form=activeTab==='balance'?formData:commissionFormData;
     setSubmissionError('');setReview({kind:activeTab==='balance'?'withdraw':'commission',amount:activeTab==='balance'?Number(formData.amount):game.user.commission_balance??0,method,name:form.accountHolderName.trim(),phone:form.phoneNumber});
   };
-  const refreshRequests=async()=>{await Promise.all(activeTab==='balance'?[game.refreshPendingWithdrawals(),game.refreshWithdrawHistory(),fetchEligibility()]:[game.refreshPendingCommissionWithdrawals(),game.refreshCommissionWithdrawHistory()])};
+  const refreshRequests=async()=>Promise.all(activeTab==='balance'?[game.refreshPendingWithdrawals(),game.refreshWithdrawHistory(),fetchEligibility(),game.refreshBalance()]:[game.refreshPendingCommissionWithdrawals(),game.refreshCommissionWithdrawHistory(),game.refreshBalance()]);
   const latestRequest=latestPaymentRequest(activeTab==='balance'?game.pendingWithdrawals??[]:game.pendingCommissionWithdrawals??[],activeTab==='balance'?game.withdrawHistory??[]:game.commissionWithdrawHistory??[],submittedRequest?.kind===activeTab?submittedRequest.request:null);
 
   const formatDateTime = (dateString: string | null) => {
@@ -724,7 +724,7 @@ const WithdrawPage = () => {
             {activeTab === "balance" && (
               <>
                 <div className="space-y-1">
-                  <label htmlFor="withdraw-accountHolderName" className="text-xs uppercase text-white/60">{t("account_holder_name")}</label>
+                  <label htmlFor="withdraw-accountHolderName" className="text-xs uppercase text-white/60">{t("wallet_recipient_name")}</label>
                   <div
                     className={`flex items-center gap-1 border rounded px-2 py-3 ${
                       errors.accountHolderName ? "border-red-500" : "border-white/10"
@@ -829,7 +829,7 @@ const WithdrawPage = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="withdraw-accountHolderName" className="text-xs uppercase text-white/60">{t("account_holder_name")}</label>
+                  <label htmlFor="withdraw-accountHolderName" className="text-xs uppercase text-white/60">{t("wallet_recipient_name")}</label>
                   <div
                     className={`flex items-center gap-1 border rounded px-2 py-3 ${
                       commissionErrors.accountHolderName ? "border-red-500" : "border-white/10"

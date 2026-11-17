@@ -635,11 +635,11 @@ const useGameInternal = () => {
       return response.data;
     },
     getUser: async (id: string): Promise<User> => {
-      const response = await axios.get(`${API_BASE_URL_PORT}/user/${id}`);
+      const response = await axios.get(`${API_BASE_URL_PORT}/user/${id}`,{timeout:12000});
       return response.data;
     },
     getFullProfile: async (userId: string): Promise<FullProfile> => {
-      const response = await axios.get(`${API_BASE_URL_PORT}/user/profile/${userId}`);
+      const response = await axios.get(`${API_BASE_URL_PORT}/user/profile/${userId}`,{timeout:12000});
       return response.data;
     },
     getCurrentDrawing: async (): Promise<Drawing> => {
@@ -1392,21 +1392,18 @@ const useGameInternal = () => {
     catch (err) { console.error('Failed to refresh current drawing bets:', err); }
   };
 
-  const refreshBalance = useCallback(() => {
-    if (isConnected) { sendWebSocketMessage({ type: 'get_balance' }); }
-    else if (userRef.current) { 
-      api.getUser(userRef.current.user_id).then(data => {
-        setUser(prev => {
-          if (!prev) return data;
-          return {
-            ...prev,
-            ...data,
-            verified_recharge_amount: data.verified_recharge_amount ?? prev.verified_recharge_amount,
-          };
-        });
-      }).catch(console.error);
-    }
-  }, [isConnected, sendWebSocketMessage]);
+  const balanceSequence=useRef(0);
+  const refreshBalance = useCallback(async():Promise<boolean> => {
+    const id=String(userRef.current?.user_id??'');if(!id)return false;
+    const sequence=++balanceSequence.current;
+    try{
+      const data=await api.getUser(id);
+      if(String(userRef.current?.user_id)!==id)return false;
+      if(sequence!==balanceSequence.current)return true;
+      setUser(previous=>previous&&String(previous.user_id)===id?{...previous,...data,verified_recharge_amount:data.verified_recharge_amount??previous.verified_recharge_amount}:previous);
+      return true;
+    }catch{return false}
+  }, []);
 
   const refreshBets = async () => {
     if (!userRef.current) return;

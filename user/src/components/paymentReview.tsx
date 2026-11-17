@@ -1,10 +1,11 @@
+import {createPortal} from 'react-dom';
 import {useDialogFocus} from '../hooks/useDialogFocus';
 export interface PaymentReviewData {kind:'deposit'|'withdraw'|'commission';amount:number;method:string;name:string;phone:string;transactionId?:string;recipient?:{name:string;phone:string}}
 export default function PaymentReview({data,busy,t,error,onClose,onConfirm}:{data:PaymentReviewData;busy:boolean;t:(key:string)=>string;error?:string;onClose:()=>void;onConfirm:()=>void}){
  const ref=useDialogFocus(true,()=>{if(!busy)onClose()});
- const rows=[[t('payment_method'),data.method==='kpay'?'KBZ Pay':'WavePay'],...(data.recipient?[[t('receive_account'),`${data.recipient.name} · ${data.recipient.phone}`]]:[]),[t('account_holder_name'),data.name],[t('phone_number'),data.phone],...(data.transactionId?[[t('transaction_id'),data.transactionId]]:[])];
- return <div className="fixed inset-0 z-[100000000] flex items-center justify-center bg-black/80 p-3">
-  <div ref={ref} role="dialog" aria-modal="true" aria-label={t('wallet_review_title')} aria-busy={busy} className="flex max-h-[90dvh] w-full max-w-md flex-col rounded-xl border border-[var(--gold)]/50 bg-[#140c08] p-4 text-white shadow-2xl">
+ const rows=[[t('payment_method'),data.method==='kpay'?'KBZ Pay':'WavePay'],...(data.recipient?[[t('receive_account'),`${data.recipient.name} · ${data.recipient.phone}`]]:[]),[t(data.kind==='deposit'?'wallet_sender_name':'wallet_recipient_name'),data.name],[t('phone_number'),data.phone],...(data.transactionId?[[t('transaction_id'),data.transactionId]]:[])];
+ return createPortal(<div className="fixed inset-0 z-[100000000] flex items-center justify-center bg-black/80 p-3">
+  <div ref={ref} role="dialog" aria-modal="true" aria-label={t('wallet_review_title')} aria-busy={busy} className="flex max-h-[calc(var(--app-viewport-height,100dvh)-24px)] w-full max-w-md flex-col rounded-xl border border-[var(--gold)]/50 bg-[#140c08] p-4 text-white shadow-2xl">
    <h2 className="shrink-0 text-lg font-bold text-[var(--gold)]">{t('wallet_review_title')}</h2>
    <div className="min-h-0 overflow-y-auto py-3">
     <p className="text-sm text-white/70">{t(data.kind==='deposit'?'wallet_review_deposit':data.kind==='commission'?'wallet_review_commission':'wallet_review_withdraw')}</p>
@@ -18,5 +19,5 @@ export default function PaymentReview({data,busy,t,error,onClose,onConfirm}:{dat
     <button type="button" disabled={busy} onClick={onConfirm} className="min-h-11 rounded-lg bg-[var(--casino-green)] px-2 font-bold text-black disabled:opacity-50">{t(busy?'submitting':'wallet_send_request')}</button>
    </div>
   </div>
- </div>;
+ </div>,document.body);
 }

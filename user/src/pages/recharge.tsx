@@ -7,7 +7,7 @@ import {normalizePaymentDigits} from '../utils/paymentInput';
 import { formatDate as localizedDate } from '../i18n';
 import { useLanguage, translate } from '../i18n';
 import { TEST_API_BASE } from "../config";
-import { pickText, statusText, normalizeStatus, apiErrorText, apiErrorCode } from "../utils/api";
+import { statusText, normalizeStatus, apiErrorText, apiErrorCode } from "../utils/api";
 import PaymentClosedNotice from "../components/paymentClosedNotice";
 import { useState, useEffect, useRef } from "react";
 import { useOutletContext } from "react-router-dom";
@@ -101,6 +101,7 @@ const RechargePage = () => {
 
   const [method, setMethod] = useState<Method>("kpay");
   const [toast, setToast] = useState<Toast | null>(null);
+  useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>setToast(null),toast.type==='error'?6000:5000);return()=>clearTimeout(timer)},[toast]);
   const [loading, setLoading] = useState(false);
   const [review,setReview]=useState<PaymentReviewData|null>(null);
   const [submissionError,setSubmissionError]=useState('');
@@ -255,13 +256,12 @@ const RechargePage = () => {
         type: "success",
         titleKey:"wallet_request_sent",
         message:
-          pickText((result as any).message) ||
-          `${t("recharge_success_prefix")} #${result.recharge_id} ${t("recharge_success_suffix")}`,
+          `${t("recharge_success_prefix")} #${result.recharge_id} ${t("recharge_success_suffix")}\n${t("wallet_wait_review")}`,
       });
 
       setFormData({ accountHolderName: "", phoneNumber: "", transactionId: "", amount: "" });
       setErrors({});
-      setTimeout(() => setToast(null), 5000);
+      
     } catch (error: any) {
       // payment_closed / recharge_pending_exists / duplicate_transaction_id / txn_number_required ...
       const code = apiErrorCode(error);
@@ -282,7 +282,7 @@ const RechargePage = () => {
       } else if (code === "payment_closed") {
         game.refreshPaymentStatus();
       }
-      setTimeout(() => setToast(null), 6000);
+      
     } finally {
       submitting.current=false;setLoading(false);
     }
@@ -292,7 +292,7 @@ const RechargePage = () => {
     if(submitting.current||loading||!game.user||hasPendingRecharge||paymentClosed||recipientLoading||!recipient||recipientExpired||!validateForm())return;
     setSubmissionError('');setReview({kind:'deposit',amount:Number(formData.amount),method,name:formData.accountHolderName.trim(),phone:formData.phoneNumber,transactionId:formData.transactionId,recipient:recipient?{phone:recipient.phone,name:recipient.name}:undefined});
   };
-  const refreshRequests=async()=>{await Promise.all([game.refreshPendingRecharges(),game.refreshRechargeHistory()])};
+  const refreshRequests=async()=>Promise.all([game.refreshPendingRecharges(),game.refreshRechargeHistory(),game.refreshBalance()]);
   const latestRequest=latestPaymentRequest(game.pendingRecharges??[],game.rechargeHistory??[],submittedRequest);
 
   const formatDateTime = (dateString: string | null) => {
@@ -406,8 +406,8 @@ const RechargePage = () => {
                   onClick={async () => {
                     try{await navigator.clipboard.writeText(phoneOptions[0]);
                     setToast({ type: "success", message: t("copied") });
-                    setTimeout(() => setToast(null), 2000);
-                    }catch{setToast({type:'error',message:t('wallet_copy_failed')});setTimeout(()=>setToast(null),5000);}
+                    
+                    }catch{setToast({type:'error',message:t('wallet_copy_failed')});}
                   }}
                   className="w-full sm:w-auto shrink-0 px-4 py-2 rounded border border-[var(--gold)]/30 text-[var(--gold)] text-xs font-black uppercase tracking-widest hover:bg-[var(--gold)]/10 active:scale-95 transition-all"
                 >
@@ -462,7 +462,7 @@ const RechargePage = () => {
             
 
             <div className="space-y-1">
-              <label htmlFor="recharge-accountHolderName" className="text-xs uppercase text-white/60">{t("account_holder_name")}</label>
+              <label htmlFor="recharge-accountHolderName" className="text-xs uppercase text-white/60">{t("wallet_sender_name")}</label>
               <div
                 className={`flex items-center gap-1 border rounded px-2 py-3 ${
                   errors.accountHolderName ? "border-red-500" : "border-white/10"

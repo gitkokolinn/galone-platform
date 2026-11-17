@@ -8,7 +8,7 @@ import {
   FaLock,
   FaEye,
   FaEyeSlash,
-  FaDice,
+  FaSignInAlt,
   FaSpinner,
   FaUser,
   FaTelegram,
@@ -244,7 +244,7 @@ export default function LoginCard({ onSwitchToRegister, onSuccess }: LoginCardPr
             />
             <button
               type="button"
-              aria-label={showPassword ? "စကားဝှက်ဖျောက်ရန်" : "စကားဝှက်ပြရန်"}
+              aria-label={t(showPassword ? "password_hide" : "password_show")}
               aria-pressed={showPassword}
               onClick={() => setShowPassword(!showPassword)}
               className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-dim)]/50 hover:text-[var(--gold)] transition"
@@ -284,7 +284,7 @@ export default function LoginCard({ onSwitchToRegister, onSuccess }: LoginCardPr
             </>
           ) : (
             <>
-              <FaDice />
+              <FaSignInAlt />
               {t("login_btn")}
             </>
           )}

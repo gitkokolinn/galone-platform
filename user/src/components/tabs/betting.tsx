@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {openNotifications} from "../../utils/notificationNavigation";
 import BetNotice from '../betNotice';
 import type {BetReceipt} from '../betNotice';
@@ -95,7 +96,6 @@ const BettingTab = ({
     placeOneNumberBet,
     placeTwoNumberBet,
     placeThreeNumberBet,
-    refreshBalance,
     bettingSystemOpen,
     unreadNotificationCount,
     unclaimedBonusCount,
@@ -287,7 +287,6 @@ const BettingTab = ({
       setToast(null)
       selectedAnimals.forEach((id) => toggleAnimal(id))
       setBetAmount(DEFAULT_BET)
-      void refreshBalance()
     } catch (error) {
       const msg = error instanceof Error ? error.message : ""
       const isNetwork =
@@ -460,9 +459,9 @@ const BettingTab = ({
       {drawingResults.length>0&&<div className="mb-1 flex items-center justify-between gap-2 rounded border border-[var(--gold)]/30 p-2"><span className="text-xs text-white/70">{t('drawing_results')}</span><span className="text-xs text-[var(--gold)]">{drawingResults.map(translateResult).join(' • ')}</span></div>}
 
       {/* Confirm Bet Modal */}
-      {showConfirm && (
-        <div ref={confirmRef} role="dialog" aria-modal="true" aria-label={t("confirm_bet")} className="fixed inset-0 z-[99999999] bg-black/75 flex items-center justify-center px-4">
-          <div className="bg-[var(--bg-primary)] border-2 border-[var(--gold)] rounded-xl p-5 w-full max-w-sm relative overflow-hidden">
+      {showConfirm && createPortal(
+        <div ref={confirmRef} role="dialog" aria-modal="true" aria-label={t("confirm_bet")} aria-busy={isPlacing} className="fixed inset-0 z-[99999999] bg-black/75 flex items-center justify-center px-4">
+          <div className="bg-[var(--bg-primary)] border-2 border-[var(--gold)] rounded-xl p-5 w-full max-w-sm relative max-h-[calc(var(--app-viewport-height,100dvh)-24px)] overflow-y-auto">
             
             {isPlacing && (
               <div className="absolute inset-0 bg-black/80 backdrop-blur-sm z-10 flex items-center justify-center">
@@ -586,7 +585,7 @@ const BettingTab = ({
             </div>
           </div>
         </div>
-      )} 
+      ,document.body)} 
 
       {/* Animal Selection */}
       <div className="flex-grow overflow-y-auto pr-1 space-y-3">

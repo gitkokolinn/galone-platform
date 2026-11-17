@@ -1,5 +1,5 @@
-import { useLanguage, translate } from '../i18n';
-import { useState, useEffect } from "react";
+import { readableError, useLanguage, translate } from '../i18n';
+import { useState, useEffect, useRef, useId } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { FaLock, FaEye, FaEyeSlash, FaChevronLeft, FaCheck } from "react-icons/fa";
 import { useGame } from "../hooks/useGame";
@@ -32,6 +32,7 @@ const ChangePasswordPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const submitting=useRef(false);
 
   useEffect(() => {
     if (!game.user?.user_id) return;
@@ -41,6 +42,7 @@ const ChangePasswordPage = () => {
   const isTelegramUser = profile?.phone?.startsWith("tg") ?? false;
 
   const handleSubmit = async () => {
+    if(submitting.current)return;
     setError(null);
 
     if (!currentPassword || !newPassword || !confirmPassword) {
@@ -60,6 +62,7 @@ const ChangePasswordPage = () => {
       return;
     }
 
+    submitting.current=true;
     setLoading(true);
     try {
       await game.changePassword(currentPassword, newPassword);
@@ -71,8 +74,9 @@ const ChangePasswordPage = () => {
       localStorage.removeItem("user");
       window.location.replace("/login?reason=password-changed");
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || t("cp_failed"));
+      setError(readableError(err?.response?.data?.detail || err?.message,t("cp_failed")));
     } finally {
+      submitting.current=false;
       setLoading(false);
     }
   };
@@ -81,8 +85,8 @@ const ChangePasswordPage = () => {
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col">
       <div className="sticky top-0 z-20 flex items-center gap-3 py-4 px-4 sm:px-6 border-b border-[var(--gold)]/40 bg-[#0a0a0a]/90 backdrop-blur-md">
         <button
-          onClick={() => navigate(-1)}
-          className="hit-area text-white/40 hover:text-[var(--gold)] transition p-1"
+          type="button" aria-label={t("back")} onClick={() => navigate(-1)}
+          className="hit-area text-white/75 hover:text-[var(--gold)] transition p-1"
         >
           <FaChevronLeft />
         </button>
@@ -95,10 +99,10 @@ const ChangePasswordPage = () => {
         {isTelegramUser ? (
           <div className="rounded-2xl border border-white/10 bg-black/30 p-8 flex flex-col items-center gap-4 text-center">
             <div className="flex items-center justify-center w-16 h-16 rounded-full border-2 border-white/20 bg-white/5">
-              <FaLock className="text-2xl text-white/30" />
+              <FaLock className="text-2xl text-white/70" />
             </div>
             <p className="text-white font-bold">{t("cp_cannot_change")}</p>
-            <p className="text-sm text-white/40 leading-relaxed">
+            <p className="text-sm text-white/75 leading-relaxed">
               {t("cp_telegram_desc")}
             </p>
             <button
@@ -109,17 +113,17 @@ const ChangePasswordPage = () => {
             </button>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/10 bg-black/30 p-6 space-y-5">
+          <form noValidate aria-busy={loading} onSubmit={event=>{event.preventDefault();void handleSubmit()}} className="rounded-2xl border border-white/10 bg-black/30 p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-center w-16 h-16 mx-auto rounded-full border-2 border-[var(--gold)] bg-[var(--gold)]/10">
               <FaLock className="text-2xl text-[var(--gold)]" />
             </div>
 
-            <p className="text-center text-sm text-white/40">
+            <p className="text-center text-sm text-white/75">
               {t("cp_subtitle")}
             </p>
 
             <PasswordField
-              label={t("cp_current_password")}
+              current label={t("cp_current_password")}
               value={currentPassword}
               onChange={setCurrentPassword}
               show={showCurrent}
@@ -144,19 +148,19 @@ const ChangePasswordPage = () => {
             />
 
             {error && (
-              <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3 text-sm text-red-400">
+              <div role="alert" className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3 text-sm text-red-400">
                 {error}
               </div>
             )}
 
             {success && (
-              <div className="rounded-lg bg-[var(--casino-green)]/10 border border-[var(--casino-green)]/30 px-4 py-3 text-sm text-[var(--casino-green)] flex items-center gap-2">
+              <div role="status" className="rounded-lg bg-[var(--casino-green)]/10 border border-[var(--casino-green)]/30 px-4 py-3 text-sm text-[var(--casino-green)] flex items-center gap-2">
                 <FaCheck /> {t("cp_success")}
               </div>
             )}
 
             <button
-              onClick={handleSubmit}
+              type="submit"
               disabled={loading}
               className="w-full py-3 rounded-xl bg-[var(--gold)] text-black font-black text-sm hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
@@ -167,42 +171,15 @@ const ChangePasswordPage = () => {
               )}
               {loading ? t("cp_submitting") : t("cp_submit")}
             </button>
-          </div>
+          </form>
         )}
       </div>
     </div>
   );
 };
 
-const PasswordField = ({
-  label, value, onChange, show, onToggle, placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  show: boolean;
-  onToggle: () => void;
-  placeholder: string;
-}) => (
-  <div className="space-y-1.5">
-    <label className="text-xs uppercase tracking-wider text-white/40 font-bold">{label}</label>
-    <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-3 focus-within:border-[var(--gold)]/50 transition">
-      <FaLock className="text-white/20 text-xs shrink-0" />
-      <input
-        aria-label={label}
-        type={show ? "text" : "password"}
-        value={value}
-        onChange={(e) =>
-          onChange(e.target.value)
-        }
-        placeholder={placeholder}
-        className="flex-1 bg-transparent text-sm text-white placeholder-white/20 outline-none"
-      />
-      <button type="button" onClick={onToggle} className="text-white/30 hover:text-white/60 transition shrink-0">
-        {show ? <FaEyeSlash className="text-xs" /> : <FaEye className="text-xs" />}
-      </button>
-    </div>
-  </div>
-);
-
+function PasswordField({label,value,onChange,show,onToggle,placeholder,current=false}:{label:string;value:string;onChange:(value:string)=>void;show:boolean;onToggle:()=>void;placeholder:string;current?:boolean}){
+ const id=useId(),[language]=useLanguage();
+ return <div className="space-y-2"><label htmlFor={id} className="text-xs font-bold text-white/80">{label}</label><div className="flex min-h-12 items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 focus-within:border-[var(--gold)]/60"><FaLock aria-hidden="true" className="shrink-0 text-xs text-[var(--gold)]"/><input id={id} aria-label={label} autoComplete={current?'current-password':'new-password'} type={show?'text':'password'} value={value} onChange={event=>onChange(event.target.value)} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-white/45"/><button type="button" aria-label={translate(show?'password_hide':'password_show',language)} aria-pressed={show} onClick={onToggle} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--gold)] hover:bg-white/10">{show?<FaEyeSlash aria-hidden="true"/>:<FaEye aria-hidden="true"/>}</button></div></div>;
+}
 export default ChangePasswordPage;

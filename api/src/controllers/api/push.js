@@ -113,8 +113,14 @@ export async function getSubscriptionStatus(request, reply) {
   const { user_id } = request.params
   if (!fastify.requireSelf(request, reply, user_id)) return
 
+  const endpointHash = request.query?.endpoint_hash
+  if (endpointHash !== undefined && (typeof endpointHash !== 'string' || !/^[a-f0-9]{64}$/i.test(endpointHash))) {
+    return reply.code(400).send({ detail: 'invalid_endpoint_hash' })
+  }
+
   const [[sub]] = await fastify.mysql.query(
-    'SELECT id, endpoint, created_at, updated_at FROM push_subscriptions WHERE user_id = ?', [user_id]
+    'SELECT id, endpoint, created_at, updated_at FROM push_subscriptions WHERE user_id = ?' + (endpointHash ? ' AND SHA2(endpoint,256) = ?' : ''),
+    endpointHash ? [user_id, endpointHash.toLowerCase()] : [user_id]
   )
   if (!sub) return { subscribed: false }
 

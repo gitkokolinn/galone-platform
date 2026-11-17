@@ -27,8 +27,8 @@ assert.equal(process.env.DB_HOST,'127.0.0.1');assert.equal(process.env.DB_NAME,'
    if(req.method()==='POST'&&!url.pathname.includes('/bonus/claim/'))throw Error('Unexpected mutation '+url.pathname);
    if(req.method()==='GET'&&(url.pathname.includes('/init/')||url.pathname==='/api/drawing/current'||url.pathname==='/api/settings')){
     const response=await r.fetch(),data=await response.json();
-    if(url.pathname==='/api/settings'){data.video_status='playing';data.video='https://youtu.be/s33Iad7t86Y';data.betting_status='open';}
-    else {if(data.settings){data.settings.video_status='playing';data.settings.video='https://youtu.be/s33Iad7t86Y';data.settings.betting_status='open'}const drawing=url.pathname.includes('/init/')?data.drawing:data;if(drawing){drawing.id=10000001;drawing.status='open';drawing.operation='normal';drawing.resultOne=null;drawing.resultTwo=null;drawing.resultThree=null;drawing.ended_at=null;drawing.closed_at=null;drawing.betting_deadline_at=new Date(Date.now()+300000).toISOString();drawing.betting_state={type:'betting_open',can_bet:true,message:'Local test only',icon:'✓'};if(data.user){data.user.is_frozen=false;data.user.balance=2000;data.user.verified_recharge_amount=5000}}}
+    if(url.pathname==='/api/settings'){data.video_status='playing';data.video='https://www.youtube.com/embed/s33Iad7t86Y';data.betting_status='open';}
+    else {if(data.settings){data.settings.video_status='playing';data.settings.video='https://www.youtube.com/embed/s33Iad7t86Y';data.settings.betting_status='open'}const drawing=url.pathname.includes('/init/')?data.drawing:data;if(drawing){drawing.id=10000001;drawing.status='open';drawing.operation='normal';drawing.resultOne=null;drawing.resultTwo=null;drawing.resultThree=null;drawing.ended_at=null;drawing.closed_at=null;drawing.game_paused=false;drawing.betting_deadline_at=new Date(Date.now()+300000).toISOString();drawing.betting_state={type:'betting_open',can_bet:true,message:'Local test only',icon:'✓'};if(data.user){data.user.is_frozen=false;data.user.balance=2000;data.user.verified_recharge_amount=5000}}}
     return r.fulfill({response,json:data});
    }
    return r.continue();

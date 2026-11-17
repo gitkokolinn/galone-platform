@@ -1,11 +1,15 @@
+import {createPortal} from 'react-dom';
+import SubmissionNotice from '../submissionNotice';
+import {useDialogFocus} from '../../hooks/useDialogFocus';
+import {readableError} from '../../i18n';
 import CancellationHistory, { cancellationKind } from "../cancellationHistory";
 import { formatDate as localizedDate } from '../../i18n';
 import { useLanguage, translate } from '../../i18n';
 import { TEST_API_BASE } from "../../config";
-import { FaTicketAlt, FaTimes, FaSync, FaChevronDown, FaChevronUp, FaCoins } from "react-icons/fa";
+import { FaReceipt, FaTimes, FaSync, FaChevronDown, FaChevronUp, FaCoins, FaExclamationTriangle } from "react-icons/fa";
 import { useOutletContext } from "react-router-dom";
 import axios from "axios";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Skeleton, ListSkeleton } from "../skeleton";
 
 // ONLY ADDED: Language imports
@@ -55,6 +59,7 @@ const animalNamesChinese: Record<string, string> = {
   "လိပ်": "龟",
   "ကြက်": "鸡",
   "ပုဇွန်": "虾",
+  "ပုစွန်": "虾",
   Tiger: "虎",
   Elephant: "象",
   Fish: "鱼",
@@ -70,6 +75,7 @@ const animalNamesMyanmar: Record<string, string> = {
   "လိပ်": "လိပ်",
   "ကြက်": "ကြက်",
   "ပုဇွန်": "ပုဇွန်",
+  "ပုစွန်": "ပုဇွန်",
   Tiger: "ကျား",
   Elephant: "ဆင်",
   Fish: "ငါး",
@@ -129,6 +135,11 @@ const MyBets = () => {
     bet?: any;
   } | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
+  const[loadError,setLoadError]=useState(false),[historyError,setHistoryError]=useState(false);
+  const[notice,setNotice]=useState<{type:'success'|'error';message:string}|null>(null);
+  const cancelGuard=useRef(false),reloadGuard=useRef(false),loadSequence=useRef(0);
+  const dialogRef=useDialogFocus(!!confirmModal,()=>{if(!cancelGuard.current)setConfirmModal(null)});
+  useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(null),6000);return()=>clearTimeout(timer)},[notice]);
 
   // ONLY ADDED: Language state
   const [language] = useLanguage();
@@ -147,10 +158,13 @@ const MyBets = () => {
 
   const fetchBets = useCallback(async (showLoader = false) => {
     if (!currentPlayId) return;
+    const sequence=++loadSequence.current;
     if (showLoader) setIsLoading(true);
+    setLoadError(false);
     try {
       const res = await axios.get(`${API_BASE}/drawing/current-bets`);
       const data = res.data;
+      if(sequence!==loadSequence.current)return;
       setOneBets((data?.bets?.one ?? []).map((b: any) => ({
         id: b.id, amount: b.amount, commission: b.commission,
         status: b.status, created_at: b.created_at, animal: b.result,
@@ -161,18 +175,19 @@ const MyBets = () => {
         animal1: b.resultOne, animal2: b.resultTwo,
       })));
     } catch (err) {
-      console.error("Failed to fetch bets:", err);
+      if(sequence===loadSequence.current)setLoadError(true);
     } finally {
-      if (showLoader) setIsLoading(false);
+      if(sequence===loadSequence.current)setIsLoading(false);
     }
   }, [currentPlayId]);
 
   const fetchHistoricalRounds = useCallback(async () => {
+    setHistoryError(false);
     try {
       const res = await axios.get(`${API_BASE}/drawing/bet-betted-history`);
       setHistoricalRounds(res.data.rounds || []);
     } catch (err) {
-      console.error("Failed to fetch historical rounds:", err);
+      setHistoryError(true);
     }
   }, []);
 
@@ -190,10 +205,8 @@ const MyBets = () => {
   const totalPending = pendingOne.length + pendingTwo.length;
 
   const handleReload = async () => {
-    setIsReloading(true);
-    await fetchBets();
-    await fetchHistoricalRounds();
-    setTimeout(() => setIsReloading(false), 600);
+    if(reloadGuard.current)return;reloadGuard.current=true;setIsReloading(true);
+    try{await Promise.all([fetchBets(),fetchHistoricalRounds()])}finally{reloadGuard.current=false;setIsReloading(false)}
   };
 
   const toggleRound = (drawingId: number) => {
@@ -229,13 +242,18 @@ const MyBets = () => {
   };
 
   const handleConfirm = async () => {
-    if (!confirmModal) return;
-    setIsCancelling(true);
+    if (!confirmModal||cancelGuard.current) return;
+    cancelGuard.current=true;setIsCancelling(true);
     try {
       if (confirmModal.type === "one") await executeCancelOne(confirmModal.bet);
       else if (confirmModal.type === "two") await executeCancelTwo(confirmModal.bet);
       else await executeClearAll();
+      await game.refreshBalance();setNotice({type:'success',message:t('bets_cancelled_notice')});
+    } catch(error:any){
+      setNotice({type:'error',message:readableError(error?.response?.data?.detail,t('bets_cancel_uncertain'))});
+      void fetchBets();void game.refreshBalance();
     } finally {
+      cancelGuard.current=false;
       setIsCancelling(false);
       setConfirmModal(null);
     }
@@ -256,10 +274,12 @@ const MyBets = () => {
   }
 
   return (
-    <div className="relative flex flex-col gap-4 pb-6">
-      {confirmModal && (
+    <div data-my-bets className="relative flex flex-col gap-4 pb-6">
+      {(loadError||historyError)&&<div role="alert" className="rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm leading-relaxed text-amber-100">{t('bets_refresh_failed')}<button type="button" onClick={()=>void handleReload()} disabled={isReloading} className="mt-2 flex min-h-11 items-center gap-2 rounded-lg border border-amber-300/30 px-3 font-bold disabled:opacity-60"><FaSync aria-hidden="true" className={isReloading?'animate-spin':''}/>{t('refresh')}</button></div>}
+      {notice&&<SubmissionNotice type={notice.type} title={t(notice.type==='success'?'success':'error')} message={notice.message} closeLabel={t('close')} onClose={()=>setNotice(null)}/>}
+      {confirmModal && createPortal(
         <div className="fixed inset-0 z-[99999999] bg-black/75 flex items-center justify-center px-4">
-          <div className="bg-[var(--bg-primary)] border-2 border-red-500 rounded-xl p-5 w-full max-w-sm relative overflow-hidden">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t(confirmModal.type==='all'?'cancel_all_bets':'confirm_cancel_bet')} aria-busy={isCancelling} className="bg-[var(--bg-primary)] border-2 border-red-500 rounded-xl p-5 w-full max-w-sm relative max-h-[calc(var(--app-viewport-height,100dvh)-24px)] overflow-y-auto">
             {isCancelling && (
               <div className="absolute inset-0 bg-black/80 backdrop-blur-sm z-10 flex items-center justify-center">
                 <div className="text-center">
@@ -278,14 +298,14 @@ const MyBets = () => {
                       <div className="w-1 h-1 bg-[var(--gold)] rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
                     </div>
                   </div>
-                  <p className="text-[10px] text-white/40">{t("processing_cancel")}</p>
+                  <p className="text-[10px] text-white/70">{t("processing_cancel")}</p>
                 </div>
               </div>
             )}
             <div className={isCancelling ? "opacity-30 blur-sm pointer-events-none" : ""}>
               <div className="text-center mb-4">
                 <div className="w-16 h-16 mx-auto mb-3 bg-red-500/20 rounded-full flex items-center justify-center">
-                  <span className="text-3xl">⚠️</span>
+                  <FaExclamationTriangle aria-hidden="true" className="text-2xl text-amber-300"/>
                 </div>
                 <h3 className="text-sm font-black text-white mb-2">
                   {confirmModal.type === "all" ? t("cancel_all_bets") : t("confirm_cancel_bet")}
@@ -306,7 +326,7 @@ const MyBets = () => {
                   <p className="text-[var(--gold)] text-lg font-black">
                     {confirmModal.bet.amount.toLocaleString()} {translate("currency_short")}
                   </p>
-                  <p className="text-white/40 text-[10px] mt-1">
+                  <p className="text-white/70 text-[10px] mt-1">
                     {t("animal")}: {getAnimalName(confirmModal.bet.animal)}
                   </p>
                 </div>
@@ -328,7 +348,7 @@ const MyBets = () => {
                   <p className="text-[var(--gold)] text-lg font-black">
                     {confirmModal.bet.amount.toLocaleString()} {translate("currency_short")}
                   </p>
-                  <p className="text-white/40 text-[10px] mt-1">
+                  <p className="text-white/70 text-[10px] mt-1">
                     {getAnimalName(confirmModal.bet.animal1)} + {getAnimalName(confirmModal.bet.animal2)}
                   </p>
                 </div>
@@ -339,7 +359,7 @@ const MyBets = () => {
                   <p className="text-white/70 text-sm mb-1">
                  <span className="text-[var(--gold)] font-black">{totalPending}</span> {t("pending_bets")}
                   </p>
-                  <p className="text-white/40 text-[10px]">{t("irreversible")}</p>
+                  <p className="text-white/70 text-[10px]">{t("irreversible")}</p>
                 </div>
               )}
 
@@ -362,7 +382,7 @@ const MyBets = () => {
             </div>
           </div>
         </div>
-      )}
+      ,document.body)}
 
       <div className="bg-zinc-950/50 rounded-xl border border-white/5">
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
@@ -371,22 +391,22 @@ const MyBets = () => {
             <span className="text-xs font-bold text-[var(--gold)]">{t("current_bets")}</span>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={handleReload} disabled={isReloading} className="hit-area p-1.5 rounded border border-white/10 text-white/40 hover:text-[var(--gold)]">
-              <FaSync className={`text-[0.6rem] ${isReloading ? "animate-spin" : ""}`} />
+            <button type="button" aria-label={t("refresh")} onClick={handleReload} disabled={isReloading} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-white/20 text-white/75 hover:text-[var(--gold)]">
+              <FaSync className={`text-xs ${isReloading ? "animate-spin" : ""}`} />
             </button>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--casino-green)]/15 text-[var(--gold)]">{totalPending}</span>
             {totalPending > 0 && status === "betting_open" && (
-              <button onClick={() => setConfirmModal({ type: "all" })} className="text-xs text-red-400 border border-red-400 px-2 py-0.5 rounded hover:bg-red-500/10">
+              <button type="button" onClick={() => setConfirmModal({ type: "all" })} className="min-h-11 text-xs text-red-400 border border-red-400 px-2 py-0.5 rounded hover:bg-red-500/10">
                 {t("cancel_all")}
               </button>
             )}
           </div>
         </div>
         <div>
-          {totalPending === 0 ? (
+          {totalPending === 0 && !loadError ? (
             <div className="py-16 text-center">
-              <FaTicketAlt className="mx-auto text-2xl text-white/10 mb-2" />
-              <p className="text-xs text-white/30">{t("no_bets")}</p>
+              <FaReceipt className="mx-auto text-2xl text-white/10 mb-2" />
+              <p className="text-xs text-white/65">{t("no_bets")}</p>
             </div>
           ) : (
             <>
@@ -398,17 +418,17 @@ const MyBets = () => {
                     </div>
                     <div>
                       <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
-                      <div className="text-[0.5rem] text-green-400">{t("pending_result")}</div>
+                      <div className="text-xs text-green-400">{t("pending_result")}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <div className="text-[0.5rem] text-white/30">{t("time")}</div>
-                      <div className="text-[0.6rem] font-mono">{localizedDate(bet.created_at, "time")}</div>
+                      <div className="text-xs text-white/65">{t("time")}</div>
+                      <div className="text-xs font-mono">{localizedDate(bet.created_at, "time")}</div>
                     </div>
                     {status === "betting_open" && (
-                      <button onClick={() => setConfirmModal({ type: "one", bet })} className="text-red-400 hover:bg-red-500/10 p-1 rounded">
-                        <FaTimes size={10} />
+                      <button type="button" aria-label={t("confirm_cancel_bet")} onClick={() => setConfirmModal({ type: "one", bet })} className="inline-flex min-h-11 min-w-11 items-center justify-center text-red-300 hover:bg-red-500/10 p-1 rounded-lg">
+                        <FaTimes size={16} />
                       </button>
                     )}
                   </div>
@@ -427,17 +447,17 @@ const MyBets = () => {
                     </div>
                     <div>
                       <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
-                      <div className="text-[0.5rem] text-green-400">{t("pending_result")}</div>
+                      <div className="text-xs text-green-400">{t("pending_result")}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <div className="text-[0.5rem] text-white/30">{t("time")}</div>
-                      <div className="text-[0.6rem] font-mono">{localizedDate(bet.created_at, "time")}</div>
+                      <div className="text-xs text-white/65">{t("time")}</div>
+                      <div className="text-xs font-mono">{localizedDate(bet.created_at, "time")}</div>
                     </div>
                     {status === "betting_open" && (
-                      <button onClick={() => setConfirmModal({ type: "two", bet })} className="text-red-400 hover:bg-red-500/10 p-1 rounded">
-                        <FaTimes size={10} />
+                      <button type="button" aria-label={t("confirm_cancel_bet")} onClick={() => setConfirmModal({ type: "two", bet })} className="inline-flex min-h-11 min-w-11 items-center justify-center text-red-300 hover:bg-red-500/10 p-1 rounded-lg">
+                        <FaTimes size={16} />
                       </button>
                     )}
                   </div>
@@ -455,12 +475,12 @@ const MyBets = () => {
             <FaCoins className="text-[var(--gold)] text-xs" />
             <span className="text-xs font-bold text-[var(--gold)]">{t("history")}</span>
           </div>
-          <span className="text-[0.5rem] text-white/30">{t("recent_10_rounds")}</span>
+          <span className="text-xs text-white/65">{t("recent_10_rounds")}</span>
         </div>
         <div className="pb-5">
           {historicalRounds.length === 0 ? (
             <div className="py-16 text-center">
-              <p className="text-xs text-white/30">{t("no_history")}</p>
+              <p className="text-xs text-white/65">{t("no_history")}</p>
             </div>
           ) : (
             <>
@@ -481,26 +501,26 @@ const MyBets = () => {
                       <div className="flex items-center gap-4">
                         <div>
                           <div className="text-sm font-bold text-[var(--gold)]">{t("round")} {String(round.drawing_id).padStart(3, '0')}</div>
-                          <div className="text-[0.4rem] text-white/30">{localizedDate(round.drawing_created_at, "date")}</div>
+                          <div className="text-xs text-white/65">{localizedDate(round.drawing_created_at, "date")}</div>
                           {cancelKind && <CancellationHistory kind={cancelKind} t={t} compact />}
                         </div>
                         {hasBets ? (
                           <div className="flex gap-3">
                             <div className="text-center">
-                              <div className="text-[0.4rem] text-white/40">{t("bets_count")}</div>
+                              <div className="text-xs text-white/70">{t("bets_count")}</div>
                               <div className="text-xs font-bold">{allBets.length}</div>
                             </div>
                             <div className="text-center">
-                              <div className="text-[0.4rem] text-green-400/60">{t("wins")}</div>
+                              <div className="text-xs text-green-400/60">{t("wins")}</div>
                               <div className="text-xs font-bold text-green-400">{allBets.filter(b => b.status === "true").length}</div>
                             </div>
                             <div className="text-center">
-                              <div className="text-[0.4rem] text-red-400/60">{t("losses")}</div>
+                              <div className="text-xs text-red-400/60">{t("losses")}</div>
                               <div className="text-xs font-bold text-red-400">{allBets.filter(b => b.status === "false").length}</div>
                             </div>
                           </div>
                         ) : (
-                          <div className="text-[0.5rem] text-white/20">{t("no_bets_round")}</div>
+                          <div className="text-xs text-white/20">{t("no_bets_round")}</div>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
@@ -509,7 +529,7 @@ const MyBets = () => {
                              {(round.total_bet_amount - round.total_won_amount) * -1}
                           </div>
                         )}
-                        {isOpen ? <FaChevronUp className="text-white/30 text-[0.6rem]" /> : <FaChevronDown className="text-white/30 text-[0.6rem]" />}
+                        {isOpen ? <FaChevronUp className="text-white/65 text-xs" /> : <FaChevronDown className="text-white/65 text-xs" />}
                       </div>
                     </button>
                     
@@ -517,14 +537,14 @@ const MyBets = () => {
                       <div className="px-4 pb-3 space-y-3">
                         {results.length > 0 && (
                           <div className="bg-black/30 rounded-lg p-2">
-                            <div className="text-[0.4rem] text-white/40 mb-1">{t("draw_results")}</div>
+                            <div className="text-xs text-white/70 mb-1">{t("draw_results")}</div>
                             <div className="flex gap-2 justify-center">
                               {cancelKind ? <CancellationHistory kind={cancelKind} t={t} /> : results.map((animal, idx) => (
                                 <div key={idx} className="text-center">
                                   <div className="w-8 h-8 rounded-lg overflow-hidden bg-zinc-900">
                                     <img loading="lazy" decoding="async" src={`/${animalImageMap[animal] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
                                   </div>
-                                  <div className="text-[0.35rem] text-[var(--gold)] mt-0.5">{getAnimalName(animal)}</div>
+                                  <div className="text-xs text-[var(--gold)] mt-0.5">{getAnimalName(animal)}</div>
                                 </div>
                               ))}
                             </div>
@@ -535,11 +555,11 @@ const MyBets = () => {
                           <>
                             <div className="grid grid-cols-2 gap-2">
                               <div className="bg-black/30 rounded-lg p-2 text-center">
-                                <div className="text-[0.4rem] text-white/40">{t("total_bet")}</div>
+                                <div className="text-xs text-white/70">{t("total_bet")}</div>
                                 <div className="text-xs font-bold">{round.total_bet_amount.toLocaleString()}</div>
                               </div>
                               <div className="bg-green-500/5 rounded-lg p-2 text-center border border-green-500/20">
-                                <div className="text-[0.4rem] text-green-400/60">{t("won")}</div>
+                                <div className="text-xs text-green-400/60">{t("won")}</div>
                                 <div className="text-xs font-bold text-green-400">+{round.total_won_amount.toLocaleString()}</div>
                               </div>
                             </div>
@@ -567,12 +587,12 @@ const MyBets = () => {
                                           </div>
                                         )}
                                         <div>
-                                          <div className="text-[0.6rem] font-bold text-white">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
-                                          <div className="text-[0.35rem] text-white/30">{localizedDate(bet.created_at, "time")}</div>
+                                          <div className="text-xs font-bold text-white">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
+                                          <div className="text-xs text-white/65">{localizedDate(bet.created_at, "time")}</div>
                                         </div>
                                       </div>
                                       <div className="text-right">
-                                        <div className="text-[0.4rem] text-white/40">{isRefunded ? t("refund") : isWon ? t("win") : t("loss")}</div>
+                                        <div className="text-xs text-white/70">{isRefunded ? t("refund") : isWon ? t("win") : t("loss")}</div>
                                         <div className={`text-xs font-bold ${isRefunded ? 'text-amber-300' : isWon ? 'text-green-400' : 'text-red-400'}`}>
                                           {isRefunded || isWon ? '+' : '-'}{(isWon ? (bet.commission || 0) : bet.amount).toLocaleString()}
                                         </div>
@@ -584,7 +604,7 @@ const MyBets = () => {
                             </div>
                           </>
                         ) : (
-                          <div className="text-center py-4 text-[0.5rem] text-white/30">
+                          <div className="text-center py-4 text-xs text-white/65">
                             {t("no_bets_this_round")}
                           </div>
                         )}

@@ -1,7 +1,7 @@
 import useLiveSafety from "../utils/useLiveSafety";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { FaPlay, FaRedo } from "react-icons/fa";
+import { FaPlay, FaRedo, FaPauseCircle, FaWifi, FaExclamationTriangle } from "react-icons/fa";
 import { translate, useLanguage } from "../i18n";
 import { liveEmbedUrl, livePlayerOrigin } from "../utils/liveEmbed";
 type Phase =
@@ -18,6 +18,7 @@ type Props = {
   src: string;
   title: string;
   onFrameLoad: () => void;
+  onPlayingChange?: (playing:boolean) => void;
 };
 export default function LivePlayer({
   iframeRef,
@@ -25,17 +26,20 @@ export default function LivePlayer({
   title,
   onFrameLoad,
   reloadToken = 0,
+  onPlayingChange,
 }: Props) {
   const [language] = useLanguage(),
     t = (key: string) => translate(key, language),
     id = "galone-player-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const [phase, setPhase] = useState<Phase>("connecting"),
+  const embedSrc=liveEmbedUrl(src);
+  const [phase, setPhase] = useState<Phase>(embedSrc?"connecting":"error"),
     [reload, setReload] = useState(0);
   const safety = useLiveSafety(
     iframeRef,
     src,
     src + ":" + reloadToken + ":" + reload,
   );
+  useEffect(()=>{onPlayingChange?.(phase==='playing'&&!safety.checking&&!safety.reason)},[phase,safety.checking,safety.reason,onPlayingChange]);
   const lastState = useRef<number | null>(null),
     ready = useRef(false),
     reveal = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,8 +79,9 @@ export default function LivePlayer({
   useEffect(() => {
     ready.current = false;
     lastState.current = null;
-    setPhase("connecting");
+    setPhase(embedSrc?"connecting":"error");
     clearReveal();
+    if(!embedSrc)return;
     const onMessage = (event: MessageEvent) => {
       const frame = iframeRef.current;
       if (
@@ -138,7 +143,7 @@ export default function LivePlayer({
       clearReveal();
       window.removeEventListener("message", onMessage);
     };
-  }, [src, reload, reloadToken, iframeRef, send, listen, clearReveal]);
+  }, [src, embedSrc, reload, reloadToken, iframeRef, send, listen, clearReveal]);
   useEffect(() => {
     if (phase !== "connecting" && phase !== "buffering") return;
     const timer = setTimeout(
@@ -172,7 +177,7 @@ export default function LivePlayer({
     setReload((value) => value + 1);
   };
   const waiting = phase === "connecting" || phase === "buffering",
-    watchId = src.split("/embed/")[1]?.split("?")[0] || "",
+    watchId = embedSrc.split("/embed/")[1]?.split("?")[0] || "",
     watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(watchId)}`;
   if (safety.reason)
     return (
@@ -182,7 +187,7 @@ export default function LivePlayer({
         className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#09090b] px-5 text-center text-white"
       >
         <span aria-hidden="true" className="text-3xl">
-          ⏸
+          <FaPauseCircle/>
         </span>
         <div className="max-w-xl space-y-1.5">
           <p className="text-sm font-semibold leading-loose text-[var(--gold)]">
@@ -202,9 +207,9 @@ export default function LivePlayer({
     <div
       data-live-player-shell
       data-player-phase={phase}
-      className="relative mx-auto h-full w-auto max-w-full border-0 bg-[#09090b] shadow-none outline-none aspect-[9/16]"
+      className="relative h-full min-h-0 w-full overflow-hidden border-0 bg-[#09090b] shadow-none outline-none"
     >
-      <iframe
+      {embedSrc&&<iframe
         key={src + ":" + reload + ":" + reloadToken}
         id={id}
         ref={iframeRef}
@@ -213,16 +218,16 @@ export default function LivePlayer({
         referrerPolicy="strict-origin-when-cross-origin"
         tabIndex={-1}
         className="pointer-events-none absolute inset-0 h-full w-full border-0 shadow-none outline-none"
-        style={{border:0,outline:0,boxShadow:'none'}}
-        src={liveEmbedUrl(src)}
+        style={{border:0,outline:0,boxShadow:'none',visibility:phase==='playing'&&!safety.checking?'visible':'hidden'}}
+        src={embedSrc}
         allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
         allowFullScreen
         onLoad={load}
-      />
+      />}
       {(phase !== "playing" || safety.checking) && (
         <div
           data-player-cover
-          className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-[#09090b] px-4 text-center text-white"
+          className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-[#09090b] px-5 py-4 text-center text-white"
         >
           {waiting || safety.checking ? (
             <>
@@ -232,7 +237,7 @@ export default function LivePlayer({
               />
               <p
                 role="status"
-                className="text-xs leading-loose text-[var(--gold)]"
+                className="max-w-sm text-sm font-semibold leading-relaxed text-[var(--gold)]"
               >
                 {t(
                   safety.checking
@@ -245,7 +250,8 @@ export default function LivePlayer({
             </>
           ) : (
             <>
-              <p role="status" className="text-xs leading-loose text-white/80">
+              <span aria-hidden="true" className="text-2xl text-[var(--gold)]">{phase==='error'?<FaExclamationTriangle/>:<FaWifi/>}</span>
+              <p role="status" className="max-w-sm text-sm leading-relaxed text-white/85">
                 {t(
                   phase === "error"
                     ? "player_error"
@@ -268,14 +274,14 @@ export default function LivePlayer({
                   {t(phase === "error" ? "retry" : "player_start")}
                 </button>
               )}
-              <a
+              {watchId&&<a
                 href={watchUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center text-[10px] text-white/65 underline"
+                className="inline-flex min-h-11 items-center text-xs text-white/75 underline"
               >
                 {t("player_open_youtube")}
-              </a>
+              </a>}
             </>
           )}
         </div>

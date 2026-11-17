@@ -33,3 +33,7 @@ html,body{min-width:320px;overscroll-behavior-y:contain}button,a{touch-action:ma
 :is(div,button):has(>img[data-brand-logo]){border-radius:12px}
 img[data-brand-logo]{object-fit:contain}
 body:has([data-notification-drawer]) [data-selection-notice]{display:none}
+
+/* A lobby below the Live area must never shrink the player into a strip. */
+.game-live-region{height:clamp(240px,40dvh,480px);flex-shrink:0}
+@media(min-width:1024px){.game-live-region{height:100%;min-height:280px}}

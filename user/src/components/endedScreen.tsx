@@ -19,7 +19,7 @@ export const EndedScreen = ({ t, preview = false, previewLabel }: {
 
   return (
     <div
-      className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden isolate"
+      className="game-live-region flex shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden isolate"
       style={{
         background: "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 70%, #04040b 100%)",
         animation: "closedFadeIn 1s ease both",
@@ -51,7 +51,7 @@ export const EndedScreen = ({ t, preview = false, previewLabel }: {
             {title}
           </p>
           {showSubtitle && (
-            <p className="leading-snug" style={{ fontSize: "0.4rem", letterSpacing: "0.12em", color: "rgba(167,139,250,0.45)" }}>
+            <p className="leading-snug" style={{ fontSize: "0.75rem", letterSpacing: "0.12em", color: "rgba(167,139,250,0.45)" }}>
               {subtitle}
             </p>
           )}
@@ -65,14 +65,14 @@ export const EndedScreen = ({ t, preview = false, previewLabel }: {
               animation: "fadeUp 0.5s 0.25s ease both",
             }}
           >
-            <p className="text-amber-400/90 font-black leading-snug" style={{ fontSize: "0.48rem" }}>
+            <p className="text-amber-400/90 font-black leading-snug" style={{ fontSize: "0.75rem" }}>
               {t("good_luck_tomorrow")}
             </p>
 
             {divider}
 
             <div className="flex flex-col items-center gap-0.5">
-              <p className="leading-snug" style={{ fontSize: "0.4rem", color: "rgba(255,255,255,0.35)" }}>
+              <p className="leading-snug" style={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.35)" }}>
                 {t("daily_betting_hours")}
               </p>
               <div className="flex items-center gap-2">
@@ -92,7 +92,7 @@ export const EndedScreen = ({ t, preview = false, previewLabel }: {
 
             <p
               className="leading-snug whitespace-pre-line"
-              style={{ fontSize: "0.4rem", color: "rgba(167,139,250,0.65)", fontWeight: 600 }}
+              style={{ fontSize: "0.75rem", color: "rgba(167,139,250,0.65)", fontWeight: 600 }}
             >
               {t("dont_miss_tomorrow")}
             </p>
@@ -105,7 +105,7 @@ export const EndedScreen = ({ t, preview = false, previewLabel }: {
 
 
 export const PausedScreen = () => (
-  <div role="status" data-game-paused="true" className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] items-center justify-center px-5 py-6 text-center" style={{background:'linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 100%)'}}>
+  <div role="status" data-game-paused="true" className="game-live-region flex shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] items-center justify-center px-5 py-6 text-center" style={{background:'linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 100%)'}}>
     <div className="max-w-sm space-y-3">
       <h2 className="text-amber-300 font-bold text-sm">{translate('pause_title')}</h2>
       <p className="text-white/90 text-xs leading-relaxed">{translate('pause_body')}</p>

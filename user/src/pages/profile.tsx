@@ -1,519 +1,81 @@
-import PaymentIcon from "../components/paymentIcon";
-import VipSummaryCard from "../components/vipSummaryCard";
-import {useVipInfo} from "../hooks/useVipInfo";
-import {vipAppearance} from "../utils/vipAppearance";
-import { formatDate as localizedDate } from '../i18n';
-import { useLanguage, translate } from '../i18n';
-// export default ProfilePage;
-import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
-import {
-   FaWallet, FaHashtag,
-  FaCopy, FaCheck, FaLink,
-  FaCalendarAlt, FaUserFriends, FaCoins, FaKey,
-  FaAngleRight, FaTrophy, FaChartLine, FaShieldAlt,
-} from "react-icons/fa";
-import { useGame } from "../hooks/useGame";
-import type { FullProfile } from "../hooks/useGame";
-import { FaDiamond } from "react-icons/fa6";
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {Link,useOutletContext} from 'react-router-dom';
+import axios from 'axios';
+import {FaUserCircle,FaCopy,FaCheck,FaSync,FaGift,FaBell,FaKey,FaUsers,FaChartLine,FaWallet,FaCoins,FaChevronRight,FaCalendarAlt,FaHeadset} from 'react-icons/fa';
+import PaymentIcon from '../components/paymentIcon';
+import VipSummaryCard from '../components/vipSummaryCard';
+import SubmissionNotice from '../components/submissionNotice';
+import {useVipInfo} from '../hooks/useVipInfo';
+import {vipAppearance} from '../utils/vipAppearance';
+import {formatDate,formatMoney,readableError,translate,useLanguage} from '../i18n';
+import {pushSupported,subscribeToPush} from '../utils/pushNoti';
+import {openNotifications} from '../utils/notificationNavigation';
+import {TEST_API_BASE} from '../config';
+import type {FullProfile,WithdrawEligibility,useGame} from '../hooks/useGame';
 
-// ONLY ADDED: Language imports
-import { pushSupported, subscribeToPush } from "../utils/pushNoti";
-
-interface OutletContext {
-  game: ReturnType<typeof useGame>;
-  gameHistory: any[];
-  isMuted: boolean;
-  isFullscreen: boolean;
-  countdown: number;
-  viewerCount: number;
-  isSpinning: boolean;
-  setIsFullscreen: (value: boolean) => void;
+type Game=ReturnType<typeof useGame>;
+type Feedback={type:'success'|'error';message:string};
+const panel='rounded-2xl border border-[var(--gold)]/20 bg-[#14120e] p-4';
+export default function ProfilePage(){
+ const{game}=useOutletContext<{game:Game}>(),[language]=useLanguage(),t=(key:string)=>translate(key,language);
+ const[profile,setProfile]=useState<FullProfile|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
+ const[eligibility,setEligibility]=useState<WithdrawEligibility|null>(null),[notice,setNotice]=useState<Feedback|null>(null),[copying,setCopying]=useState('');
+ const[pushOn,setPushOn]=useState(false),[pushBusy,setPushBusy]=useState(false);
+ const pushSequence=useRef(0);
+ const refreshGuard=useRef(false),copyGuard=useRef(false),pushGuard=useRef(false),alive=useRef(true);
+ const{vip,busy:vipLoading,error:vipError,refresh:refreshVip}=useVipInfo(game.user?.user_id,game.vipTick,game.walletTick);
+ const uid=game.user?.user_id;
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
+ const refresh=useCallback(async()=>{
+  if(!uid||refreshGuard.current)return;refreshGuard.current=true;setLoading(true);setError('');
+  const results=await Promise.allSettled([game.getFullProfile(uid),axios.get<WithdrawEligibility>(`${TEST_API_BASE}/withdraw/eligibility/${uid}`,{timeout:12000}),game.refreshBalance()]);
+  if(alive.current){if(results[0].status==='fulfilled')setProfile(results[0].value);else setError(translate('account_refresh_failed'));
+   setEligibility(results[1].status==='fulfilled'?results[1].value.data:null);setLoading(false)}refreshGuard.current=false;
+ },[uid]);
+ useEffect(()=>{void refresh()},[refresh]);
+ useEffect(()=>{setProfile(current=>current?{...current,balance:game.user?.balance??current.balance,commission_balance:game.user?.commission_balance??current.commission_balance}:current)},[game.user?.balance,game.user?.commission_balance]);
+ useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(null),5000);return()=>clearTimeout(timer)},[notice]);
+ useEffect(()=>{let active=true;
+  const check=async()=>{if(pushGuard.current)return;const sequence=++pushSequence.current;const current=()=>active&&sequence===pushSequence.current;if(!pushSupported()||Notification.permission!=='granted'){if(current())setPushOn(false);return}
+   try{const registration=await navigator.serviceWorker.getRegistration('/');const subscription=await registration?.pushManager.getSubscription();if(!subscription||!uid){if(current())setPushOn(false);return}const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(subscription.endpoint));const hash=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');const{data}=await axios.get(`${TEST_API_BASE}/push/subscription-status/${uid}`,{params:{endpoint_hash:hash},timeout:10000});if(current())setPushOn(data.subscribed===true)}catch{if(current())setPushOn(false)}};
+  void check();window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('focus',check)};
+ },[uid]);
+ const copy=async(kind:'id'|'invite')=>{
+  if(!profile||copyGuard.current)return;copyGuard.current=true;setCopying(kind);
+  try{await navigator.clipboard.writeText(kind==='id'?String(profile.user_id):`${location.origin}/preview?invite=${encodeURIComponent(profile.user_id)}`);if(alive.current)setNotice({type:'success',message:t(kind==='id'?'account_id_copied':'account_invite_copied')})}
+  catch{if(alive.current)setNotice({type:'error',message:t('account_copy_failed')})}finally{copyGuard.current=false;if(alive.current)setCopying('')}
+ };
+ const enablePush=async()=>{if(pushGuard.current||pushOn)return;pushGuard.current=true;++pushSequence.current;setPushBusy(true);
+  try{const ok=await subscribeToPush();if(!alive.current)return;if(ok){localStorage.setItem('pushSubscribed','true');setPushOn(true);setNotice({type:'success',message:t('account_push_connected')})}else setNotice({type:'error',message:t('account_push_failed')})}
+  catch{if(alive.current)setNotice({type:'error',message:t('account_push_failed')})}finally{pushGuard.current=false;if(alive.current)setPushBusy(false)}
+ };
+ const supported=pushSupported(),denied=typeof Notification!=='undefined'&&Notification.permission==='denied';
+ const money=(value:number)=>formatMoney(Number(value||0),language),look=vipAppearance(vip?.level??game.user?.vip_level);
+ const turnover=eligibility?.turnover,progress=turnover&&Number.isFinite(Number(turnover.required))&&Number.isFinite(Number(turnover.done))?Math.min(100,Math.max(0,turnover.required>0?turnover.done/turnover.required*100:100)):null;
+ const invite=profile?`${location.origin}/preview?invite=${encodeURIComponent(profile.user_id)}`:'';
+ if(!profile&&loading)return <div className="p-6 text-sm leading-loose text-white" role="status"><FaSync aria-hidden="true" className="mb-3 animate-spin text-[var(--gold)]"/>{t('account_loading')}</div>;
+ return <div data-account-page className="profile-page mx-auto w-full max-w-3xl space-y-4 bg-[#0c0b09] p-3 pb-8 text-white sm:p-5">
+  <header className="flex flex-wrap items-center justify-between gap-2"><h1 className="flex items-center gap-2 text-lg font-bold text-[var(--gold)]"><FaUserCircle aria-hidden="true"/>{t('profile')}</h1><button type="button" disabled={loading} onClick={()=>void refresh()} className="flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 text-xs font-semibold disabled:opacity-60"><FaSync aria-hidden="true" className={loading?'animate-spin':''}/>{t(loading?'account_refreshing':'refresh')}</button></header>
+  {error&&<p role="alert" className="rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm leading-relaxed text-red-100">{readableError(error,t('account_refresh_failed'))}</p>}
+  {!profile&&!loading&&<p className="text-sm text-white/75">{t('account_retry_help')}</p>}
+  {profile&&<>
+   <section className={panel} aria-label={t('account_details')}><div className="flex items-start gap-3"><img src={look.image} alt="" className="h-14 w-14 shrink-0 rounded-xl border border-[var(--gold)]/35 object-contain"/><div className="min-w-0 flex-1"><h2 className="break-words text-lg font-bold" style={{overflowWrap:'anywhere'}}>{profile.username}</h2><p className="mt-1 text-sm text-[var(--gold)]">{look.name}{profile.is_agent?' · '+t('agent'):''}</p><p className="mt-2 flex items-center gap-2 text-xs leading-relaxed text-white/70"><FaCalendarAlt aria-hidden="true"/>{t('account_joined')} {profile.created_at?formatDate(profile.created_at,'date'):'—'}</p></div></div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/25 p-3"><p className="min-w-0 break-all text-sm"><span className="text-white/65">{t('user_id')} </span><strong className="tabular-nums">{profile.user_id}</strong></p><button type="button" disabled={!!copying} onClick={()=>void copy('id')} className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--gold)]/30 px-3 text-xs font-bold text-[var(--gold)] disabled:opacity-60"><FaCopy aria-hidden="true"/>{t(copying==='id'?'account_copying':'account_copy_id')}</button></div>
+   </section>
+   <section aria-label={t('account_wallet')} className="grid grid-cols-2 gap-3">{[{label:t('balance'),value:profile.balance,icon:<FaWallet/>},{label:t('commission_balance'),value:profile.commission_balance,icon:<FaCoins/>}].map(row=><div key={row.label} className={panel+' min-w-0'}><p className="flex flex-wrap items-center gap-2 text-xs leading-relaxed text-white/75"><span className="text-[var(--gold)]" aria-hidden="true">{row.icon}</span>{row.label}</p><p className="mt-3 break-words text-xl font-bold leading-relaxed text-[var(--gold)]" style={{overflowWrap:'anywhere'}}>{Number(row.value||0).toLocaleString(language==='ch'?'zh-CN':'en-US')}</p><p className="text-xs text-white/65">{t('currency_short')}</p></div>)}</section>
+   <nav aria-label={t('account_actions')} className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[{path:'/recharge',label:t('recharge'),icon:<PaymentIcon direction="in"/>},{path:'/withdraw',label:t('withdraw'),icon:<PaymentIcon direction="out"/>},...(!profile.phone?.startsWith('tg')?[{path:'/change-password',label:t('change_password'),icon:<FaKey/>}]:[])].map(item=><Link key={item.path} to={item.path} className="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-[var(--gold)]/25 bg-[var(--gold)]/5 px-3 py-2 text-xs font-bold text-[var(--gold)]"><span aria-hidden="true">{item.icon}</span>{item.label}</Link>)}</nav>
+   {game.unclaimedBonusCount>0&&<button type="button" data-account-rewards onClick={()=>openNotifications('bonus',undefined,true)} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-[var(--gold)]/40 bg-[var(--gold)]/10 p-3 text-left"><FaGift aria-hidden="true" className="shrink-0 text-lg text-[var(--gold)]"/><span className="min-w-0 flex-1 text-sm leading-relaxed">{t('ui_bonus_available')} <strong className="text-[var(--gold)]">({game.unclaimedBonusCount})</strong><span className="mt-1 block text-xs font-bold text-[var(--gold)]">{t('ui_view_bonus')}</span></span><FaChevronRight aria-hidden="true" className="text-[var(--gold)]"/></button>}
+   <VipSummaryCard vip={vip} busy={vipLoading} error={vipError} onRetry={refreshVip} language={language}/>
+   <section className={panel}><h2 className="text-sm font-bold text-[var(--gold)]">{t('wagering_progress')}</h2>{turnover&&progress!==null?<><p className="mt-3 text-sm text-white/80">{money(turnover.done)} / {money(turnover.required)}</p><div role="progressbar" aria-label={t('wagering_progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} className="mt-3 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[var(--gold)]" style={{width:progress+'%'}}/></div></>:<p className="mt-2 text-xs leading-relaxed text-white/75">{t('account_withdraw_check_note')}</p>}<Link to="/withdraw" className="mt-2 inline-flex min-h-11 items-center gap-2 text-xs font-bold text-[var(--gold)]">{t('account_withdraw_details')}<FaChevronRight aria-hidden="true"/></Link></section>
+   <section className={panel}><h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--gold)]"><FaChartLine aria-hidden="true"/>{t('account_activity')}</h2><div className="grid grid-cols-2 gap-3"><Stat label={t('today_recharge')} value={money(profile.today_deposit)}/><Stat label={t('today_withdraw')} value={money(profile.today_withdraw)}/><Stat label={t('today_bet_amount')} value={money(profile.today_bet_amount)}/><Stat label={t('today_bet_count')} value={Number(profile.today_bet_count||0).toLocaleString()+' '+t('times')}/></div><details className="mt-3 border-t border-white/10 pt-2"><summary className="flex min-h-11 cursor-pointer items-center text-xs font-bold text-[var(--gold)]">{t('account_all_time')} ▾</summary><div className="mt-2 grid grid-cols-2 gap-3"><Stat label={t('total_recharge')} value={money(profile.all_time_deposit)}/><Stat label={t('total_withdraw')} value={money(profile.all_time_withdraw)}/><Stat label={t('total_bet_amount')} value={money(profile.all_time_bet_amount)}/><Stat label={t('total_bet_count')} value={Number(profile.all_time_bet_count||0).toLocaleString()+' '+t('times')}/></div></details></section>
+   <section className={panel}><h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--gold)]"><FaBell aria-hidden="true"/>{t('account_waiting')}</h2><div className="grid grid-cols-2 gap-2 sm:grid-cols-3"><Link to="/recharge" className="rounded-xl bg-black/25 p-3 text-xs leading-relaxed text-white/80">{t('recharge_pending')}<strong className="mt-2 block text-xl text-[var(--gold)]">{game.pendingRecharges.length}</strong></Link><Link to="/withdraw" className="rounded-xl bg-black/25 p-3 text-xs leading-relaxed text-white/80">{t('withdraw_pending')}<strong className="mt-2 block text-xl text-[var(--gold)]">{game.pendingWithdrawals.length}</strong></Link><button type="button" onClick={()=>openNotifications()} className="rounded-xl bg-black/25 p-3 text-left text-xs leading-relaxed text-white/80">{t('unread_messages')}<strong className="mt-2 block text-xl text-[var(--gold)]">{game.unreadNotificationCount+game.systemNotificationsUnreadCount}</strong></button></div></section>
+   <section className={panel}><h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--gold)]"><FaUsers aria-hidden="true"/>{t('referral_info')}</h2><div className="grid grid-cols-2 gap-3"><Stat label={t('direct_downline')} value={String(profile.direct_invites)}/><Stat label={t('second_downline')} value={String(profile.second_level_invites)}/><Stat label={t('total_commission')} value={money(profile.all_time_commission)}/>{profile.inviter_username&&<Stat label={t('inviter')} value={profile.inviter_username}/>}</div><p className="mt-4 text-xs text-white/70">{t('invite_link')}</p><p className="mt-2 select-all break-all rounded-xl bg-black/30 p-3 text-xs leading-relaxed text-white/85">{invite}</p><button type="button" disabled={!!copying} onClick={()=>void copy('invite')} className="mt-2 flex min-h-11 items-center gap-2 rounded-xl border border-[var(--gold)]/35 px-4 text-xs font-bold text-[var(--gold)] disabled:opacity-60"><FaCopy aria-hidden="true"/>{t(copying==='invite'?'account_copying':'account_copy_invite')}</button></section>
+   <section className={panel}><h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--gold)]"><FaUserCircle aria-hidden="true"/>{t('account_details')}</h2><dl className="space-y-3 text-sm"><Info label={t('phone')} value={profile.phone?.startsWith('tg')?'Telegram':profile.phone}/><Info label={t('user_role')} value={look.name}/><Info label={t('agent_status')} value={t(profile.is_agent?'yes':'no')}/></dl></section>
+   <section className={panel}><h2 className="flex items-center gap-2 text-sm font-bold text-[var(--gold)]"><FaBell aria-hidden="true"/>{t('settings_push_title')}</h2><p className="mt-2 text-xs leading-relaxed text-white/75">{t(pushOn?'push_enabled_note':denied?'push_denied_note':!supported?'push_unsupported_note':'push_off_note')}</p><button type="button" onClick={()=>void enablePush()} disabled={pushOn||pushBusy||denied||!supported} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-[var(--gold)]/35 px-4 text-xs font-bold text-[var(--gold)] disabled:opacity-60">{pushBusy?<FaSync aria-hidden="true" className="animate-spin"/>:pushOn?<FaCheck aria-hidden="true"/>:<FaBell aria-hidden="true"/>}{t(pushBusy?'account_push_connecting':pushOn?'account_push_enabled':'account_push_enable')}</button></section>
+   <Link to="/customer-service" className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold text-white/85"><FaHeadset aria-hidden="true"/>{t('contact_customer_service')}</Link>
+  </>}
+  {notice&&<SubmissionNotice type={notice.type} title={t(notice.type==='success'?'success':'error')} message={notice.message} closeLabel={t('close')} onClose={()=>setNotice(null)}/>}
+ </div>;
 }
-
-
-
-
-const INVITE_BASE = `${window.location.origin}/preview?invite=`;
-
-const ProfilePage = () => {
-  const navigate = useNavigate();
-  const { game } = useOutletContext<OutletContext>();
-
-  // ONLY ADDED: Language state
-  const [language] = useLanguage();
-
-  const t = (key: string): string => {
-    return translate(key, language);
-  };
-
-  const [profile, setProfile] = useState<FullProfile | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [copiedInvite, setCopiedInvite] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
-
-  const{vip,busy:vipLoading,error:vipError,refresh:refreshVip}=useVipInfo(game.user?.user_id,game.vipTick,game.walletTick);
-
-  // Push: never auto-asked here; the user turns it on by hand
-  const [pushOn, setPushOn] = useState<boolean>(() =>
-    typeof Notification !== "undefined" && pushSupported() && Notification.permission === "granted" && localStorage.getItem("pushSubscribed") === "true"
-  );
-  const [pushBusy, setPushBusy] = useState(false);
-  const pushDenied = typeof Notification !== "undefined" && Notification.permission === "denied";
-  const handleEnablePush = async () => {
-    if (pushBusy || pushOn) return;
-    setPushBusy(true);
-    try {
-      const ok = await subscribeToPush();
-      if (ok) { localStorage.setItem("pushSubscribed", "true"); setPushOn(true); }
-    } finally { setPushBusy(false); }
-  };
-
-  const fetchProfile = useCallback(async () => {
-    if (!game.user?.user_id) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await game.getFullProfile(game.user.user_id);
-      setProfile(data);
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || translate("load_failed"));
-    } finally {
-      setLoading(false);
-    }
-  }, [game.user?.user_id]);
-
-  useEffect(() => { fetchProfile(); }, [fetchProfile]);
-
-  const handleCopyInvite = async () => {
-    if (!profile) return;
-    await navigator.clipboard.writeText(`${INVITE_BASE}${profile.user_id}`);
-    setCopiedInvite(true);
-    setTimeout(() => setCopiedInvite(false), 2000);
-  };
-
-  const handleCopyId = async () => {
-    if (!profile) return;
-    await navigator.clipboard.writeText(String(profile.user_id));
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 2000);
-  };
-
-  const handleImageError = (role: string) => {
-    setImageErrors(prev => ({ ...prev, [role]: true }));
-  };
-
-  const fmt = (n: number) => (n ?? 0).toLocaleString();
-  const fmtDate = (s: string | null) => {
-    if (!s) return "—";
-    return localizedDate(s, "date");
-  };
-
-  const eligibility = game.getWithdrawEligibility();
-  const wageringPct = Math.min(
-    eligibility.requiredWagering > 0
-      ? (eligibility.totalWagered / eligibility.requiredWagering) * 100
-      : 0,
-    100
-  );
-
-  const currentVIP=vipAppearance(vip?.level??game.user?.vip_level);
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#0a0a0c] flex items-center justify-center">
-        <div className="w-7 h-7 border-2 border-[#C9A03D] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (error || !profile) {
-    return (
-      <div className="min-h-screen bg-[#0a0a0c] flex flex-col items-center justify-center gap-3 px-6">
-        <p className="text-red-400 text-sm">{error || translate("ui_not_found")}</p>
-        <button
-          onClick={fetchProfile}
-          className="px-4 py-2 text-xs font-bold bg-white/5 border border-white/10 text-white/60 rounded-lg"
-        >
-          {translate("retry")}</button>
-      </div>
-    );
-  }
-
-  const isVip = currentVIP.level > 1;
-  const isTelegramUser = profile.phone?.startsWith("tg") ?? false;
-  const inviteLink = `${INVITE_BASE}${profile.user_id}`;
-
-  const quickActions = [
-    { icon: <PaymentIcon direction="in" />, label: t("recharge"), path: "/recharge", color: "#C9A03D" },
-    { icon: <PaymentIcon direction="out" />, label: t("withdraw"), path: "/withdraw", color: "#C9A03D" },
-    ...(!isTelegramUser
-      ? [{ icon: <FaKey />, label: t("password"), path: "/change-password", color: "#f87171" }]
-      : []),
-  ];
-
-  return (
-    <div
-      className="profile-page"
-      style={{
-        minHeight: "100%",
-        backgroundColor: "#0a0a0c",
-        color: "white",
-        overflowY: "visible",
-        overscrollBehavior: "contain",
-        WebkitOverflowScrolling: "touch",
-      }}
-    >
-      <div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 40px" }}>
-
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-          <span style={{ fontSize: 14, fontWeight: 700, color: "rgba(255,255,255,0.7)" }}>{t("profile")}</span>
-          <button
-            onClick={fetchProfile}
-            style={{
-              fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.05)",
-              border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8, padding: "4px 10px", cursor: "pointer",
-            }}
-          >
-            {t("refresh")}
-          </button>
-        </div>
-
-        <div style={{
-          ...card,
-          background: "#121214",
-          border: "1px solid rgba(255,255,255,0.06)",
-          boxShadow: "none",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{
-              width: 52,
-              height: 52,
-              borderRadius: "50%",
-              flexShrink: 0,
-              position: "relative",
-            }}>
-              {!imageErrors[currentVIP.role] ? (
-                <img loading="lazy" decoding="async"
-                  src={currentVIP.image}
-                  alt={currentVIP.nameCn}
-                  onError={() => handleImageError(currentVIP.role)}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                    border: `2px solid ${currentVIP.borderColor}`,
-                  }}
-                />
-              ) : (
-                <div style={{
-                  width: "100%",
-                  height: "100%",
-                  borderRadius: "50%",
-                  background: currentVIP.gradient,
-                  border: `2px solid ${currentVIP.borderColor}`,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}>
-                  <FaDiamond style={{ fontSize: 20, color: "white" }} />
-                </div>
-              )}
-              <span style={{
-                position: "absolute",
-                bottom: -2,
-                right: -2,
-                fontSize: 12,
-                background: "#0a0a0c",
-                borderRadius: "50%",
-                padding: 2,
-              }}>
-                💎
-              </span>
-            </div>
-
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 15, fontWeight: 700, color: "white" }}>{profile.username}</span>
-                {profile.is_agent && <Badge label={t("agent")} color="#4ade80" />}
-              </div>
-
-              <div style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                background: `${currentVIP.color}15`,
-                border: `1px solid ${currentVIP.color}30`,
-                borderRadius: 20,
-                padding: "3px 10px",
-                marginBottom: 4,
-              }}>
-                <FaShieldAlt style={{ fontSize: 9, color: currentVIP.color }} />
-                <span style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: currentVIP.color,
-                }}>
-                  {currentVIP.name}
-                </span>
-              </div>
-
-              <button
-                onClick={handleCopyId}
-                style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", cursor: "pointer", padding: 0, color: "rgba(255,255,255,0.3)" }}
-              >
-                <FaHashtag style={{ fontSize: 9 }} />
-                <span style={{ fontSize: 10, fontFamily: "monospace" }}>{profile.user_id}</span>
-                {copiedId
-                  ? <FaCheck style={{ fontSize: 8, color: "#C9A03D" }} />
-                  : <FaCopy style={{ fontSize: 8 }} />}
-              </button>
-
-              <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2, color: "rgba(255,255,255,0.2)" }}>
-                <FaCalendarAlt style={{ fontSize: 7 }} />
-                <span style={{ fontSize: 9 }}>{fmtDate(profile.created_at)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <VipSummaryCard vip={vip} busy={vipLoading} error={vipError} onRetry={refreshVip} language={language}/>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
-          <div style={{ ...card, background: "#121214" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 8 }}>
-              <FaWallet style={{ fontSize: 10, color: "#C9A03D" }} />
-              <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", fontWeight: 600 }}>{t("balance")}</span>
-            </div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: "white", lineHeight: 1 }}>{fmt(profile.balance)}</div>
-            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.2)", marginTop: 3 }}>{translate("currency_short")}</div>
-          </div>
-
-          <div style={{ ...card, background: "#121214" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 8 }}>
-              <FaCoins style={{ fontSize: 10, color: "#C9A03D" }} />
-              <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", fontWeight: 600 }}>{t("commission_balance")}</span>
-            </div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: "white", lineHeight: 1 }}>{fmt(profile.commission_balance)}</div>
-            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.2)", marginTop: 3 }}>{translate("currency_short")}</div>
-          </div>
-        </div>
-
-        <div style={{ ...card, background: "#121214", marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-            <span style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontWeight: 600 }}>{t("wagering_progress")}</span>
-            <span style={{
-              fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 20,
-              background: eligibility.canWithdraw ? "rgba(74,222,128,0.1)" : "rgba(255,255,255,0.05)",
-              border: eligibility.canWithdraw ? "1px solid rgba(74,222,128,0.2)" : "1px solid rgba(255,255,255,0.07)",
-              color: eligibility.canWithdraw ? "#4ade80" : "rgba(255,255,255,0.25)",
-            }}>
-              {eligibility.canWithdraw ? `✓ ${t("can_withdraw")}` : `${wageringPct.toFixed(0)}%`}
-            </span>
-          </div>
-          <div style={{ height: 4, borderRadius: 99, background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
-            <div style={{
-              height: "100%", borderRadius: 99, transition: "width 0.5s ease",
-              width: `${wageringPct}%`,
-              background: wageringPct >= 100 ? "#4ade80" : "#C9A03D",
-            }} />
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
-            <span style={{ fontSize: 10, color: "rgba(255,255,255,0.2)", fontFamily: "monospace" }}>
-              {fmt(eligibility.totalWagered)} {translate("currency_short")}
-            </span>
-            <span style={{ fontSize: 10, color: "rgba(255,255,255,0.2)", fontFamily: "monospace" }}>
-              / {fmt(eligibility.requiredWagering)} {translate("currency_short")}
-            </span>
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(${quickActions.length}, 1fr)`, gap: 8, marginBottom: 12 }}>
-          {quickActions.map((btn) => (
-            <button
-              key={btn.label}
-              onClick={() => navigate(btn.path)}
-              style={{
-                display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
-                padding: "12px 0", borderRadius: 12, cursor: "pointer",
-                background: "#121214", border: "1px solid rgba(255,255,255,0.07)",
-              }}
-            >
-              <span style={{ color: btn.color, fontSize: 14 }}>{btn.icon}</span>
-              <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", fontWeight: 600 }}>{btn.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {game.unclaimedBonusCount > 0 && (
-          <button
-            onClick={() => navigate("/notifications")}
-            style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              width: "100%", padding: "12px 16px", borderRadius: 12, marginBottom: 12,
-              background: "rgba(201,160,61,0.06)", border: "1px solid rgba(201,160,61,0.15)",
-              cursor: "pointer",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <FaTrophy style={{ fontSize: 13, color: "#C9A03D" }} />
-              <span style={{ fontSize: 13, fontWeight: 600, color: "#C9A03D" }}>
-                {game.unclaimedBonusCount} {t("rewards_awaiting")}
-              </span>
-            </div>
-            <FaAngleRight style={{ fontSize: 11, color: "rgba(201,160,61,0.4)" }} />
-          </button>
-        )}
-
-        <SectionLabel title={t("today_stats")} icon={<FaChartLine style={{ fontSize: 10, color: "#C9A03D" }} />} />
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, borderRadius: 12, overflow: "hidden", marginBottom: 16 }}>
-          <StatCell label={t("recharge")} value={`${fmt(profile.today_deposit)} ${translate("currency_short")}`} />
-          <StatCell label={t("withdraw")} value={`${fmt(profile.today_withdraw)} ${translate("currency_short")}`} />
-          <StatCell label={t("bet_amount")} value={`${fmt(profile.today_bet_amount)} ${translate("currency_short")}`} gold />
-          <StatCell label={t("bet_count")} value={`${profile.today_bet_count} ${t("times")}`} gold />
-        </div>
-
-        <SectionLabel title={t("total_stats")} icon={<FaTrophy style={{ fontSize: 10, color: "#C9A03D" }} />} />
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, borderRadius: 12, overflow: "hidden", marginBottom: 16 }}>
-          <StatCell label={t("total_recharge")} value={`${fmt(profile.all_time_deposit)} ${translate("currency_short")}`} />
-          <StatCell label={t("total_withdraw")} value={`${fmt(profile.all_time_withdraw)} ${translate("currency_short")}`} />
-          <StatCell label={t("total_bet_amount")} value={`${fmt(profile.all_time_bet_amount)} ${translate("currency_short")}`} gold />
-          <StatCell label={t("total_bet_count")} value={`${profile.all_time_bet_count} ${t("times")}`} gold />
-        </div>
-
-        <SectionLabel title={t("pending")} icon={<FaWallet style={{ fontSize: 10, color: "#C9A03D" }} />} />
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 2, borderRadius: 12, overflow: "hidden", marginBottom: 16 }}>
-          <StatCell label={t("recharge_pending")} value={`${game.pendingRecharges.length}`} />
-          <StatCell label={t("withdraw_pending")} value={`${game.pendingWithdrawals.length}`} />
-          <StatCell label={t("unread_messages")} value={`${game.totalUnreadCount}`} gold />
-        </div>
-
-        <SectionLabel title={t("referral_info")} icon={<FaUserFriends style={{ fontSize: 10, color: "#C9A03D" }} />} />
-        <div style={{ borderRadius: 12, overflow: "hidden", marginBottom: 16 }}>
-          <InfoRow label={t("direct_downline")} value={`${profile.direct_invites} ${t("people")}`} />
-          <InfoRow label={t("second_downline")} value={`${profile.second_level_invites} ${t("people")}`} />
-          <InfoRow label={t("total_commission")} value={`${fmt(profile.all_time_commission)} ${translate("currency_short")}`} />
-          {profile.inviter_username && (
-            <InfoRow label={t("inviter")} value={profile.inviter_username} />
-          )}
-
-          <div style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "12px 14px", background: "#121214",
-            borderBottom: "1px solid rgba(255,255,255,0.05)",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <FaLink style={{ fontSize: 9, color: "#C9A03D" }} />
-              <span style={{ fontSize: 12, color: "rgba(255,255,255,0.35)" }}>{t("invite_link")}</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 10, color: "#C9A03D", fontFamily: "monospace", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {inviteLink}
-              </span>
-              <button
-                onClick={handleCopyInvite}
-                style={{
-                  display: "flex", alignItems: "center", gap: 4,
-                  padding: "4px 10px", borderRadius: 8, fontSize: 10, fontWeight: 600,
-                  background: "rgba(201,160,61,0.08)", border: "1px solid rgba(201,160,61,0.2)",
-                  color: "#C9A03D", cursor: "pointer",
-                }}
-              >
-                {copiedInvite ? <><FaCheck style={{ fontSize: 8 }} /> {t("copied")}</> : <><FaCopy style={{ fontSize: 8 }} /> {t("copy")}</>}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <SectionLabel title={t("account_details")} icon={<FaLink style={{ fontSize: 10, color: "#C9A03D" }} />} />
-        <div style={{ borderRadius: 12, overflow: "hidden", marginBottom: 20 }}>
-          <InfoRow label={t("phone")} value={isTelegramUser ? "Telegram " + t("user") : profile.phone} />
-          <InfoRow label={t("user_role")} value={isVip ? `💎 ${currentVIP.name}` : `👤 ${t("normal_user")}`} />
-          <InfoRow label={t("agent_status")} value={profile.is_agent ? `✅ ${t("yes")}` : t("no")} last />
-        </div>
-
-        <SectionLabel title={t("settings_push_title")} icon={<FaLink style={{ fontSize: 10, color: "#C9A03D" }} />} />
-        <div style={{ ...card, marginBottom: 20, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "white" }}>{t("settings_push_title")}</div>
-            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginTop: 2 }}>
-              {pushOn ? t("push_enabled_note") : pushDenied ? t("push_denied_note") : !pushSupported() ? t("push_unsupported_note") : t("push_off_note")}
-            </div>
-          </div>
-          <button
-            onClick={handleEnablePush}
-            aria-label={t("settings_push_title")}
-            disabled={pushOn || pushBusy || pushDenied || !pushSupported()}
-            aria-pressed={pushOn}
-            className="hit-area"
-            style={{
-              flexShrink: 0, width: 46, height: 26, borderRadius: 99, position: "relative",
-              background: pushOn ? "#4ade80" : "rgba(255,255,255,0.12)", border: "none",
-              opacity: (pushDenied || !pushSupported()) ? 0.4 : 1, cursor: pushOn ? "default" : "pointer", transition: "background .2s",
-            }}
-          >
-            <span style={{ position: "absolute", top: 3, left: pushOn ? 23 : 3, width: 20, height: 20, borderRadius: "50%", background: "#fff", transition: "left .2s" }} />
-          </button>
-        </div>
-
-        <br /><br /><br />
-      </div>
-    </div>
-  );
-};
-
-const card: React.CSSProperties = {
-  background: "#121214",
-  border: "1px solid rgba(255,255,255,0.06)",
-  borderRadius: 14,
-  padding: "14px",
-  marginBottom: 12,
-};
-
-const Badge = ({ label, color }: { label: string; color: string }) => (
-  <span style={{
-    fontSize: 9, padding: "2px 6px", borderRadius: 5, fontWeight: 600,
-    background: `${color}15`, border: `1px solid ${color}30`, color,
-    display: "inline-flex", alignItems: "center", gap: 3,
-  }}>
-    💎 {label}
-  </span>
-);
-
-const SectionLabel = ({ title, icon }: { title: string; icon: React.ReactNode }) => (
-  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, paddingLeft: 2 }}>
-    {icon}
-    <span style={{ fontSize: 10, color: "rgba(255,255,255,0.28)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.12em" }}>
-      {title}
-    </span>
-  </div>
-);
-
-const StatCell = ({ label, value, gold }: { label: string; value: string; gold?: boolean }) => (
-  <div style={{ background: "#121214", padding: "12px 14px" }}>
-    <div style={{ fontSize: 9, color: "rgba(255,255,255,0.28)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 5 }}>
-      {label}
-    </div>
-    <div style={{ fontSize: 14, fontWeight: 700, color: gold ? "#C9A03D" : "white", lineHeight: 1 }}>
-      {value}
-    </div>
-  </div>
-);
-
-const InfoRow = ({ label, value, last }: { label: string; value: string; last?: boolean }) => (
-  <div style={{
-    display: "flex", alignItems: "center", justifyContent: "space-between",
-    padding: "12px 14px", background: "#121214",
-    borderBottom: last ? "none" : "1px solid rgba(255,255,255,0.05)",
-  }}>
-    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.35)" }}>{label}</span>
-    <span style={{ fontSize: 12, fontWeight: 500, color: "rgba(255,255,255,0.7)", maxWidth: "55%", textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-      {value}
-    </span>
-  </div>
-);
-
-export default ProfilePage;
+function Stat({label,value}:{label:string;value:ReactNode}){return <div className="min-w-0 rounded-xl bg-black/25 p-3"><p className="text-xs leading-relaxed text-white/70">{label}</p><p className="mt-2 break-words text-sm font-bold leading-relaxed text-white" style={{overflowWrap:'anywhere'}}>{value}</p></div>}
+function Info({label,value}:{label:string;value:ReactNode}){return <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-b border-white/10 pb-3"><dt className="text-white/70">{label}</dt><dd className="min-w-0 break-words font-semibold" style={{overflowWrap:'anywhere'}}>{value||'—'}</dd></div>}

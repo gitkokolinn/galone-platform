@@ -1809,9 +1809,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showCurtain, setShowCurtain] = useState(false);
   const [animateCurtain, setAnimateCurtain] = useState(false);
-  const [blockControls, setBlockControls] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const[playerPlaying,setPlayerPlaying]=useState(false);
 
   const scrollRef             = useRef<HTMLDivElement>(null);
   const iframeRef             = useRef<HTMLIFrameElement>(null);
@@ -1846,7 +1846,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   }, [isFullscreen]);
 
   const reloadVideo = useCallback(() => {
-    if(streamUrl&&!isStreamPaused){setVideoReady(false);setIsLoading(true);setBlockControls(true);setPlayerReloadToken(value=>value+1)}
+    if(streamUrl&&!isStreamPaused){setPlayerPlaying(false);setVideoReady(false);setIsLoading(true);setPlayerReloadToken(value=>value+1)}
   },[streamUrl,isStreamPaused]);
 
   useEffect(() => {
@@ -1910,7 +1910,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
   useEffect(() => {
     if (streamUrl && !showResults && !showCancelled && !showClosed && !videoReady) {
-      setBlockControls(true);
+      
       setIsLoading(true);
     }
   }, [streamUrl, showResults, showCancelled, showClosed, videoReady]);
@@ -1918,10 +1918,10 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   useEffect(() => {
     const handleBonusModalClose = () => {
       if (streamUrl && !isStreamPaused && !showResults && !showCancelled && !showClosed) {
-        setBlockControls(true);
+        
         setIsLoading(true);
         setTimeout(() => {
-          setBlockControls(false);
+          
           setIsLoading(false);
         }, 6000);
       }
@@ -1939,9 +1939,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       setVideoReady(true);
       setIsLoading(false);
       
-      setTimeout(() => {
-        setBlockControls(false);
-      }, 2500);
+      
     }
   }, [streamUrl]);
 
@@ -1964,7 +1962,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   useEffect(() => {
     if (prevPausedRef.current && !isStreamPaused) {
       setIsLoading(true);
-      setBlockControls(true);
+      
     }
     prevPausedRef.current = isStreamPaused;
   }, [isStreamPaused]);
@@ -2147,12 +2145,12 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   return (
     <div
       ref={containerRef}
-      className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#0a0a0c]"
+      data-live-region className="game-live-region flex shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
-      <div className="flex-1 flex flex-col relative overflow-hidden">
+      <div className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
         <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} />
 
-        <div className="flex-1 relative bg-[#080a08] overflow-hidden">
+        <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
           {showCurtain && !isStreamPaused && (
             <div className="absolute inset-0 z-50 overflow-hidden">
               <div
@@ -2264,148 +2262,13 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
           <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
   {!isStreamPaused && streamUrl && (
 
-              <LivePlayer key={streamUrl} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("youtubeLive")} onFrameLoad={handleIframeLoad}/>
+              <LivePlayer key={`${streamUrl}:${playerReloadToken}`} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
   )}
   {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}
 </div>
 
-          {isLoading && !isStreamPaused && (
-            <div
-              className="absolute inset-0 z-45 flex flex-col items-center justify-center gap-4"
-              style={{
-                background: "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 70%, #04040b 100%)",
-                animation: "loadingFade 0.5s ease both",
-              }}
-            >
-              <div className="relative flex flex-col items-center gap-3">
-                <div
-                  className="relative"
-                  style={{
-                    width: "60px",
-                    height: "60px",
-                  }}
-                >
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      border: "2px solid rgba(251,191,36,0.08)",
-                      borderRadius: "50%",
-                    }}
-                  />
-                  
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      borderRadius: "50%",
-                      border: "3px solid transparent",
-                      borderTop: "3px solid #fbbf24",
-                      borderRight: "3px solid #f59e0b",
-                      borderBottom: "3px solid rgba(251,191,36,0.3)",
-                      animation: "loadingSpin 0.8s linear infinite",
-                      boxShadow: "0 0 30px rgba(251,191,36,0.1)",
-                    }}
-                  />
-                  
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: "40%",
-                      borderRadius: "50%",
-                      background: "radial-gradient(circle, #fbbf24, #f59e0b)",
-                      animation: "loadingPulse 1.5s ease-in-out infinite",
-                      boxShadow: "0 0 20px rgba(251,191,36,0.2)",
-                    }}
-                  />
-                </div>
 
-                <div className="flex flex-col items-center gap-2 text-center">
-                  <p
-                    className="font-black tracking-widest"
-                    style={{
-                      fontSize: "0.65rem",
-                      background: "linear-gradient(135deg, #fbbf24, #f59e0b, #fbbf24)",
-                      backgroundSize: "200% auto",
-                      WebkitBackgroundClip: "text",
-                      WebkitTextFillColor: "transparent",
-                      animation: "goldShimmer 2s linear infinite",
-                      letterSpacing: "0.15em",
-                    }}
-                  >
-                    {t("prepare")}
-                  </p>
-                  <p
-                    className="text-white/30 text-[0.42rem] tracking-wider"
-                    style={{ letterSpacing: "0.12em" }}
-                  >
-                    {t('wait')}
-                  </p>
-                </div>
-
-                <div className="flex gap-2 mt-1">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <div
-                      key={i}
-                      className="rounded-full"
-                      style={{
-                        width: "4px",
-                        height: "4px",
-                        background: i % 2 === 0 ? "#fbbf24" : "#f59e0b",
-                        animation: `dotBounce 1.4s ease-in-out ${i * 0.15}s infinite`,
-                        boxShadow: `0 0 8px rgba(251,191,36,${0.1 + i * 0.05})`,
-                      }}
-                    />
-                  ))}
-                </div>
-
-                <div className="absolute bottom-6 left-1/4 right-1/4 h-px bg-gradient-to-r from-transparent via-amber-500/20 to-transparent" />
-              </div>
-            </div>
-          )}
-
-          {blockControls && !isStreamPaused && !isLoading && (
-            <div
-              className="absolute inset-0 z-30"
-              style={{
-                pointerEvents: "auto",
-                background: "transparent",
-                cursor: "default",
-              }}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              onMouseMove={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              onMouseOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-            />
-          )}
-
-          <div
-            className="absolute inset-0 z-10"
-            style={{
-              pointerEvents: isStreamPaused ? "none" : "auto",
-              cursor: "default",
-              background: "transparent",
-              boxShadow: "none",
-            }}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-          />
-
-          <div className="absolute top-2 left-2 z-50 flex flex-col items-start gap-0.5">
+          {!isStreamPaused&&playerPlaying&&<div className="absolute top-2 left-2 z-20 flex flex-col items-start gap-0.5">
             <div
               className="flex items-center gap-0.5 px-1 py-0.5 rounded-md"
               style={{
@@ -2425,7 +2288,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
               />
               <span
                 className="font-black text-white tracking-widest"
-                style={{ fontSize: "0.35rem", letterSpacing: "0.1em", textShadow: "0 1px 2px rgba(0,0,0,0.4)" }}
+                style={{ fontSize: "0.6875rem", letterSpacing: "0.1em", textShadow: "0 1px 2px rgba(0,0,0,0.4)" }}
               >
                 {t("live")}
               </span>
@@ -2451,53 +2314,16 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
               />
               <span
                 className="text-white font-medium"
-                style={{ fontSize: "0.4rem", letterSpacing: "0.05em" }}
+                style={{ fontSize: "0.75rem", letterSpacing: "0.05em" }}
               >
                 {displayCount} {t("online")}
               </span>
             </div>
             
-          </div>
+          </div>}
 
-          {!isStreamPaused && !isLoading && (
-            <button
-              onClick={reloadVideo}
-              className="absolute top-2 right-2 z-20 flex items-center gap-1 px-1.5 py-0.5 rounded-md"
-              style={{
-                background: "linear-gradient(135deg, rgba(59,130,246,0.85) 0%, rgba(37,99,235,0.9) 100%)",
-                border: "1px solid rgba(96,165,250,0.35)",
-                backdropFilter: "blur(6px)",
-                boxShadow: "0 0 8px rgba(59,130,246,0.3), 0 1px 4px rgba(0,0,0,0.5)",
-                pointerEvents: "auto",
-                cursor: "pointer",
-              }}
-              title={t("refresh_video")} aria-label={t("refresh_video")}
-            >
-              <FaSync size={8} className="text-white/90" />
-              <span className="text-[0.4rem] font-medium text-white/90 tracking-wide">{t("refresh_video")}</span>
-            </button>
-          )}
-
-          <button
-            onClick={toggleFullscreen}
-            className="hit-area absolute bottom-2 right-2 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-black/60 hover:bg-black/80 backdrop-blur-sm border border-white/20 transition-all duration-200"
-            style={{
-              pointerEvents: "auto",
-              cursor: "pointer",
-            }}
-          >
-            {isFullscreen ? (
-              <>
-                <FaCompress size={12} className="text-white/80" />
-                <span className="text-[0.45rem] font-medium text-white/80 tracking-wide">{t("exit_fullscreen")}</span>
-              </>
-            ) : (
-              <>
-                <FaExpand size={12} className="text-white/80" />
-                <span className="text-[0.45rem] font-medium text-white/80 tracking-wide">{t("fullscreen")}</span>
-              </>
-            )}
-          </button>
+          {!isStreamPaused&&!isLoading&&<button type="button" onClick={reloadVideo} title={t('refresh_video')} aria-label={t('refresh_video')} className="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--gold)]/40 bg-[#100e0b]/90 text-[var(--gold)] shadow-lg hover:bg-[#272011]"><FaSync aria-hidden="true" size={16}/></button>}
+          <button type="button" onClick={toggleFullscreen} title={t(isFullscreen?'exit_fullscreen':'fullscreen')} aria-label={t(isFullscreen?'exit_fullscreen':'fullscreen')} aria-pressed={isFullscreen} className="absolute bottom-2 right-2 z-20 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--gold)]/40 bg-[#100e0b]/90 text-[var(--gold)] shadow-lg hover:bg-[#272011]">{isFullscreen?<FaCompress aria-hidden="true" size={17}/>:<FaExpand aria-hidden="true" size={17}/>}</button>
 
           {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} totalWon={snapshot?.total_won ?? 0} reason={currentDrawing?.cancel_reason} />}
 
@@ -2607,7 +2433,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
                 <p
                   className="font-black mb-0.5"
                   style={{
-                    fontSize: "0.55rem",
+                    fontSize: "0.75rem",
                     background: "linear-gradient(90deg, #4ade80, #86efac, #4ade80)",
                     backgroundSize: "200% auto",
                     WebkitBackgroundClip: "text",
@@ -2624,7 +2450,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
             {!isRefund && !hasWon && (
               <div className="text-center">
                 <p style={{ fontSize: "1rem", lineHeight: 1, marginBottom: 4 }}>😔</p>
-                <p className="font-bold" style={{ fontSize: "0.5rem", color: "#f87171", marginBottom: 2 }}>{t("no_win")}</p>
+                <p className="font-bold" style={{ fontSize: "0.75rem", color: "#f87171", marginBottom: 2 }}>{t("no_win")}</p>
                 <p style={{ fontSize: "0.36rem", color: "rgba(248,113,113,0.4)" }}>{t("comeback_next")}</p>
               </div>
             )}

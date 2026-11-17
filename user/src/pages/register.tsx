@@ -3,7 +3,7 @@ import {readableError,useLanguage,translate} from '../i18n';
 import {TEST_SERVER_ORIGIN} from '../config';
 import {useEffect,useState} from 'react';
 import {useNavigate,Link,useSearchParams} from 'react-router-dom';
-import {FaUser,FaLock,FaPhone,FaEye,FaEyeSlash,FaDice,FaSpinner,FaGlobe} from 'react-icons/fa';
+import {FaUser,FaLock,FaPhone,FaEye,FaEyeSlash,FaUserPlus,FaSpinner,FaGlobe} from 'react-icons/fa';
 import {useGame} from '../hooks/useGame';
 const BASE_URL=TEST_SERVER_ORIGIN;
 const RegisterPage=()=>{
@@ -251,7 +251,7 @@ const RegisterPage=()=>{
                     />
                     <button
                       type="button"
-                      aria-label={showPassword ? "စကားဝှက်ဖျောက်ရန်" : "စကားဝှက်ပြရန်"}
+                      aria-label={t(showPassword ? "password_hide" : "password_show")}
               aria-pressed={showPassword}
               onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]/50 hover:text-[var(--gold)] transition"
@@ -284,7 +284,7 @@ const RegisterPage=()=>{
                     />
                     <button
                       type="button"
-                      aria-label={showConfirmPassword ? "စကားဝှက်ဖျောက်ရန်" : "စကားဝှက်ပြရန်"}
+                      aria-label={t(showConfirmPassword ? "password_hide" : "password_show")}
               aria-pressed={showConfirmPassword}
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]/50 hover:text-[var(--gold)] transition"
@@ -309,7 +309,7 @@ const RegisterPage=()=>{
                     </>
                   ) : (
                     <>
-                      <FaDice />
+                      <FaUserPlus />
                       {t("register_btn")}
                     </>
                   )}

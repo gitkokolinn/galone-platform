@@ -35,8 +35,8 @@ export const normalizeStatus = (s?: string | null): RequestStatus => {
 };
 
 export const STATUS_TEXT: Record<Lang, Record<RequestStatus, string>> = {
-  my: { pending: "စစ်ဆေးဆဲ", completed: "အောင်မြင်ပါပြီ", cancelled: "မအောင်မြင်ပါ" },
-  ch: { pending: translate("pending", "ch"), completed: translate("completed", "ch"), cancelled: "已取消" },
+  my: { pending: translate("pending", "my"), completed: translate("completed", "my"), cancelled: translate("request_cancelled", "my") },
+  ch: { pending: translate("pending", "ch"), completed: translate("completed", "ch"), cancelled: translate("request_cancelled", "ch") },
 };
 
 export const statusText = (s?: string | null, lang: Lang = currentLang()) =>
