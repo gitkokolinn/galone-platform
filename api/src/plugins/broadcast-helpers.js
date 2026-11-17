@@ -1,4 +1,5 @@
 'use strict'
+import {createHash} from 'node:crypto'
 import { tBoth } from './translations.js'
 
 
@@ -95,6 +96,11 @@ export async function broadcastDrawingBets(fastify, playId) {
   if (!state) {
     state = { dirty: false, timer: null, running: false, hash: null, lastSent: 0 }
     states.set(playId, state)
+    // Retain only a bounded recent cache; never cancel a pending final update.
+    if (states.size > 32) for (const [id, cached] of states) {
+      if (states.size <= 32) break
+      if (id !== playId && !cached.timer && !cached.running) states.delete(id)
+    }
   }
   state.dirty = true
   if (state.timer || state.running) return
@@ -137,7 +143,7 @@ async function pushDrawingBets(fastify, playId, state) {
 
   // simple content hash to skip redundant broadcasts — doesn't need to be
   // cryptographic, just cheap and stable for the same inputs
-  const dataHash = JSON.stringify([oneBets, twoBets])
+  const dataHash = createHash('sha256').update(JSON.stringify([oneBets, twoBets])).digest('hex')
   if (state.hash === dataHash) return
   state.hash = dataHash
 
