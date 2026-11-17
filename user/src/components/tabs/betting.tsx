@@ -184,13 +184,14 @@ const BettingTab = ({
     return () => clearTimeout(tTimeout)
   }, [globalToast,globalToastType])
 
-  useEffect(() => {
-    ANIMALS.forEach((a) => {
-      const img = new Image()
-      img.src = a.image
-      if (a.selectedImage) img.src = a.selectedImage
-    })
-  }, [])
+  const prefetchedImages = useRef(new Set<string>())
+  const prefetchSelectedImage = (image: string) => {
+    if (!canBet || !bettingSystemOpen || needsRechargeRestriction || prefetchedImages.current.has(image)) return
+    prefetchedImages.current.add(image)
+    const img = new Image()
+    img.fetchPriority = 'low'
+    img.src = '/' + image
+  }
 
   const dismissKeyboard = () => inputRef.current?.blur()
 
@@ -681,6 +682,8 @@ const BettingTab = ({
                   aria-label={getAnimalLabel(animal)}
                   aria-pressed={selectedAnimals.includes(animal.id)}
                   onClick={() => handleAnimalClick(animal.id)}
+                  onPointerEnter={() => prefetchSelectedImage(animal.selectedImage)}
+                  onFocus={() => prefetchSelectedImage(animal.selectedImage)}
                   disabled={!canBet || !bettingSystemOpen || isPlacing || needsRechargeRestriction}
                   className={`aspect-square border-2 rounded transition-all duration-200 flex items-center justify-center overflow-hidden ${
                     !canBet || !bettingSystemOpen || needsRechargeRestriction

@@ -8,7 +8,7 @@
     "db:init": "npm --prefix api run db:init",
     "start": "node scripts/start.mjs",
     "test": "npm --prefix api test",
-    "build": "npm --prefix user run build && npm --prefix admin run build && npm --prefix admin run build:live-staff && npm --prefix admin run build:finance-staff-shared && npm --prefix admin run build:support-staff",
+    "build": "npm --prefix user run build && npm --prefix admin run build && npm --prefix admin run build:live-staff && npm --prefix admin run build:finance-staff-shared && npm --prefix admin run build:support-staff && node scripts/precompress.mjs",
     "db:stop": "docker compose -f compose.testing.yml stop",
     "test:ux": "node testing/public-preview.cjs",
     "test:localization": "node testing/localization.cjs",

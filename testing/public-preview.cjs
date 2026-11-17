@@ -1,0 +1,16 @@
+const {chromium}=require('playwright');const assert=require('node:assert/strict');
+const fixtureOrigin=new URL(process.env.PREVIEW_URL||'http://127.0.0.1:4173');
+if(!['127.0.0.1','localhost'].includes(fixtureOrigin.hostname))throw Error('Fixture login checks require a local disposable backend.');
+(async()=>{const remote=process.env.PREVIEW_URL?.startsWith('https://');const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(remote && process.env.HTTPS_PROXY ? {proxy:{server:process.env.HTTPS_PROXY}} : {})});try{
+ const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const page=await context.newPage();const errors=[],requests=[],frames=[];
+ page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>requests.push({url:request.url(),type:request.resourceType()}));page.on('websocket',ws=>ws.on('framereceived',frame=>frames.push(frame.payload)));
+ const origin=process.env.PREVIEW_URL||'http://127.0.0.1:4173';await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ for(const path of ['/api/admin/auth/login','/api/testing/drawings/new','/api/internal/x','/api/broadcast/public_noti','/.env','/api/%61dmin/auth/login']){
+ const response=await context.request.get(origin+path);assert.ok([400,404].includes(response.status()),path+' '+response.status());}
+ assert.equal((await context.request.get(origin+'/health')).status(),200);
+ await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});await page.locator('[name=identifier]').fill('testuser');await page.locator('[name=password]').fill('TestUser#2026');await page.locator('button[type=submit]').click();await page.waitForURL(origin+'/');await page.locator('input[type=number]').waitFor();
+ for(let attempt=0;attempt<100 && frames.length===0;attempt++)await page.waitForTimeout(100);assert.ok(frames.length>0,'same-origin WebSocket data');
+ for(const path of ['/recharge','/withdraw','/profile']){await page.goto(origin+path,{waitUntil:'domcontentloaded'});await page.locator('header').waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path);}
+ if(await page.locator('.language-control > button').isVisible()){await page.locator('.language-control > button').click();await page.locator('.language-control').getByRole('button',{name:'中文',exact:true}).click();}else{await page.locator('button[aria-controls=account-navigation]').click();await page.locator('#account-navigation').getByRole('button',{name:'中文',exact:true}).click();}await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN');
+ assert.deepEqual(errors,[]);assert.ok(requests.every(({url,type})=>new URL(url).origin===origin||(type==='document'&&/^https:\/\/www\.(youtube\.com|youtube-nocookie\.com)\/embed\//.test(url))),'app/API requests stay same-origin; only the configured YouTube frame is external');console.log('PASS public preview: protected routes, health, phone login, WebSocket frames, wallet/profile, language switch, same-origin API requests');
+ }finally{await browser.close()}})().catch(error=>{console.error(error);process.exitCode=1});

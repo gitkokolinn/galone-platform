@@ -1,8 +1,9 @@
 import http from 'node:http';
+import {staticResponse} from './static-response.mjs';
 import {clientAddress} from './client-address.mjs';
 const address = req => clientAddress(req,process.env.PREVIEW_TRUST_PROXY==='private');
 import net from 'node:net';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,9 +82,10 @@ const server = http.createServer(async (req,res) => {
   try { if (!(await stat(file)).isFile()) throw Error(); }
   catch { if (extname(path)) return json(res,404,{detail:'Not found'}); file = resolve(fileRoot,'index.html'); }
   try {
-    const data = await readFile(file);
-    res.writeHead(200,{'Content-Type':mime[extname(file)] || 'application/octet-stream','Content-Length':data.length,'Cache-Control':file.endsWith('index.html') ? 'no-store' : 'public, max-age=3600'});
-    res.end(req.method === 'HEAD' ? undefined : data);
+    const asset=await staticResponse(file,req.headers['accept-encoding'],req.method==='HEAD');
+    if(!asset)return json(res,406,{detail:'No acceptable content encoding'});
+    res.writeHead(200,{'Content-Type':mime[extname(file)] || 'application/octet-stream',...asset.headers});
+    res.end(asset.body);
   } catch { json(res,503,{detail:'ဝန်ဆောင်မှုကို ပြင်ဆင်နေပါသည်။'}); }
 });
 server.on('upgrade',(req,socket,head) => {

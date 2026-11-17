@@ -5,7 +5,7 @@ COPY . .
 RUN npm --prefix user ci && \
     VITE_PUBLIC_PREVIEW=true npm --prefix user run build && \
     npm --prefix admin ci && VITE_PUBLIC_PREVIEW=true npm --prefix admin run build && npm --prefix admin run build:live-staff && VITE_FINANCE_SHARED_TEST=true npm --prefix admin run build:finance-staff && npm --prefix admin run build:support-staff && \
-    npm --prefix api ci --omit=dev && \
+    node scripts/precompress.mjs && npm --prefix api ci --omit=dev && \
     node -e "require('node:child_process').execFileSync(require('./api/node_modules/ffmpeg-static'),['-version'])" && \
     mkdir -p /runtime/usr/local/bin /runtime/app/user && \
     cp /usr/local/bin/node /runtime/usr/local/bin/node && \

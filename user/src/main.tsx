@@ -3,15 +3,26 @@ import { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import './ux.css';
-import App from './App';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import Commoner from './components/commoner';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import Preview from './pages/preview';
+import AppPreview from './pages/AppPreview';
 import { Provider } from 'react-redux';
 import { store } from './store';
 import { GameProvider } from './hooks/useGame';
 import LanguageEffects from './components/LanguageEffects';
 
-// Everything except the lobby shell is loaded on demand.
+const loadCommoner=()=>import('./components/commoner');
+const loadLobby=()=>import('./App');
+const Commoner=lazy(loadCommoner);
+const App=lazy(loadLobby);
+function hasSavedSession(){try{return Boolean(localStorage.getItem('token'))}catch{return false}}
+function SessionLayout(){
+  const {pathname}=useLocation();
+  return hasSavedSession()?<Commoner/>:<Navigate to={pathname==='/customer-service'?'/login?next=customer-service':'/preview'} replace/>;
+}
+// Public preview has no dependent chunk waterfall. Saved sessions warm the
+// protected code in parallel; Commoner still validates them with the server.
+if(hasSavedSession()){void loadCommoner().catch(()=>{});void loadLobby().catch(()=>{})}
 const VipPage = lazy(() => import("./pages/vip"));
 const ProfilePage = lazy(() => import('./pages/profile'));
 const HowToPlayPage = lazy(() => import('./pages/how'));
@@ -25,8 +36,6 @@ const AgentInfo = lazy(() => import("./pages/agentInfo"));
 const AgentCenterPage = lazy(() => import('./pages/agentCenter'));
 const ChangePasswordPage = lazy(() => import('./pages/changePassword'));
 const RefundVideos = lazy(() => import('./pages/refundVideos'));
-const Preview = lazy(() => import('./pages/preview'));
-const AppPreview = lazy(() => import('./pages/AppPreview'));
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
@@ -39,7 +48,7 @@ root.render(
       <BrowserRouter>
         <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#000' }} />}>
           <Routes>
-            <Route path="/" element={<Commoner />} >
+            <Route path="/" element={<SessionLayout />} >
               <Route index element={<App />} />
               <Route path="/vip" element={<VipPage />} />
               <Route path='/profile' element={<ProfilePage />} />
