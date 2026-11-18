@@ -33,5 +33,6 @@ export default function NotificationBridge() {
     navigator.serviceWorker?.addEventListener('message', push);
     return () => {window.removeEventListener('galone:open-notifications', custom); navigator.serviceWorker?.removeEventListener('message', push);};
   }, [location.pathname, location.search, location.state, navigate]);
-  return ['/login', '/register'].includes(location.pathname) ? <div className="fixed left-0 top-0 z-40 max-w-[calc(100vw-90px)]" style={{paddingTop: 'env(safe-area-inset-top, 0px)'}}><BackHome guest/></div> : null;
+  const pathname = location.pathname.replace(/\/+$/, '') || '/';
+  return ['/login', '/register'].includes(pathname) ? <div className="fixed left-0 top-0 z-40 max-w-[calc(100vw-90px)]" style={{paddingTop: 'env(safe-area-inset-top, 0px)'}}><BackHome guest/></div> : null;
 }

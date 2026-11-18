@@ -1,11 +1,9 @@
 import {useState} from 'react';
-import {Link,useLocation} from 'react-router-dom';
 import {useLanguage,translate,animalLabel,formatMoney} from '../i18n';
 const ANIMALS=[{name:'ကျား',image:'tiger.png'},{name:'ဆင်',image:'elephant.png'},{name:'ငါး',image:'fish.png'},{name:'လိပ်',image:'tortoise.png'},{name:'ကြက်',image:'chicken.png'},{name:'ပုဇွန်',image:'shrimp.png'}];
 type Mode=1|2|3;
 export default function HowToPlayPage(){
  const[language]=useLanguage(),[mode,setMode]=useState<Mode>(1),[amount,setAmount]=useState(500);
- const location=useLocation();const home=location.pathname.startsWith('/preview')?'/preview':'/';
  const g=(key:string)=>translate('guide_'+key,language),t=(key:string)=>translate(key,language),money=(n:number)=>formatMoney(n,language);
  const chosen=ANIMALS.slice(0,mode),pairs=[[ANIMALS[0],ANIMALS[1]],[ANIMALS[0],ANIMALS[2]],[ANIMALS[1],ANIMALS[2]]],total=amount*(mode===3?3:1);
  const modes={1:t('single_bet'),2:t('double_bet'),3:t('triple_bet')};
@@ -44,6 +42,5 @@ export default function HowToPlayPage(){
   </section>
   <section aria-labelledby="guide-after" className="space-y-2 rounded-xl border border-white/10 bg-[#15120e] p-3"><h2 id="guide-after" className="text-lg font-bold text-[var(--gold)]">{g('after_title')}</h2><p className="text-sm leading-relaxed text-white/85">{g('after_submit')}</p><p className="text-sm leading-relaxed text-white/85">{g('after_result')}</p></section>
   <section aria-labelledby="guide-questions" className="space-y-2"><h2 id="guide-questions" className="text-lg font-bold text-[var(--gold)]">{g('faq_title')}</h2>{faqs.map(key=><details key={key} className="rounded-xl border border-white/10 bg-[#15120e] px-3"><summary className="cursor-pointer py-3 text-sm font-bold leading-relaxed">{g('faq_'+key+'_title')}</summary><p className="pb-3 text-sm leading-relaxed text-white/85">{g('faq_'+key)}</p></details>)}</section>
-  <Link to={home} className="flex min-h-12 items-center justify-center rounded-lg border border-[var(--gold)]/40 px-3 text-sm font-bold text-[var(--gold)]">{g('home')}</Link>
  </div>;
 }
