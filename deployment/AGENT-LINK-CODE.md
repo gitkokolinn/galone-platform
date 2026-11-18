@@ -2,12 +2,15 @@
 
 This branch integrates the feature into the existing React registration pages,
 registration modal, Fastify registration controller and Agent Center. It is not
-a separate demo. No main-branch push, live deployment or production DB migration
-is authorized. The feature is restricted to the existing `GALONE_TESTING=true`
-runtime and rejects activation when `GALONE_APP_MODE=production`. The new UI
-identifies the balance as non-redeemable sample points. Existing numerical links
-retain their existing behavior outside that runtime; opaque code lookup and the
-new owner endpoint are disabled there.
+a separate demo. The owner has confirmed balances are non-redeemable sample points
+and explicitly approved production activation of Agent Link/Code only. The new
+controls label that property clearly. Both approved testing and production
+runtimes support the feature; invalid runtime configurations remain rejected.
+
+Production startup applies the additive registry migration and backfills missing
+agent codes before the API starts. Existing accounts, referrals, balances, VIP,
+bonus and payout rules are preserved. Normal deployment backup and health-check
+rollback continue to apply.
 
 ## Changes
 
@@ -69,18 +72,18 @@ legacy numeric links, ownership denial, duplicate/self-account rejection,
 concurrent stable allocation, preserved migration data and reserved orphan codes.
 The new API group is included in the regular isolated CI suite.
 
-## Review limits
+## Scope
 
-The production-state runtime remains unchanged and the new feature is disabled
-there. Approval of this PR is not approval to migrate or deploy a live database.
-No real payment, message, gift or payout was performed by these checks.
+Only Agent Link/Code and its additive production migration are authorized. This
+change does not alter financial routes, runtime currency flags, reward rates,
+VIP rules or payout behavior.
 
 ## Review evidence
 
 - User build and TypeScript: PASS.
 - Full isolated API suite: 66/66 PASS.
 - Browser integration script: PASS, including both forms, invalid recovery, clipboard, shared roster and four viewport widths.
-- Production/main source and production DB: unchanged.
+- Initial review did not change production; subsequent activation is explicitly owner-approved.
 
 ![Mobile registration](screenshots/agent-code-mobile.png)
 
