@@ -8,7 +8,7 @@ Opening a specific message expands its text and saves its read state. Opening th
 
 Realtime IDs are deduplicated before changing counts. Transient notifications share one stack, have a close button and the incoming-message queue advances after six seconds. Push clicks focus an existing app window and ask its router to open the linked item; old windows fall back to navigation. Only approved paths on the same origin are allowed. Single-recipient and range announcements never broadcast to unrelated players. The item lookup enforces recipient ownership, including for older notifications outside the latest list.
 
-All protected subpages and public preview subpages have a consistent home link; login and registration return to the preview. The complete square logo uses a matching frame and `object-fit: contain`. The public title, description, WebSite name, Organization logo, canonical URL, Open Graph tags, robots file and sitemap use the primary domain. Search engines decide when to recrawl and which title or snippet to display.
+All protected subpages and public preview subpages have a consistent home link; login and registration return to the preview. Brand artwork fills a borderless circular mark on the user header, preview, login and registration screens. The public title, description, WebSite name, Organization logo, canonical URL, Open Graph tags, robots file and sitemap use the primary domain. Search engines decide when to recrawl and which title or snippet to display.
 
 Validation:
 
@@ -17,3 +17,6 @@ Validation:
 - `node --test testing/notification-delivery.test.mjs` checks push reuse, fallbacks, unsafe URLs and recipient isolation.
 - `node --test testing/static-serving.test.mjs` checks compression, caching and authenticated API boundaries.
 - `node testing/notification-navigation.cjs` checks browser navigation, preserved Live/draft/selection/scroll, read and refresh failures, one dummy claim, socket deduplication, Myanmar/Chinese, home links and SEO assets. It requires the disposable localhost API/database and a current preview gateway at `http://127.0.0.1:4192` (or `NOTIFICATION_UX_BASE`), and rejects nonlocal targets. It never submits bets or payments. `testing/notification-ux.cjs` is its retained alias.
+
+
+Search branding follow-up (2026-11-18): the public HTML already exposes the requested Myanmar title and description to Googlebot. A matching WebPage node now complements the WebSite/Organization graph, and the sitemap records the genuine homepage update date. Google controls when it recrawls and may rewrite titles/snippets; updating app metadata does not immediately replace a cached Google result.

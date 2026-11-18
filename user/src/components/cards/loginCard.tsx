@@ -184,11 +184,11 @@ export default function LoginCard({ onSwitchToRegister, onSuccess }: LoginCardPr
       )}
 
       <div className="text-center mb-6">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full border-2 border-[var(--gold)] bg-gradient-to-b from-[var(--casino-green)] to-[var(--casino-green-dark)] mb-3 shadow-[var(--gold-glow-subtle)] overflow-hidden">
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full mb-3 overflow-hidden">
           <img data-brand-logo loading="lazy" decoding="async"
   src={t("logo_src")}
   alt={t("brand_name")}
-            className="w-full h-full object-contain p-1"
+            className="w-full h-full object-cover"
           />
         </div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-wider">

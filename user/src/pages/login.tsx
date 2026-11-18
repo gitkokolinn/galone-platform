@@ -271,11 +271,11 @@ const LoginPage = () => {
           <div className="w-full max-w-md py-8">
             <div className="text-center mb-8">
               <div className="text-center mb-1">
-                <div className="inline-flex items-center justify-center w-20 h-20 rounded-full border-2 border-[var(--gold)] bg-gradient-to-b from-[var(--casino-green)] to-[var(--casino-green-dark)] mb-4 shadow-[var(--gold-glow-subtle)] overflow-hidden">
+                <div className="inline-flex items-center justify-center w-20 h-20 rounded-full mb-4 overflow-hidden">
                   <img data-brand-logo loading="lazy" decoding="async"
   src={t("logo_src")}
   alt={t("brand_name")}
-  className="w-full h-full object-contain p-1"
+  className="w-full h-full object-cover"
 />
                 </div>
               </div>
