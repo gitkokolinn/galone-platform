@@ -88,3 +88,12 @@ VIP rules or payout behavior.
 ![Mobile registration](screenshots/agent-code-mobile.png)
 
 ![Existing Agent Center](screenshots/agent-code-dashboard.png)
+
+## Short codes
+
+Agent Center now displays six-character codes such as `AG7K2M`. A separate
+additive short-code registry preserves every historical long code and shared
+link. Existing agents receive a short code during startup; other existing
+accounts receive one when opening Agent Center. Both code formats resolve to
+the same original inviter and roster. Codes stay unique and reserved after
+account removal. No referral relationships or reward rules are rewritten.
