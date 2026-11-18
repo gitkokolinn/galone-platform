@@ -1,3 +1,4 @@
+import {agentCodesEnabled,ensureAgentCode,resolveInviter,normalizeAgentCode} from '../../services/agentCodes.js';
 'use strict'
 import jwt from 'jsonwebtoken'
 import crypto from 'crypto'
@@ -66,12 +67,11 @@ export async function login(request, reply) {
 export async function register(request, reply) {
   const fastify = request.server
   const { username, phone, password, inviteCode, language = 'ch' } = request.body
-  console.log("Fastify Register is called")
-  console.log(inviteCode , 'is invite Code')
   const userLanguage = ['ch', 'my'].includes(language) ? language : 'ch'
   const forwarded = request.headers['x-forwarded-for']
   const ipAddress = (forwarded ? forwarded.split(',')[0].trim() : request.ip) || 'unknown'
 
+  if (normalizeAgentCode(inviteCode) === null) return reply.code(400).send({detail:getTranslation(userLanguage,'invalid_invite_code')});
   const conn = await fastify.mysql.getConnection()
   let userId, inviterId = null, inviterUsername = null, inviterIsAgent = false
   let secondInviterId = null, secondInviterUsername = null
@@ -94,10 +94,7 @@ export async function register(request, reply) {
 
     if (inviteCode) {
      
-      const [inviterRows] = await conn.query(
-        'SELECT user_id, username, is_agent, inviter_id FROM users WHERE user_id = ?', [inviteCode]
-      )
-      const inviter = inviterRows[0]
+      const inviter = await resolveInviter(conn, inviteCode)
       if (!inviter) {
         await conn.rollback()
         return reply.code(400).send({ detail: getTranslation(userLanguage, 'invalid_invite_code') })
@@ -108,6 +105,7 @@ export async function register(request, reply) {
 
       if (!inviterIsAgent) {
         await conn.query('UPDATE users SET is_agent = 1 WHERE user_id = ?', [inviterId])
+        if(agentCodesEnabled())await ensureAgentCode(conn,inviterId)
       }
       if (inviter.inviter_id) {
         const [secondRows] = await conn.query('SELECT user_id, username FROM users WHERE user_id = ?', [inviter.inviter_id])
@@ -125,6 +123,7 @@ export async function register(request, reply) {
       VALUES (?, ?, ?, 0, ?, ?, NOW(), ?, ?)
     `, [username, phone, hashed, inviterId, secondInviterId, ipAddress, userLanguage])
     userId = result.insertId
+    if(agentCodesEnabled())await ensureAgentCode(conn,userId)
 
     await createBonusForUser(conn, userId, REGISTER_BONUS_AMOUNT, getTranslation(userLanguage, 'register_bonus_description'), 'register')
     await insertPublicNotification(fastify, conn, userId, `🎉 ${username} 加入平台`, 'register', publicNotificationTexts('pub_register', { username }).myanmar_message)

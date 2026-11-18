@@ -1,3 +1,5 @@
+import {pendingReferral,rememberReferral,clearReferral} from '../utils/referralCode';
+import ReferralCodeInput from '../components/referralCodeInput';
 import {normalizeUsername,usernameProblem,passwordEnough} from '../utils/accountInput';
 import {readableError,useLanguage,translate} from '../i18n';
 import {TEST_SERVER_ORIGIN} from '../config';
@@ -8,7 +10,7 @@ import {useGame} from '../hooks/useGame';
 const BASE_URL=TEST_SERVER_ORIGIN;
 const RegisterPage=()=>{
   const navigate=useNavigate(),[searchParams]=useSearchParams(),game=useGame();
-  const inviteCodeFromUrl=searchParams.get('invite');
+  const [inviteCodeFromUrl,setInviteCode]=useState(()=>pendingReferral(searchParams));
   const [showPassword,setShowPassword]=useState(false),[showConfirmPassword,setShowConfirmPassword]=useState(false),[isLoading,setIsLoading]=useState(false),[showLanguageMenu,setShowLanguageMenu]=useState(false);
   const [language,setLanguage]=useLanguage();
   const [formData,setFormData]=useState({username:'',phone:'',password:'',confirmPassword:''});
@@ -90,6 +92,7 @@ const RegisterPage=()=>{
         balance: data.balance,
       }));
       localStorage.setItem("token", data.token);
+      clearReferral();
       navigate("/");
     } catch (err: any) {
       setErrors((p) => ({ ...p, general: readableError(err.message, t("general_error")) }));
@@ -106,7 +109,7 @@ const RegisterPage=()=>{
     }
   };
 
-  const loginLink = inviteCodeFromUrl ? `/login?invite=${inviteCodeFromUrl}` : "/login";
+  const loginLink = inviteCodeFromUrl ? `/login?ref=${encodeURIComponent(inviteCodeFromUrl)}` : "/login";
 
   return (
     <div className="legacy-auth h-screen bg-[#0a0a0a] text-white flex flex-col overflow-hidden">
@@ -192,6 +195,7 @@ const RegisterPage=()=>{
               )}
 
               <form noValidate onSubmit={handleSubmit} className="space-y-4">
+<ReferralCodeInput value={inviteCodeFromUrl} onChange={value=>{setInviteCode(value);rememberReferral(value)}}/>
                 <div className="space-y-1">
                   <label className="text-xs sm:text-sm font-bold text-[var(--gold)] flex items-center gap-2">
                     <FaUser /> {t("username")}

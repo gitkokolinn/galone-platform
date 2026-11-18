@@ -32,7 +32,7 @@ export default function Preview() {
   const dialogRef = useDialogFocus(modalMounted, closeAuth);
 
   useEffect(() => {
-    const invite = searchParams.get("invite");
+    const invite = searchParams.get("ref") ?? searchParams.get("invite");
     if (invite) {
       openRegister();
     }
