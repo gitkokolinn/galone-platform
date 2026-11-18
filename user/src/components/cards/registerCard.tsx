@@ -1,3 +1,5 @@
+import {pendingReferral,rememberReferral,clearReferral} from '../../utils/referralCode';
+import ReferralCodeInput from '../referralCodeInput';
 import {normalizeUsername,usernameProblem,passwordEnough} from '../../utils/accountInput';
 import { readableError } from '../../i18n';
 import { useLanguage, translate } from '../../i18n';
@@ -29,7 +31,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
   const [searchParams] = useSearchParams();
 //   const game = useGame();
 
-  const inviteCodeFromUrl = searchParams.get("invite");
+  const [inviteCodeFromUrl,setInviteCode]=useState(()=>pendingReferral(searchParams));
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -128,6 +130,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
       // and users can enable it later from Profile > Settings. Login never depends on it.
       
       onSuccess?.();
+      clearReferral();
       navigate("/");
     } catch (err: any) {
       setErrors((p) => ({ ...p, general: readableError(err.message, t("general_error")) }));
@@ -179,6 +182,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
       )}
 
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
+<ReferralCodeInput value={inviteCodeFromUrl} onChange={value=>{setInviteCode(value);rememberReferral(value)}}/>
         <div className="space-y-1">
           <label className="text-xs sm:text-sm font-bold text-[var(--gold)] flex items-center gap-2">
             <FaUser /> {t("username")}

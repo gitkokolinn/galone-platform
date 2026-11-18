@@ -188,3 +188,11 @@ CREATE TABLE IF NOT EXISTS telegram_login_tokens (
 CREATE TABLE IF NOT EXISTS system_notification_reads (notification_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,notification_id),INDEX(notification_id)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS finance_request_holds(request_type VARCHAR(20) NOT NULL,request_id BIGINT UNSIGNED NOT NULL,on_hold TINYINT NOT NULL DEFAULT 1,reason VARCHAR(1000) NOT NULL,staff_id INT UNSIGNED NOT NULL,updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),PRIMARY KEY(request_type,request_id)) ENGINE=InnoDB;
+
+-- Additive only. Run against the disposable points database for this review.
+CREATE TABLE IF NOT EXISTS agent_referral_codes (
+ user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ code VARCHAR(24) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+-- No foreign key cascade: codes stay reserved if an account is removed.

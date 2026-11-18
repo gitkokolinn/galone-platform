@@ -1,3 +1,4 @@
+import {pendingReferral} from '../utils/referralCode';
 import {useSupportContact} from '../hooks/useSupportContact';
 import { readableError } from '../i18n';
 import { useLanguage, translate } from '../i18n';
@@ -177,8 +178,8 @@ const LoginPage = () => {
   };
 
   // Get invite code from URL params to preserve when navigating to register
-  const inviteCode = searchParams.get("invite");
-  const registerLink = inviteCode ? `/register?invite=${inviteCode}` : "/register";
+  const inviteCode = pendingReferral(searchParams);
+  const registerLink = inviteCode ? `/register?ref=${encodeURIComponent(inviteCode)}` : "/register";
 
   return (
     <div className="legacy-auth h-screen bg-[#0a0a0a] text-white flex flex-col overflow-hidden">
