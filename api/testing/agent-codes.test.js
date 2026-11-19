@@ -11,7 +11,7 @@ test('points codes: registration, lowercase, legacy links, ownership, duplicate/
   const a=await register();assert.equal(a.status,200);const b=await register();assert.equal(b.status,200);
   const own=await request('/agent/code/'+a.data.user_id,null,a.data.token);assert.equal(own.status,200);assert.match(own.data.code,/^AG[0-9]{3,}$/);const code=own.data.code;
   const oldCode='AG'+suffix+'OLD';await db.query('INSERT INTO agent_referral_codes(user_id,code) VALUES(?,?)',[a.data.user_id,oldCode]);assert.equal(String((await resolveInviter(db,oldCode.toLowerCase())).user_id),a.data.user_id);assert.equal(await ensureAgentCode(db,a.data.user_id),code);const oldReferral=await register(oldCode);assert.equal(oldReferral.status,200);assert.equal(String(oldReferral.data.inviter_id),a.data.user_id);
-  await db.query('INSERT INTO agent_referral_short_codes(user_id,code) VALUES(?,?)',[a.data.user_id,'AG00XY']);const shortReferral=await register('ag00xy');assert.equal(shortReferral.status,200);assert.equal(String(shortReferral.data.inviter_id),a.data.user_id);
+  await db.query('INSERT INTO agent_referral_short_codes(user_id,code) VALUES(?,?)',[a.data.user_id,'AG00XY']);try{const shortReferral=await register('ag00xy');assert.equal(shortReferral.status,200);assert.equal(String(shortReferral.data.inviter_id),a.data.user_id)}finally{await db.query('DELETE FROM agent_referral_short_codes WHERE user_id=?',[a.data.user_id])}
   assert.equal((await request('/agent/code/'+a.data.user_id,null,b.data.token)).status,403);
   const fresh=await register();assert.equal(fresh.status,200);assert.equal(fresh.data.inviter_id,null);
   const byCode=await register(code);assert.equal(byCode.status,200);assert.equal(String(byCode.data.inviter_id),a.data.user_id);
