@@ -30,7 +30,7 @@ export const EXTRA = {
     daily_bonus_already: 'ဒီနေ့ ပထမဆုံး ငွေသွင်း Bonus ကို ရရှိပြီးပါပြီ။ နောက်နေ့ ပထမဆုံး အောင်မြင်တဲ့ ငွေသွင်းမှုမှာ ထပ်ရနိုင်ပါတယ်။',
     notif_vip_upgrade: '🎉 ဂုဏ်ယူပါတယ်! သင် {level} အဆင့်ကို တက်သွားပါပြီ။ VIP အကျိုးခံစားခွင့်အသစ်တွေ ရရှိနိုင်ပါပြီ။',
     daily_bonus_description: 'VIP {vip} နေ့စဉ် ပထမဆုံးငွေသွင်း Bonus ({pct}%)',
-    push_title: 'GALONE',
+    push_title: 'ဂလုံးဂလုံး',
 
     // ── payment service ─────────────────────────────────────────────
     payment_closed: 'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ယာယီပိတ်ထားပါတယ်။ ပြန်ဖွင့်ချိန်မှာ တောင်းဆိုနိုင်ပါမယ်။',
@@ -58,7 +58,7 @@ export const EXTRA = {
     live_ended_text: '📡 တိုက်ရိုက်ထုတ်လွှင့်မှုကို ယာယီရပ်ထားပါသည်။\nပြန်လည်ထုတ်လွှင့်သည်အထိ ခဏစောင့်ပါ...',
 
     // ── push prompt (first login) ───────────────────────────────────
-    push_prompt_text: 'GALONE ရဲ့ ငွေသွင်း၊ ငွေထုတ်နဲ့ VIP အသိပေးချက်တွေကို ဖုန်းမှာလည်း လက်ခံချင်ပါသလား?',
+    push_prompt_text: 'ဂလုံးဂလုံး ရဲ့ ငွေသွင်း၊ ငွေထုတ်နဲ့ VIP အသိပေးချက်တွေကို ဖုန်းမှာလည်း လက်ခံချင်ပါသလား?',
     push_prompt_yes: 'ဖွင့်မယ်',
     push_prompt_no: 'နောက်မှ',
     push_settings_label: 'Push အသိပေးချက်များ'
@@ -87,7 +87,7 @@ export const EXTRA = {
     daily_bonus_already: '您已领取今日首次充值奖金。明天首次成功充值时可再次获得。',
     notif_vip_upgrade: '🎉 恭喜！您已升级到 {level}。可享受新的 VIP 权益。',
     daily_bonus_description: 'VIP {vip} 每日首充奖金（{pct}%）',
-    push_title: 'GALONE',
+    push_title: 'ဂလုံးဂလုံး',
 
     payment_closed: '充值/提现服务暂时关闭，开放后即可提交申请。',
 
@@ -110,7 +110,7 @@ export const EXTRA = {
     round_cancelled_user: '⚠️ 本期已取消。\n💰 所有投注已退款。',
     live_ended_text: '📡 直播暂时中断。\n请稍候，直播恢复后将自动显示...',
 
-    push_prompt_text: '是否也在手机上接收 GALONE 的充值、提现和 VIP 通知？',
+    push_prompt_text: '是否也在手机上接收 ဂလုံးဂလုံး 的充值、提现和 VIP 通知？',
     push_prompt_yes: '开启',
     push_prompt_no: '以后再说',
     push_settings_label: '推送通知'

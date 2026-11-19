@@ -27,3 +27,24 @@ The additive `20261119-agent-milestones.sql` migration runs before the productio
 - Existing 2%/1% commission helper and reversal verified against the program.
 - Real disposable DB -> browser progress; all eleven rows, copy/native sharing, both languages, 320/390/768/1440 widths, public guide, partial-failure retry and unchanged roster: PASS.
 - Production browser checks use real GET data and intercept reconciliation POSTs, avoiding new production rewards during verification. No production dummy accounts, bets, deposits or withdrawals are created.
+
+## Target-first presentation update
+
+Visible brand labels now use ဂလုံးဂလုံး across user, owner and staff interfaces,
+page titles, logo alternative text and future system/staff messages. Domains,
+API/token identifiers, storage keys and referral links retain their technical
+identifiers. No historical user-authored content is rewritten.
+
+Agent Center opens its About/targets tab first, with code and link tools still
+available beneath it. Like the VIP screen, it shows the achieved invitation
+stage, verified-player count, next stage/target, remaining players and that
+target's individual bonus. Eleven selectable stage tiles reveal individual
+requirements and rewards. The aggregate reward headline, cumulative total and
+full payout table are removed from the public/member guide.
+
+The introduction explains direct and second-level referrals and a four-step
+invitation/verification/target/collection workflow. Backend reward amounts,
+eligibility, ownership, existing claims and once-per-stage issuance do not change.
+Local regression: API68/68, user build, actual DB43/50 with7 remaining, all eleven
+individual stage selections, no aggregate total in either locale, copy/share,
+error/retry and four viewport widths PASS.

@@ -558,9 +558,9 @@ function App() {
           <img
             className="brand"
             src={`${import.meta.env.BASE_URL}logo.png`}
-            alt="GALONE"
+            alt="ဂလုံးဂလုံး"
           />
-          <div className="eyebrow">GALONE • ပွဲထိန်းချုပ်ရေး</div>
+          <div className="eyebrow">ဂလုံးဂလုံး • ပွဲထိန်းချုပ်ရေး</div>
           <h1>{t.login}</h1>
 
           {noticeBox}
@@ -598,7 +598,7 @@ function App() {
           <img
             className="brand"
             src={`${import.meta.env.BASE_URL}logo.png`}
-            alt="GALONE"
+            alt="ဂလုံးဂလုံး"
           />
           <h1>ပွဲထိန်းချုပ်ရေး</h1>
         </div>

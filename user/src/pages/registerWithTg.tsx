@@ -189,9 +189,9 @@ const RegisterPage = () => {
             <div className="text-center mb-6">
                     <div className="text-center mb-1">
                 <div className="inline-flex items-center justify-center w-20 h-20 rounded-full border-2 border-[var(--gold)] bg-gradient-to-b from-[var(--casino-green)] to-[var(--casino-green-dark)] mb-4 shadow-[var(--gold-glow-subtle)] overflow-hidden">
-                   <img loading="lazy" decoding="async" 
-                      src="/galonegalone.png" 
-                      alt="Galone Galone" 
+                   <img loading="lazy" decoding="async"
+                      src="/galonegalone.png"
+                      alt="ဂလုံးဂလုံး"
                       className="w-full h-full object-cover"
                       />
                 </div>
@@ -249,7 +249,7 @@ const RegisterPage = () => {
                       errors.username ? "border-red-500" : "border-[var(--gold)]/30"
                     } rounded-lg py-2.5 px-3 text-sm text-white placeholder-[var(--text-dim)]/50 focus:outline-none focus:border-[var(--gold)] transition font-mono`}
                     placeholder={translate("username_placeholder")}
-                    
+
                   />
                   {errors.username && (
                     <p className="text-red-500 text-xs mt-1">{errors.username}</p>

@@ -19,8 +19,8 @@ export function fillPlaceholders(text, reopeningAt) {
 // Sample texts from the approved list (for the admin "presets" dropdown)
 export const LIVE_PRESETS = [
   { key: 'closed_day', title_my: 'ယနေ့ Game ပိတ်ထားပါသည်',
-    message_my: 'GALONE Game ကို ယနေ့ ခေတ္တပိတ်ထားပါတယ်။ [နေ့ရက်]၊ [အချိန်] မှာ ပြန်ဖွင့်ပါမယ်။ အားပေးမှုအတွက် ကျေးဇူးတင်ပါတယ်။',
-    title_zh: '今日游戏暂停开放', message_zh: 'GALONE 游戏今日暂停开放，将于 [日期] [时间] 恢复。感谢您的理解与支持。', needs_reopening: true },
+    message_my: 'ဂလုံးဂလုံး Game ကို ယနေ့ ခေတ္တပိတ်ထားပါတယ်။ [နေ့ရက်]၊ [အချိန်] မှာ ပြန်ဖွင့်ပါမယ်။ အားပေးမှုအတွက် ကျေးဇူးတင်ပါတယ်။',
+    title_zh: '今日游戏暂停开放', message_zh: 'ဂလုံးဂလုံး 游戏今日暂停开放，将于 [日期] [时间] 恢复。感谢您的理解与支持。', needs_reopening: true },
   { key: 'maintenance', title_my: 'စနစ်ပြုပြင်နေပါသည်',
     message_my: 'ဝန်ဆောင်မှု ပိုကောင်းစေဖို့ စနစ်ကို ခေတ္တပြုပြင်နေပါတယ်။ ပြန်ဖွင့်မယ့်အချိန်ကို ထပ်မံအသိပေးပါမယ်။',
     title_zh: '系统维护中', message_zh: '为了提供更好的服务，系统正在临时维护。恢复时间将另行通知。', needs_reopening: false },
@@ -29,10 +29,10 @@ export const LIVE_PRESETS = [
     title_zh: '直播暂时停止', message_zh: 'YouTube 直播暂时无法观看，恢复直播后将自动显示。', needs_reopening: false }
 ]
 export const TICKER_PRESETS = [
-  { key: 'closed_day', text_my: '📢 အသိပေးချက် — ယနေ့ GALONE Game ပိတ်ထားပါတယ်။ [နေ့ရက်]၊ [အချိန်] မှာ ပြန်ဖွင့်ပါမယ်။',
-    text_zh: '📢 公告：GALONE 游戏今日暂停开放，将于 [日期] [时间] 恢复。' },
-  { key: 'reopen_changed', text_my: '📢 GALONE Game ပြန်ဖွင့်မယ့်အချိန်ကို [နေ့ရက်]၊ [အချိန်] သို့ ပြောင်းလဲထားပါတယ်။',
-    text_zh: '📢 GALONE 游戏恢复时间已更改为 [日期] [时间]。' },
+  { key: 'closed_day', text_my: '📢 အသိပေးချက် — ယနေ့ ဂလုံးဂလုံး Game ပိတ်ထားပါတယ်။ [နေ့ရက်]၊ [အချိန်] မှာ ပြန်ဖွင့်ပါမယ်။',
+    text_zh: '📢 公告：ဂလုံးဂလုံး 游戏今日暂停开放，将于 [日期] [时间] 恢复。' },
+  { key: 'reopen_changed', text_my: '📢 ဂလုံးဂလုံး Game ပြန်ဖွင့်မယ့်အချိန်ကို [နေ့ရက်]၊ [အချိန်] သို့ ပြောင်းလဲထားပါတယ်။',
+    text_zh: '📢 ဂလုံးဂလုံး 游戏恢复时间已更改为 [日期] [时间]。' },
   { key: 'maintenance', text_my: '🔧 စနစ်ပြုပြင်နေတဲ့အတွက် ဝန်ဆောင်မှုအချို့ ခေတ္တရပ်နားနိုင်ပါတယ်။',
     text_zh: '🔧 系统维护中，部分服务可能暂时暂停。' }
 ]

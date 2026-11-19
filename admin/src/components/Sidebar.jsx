@@ -49,7 +49,7 @@ export default function Sidebar({ open, onNavigate }) {
         <div className="w-8 h-8 rounded-lg bg-gold/15 flex items-center justify-center">
           <Gem size={16} className="text-gold" />
         </div>
-        <span className="font-display font-semibold text-[17px] tracking-tight">GALONE စီမံခန့်ခွဲရေး</span>
+        <span className="font-display font-semibold text-[17px] tracking-tight">ဂလုံးဂလုံး စီမံခန့်ခွဲရေး</span>
       </div>
 
       <nav className="flex-1 py-4 px-3 flex flex-col gap-0.5 overflow-y-auto">

@@ -35,7 +35,7 @@ export default function Login() {
           <div className="w-12 h-12 rounded-xl bg-gold/15 flex items-center justify-center mb-3">
             <Gem size={22} className="text-gold" />
           </div>
-          <h1 className="font-display font-semibold text-[22px]">GALONE စီမံခန့်ခွဲရေး</h1>
+          <h1 className="font-display font-semibold text-[22px]">ဂလုံးဂလုံး စီမံခန့်ခွဲရေး</h1>
           <p className="text-[12.5px] text-text-faint mt-1">စီမံခန့်ခွဲရေးအကောင့် ဝင်ပါ</p>
         </div>
 
