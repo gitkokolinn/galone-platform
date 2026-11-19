@@ -1,3 +1,4 @@
+import {AGENT_PROGRAM} from '../services/agentProgram.js'
 import {evidenceView} from '../services/tiltedVideo.js'
 'use strict'
 // import fp from 'fastify-plugin'
@@ -387,8 +388,8 @@ async function validateDrawingForBet(conn, playId, amount) {
   return drawing
 }
 
-const COMMISSION_RATE = 0.02
-const SECOND_COMMISSION_RATE = 0.01
+const COMMISSION_RATE = AGENT_PROGRAM.direct_rate / 100
+const SECOND_COMMISSION_RATE = AGENT_PROGRAM.second_rate / 100
 
 // two-level referral commission, awarded on every bet placed
 async function awardCommission(conn, bettorUserId, betAmount) {
