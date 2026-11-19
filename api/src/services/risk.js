@@ -28,7 +28,7 @@ export function riskKeyboard(alertId) {
 
 function buildText({ userId, riskType, reason, refs, evidence, reviewLine = null }) {
   const lines = [
-    '⚠️ <b>GALONE Risk Alert</b>',
+    '⚠️ <b>ဂလုံးဂလုံး Risk Alert</b>',
     `User ID: ${esc(userId)}`,
     `အမျိုးအစား: ${esc(RISK_LABELS[riskType] || riskType)}`,
     `အကြောင်းပြချက်: ${esc(reason)}`,

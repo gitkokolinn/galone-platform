@@ -80,7 +80,7 @@ export async function start(c=config(),transport=fetch,{signal,onHealthy=()=>{}}
    if(!c.ready||!Object.values(c.groups).includes(chat)||!/^\d+$/.test(user))return;
    const admin=await groupAdmin(tg,chat,user);if(!admin)return;
    const role=Object.keys(c.groups).find(role=>c.groups[role]===chat);
-   const welcome=role==='control'?'🎲 GALONE — ပွဲထိန်းချုပ်ရေး\n\nပွဲစတင်ခြင်း၊ ရလဒ်ထည့်ခြင်းနှင့် Live ချိတ်ခြင်းတို့ကို ဒီ Group မှာ လုပ်နိုင်ပါတယ်။\nစလုပ်ရန် “အသုံးပြုနည်း” ကို နှိပ်ပါ။':role==='admin'?'🔔 GALONE — Admin အသိပေးချက်\n\nပွဲဖွင့်/ပိတ်၊ ရလဒ်နှင့် ပယ်ဖျက်မှုများကို ဒီ Group မှာ အသိပေးပါမယ်။\nပွဲထိန်းချုပ်ရန် ပွဲထိန်းချုပ်ရေး Group ကို သုံးပါ။':WALLET_HELP[role];
+   const welcome=role==='control'?'🎲 ဂလုံးဂလုံး — ပွဲထိန်းချုပ်ရေး\n\nပွဲစတင်ခြင်း၊ ရလဒ်ထည့်ခြင်းနှင့် Live ချိတ်ခြင်းတို့ကို ဒီ Group မှာ လုပ်နိုင်ပါတယ်။\nစလုပ်ရန် “အသုံးပြုနည်း” ကို နှိပ်ပါ။':role==='admin'?'🔔 ဂလုံးဂလုံး — Admin အသိပေးချက်\n\nပွဲဖွင့်/ပိတ်၊ ရလဒ်နှင့် ပယ်ဖျက်မှုများကို ဒီ Group မှာ အသိပေးပါမယ်။\nပွဲထိန်းချုပ်ရန် ပွဲထိန်းချုပ်ရေး Group ကို သုံးပါ။':WALLET_HELP[role];
    await send(chat,text.startsWith('/id')?`Group အမှတ်: ${chat}`:GROUP_INFO[role]||welcome,role==='control'?controlKeyboard:undefined);return;
   }
   if(!c.ready||!Object.values(c.groups).includes(chat)||!/^\d+$/.test(user))return;
