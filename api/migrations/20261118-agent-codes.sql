@@ -12,3 +12,10 @@ CREATE TABLE IF NOT EXISTS agent_referral_short_codes (
  code CHAR(6) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+-- Sequential display codes. Both earlier registries remain valid aliases.
+CREATE TABLE IF NOT EXISTS agent_referral_sequence (
+ sequence_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NULL UNIQUE,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

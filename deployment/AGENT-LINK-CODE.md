@@ -97,3 +97,12 @@ link. Existing agents receive a short code during startup; other existing
 accounts receive one when opening Agent Center. Both code formats resolve to
 the same original inviter and roster. Codes stay unique and reserved after
 account removal. No referral relationships or reward rules are rewritten.
+
+## Sequential numeric codes
+
+Current display codes use AG001, AG002, … AG999, AG1000 and continue growing.
+The additive auto-increment registry assigns stable unique numbers, skips any
+number already reserved by a historical code and never renumbers accounts.
+Both previous registries remain aliases. Concurrent allocation can leave gaps;
+numbers are identifiers, not a count of agents. Attribution and reward rules
+remain unchanged.

@@ -1115,7 +1115,7 @@
   "live_player_title": "游戏直播视频",
   "request_cancelled": "已取消",
   "agent_code_optional": "推荐人代码（选填）",
-  "agent_code_example": "例如 AG1234",
+  "agent_code_example": "例如 AG001",
   "agent_code_help": "如有推荐人，请填写其代码。",
   "my_agent_code": "我的推荐代码",
   "copy_agent_code": "复制代码",
