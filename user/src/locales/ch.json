@@ -1152,5 +1152,6 @@
   "ag_your_link": "您的邀请链接",
   "ag_link_help": "将此现有邀请链接分享给朋友，注册时会自动填入您的推广码，也可手动填写推广码。",
   "ag_share": "分享",
-  "ag_share_error": "暂时无法分享，请复制链接后发送。"
+  "ag_share_error": "暂时无法分享，请复制链接后发送。",
+  "ag_milestone_table": "阶段奖励一览"
 }

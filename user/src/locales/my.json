@@ -1152,5 +1152,6 @@
   "ag_your_link": "သင့်မိတ်ဆက် Link",
   "ag_link_help": "အောက်ပါ မူလ Referral Link ကို မိတ်ဆွေထံ ပို့ပေးပါ။ Link ဖြင့် Register လုပ်လျှင် သင့် Agent Code အလိုအလျောက် ဖြည့်ပေးပါတယ်။ Code ကိုလည်း ကိုယ်တိုင် ထည့်နိုင်ပါတယ်။",
   "ag_share": "မျှဝေရန်",
-  "ag_share_error": "မျှဝေမရသေးပါ။ Link ကို ကူးယူပြီး ပို့ပေးနိုင်ပါတယ်။"
+  "ag_share_error": "မျှဝေမရသေးပါ။ Link ကို ကူးယူပြီး ပို့ပေးနိုင်ပါတယ်။",
+  "ag_milestone_table": "Milestone Bonus အဆင့်များ"
 }
