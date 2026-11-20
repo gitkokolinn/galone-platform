@@ -1,3 +1,4 @@
+import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 
 import { getTranslation } from '../../plugins/translations.js'
@@ -5,7 +6,7 @@ import { fetchUserBonuses, fetchUnclaimedBonusCount } from '../../plugins/helper
 export async function getUserBonuses(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 20
+  const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
 
   const [bonuses, unclaimed] = await Promise.all([

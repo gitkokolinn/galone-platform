@@ -1,10 +1,11 @@
+import {boundedInteger} from '../../../lib/pagination.js'
 'use strict'
 
 // shared by every admin controller — keeps page/limit parsing and the
 // { data, page, limit, total, total_pages } response shape consistent
 export function getPagination(request, defaultLimit = 10, maxLimit = 100) {
-  const page = Math.max(1, Number(request.query.page) || 1)
-  const limit = Math.min(maxLimit, Math.max(1, Number(request.query.limit) || defaultLimit))
+  const page = boundedInteger(request.query.page,1,1000000)
+  const limit = boundedInteger(request.query.limit,defaultLimit,maxLimit)
   const offset = (page - 1) * limit
   return { page, limit, offset }
 }

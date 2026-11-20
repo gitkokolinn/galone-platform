@@ -1,7 +1,7 @@
 // Commission is credited at placement for compatibility with existing balances.
 // Keep it non-withdrawable until every contributing active round has settled.
 export async function commissionGate(app,db,userId,{checkPending=true}={}){
- const payment=await app.paymentState();
+ const payment=await app.paymentState(db);
  if(!payment.open)return{code:'payment_closed',status:403};
  if(checkPending){const[[pending]]=await db.query("SELECT id FROM commission_withdraw_requests WHERE user_id=? AND status='pending' LIMIT 1",[userId]);if(pending)return{code:'commission_pending_exists',status:400};}
  const[[row]]=await db.query(`SELECT COUNT(*) n FROM (

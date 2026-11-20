@@ -1,3 +1,4 @@
+import {boundedInteger} from '../../lib/pagination.js'
 import {mmtDayBounds} from '../../lib/time.js'
 'use strict'
 import { getTranslation } from '../../plugins/translations.js'
@@ -203,7 +204,7 @@ export async function getPending(request, reply) {
 export async function getHistory(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 20
+  const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
   const data = await fetchRechargeHistory(fastify.mysql, user_id, limit)
   return { history: data, count: data.length }

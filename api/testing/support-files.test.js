@@ -41,3 +41,11 @@ test('uncertain commits retain private bytes; confirmed duplicates and rejected 
   await discardUnreferencedFile({query:async()=>[[]]},file);await assert.rejects(stat(path),{code:'ENOENT'});
  }finally{if(prior===undefined)delete process.env.TEST_DATA_ROOT;else process.env.TEST_DATA_ROOT=prior;await rm(root,{recursive:true,force:true})}
 });
+
+test('long Unicode filenames preserve their type and failed disk writes remove partial data without deleting existing files',async()=>{
+ const{persistChatFile}=await import('../src/services/supportFiles.js');const{readFile}=await import('node:fs/promises');const root=await mkdtemp('/tmp/galone-file-failure-');
+ try{const file=checkedChatFile('😀'.repeat(200)+'.png',png);assert(file.original_name.endsWith('.png'));assert.equal([...file.original_name].length,180);assert.doesNotThrow(()=>encodeURIComponent(file.original_name));
+  const key=randomUUID(),path=resolve(root,key);await assert.rejects(persistChatFile(root,key,png,{write:async path=>{await writeFile(path,'partial');throw Object.assign(Error('disk full'),{code:'ENOSPC'})}}),{code:'ENOSPC'});await assert.rejects(stat(path),{code:'ENOENT'});
+  await writeFile(path,'existing');await assert.rejects(persistChatFile(root,key,png),{code:'EEXIST'});assert.equal(await readFile(path,'utf8'),'existing');
+ }finally{await rm(root,{recursive:true,force:true})}
+});
