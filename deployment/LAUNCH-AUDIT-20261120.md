@@ -26,6 +26,9 @@ write actions; no test payments, bets or rewards are created in customer data.
   still control replies. Owner oversight retains its existing read-only role.
   Content type/signature and image dimensions are checked; active SVG/HTML and
   executable extensions are rejected. Documents download as attachments.
+- Concurrent retries acquire an exclusive conversation lock immediately, avoiding
+  duplicate-key shared-lock upgrades that could deadlock. Eight rounds of five
+  simultaneous sends verify one message per request ID without failures.
 - Transactional metadata and stable message IDs prevent duplicate sends after a
   lost acknowledgement. Rejected/duplicate files are removed only after confirming
   they are unreferenced. An uncertain commit retains bytes to avoid data loss.
@@ -38,7 +41,7 @@ write actions; no test payments, bets or rewards are created in customer data.
 | Area | Evidence |
 | --- | --- |
 | All interfaces | User, owner, live, finance and support production builds pass |
-| API and business rules | 76 guarded checks pass, including real SQL transactions |
+| API and business rules | 77 guarded checks pass, including real SQL transactions |
 | Agent rewards | Direct 2% / second 1%; refund reversal; qualifying direct players; concurrent issuance/claim; current 43/50 target; 100→110→120 continuation; historical grants retained |
 | VIP and daily reward | All five level thresholds; updated-level rate; concurrent approval pays once; second same-day deposit has no extra daily reward; deposit principal alone adds turnover |
 | Cashback / reward claims | Settled loss minus promotional credit; refunds/pending excluded; repeated generation and concurrent claims credit once; cashback adds no turnover |

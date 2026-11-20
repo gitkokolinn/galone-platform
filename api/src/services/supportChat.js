@@ -38,7 +38,9 @@ export async function chatHistory(app,conversation,query={},staff=false){
 export async function sendChat(app,{userId,conversationId,staffId,body,attachment}){
  const{text,clientId}=messageInput(body,!!attachment),role=staffId?'staff':'user',authorId=staffId||userId,conn=await app.mysql.getConnection();let result;
  try{await conn.beginTransaction();
- if(!staffId){await conn.query('INSERT IGNORE INTO support_conversations(user_id) VALUES(?)',[userId])}
+ // Acquire an exclusive conversation lock immediately. INSERT IGNORE takes a shared
+ // duplicate-key lock; simultaneous retries could deadlock while upgrading to FOR UPDATE.
+ if(!staffId){await conn.query('INSERT INTO support_conversations(user_id) VALUES(?) ON DUPLICATE KEY UPDATE id=id',[userId])}
  const[[c]]=await conn.query(`SELECT * FROM support_conversations WHERE ${staffId?'id':'user_id'}=? FOR UPDATE`,[staffId?chatId(conversationId):userId]);if(!c)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);
  const[[prior]]=await conn.query('SELECT id,body,created_at FROM support_messages WHERE conversation_id=? AND author_role=? AND author_id=? AND client_id=?',[c.id,role,authorId,clientId]);
  if(prior){const [[file]]=await conn.query('SELECT id,original_name,mime_type,size_bytes,sha256 FROM support_attachments WHERE message_id=?',[prior.id]);if(!!file!==!!attachment||(file&&(file.sha256!==attachment.sha256||file.original_name!==attachment.original_name)))chatFail('စာပို့အမှတ်တူဖြင့် ဖိုင်အသစ် ထပ်ပို့၍မရပါ။',409);if(prior.body!==text)chatFail('စာပို့အမှတ်တူဖြင့် စာအသစ် ထပ်ပို့၍မရပါ။',409);result={message:{id:Number(prior.id),author_role:role,client_id:clientId,body:prior.body,created_at:prior.created_at,attachment:file?attachmentView(file):null},conversation_id:Number(c.id),duplicate:true};await conn.commit();return result}
