@@ -24,7 +24,13 @@ assert.equal(process.env.DB_HOST,'127.0.0.1');assert.equal(process.env.DB_NAME,'
    if(req.method()==='PUT'&&url.pathname.endsWith('/mark-seen/'+n.insertId)&&failRead)return r.fulfill({status:503,json:{detail:'local test failure'}});
    if(url.pathname.includes('/notifications/private/')&&outage)return r.fulfill({status:503,json:{detail:'local test outage'}});
    if(req.method()==='POST'&&url.pathname.includes('change-language'))return r.fulfill({json:{success:true}});
-   if(req.method()==='POST'&&!url.pathname.includes('/bonus/claim/'))throw Error('Unexpected mutation '+url.pathname);
+   // Navigation may mount the agent guide. Model its sync from a read-only
+   // snapshot: milestone issuance is covered by the real agent-program tests.
+   if(req.method()==='POST'&&url.pathname===`/api/agent/milestones/${u.user_id}`){
+    const snapshot=await c.request.get(base+'/api/agent/progress/'+u.user_id,{headers:{Authorization:'Bearer '+u.token}});
+    assert.equal(snapshot.status(),200);return r.fulfill({response:snapshot});
+   }
+   if(req.method()==='POST'&&!url.pathname.includes('/bonus/claim/')){errors.push('Unexpected mutation '+url.pathname);return r.abort('blockedbyclient');}
    if(req.method()==='GET'&&(url.pathname.includes('/init/')||url.pathname==='/api/drawing/current'||url.pathname==='/api/settings')){
     const response=await r.fetch(),data=await response.json();
     if(url.pathname==='/api/settings'){data.video_status='playing';data.video='https://www.youtube.com/embed/s33Iad7t86Y';data.betting_status='open';}
