@@ -75,3 +75,27 @@ Validation covers43 ->50/7/20,000;99/100/101/109/110 boundaries;130 ->140;
 first100 total200,000 for new accounts; continuing rewards; concurrent duplicate
 protection; legacy-amount preservation; existing bonus claims; single-goal UI,
 Myanmar vocabulary, history, public introduction, four widths and error retry.
+
+## Earnings examples and gift-card target presentation
+
+The public page is now titled “အေးဂျင့်လုပ်ပြီး ငွေရှာနည်း”. The per-player
+2,000/3,000 explanatory paragraph is removed from both guides and locale bundles;
+actual reward rules are unchanged. The current target and its actual award stay
+visible in a gift-card design with a larger amount, count/remaining indicators,
+progress and the existing claim/history workflow. The public page avoids a
+duplicate guide heading.
+
+A new server-rate-driven illustration distinguishes a 10,000 starting deposit
+from cumulative eligible wagers across repeated plays. Examples use 100,000 and
+1,000,000 of eligible wagers, displaying direct2% and second-level1% separately.
+Win/loss is not the calculation base; cancelled/refunded play remains excluded.
+A local-state selector models five direct invitees each wagering100,000 or200,000
+in a day: aggregate500,000/1,000,000 -> direct commission10,000/20,000. These are
+explicit assumptions, not a claim that a 10,000 deposit guarantees either wagering
+volume or daily income. No wagering action is initiated by the illustration.
+
+Validation: user TypeScript/Vite build PASS; browser actual43/50/7/20,000, removed
+rate paragraph, example selector and arithmetic, gift card, history, MY/CH,
+320/390/768/1440 widths, boundary snapshots100/101/109/110, public first5 goal,
+copy/share, error/retry and retained roster PASS. Backend/payment/eligibility/
+commission/reward amounts do not change in this presentation update.
