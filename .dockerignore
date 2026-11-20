@@ -29,3 +29,6 @@ app.env*
 
 releases
 current-release.txt
+
+# Private customer-service uploads
+**/.support-files/

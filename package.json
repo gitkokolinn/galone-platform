@@ -18,7 +18,8 @@
     "test:live-staff": "node testing/live-staff.cjs",
     "test:live-staff-live": "node --test testing/live-health.test.mjs && node testing/live-staff-live.cjs",
     "sandbox:staff": "npm --prefix admin run build:finance-staff && node sandbox/server.mjs",
-    "test:sandbox-staff": "node testing/finance-sandbox.cjs"
+    "test:sandbox-staff": "node testing/finance-sandbox.cjs",
+    "test:profile-chat": "node testing/profile-chat.cjs"
   },
   "engines": {
     "node": ">=22.12.0"

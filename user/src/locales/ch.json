@@ -1190,5 +1190,22 @@
   "age_five_assumption": "假设5位玩家当天每人都完成下列有效累计投注额，请选择一个示例。这些数字是投注额，不是充值额。",
   "age_five_total": "5位玩家的有效投注合计",
   "age_five_result": "满足此假设时的直属佣金",
-  "age_example_note": "仅用于解释计算方法。实际结果取决于每位玩家的有效参与情况，并非保证每天获得该金额。"
+  "age_example_note": "仅用于解释计算方法。实际结果取决于每位玩家的有效参与情况，并非保证每天获得该金额。",
+  "support_attach_file": "添加图片或文件",
+  "support_remove_file": "移除文件",
+  "support_file_limit": "每个文件最大10 MB。",
+  "support_file_type": "暂不支持此文件。请选择图片、PDF、文本、CSV、DOCX、XLSX或ZIP。",
+  "support_file_help": "图片、PDF、文本、CSV、DOCX、XLSX、ZIP · 每次1个，最大10 MB",
+  "support_open_image": "查看完整图片",
+  "support_download_file": "下载",
+  "support_file_load_failed": "暂时无法读取文件，请重试。",
+  "support_file_loading": "正在读取文件…",
+  "account_withdraw_ready_title": "提现状态",
+  "account_withdraw_ready": "当前已满足条件，可前往提现页面提交申请。",
+  "account_withdraw_requirements": "还有条件尚未满足，请到提现页面查看详情。",
+  "account_withdrawable": "当前可提现金额",
+  "account_held": "处理中暂冻结金额",
+  "account_turnover_left": "还需完成的投注额 —",
+  "account_mmt_day": "按缅甸时间 00:00 起统计，充值和提现按审核完成时间计算。",
+  "account_link_retry": "邀请链接暂未加载，请点击上方刷新按钮重试。"
 }
