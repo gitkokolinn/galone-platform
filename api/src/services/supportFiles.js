@@ -14,7 +14,9 @@ export async function ensureSupportFileSchema(db){await db.query(`CREATE TABLE I
 ) ENGINE=InnoDB`)}
 export function supportFileRoot(){if(process.env.GALONE_APP_MODE==='production'&&!process.env.TEST_DATA_ROOT)fail('ဖိုင်သိမ်းဆည်းရာ လောလောဆယ် မရရှိသေးပါ။',503);return resolve(process.env.TEST_DATA_ROOT||'/tmp/galone-local-chat','.support-files')}
 export function checkedChatFile(filename,buffer){
- const name=[...String(filename||'').replaceAll('\\','/').split('/').at(-1).replace(/[\u0000-\u001f\u007f]/g,'').trim()].slice(0,180).join('');
+ const cleaned=String(filename||'').replaceAll('\\','/').split('/').at(-1).replace(/[\u0000-\u001f\u007f]/g,'').trim();
+ const extension=extname(cleaned),stem=extension?cleaned.slice(0,-extension.length):cleaned;
+ const name=[...cleaned].length>180?[...stem].slice(0,Math.max(0,180-[...extension].length)).join('')+extension:cleaned;
  if(!name||!buffer.length)fail('အလွတ်ဖိုင်ကို ပို့၍မရပါ။');if(buffer.length>CHAT_FILE_LIMIT)fail('ဖိုင်တစ်ခုလျှင် 10 MB အောက်သာ ပို့နိုင်ပါသည်။',413);
  const ext=extname(name).toLowerCase(),starts=bytes=>buffer.subarray(0,bytes.length).equals(Buffer.from(bytes));let mime;
  if(['.jpg','.jpeg'].includes(ext)&&starts([255,216,255]))mime='image/jpeg';
@@ -37,7 +39,7 @@ export async function receiveChatFile(req,expectedUserId){
  }}catch(error){if(['FST_REQ_FILE_TOO_LARGE','FST_FILES_LIMIT','FST_FIELDS_LIMIT','FST_PARTS_LIMIT'].includes(error.code))fail('တစ်ကြိမ်လျှင် 10 MB အောက် ဖိုင်တစ်ခုသာ ပို့နိုင်ပါသည်။',413);throw error}
  if(expectedUserId&&body.owner_id!==undefined&&String(body.owner_id)!==String(expectedUserId))fail('အကောင့်ပြောင်းထားပါသည်။ စာမျက်နှာအသစ်မှ ပြန်ပို့ပေးပါ။',403);
  if(!buffer)fail('ပို့လိုသောဖိုင်ကို ရွေးပေးပါ။');const attachment={...checkedChatFile(filename,buffer),storage_key:randomUUID()};
- await mkdir(supportFileRoot(),{recursive:true,mode:0o700});await writeFile(resolve(supportFileRoot(),attachment.storage_key),buffer,{flag:'wx',mode:0o600});return{body,attachment};
+ await mkdir(supportFileRoot(),{recursive:true,mode:0o700});await persistChatFile(supportFileRoot(),attachment.storage_key,buffer);return{body,attachment};
 }
 export const attachmentView=row=>({id:Number(row.id),name:row.original_name,mime:row.mime_type,bytes:Number(row.size_bytes)});
 export async function decorateChatFiles(db,messages){if(!messages.length)return messages;const [rows]=await db.query('SELECT id,message_id,original_name,mime_type,size_bytes FROM support_attachments WHERE message_id IN (?)',[messages.map(m=>m.id)]),files=new Map(rows.map(r=>[Number(r.message_id),attachmentView(r)]));return messages.map(m=>({...m,attachment:files.get(Number(m.id))||null}))}
@@ -48,4 +50,9 @@ export async function downloadChatFile(app,req,reply,{userId}={}){
  if(!file||!/^[a-f0-9-]{36}$/.test(file.storage_key))fail('ဖိုင် ရှာမတွေ့ပါ။',404);
  const path=resolve(supportFileRoot(),file.storage_key);try{await stat(path)}catch{fail('ဖိုင်ကို လောလောဆယ် ဖတ်၍မရပါ။',404)}
  reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Security-Policy',"sandbox; default-src 'none'").header('Content-Disposition',`attachment; filename="attachment${extname(file.original_name).replace(/[^.a-z0-9]/gi,'')}"; filename*=UTF-8''${encodeURIComponent(file.original_name)}`).type(file.mime_type);return reply.send(createReadStream(path));
+}
+
+export async function persistChatFile(root,key,buffer,{write=writeFile}={}){
+ const path=resolve(root,key);try{await write(path,buffer,{flag:'wx',mode:0o600})}
+ catch(error){if(error.code!=='EEXIST')await unlink(path).catch(()=>{});throw error}
 }

@@ -11,7 +11,7 @@
     "build": "npm --prefix user run build && npm --prefix admin run build && npm --prefix admin run build:live-staff && npm --prefix admin run build:finance-staff-shared && npm --prefix admin run build:support-staff && node scripts/precompress.mjs",
     "db:stop": "docker compose -f compose.testing.yml stop",
     "test:ux": "node testing/public-preview.cjs",
-    "test:localization": "node testing/localization.cjs",
+    "test:localization": "node --test testing/localization-contract.test.mjs",
     "test:ux:previous": "node testing/responsive.cjs && node testing/mobile-flow.cjs && node testing/guest-dialog.cjs",
     "test:preview": "node testing/public-preview.cjs",
     "test:readiness": "node scripts/check-readiness.mjs",

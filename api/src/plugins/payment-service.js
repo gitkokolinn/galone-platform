@@ -69,15 +69,15 @@ function actorLabel(actor) {
 }
 
 export default fp(async function paymentService(fastify) {
-  async function readRow() {
-    const [[row]] = await fastify.mysql.query(
+  async function readRow(connection = fastify.mysql) {
+    const [[row]] = await connection.query(
       'SELECT payment_override, payment_override_until, payment_override_by, payment_override_at FROM settings LIMIT 1'
     )
     return row || null
   }
 
-  async function paymentState() {
-    return computePaymentState(await readRow())
+  async function paymentState(connection = fastify.mysql) {
+    return computePaymentState(await readRow(connection))
   }
 
   // mode: 'open' | 'closed' | 'auto'

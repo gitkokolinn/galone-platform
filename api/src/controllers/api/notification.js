@@ -1,3 +1,4 @@
+import {boundedInteger} from '../../lib/pagination.js'
 import {markSystemRead} from '../../services/notificationReads.js'
 'use strict'
 
@@ -26,7 +27,7 @@ export async function getNotificationItem(request, reply) {
 export async function getPrivateNotifications(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 20
+  const limit = boundedInteger(request.query.limit,20)
   const unreadOnly = request.query.unread_only === 'true' || request.query.unread_only === true
   if (!fastify.requireSelf(request, reply, user_id)) return
 
@@ -80,7 +81,7 @@ export async function markAllNotificationsSeen(request, reply) {
 export async function getSystemNotifications(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 20
+  const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
 
   const [items, unreadCount] = await fetchSystemNotifications(fastify.mysql, user_id, limit)

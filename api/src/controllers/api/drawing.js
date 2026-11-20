@@ -1,3 +1,4 @@
+import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 import { fetchDrawing, fetchDrawingHistory, roundLabel } from "../../plugins/helpers.js"
 import { tBoth } from "../../plugins/translations.js"
@@ -10,7 +11,7 @@ export async function getCurrentDrawing(request, reply) {
 // GET /drawing/history?limit=
 export async function getDrawingHistory(request, reply) {
   const fastify = request.server
-  const limit = Math.min(200,Math.max(1,Math.floor(Number(request.query.limit)||10)))
+  const limit = boundedInteger(request.query.limit,10,200)
   const history = await fetchDrawingHistory(fastify.mysql, limit)
   return { history, count: history.length }
 }
@@ -114,7 +115,7 @@ export async function buildRoundsData(fastify, drawings, viewerId, { includeLoss
 export async function getBetHistory(request, reply) {
   const fastify = request.server
   const viewerId = String(request.currentUser.user_id)
-  const limit = Number(request.query.limit) || 10
+  const limit = boundedInteger(request.query.limit,10)
 
   const [drawings] = await fastify.mysql.query(`
     SELECT id, created_at, status, resultOne, resultTwo, resultThree, refund_type, web_link, cancel_reason
@@ -130,7 +131,7 @@ export async function getBetHistory(request, reply) {
 export async function getBetBettedHistory(request, reply) {
   const fastify = request.server
   const viewerId = String(request.currentUser.user_id)
-  const limit = Number(request.query.limit) || 10
+  const limit = boundedInteger(request.query.limit,10)
 
   const [drawings] = await fastify.mysql.query(`
     SELECT DISTINCT d.id, d.created_at, d.status, d.resultOne, d.resultTwo, d.resultThree, d.refund_type, d.web_link, d.cancel_reason

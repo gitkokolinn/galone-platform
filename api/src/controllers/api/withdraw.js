@@ -1,3 +1,4 @@
+import {boundedInteger} from '../../lib/pagination.js'
 import {commissionGate,commissionGateText} from '../../services/commissionGate.js'
 import {mmtDayBounds} from '../../lib/time.js'
 'use strict'
@@ -145,7 +146,7 @@ export async function getPending(request, reply) {
 export async function getHistory(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 20
+  const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
   const data = await fetchWithdrawHistory(fastify.mysql, user_id, limit)
   return { history: data, count: data.length }
@@ -284,7 +285,7 @@ export async function getCommissionPending(request, reply) {
 export async function getCommissionHistory(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 20
+  const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
 
   const [rows] = await fastify.mysql.query(`

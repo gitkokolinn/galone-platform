@@ -1,3 +1,4 @@
+import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 
 import { getTranslation, publicNotificationTexts, tBoth } from "../../plugins/translations.js"
@@ -405,7 +406,7 @@ export async function clearAllBets(request, reply) {
 export async function getUserRecentBets(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
-  const limit = Number(request.query.limit) || 10
+  const limit = boundedInteger(request.query.limit,10)
   if (!fastify.requireSelf(request, reply, user_id)) return
 
   return fetchRecentBets(fastify.mysql, user_id, limit)

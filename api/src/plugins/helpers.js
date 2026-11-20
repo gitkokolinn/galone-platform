@@ -1,3 +1,4 @@
+import {boundedInteger} from '../lib/pagination.js'
 import {AGENT_PROGRAM} from '../services/agentProgram.js'
 import {evidenceView} from '../services/tiltedVideo.js'
 'use strict'
@@ -144,6 +145,7 @@ function roundLabel(d) {
 }
 
 async function fetchDrawingHistory(conn, limit = 10) {
+  limit = boundedInteger(limit,10,200)
   const [rows] = await conn.query(`
     SELECT id, resultOne, resultTwo, resultThree, created_at, status, refund_type, web_link, cancel_reason
     FROM drawing
@@ -164,6 +166,7 @@ async function fetchDrawingHistory(conn, limit = 10) {
 }
 
 async function fetchRecentBets(conn, userId, limit = 10) {
+  limit = boundedInteger(limit,10)
   const [oneRows] = await conn.query(`
     SELECT id, play_id, resultOne, amount, commision, status, created_at
     FROM requestone WHERE user_id = ? ORDER BY id DESC LIMIT ?
@@ -201,6 +204,7 @@ async function fetchPendingWithdrawals(conn, userId) {
 }
 
 async function fetchWithdrawHistory(conn, userId, limit = 20) {
+  limit = boundedInteger(limit,20)
   // every status (pending / completed / cancelled), newest first — Wallet/History shows time, status and the reason
   const [rows] = await conn.query(`
     SELECT id, amount, method, acc_name, acc_number, status, cancel_reason, created_at, updated_at
@@ -229,6 +233,7 @@ async function fetchPendingRecharges(conn, userId) {
 }
 
 async function fetchRechargeHistory(conn, userId, limit = 20) {
+  limit = boundedInteger(limit,20)
   const [rows] = await conn.query(`
     SELECT id, amount, original_amount, method, acc_name, acc_number, transaction_number,recipient_id,recipient_phone,recipient_name, status,
            cancel_reason, bonus_amount, created_at, updated_at
@@ -249,6 +254,7 @@ async function fetchRechargeHistory(conn, userId, limit = 20) {
 
 // lang = the viewing user's language ('ch' | 'my'); `message` comes back in that language (Chinese if no Myanmar text exists)
 async function fetchPrivateNotifications(conn, userId, limit = 20, lang = 'ch') {
+  limit = boundedInteger(limit,20)
   const [rows] = await conn.query(`
     SELECT id, user_id, type, notification, created_at, is_seen, mode, myanmar_notification
     FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?
@@ -267,6 +273,7 @@ async function fetchPrivateNotifications(conn, userId, limit = 20, lang = 'ch') 
 
 // lang = the viewing user's language ('ch' | 'my'). Rows without a Myanmar text fall back to Chinese.
 async function fetchPublicNotifications(conn, limit = 20, lang = 'ch') {
+  limit = boundedInteger(limit,20)
   const [rows] = await conn.query(`
     SELECT id, user_id, message, myanmar_message, created_at
     FROM public_notifications
@@ -293,6 +300,7 @@ async function insertPublicNotification(fastify, conn, userId, message, type, my
 }
 
 async function fetchUserBonuses(conn, userId, limit = 20) {
+  limit = boundedInteger(limit,20)
   const [rows] = await conn.query(`
     SELECT id, amount, description, status, bonus_type, created_at, claimed_at
     FROM bonuses WHERE user_id = ? ORDER BY id DESC LIMIT ?
@@ -350,6 +358,7 @@ async function createBonusForUser(conn, userId, amount, description, bonusType =
 }
 
 async function fetchSystemNotifications(conn, userId, limit = 20) {
+  limit = boundedInteger(limit,20)
   const [rows] = await conn.query(`
     SELECT n.id,n.user_id,n.title,n.message,n.notification_type,n.created_at,
       CASE WHEN n.user_id IS NULL THEN (r.notification_id IS NOT NULL) ELSE n.is_seen END AS is_seen
