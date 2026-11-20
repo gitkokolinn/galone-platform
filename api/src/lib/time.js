@@ -94,3 +94,10 @@ export function fmtKs(n) {
   return Math.trunc(Number(n) || 0).toLocaleString('en-US')
 }
 
+
+// Half-open Myanmar calendar day expressed in the configured database clock.
+export function mmtDayBounds(now = new Date()) {
+  const m = toMmt(now)
+  const start = mmtWallToUtc(m.getUTCFullYear(), m.getUTCMonth() + 1, m.getUTCDate())
+  return { start: dateToDbStr(start), end: dateToDbStr(new Date(start.getTime() + 86400000)), date: mmtDateStr(now) }
+}

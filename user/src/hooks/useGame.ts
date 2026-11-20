@@ -384,6 +384,14 @@ export interface CommissionWithdrawHistoryResponse {
 }
 
 export interface FullProfile {
+  activity_date?: string;
+  activity_timezone?: string;
+  vip_level?: number;
+  lifetime_deposit?: number;
+  withdraw_hold?: number;
+  is_frozen?: boolean;
+  freeze_reason?: string;
+  verified_betting_amount?: number;
   user_id: string;
   username: string;
   phone: string;

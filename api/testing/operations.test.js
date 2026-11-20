@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import Fastify from 'fastify';import {mkdtemp,readFile,writeFile,rm,stat,readdir} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes} from 'node:crypto';
+import Fastify from 'fastify';import {mkdtemp,readFile,writeFile,rm,stat,readdir,mkdir} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes} from 'node:crypto';
 import {sealSettings,openSettings} from '../../preview/sealed-settings.mjs';
 import {encryptBackup,decryptBackup} from '../../preview/encrypted-backup.mjs';
-import {fingerprintDatabase} from '../src/services/operations.js';import routes from '../src/routes/api/admin/operations.js';
+import {fingerprintDatabase,archiveRuntime} from '../src/services/operations.js';import routes from '../src/routes/api/admin/operations.js';
 test('sealed bootstrap authenticates private settings, rejecting wrong keys, tampering and unapproved names',()=>{
  const secret=randomBytes(32).toString('hex'),value={OFFSITE_S3_BUCKET:'private-backups',OFFSITE_BACKUP_KEY:'secret'},sealed=sealSettings(value,secret);assert.deepEqual(openSettings(sealed,secret),value);assert(!JSON.stringify(sealed).includes('private-backups'));
  assert.throws(()=>openSettings(sealed,secret+'wrong'));assert.throws(()=>openSettings({...sealed,body:Buffer.alloc(25).toString('base64')},secret));assert.throws(()=>sealSettings({MYSQL_ROOT_PASSWORD:'unexpected'},secret));
@@ -29,4 +29,14 @@ test('maintenance updates the root application state across an encapsulated admi
  let enabled=false;const app=Fastify();app.decorate('authenticateAdmin',async req=>{req.currentAdmin={admin_id:1,role:'super_admin'}});app.decorate('requireSuperAdmin',async()=>{});app.decorate('setOperationsMaintenance',value=>{enabled=value});app.decorate('mysql',{query:async()=>[[]]});
  await app.register(routes,{prefix:'/api',changeMaintenance:async value=>({enabled:value})});
  try{assert.equal((await app.inject({method:'POST',url:'/api/admin/operations/maintenance',payload:{enabled:true}})).statusCode,200);assert.equal(enabled,true);await app.inject({method:'POST',url:'/api/admin/operations/maintenance',payload:{enabled:false}});assert.equal(enabled,false)}finally{await app.close()}
+});
+
+test('recoverable runtime archive includes private chat files with the matching database snapshot',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'galone-chat-backup-'));
+ try{await mkdir(join(root,'.support-files'));await writeFile(join(root,'.support-files','file-key'),'private attachment');
+  const archive=await archiveRuntime(root,{dump:async({directory})=>{const sql=join(directory,'snapshot.sql');await writeFile(sql,'-- attachment metadata snapshot');return sql}});
+  const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');const run=promisify(execFile);
+  const {stdout}=await run('tar',['-tzf',archive]);assert(stdout.includes('.support-files/file-key'));assert(stdout.includes('snapshot.sql'));assert.equal((await stat(archive)).mode&0o777,0o600);
+  const {stdout:content}=await run('tar',['-xOzf',archive,'.support-files/file-key']);assert.equal(content,'private attachment');
+ }finally{await rm(root,{recursive:true,force:true})}
 });

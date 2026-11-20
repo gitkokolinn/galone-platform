@@ -72,7 +72,7 @@ jobs:
       - name: Check compressed asset delivery and session cache boundaries
         run: node --test testing/static-serving.test.mjs
       - name: Check notification links and recipient isolation
-        run: node --test testing/notification-delivery.test.mjs
+        run: node --test testing/notification-delivery.test.mjs testing/localization-contract.test.mjs
       - name: Build all five interfaces
         run: npm run build
       - name: Initialize disposable database and start API

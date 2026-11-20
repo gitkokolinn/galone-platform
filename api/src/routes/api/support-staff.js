@@ -1,6 +1,9 @@
+import {CHAT_FILE_LIMIT,receiveChatFile,discardUnreferencedFile,downloadChatFile} from '../../services/supportFiles.js';
 import {ensureSupportSchema,initSupportEvents,listChats,conversationForStaff,chatHistory,sendChat,readChat,chatAssignment,chatRateLimiter} from '../../services/supportChat.js';import {registerSupportAuth} from '../../services/supportAuth.js';
 export default async function supportStaffRoutes(app){
  await ensureSupportSchema(app.mysql);initSupportEvents(app);await registerSupportAuth(app);const limit=chatRateLimiter(app);
+ app.get('/attachments/:id',async(req,reply)=>downloadChatFile(app,req,reply));
+ app.post('/conversations/:id/attachments',{bodyLimit:CHAT_FILE_LIMIT+16384},async req=>{limit('upload-staff:'+req.supportStaff.id,30);const upload=await receiveChatFile(req);try{return await sendChat(app,{staffId:req.supportStaff.id,conversationId:req.params.id,...upload})}finally{await discardUnreferencedFile(app.mysql,upload.attachment)}});
  app.get('/conversations',async req=>listChats(app,req.query,req.supportStaff.id));
  app.get('/conversations/:id/messages',async req=>chatHistory(app,await conversationForStaff(app.mysql,req.params.id),req.query,true));
  app.post('/conversations/:id/messages',{bodyLimit:16384},async req=>{limit('staff:'+req.supportStaff.id,90);return sendChat(app,{staffId:req.supportStaff.id,conversationId:req.params.id,body:req.body})});

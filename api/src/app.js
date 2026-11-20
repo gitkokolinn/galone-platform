@@ -9,6 +9,7 @@ import {ensureAuthSessions} from './services/authSessions.js'
 import {ensureDepositReceiverSchema} from './services/depositReceivers.js';
 import depositReceiverRoutes from './routes/api/admin/deposit-receivers.js';
 import {ensureNotificationReads} from './services/notificationReads.js'
+import multipart from '@fastify/multipart'
 import cookie from '@fastify/cookie'
 import Fastify from 'fastify'
 import cors from '@fastify/cors'
@@ -105,6 +106,7 @@ await fastify.register(cors, {
 
 // ── Register Core Plugins ──────────────────────────────────────────────
 await fastify.register(cookie)
+await fastify.register(multipart)
 await fastify.register(envPlugin)
 await fastify.register(dbPlugin)
 await ensureNotificationReads(fastify.mysql)

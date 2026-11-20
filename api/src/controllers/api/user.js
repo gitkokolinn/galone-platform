@@ -1,6 +1,7 @@
 'use strict'
 
 import jwt from 'jsonwebtoken'
+import { mmtDayBounds } from '../../lib/time.js'
 import {
   fetchDrawing, fetchCurrentBets, fetchDrawingHistory, fetchRecentBets,
   fetchPendingWithdrawals, fetchWithdrawHistory, fetchPendingRecharges, fetchRechargeHistory,
@@ -17,7 +18,7 @@ export async function getUserProfile(request, reply) {
   const { user_id } = request.params
   if (!fastify.requireSelf(request, reply, user_id)) return
 
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const day = mmtDayBounds()
 
   const [rows] = await fastify.mysql.query(`
     SELECT user_id, username, phone, balance, commisionBalance, commision,
@@ -29,26 +30,26 @@ export async function getUserProfile(request, reply) {
   if (!u) return reply.code(404).send({ detail: '用户不存在' })
 
   const [[{ v: todayDeposit }]] = await fastify.mysql.query(
-    `SELECT COALESCE(SUM(amount),0) AS v FROM recharge_requests WHERE user_id=? AND status='completed' AND DATE(created_at)=?`,
-    [u.user_id, todayStr]
+    `SELECT COALESCE(SUM(amount),0) AS v FROM recharge_requests WHERE user_id=? AND status='completed' AND COALESCE(updated_at,created_at)>=? AND COALESCE(updated_at,created_at)<?`,
+    [u.user_id, day.start, day.end]
   )
   const [[{ v: allDeposit }]] = await fastify.mysql.query(
     `SELECT COALESCE(SUM(amount),0) AS v FROM recharge_requests WHERE user_id=? AND status='completed'`, [u.user_id]
   )
   const [[{ v: todayWithdraw }]] = await fastify.mysql.query(
-    `SELECT COALESCE(SUM(amount),0) AS v FROM withdraw_requests WHERE user_id=? AND status='completed' AND DATE(created_at)=?`,
-    [u.user_id, todayStr]
+    `SELECT COALESCE(SUM(amount),0) AS v FROM withdraw_requests WHERE user_id=? AND status='completed' AND COALESCE(updated_at,created_at)>=? AND COALESCE(updated_at,created_at)<?`,
+    [u.user_id, day.start, day.end]
   )
   const [[{ v: allWithdraw }]] = await fastify.mysql.query(
     `SELECT COALESCE(SUM(amount),0) AS v FROM withdraw_requests WHERE user_id=? AND status='completed'`, [u.user_id]
   )
   const [[{ v: todayBetAmount, c: todayBetCount }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(amount),0) AS v, COUNT(*) AS c FROM (
-      SELECT amount FROM requestone WHERE user_id=? AND DATE(created_at)=?
+      SELECT amount FROM requestone WHERE user_id=? AND created_at>=? AND created_at<?
       UNION ALL
-      SELECT amount FROM requesttwo WHERE user_id=? AND DATE(created_at)=?
+      SELECT amount FROM requesttwo WHERE user_id=? AND created_at>=? AND created_at<?
     ) t
-  `, [u.user_id, todayStr, u.user_id, todayStr])
+  `, [u.user_id, day.start, day.end, u.user_id, day.start, day.end])
   const [[{ v: allBetAmount, c: allBetCount }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(amount),0) AS v, COUNT(*) AS c FROM (
       SELECT amount FROM requestone WHERE user_id=?
@@ -86,6 +87,7 @@ export async function getUserProfile(request, reply) {
     inviter_id: u.inviter_id, inviter_username: inviterUsername,
     second_inviter_id: u.second_inviter_id, second_inviter_username: secondInviterUsername,
     direct_invites: directInvites, second_level_invites: secondLevelInvites,
+    activity_date: day.date, activity_timezone: 'Asia/Yangon',
     today_deposit: Number(todayDeposit), all_time_deposit: Number(allDeposit),
     today_withdraw: Number(todayWithdraw), all_time_withdraw: Number(allWithdraw),
     today_bet_amount: Number(todayBetAmount), today_bet_count: Number(todayBetCount),
