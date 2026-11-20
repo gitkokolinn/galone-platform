@@ -1,3 +1,4 @@
+import {commissionGate,commissionGateText} from '../../../services/commissionGate.js'
 'use strict'
 import { getPagination, paginated, logAdminAction } from './_shared.js'
 import { completeWithdraw, cancelWithdraw } from '../../../services/money.js'
@@ -162,6 +163,8 @@ export async function approveCommissionWithdraw(request, reply) {
     }
 
     const [[user]] = await conn.query('SELECT commisionBalance FROM users WHERE user_id = ? FOR UPDATE', [req.user_id])
+    const gate=await commissionGate(fastify,conn,req.user_id,{checkPending:false});
+    if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code):gate.code==='payment_closed'?'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ပိတ်ထားပါတယ်။':commissionGateText(gate.code)})}
     if (!user || Number(user.commisionBalance) < Number(req.amount)) {
       await conn.rollback()
       return reply.code(400).send({ detail: 'User no longer has sufficient commission balance' })
@@ -194,15 +197,12 @@ export async function rejectCommissionWithdraw(request, reply) {
   const { id } = request.params
   const { reason = null } = request.body || {}
 
-  const [[req]] = await fastify.mysql.query(
-    `SELECT id, user_id, amount, status FROM commission_withdraw_requests WHERE id = ?`, [id]
-  )
-  if (!req) return reply.code(404).send({ detail: 'Commission withdraw request not found' })
-  if (req.status !== 'pending') return reply.code(400).send({ detail: `Request already ${req.status}` })
-
-  await fastify.mysql.query(
-    `UPDATE commission_withdraw_requests SET status = 'declined', updated_at = NOW() WHERE id = ?`, [id]
-  )
+  const conn=await fastify.mysql.getConnection();let req;
+  try{await conn.beginTransaction();[[req]]=await conn.query('SELECT id,user_id,amount,status FROM commission_withdraw_requests WHERE id=? FOR UPDATE',[id]);
+    if(!req){await conn.rollback();return reply.code(404).send({detail:'Commission withdraw request not found'})}
+    if(req.status!=='pending'){await conn.rollback();return reply.code(400).send({detail:`Request already ${req.status}`})}
+    await conn.query("UPDATE commission_withdraw_requests SET status='declined',updated_at=NOW() WHERE id=? AND status='pending'",[id]);await conn.commit();
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
 
   fastify.broadcastToUser(req.user_id, {
     type: 'commission_withdraw_rejected',

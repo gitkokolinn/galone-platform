@@ -363,7 +363,7 @@ const WithdrawPage = () => {
     if (activeTab === "balance" && hasPendingWithdrawal) return;
     if (activeTab === "commission" && hasPendingCommission) return;
     if (activeTab === "balance" && (eligibilityLoading||eligibilityError||!eligibility.canWithdraw)) return;
-    if (activeTab === "balance" && paymentClosed) return;
+    if (paymentClosed) return;
 
     submitting.current=true;setSubmissionError('');
 
@@ -417,7 +417,7 @@ const WithdrawPage = () => {
   };
 
   const handleSubmit=async()=>{
-    if(submitting.current||loading||!game.user||(activeTab==='balance'&&(hasPendingWithdrawal||paymentClosed||eligibilityLoading||eligibilityError||!eligibility.canWithdraw))||(activeTab==='commission'&&hasPendingCommission))return;
+    if(submitting.current||loading||!game.user||paymentClosed||(activeTab==='balance'&&(hasPendingWithdrawal||paymentClosed||eligibilityLoading||eligibilityError||!eligibility.canWithdraw))||(activeTab==='commission'&&hasPendingCommission))return;
     if(activeTab==='balance'?!validateForm():!validateCommissionForm())return;
     const form=activeTab==='balance'?formData:commissionFormData;
     setSubmissionError('');setReview({kind:activeTab==='balance'?'withdraw':'commission',amount:activeTab==='balance'?Number(formData.amount):game.user.commission_balance??0,method,name:form.accountHolderName.trim(),phone:form.phoneNumber});
@@ -434,7 +434,7 @@ const WithdrawPage = () => {
   const isEligibilityBlocked = activeTab === "balance" && (eligibilityLoading||eligibilityError||!eligibility.canWithdraw);
 
   const isFormDisabled = loading || !game.user || isPending;
-  const isSubmitDisabled = isFormDisabled || isEligibilityBlocked || (activeTab === "balance" && paymentClosed);
+  const isSubmitDisabled = isFormDisabled || isEligibilityBlocked || paymentClosed;
 
   const availableBalance = game.user?.balance ?? 0;
 
@@ -666,6 +666,7 @@ const WithdrawPage = () => {
                 {(game.user?.commission_balance ?? 0).toLocaleString()} {translate("currency_short")}
               </span>
             </p>
+            <p className="mt-3 text-xs leading-relaxed text-white/75">{t("commission_settlement_note")}</p>
           </div>
         )}
 

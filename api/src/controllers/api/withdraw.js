@@ -1,3 +1,5 @@
+import {commissionGate,commissionGateText} from '../../services/commissionGate.js'
+import {mmtDayBounds} from '../../lib/time.js'
 'use strict'
 
 import { getTranslation } from '../../plugins/translations.js'
@@ -77,22 +79,22 @@ export async function createWithdrawRequest(request, reply) {
   const newBalance = balanceBefore - amount
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance, withdraw_hold: amount } })
 
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const day=mmtDayBounds()
   const [[{ v: todayBet }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(amount),0) AS v FROM (
-      SELECT amount FROM requestone WHERE user_id = ? AND DATE(created_at) = ?
+      SELECT amount FROM requestone WHERE user_id = ? AND created_at >= ? AND created_at < ?
       UNION ALL
-      SELECT amount FROM requesttwo WHERE user_id = ? AND DATE(created_at) = ?
+      SELECT amount FROM requesttwo WHERE user_id = ? AND created_at >= ? AND created_at < ?
     ) t
-  `, [user_id, todayStr, user_id, todayStr])
+  `, [user_id, day.start, day.end, user_id, day.start, day.end])
   const [[{ v: todayWithdraw }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(ABS(amount)),0) AS v FROM transactions
-    WHERE user_id = ? AND type = 'withdraw' AND DATE(created_at) = ?
-  `, [user_id, todayStr])
+    WHERE user_id = ? AND type = 'withdraw' AND created_at >= ? AND created_at < ?
+  `, [user_id, day.start, day.end])
   const [[{ v: todayDeposit }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(amount),0) AS v FROM transactions
-    WHERE user_id = ? AND type = 'recharge' AND DATE(created_at) = ?
-  `, [user_id, todayStr])
+    WHERE user_id = ? AND type = 'recharge' AND created_at >= ? AND created_at < ?
+  `, [user_id, day.start, day.end])
 
   fraudCheckTransaction(fastify, {
     userId: user_id, username: user.username, ipAddress: user.ip_address,
@@ -220,22 +222,22 @@ export async function createCommissionWithdrawRequest(request, reply) {
   if (!user) return reply.code(404).send({ detail: getTranslation('ch', 'user_not_found') })
 
   const lang = user.language || 'ch'
-  const commissionBalance = Number(user.commisionBalance) || 0
-
-  if (commissionBalance < amount) return reply.code(400).send({ detail: getTranslation(lang, 'commission_insufficient') })
-  if (amount < 1000) return reply.code(400).send({ detail: getTranslation(lang, 'min_commission_withdraw') })
-
-  const [[pending]] = await fastify.mysql.query(
-    `SELECT id FROM commission_withdraw_requests WHERE user_id = ? AND status = 'pending'`, [user_id]
-  )
-  if (pending) return reply.code(400).send({ detail: getTranslation(lang, 'commission_pending_exists') })
-
-  const newCommissionBalance = commissionBalance - amount
-  const [result] = await fastify.mysql.query(`
-    INSERT INTO commission_withdraw_requests (user_id, amount, method, acc_name, acc_number, status, created_at)
-    VALUES (?, ?, ?, ?, ?, 'pending', NOW())
-  `, [user_id, amount, method, acc_name, acc_number])
-  const withdrawId = result.insertId
+  const amountValue=Number(amount);
+  if(!Number.isFinite(amountValue)||!Number.isSafeInteger(Math.round(amountValue*100))||Math.abs(amountValue*100-Math.round(amountValue*100))>0.000001||amountValue<1000)return reply.code(400).send({detail:getTranslation(lang,'min_commission_withdraw')});
+  const conn=await fastify.mysql.getConnection();let withdrawId,commissionBalance;
+  try{
+    await conn.beginTransaction();
+    const[[locked]]=await conn.query('SELECT commisionBalance FROM users WHERE user_id=? FOR UPDATE',[user_id]);
+    if(!locked){await conn.rollback();return reply.code(404).send({detail:getTranslation(lang,'user_not_found')})}
+    commissionBalance=Number(locked.commisionBalance)||0;
+    const gate=await commissionGate(fastify,conn,user_id);
+    if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code,lang):getTranslation(lang,gate.code)})}
+    if(commissionBalance<amountValue){await conn.rollback();return reply.code(400).send({detail:getTranslation(lang,'commission_insufficient')})}
+    const[result]=await conn.query(`INSERT INTO commission_withdraw_requests(user_id,amount,method,acc_name,acc_number,status,created_at) VALUES(?,?,?,?,?,'pending',NOW())`,[user_id,amountValue,method,acc_name,acc_number]);
+    withdrawId=result.insertId;await conn.commit();
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
+  // Existing requests debit only on approval. Report the real balance and reservation separately.
+  const newCommissionBalance=commissionBalance;
 
   fastify.broadcastToAdmins('commission_withdraw_created', {
     id: withdrawId, userId: user_id, userName: user.username, amount: Number(amount), method
@@ -246,18 +248,18 @@ export async function createCommissionWithdrawRequest(request, reply) {
     `💎 <b>ကော်မရှင် ငွေထုတ်ခြင်း တောင်းဆိုမှု</b>\n\n` +
     `တောင်းဆိုမှု အမှတ်: <b>#${withdrawId}</b>\n` +
     `အသုံးပြုသူ အမှတ်: <b>${user_id}</b>\n` +
-    `အသုံးပြုသူအမည်: <b>${user.username}</b>\n` +
+    `အသုံးပြုသူအမည်: <b>${esc(user.username)}</b>\n` +
     `ငွေပမာဏ: <b>${Number(amount).toLocaleString()} Ks</b>\n` +
     `နည်းလမ်း: <b>${methodDisplay}</b>\n` +
-    `အကောင့်အမည်: <b>${acc_name}</b>\n` +
-    `ဖုန်းနံပါတ်: <b>${acc_number}</b>\n` +
+    `အကောင့်အမည်: <b>${esc(acc_name)}</b>\n` +
+    `ဖုန်းနံပါတ်: <b>${esc(acc_number)}</b>\n` +
     `အချိန်: <b>${new Date().toISOString()}</b>\n\n` +
     `⏳ အခြေအနေ: စောင့်ဆိုင်းဆဲ`
   )
 
   return {
     status: 'success', message: getTranslation(lang, 'commission_withdraw_success'),
-    withdraw_id: withdrawId, new_commission_balance: newCommissionBalance
+    withdraw_id: withdrawId, new_commission_balance: newCommissionBalance, reserved_commission: amountValue, available_commission: commissionBalance-amountValue
   }
 }
 
