@@ -8,11 +8,13 @@ write actions; no test payments, bets or rewards are created in customer data.
 
 ## Changes
 
-- The account page groups wallet actions and pending requests near the top,
-  explains withdrawal readiness, available/held amounts and remaining turnover,
-  retains VIP/rewards/history, and uses the existing AG code and referral link.
-  Missing eligibility/link data shows a retry explanation instead of fabricated
-  results. Responses are scoped to the signed-in account.
+- The account page groups identity, balances and contact/joined details in one
+  overview. It retains VIP, rewards, activity, referrals and security/help, with
+  expandable history and referral details. Duplicate deposit/withdrawal shortcuts,
+  pending-payment tiles and the withdrawal-readiness card are removed; the existing
+  payment pages remain the dedicated place for those actions. Account refresh no
+  longer fetches withdrawal eligibility. Responses remain scoped to the signed-in
+  account, and the existing AG code/link is retained.
 - Daily account totals follow Myanmar midnight, including the UTC date crossover.
   Completed deposits/withdrawals use completion time, rather than request time.
 - Players and authorized support staff can send one image or document per message,
@@ -48,7 +50,7 @@ write actions; no test payments, bets or rewards are created in customer data.
 | Chat browser | Actual player/staff photo and document sends, download contents, reload, lost-acknowledgement retry without duplication, 320/390/768/1440px layouts; no JavaScript errors |
 | Account browser | Real profile/code data, Myanmar/Chinese labels, four widths; no JavaScript errors |
 | All portal browser | Five portals, 320–1440px, owner subpages, finance popup, sound controls and staff recovery from simulated 503 |
-| Language contracts | 1,209 keys per language; matching interpolation values; no missing static labels, corrupted replacement characters or mixed Myanmar/Chinese strings; intentional empty suffixes retained |
+| Language contracts | 1,218 keys per language; matching interpolation values; no missing static labels, corrupted replacement characters or mixed Myanmar/Chinese strings; intentional empty suffixes retained |
 | Edge delivery | 13 static/notification/localization checks; 2 MiB upload through gateway and byte-exact download; ordinary oversized body rejected |
 | Recovery / bot | 7 deployment recovery checks; 31 bot checks; private file archive extraction and encrypted archive integrity verified |
 
