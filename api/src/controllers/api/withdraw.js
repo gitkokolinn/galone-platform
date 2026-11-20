@@ -223,7 +223,7 @@ export async function createCommissionWithdrawRequest(request, reply) {
 
   const lang = user.language || 'ch'
   const amountValue=Number(amount);
-  if(!Number.isFinite(amountValue)||!Number.isInteger(amountValue)||amountValue<1000)return reply.code(400).send({detail:getTranslation(lang,'min_commission_withdraw')});
+  if(!Number.isFinite(amountValue)||!Number.isSafeInteger(Math.round(amountValue*100))||Math.abs(amountValue*100-Math.round(amountValue*100))>0.000001||amountValue<1000)return reply.code(400).send({detail:getTranslation(lang,'min_commission_withdraw')});
   const conn=await fastify.mysql.getConnection();let withdrawId,commissionBalance;
   try{
     await conn.beginTransaction();
