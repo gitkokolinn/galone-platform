@@ -1207,5 +1207,14 @@
   "account_held": "处理中暂冻结金额",
   "account_turnover_left": "还需完成的投注额 —",
   "account_mmt_day": "按缅甸时间 00:00 起统计，充值和提现按审核完成时间计算。",
-  "account_link_retry": "邀请链接暂未加载，请点击上方刷新按钮重试。"
+  "account_link_retry": "邀请链接暂未加载，请点击上方刷新按钮重试。",
+  "account_overview_title": "我的账户概览",
+  "account_mmt_short": "按缅甸时间 00:00 起统计。",
+  "account_invite_details": "邀请链接与详情",
+  "account_settings_title": "安全与帮助",
+  "account_security_note": "修改账户登录密码",
+  "account_support_note": "可发送消息、图片和文件咨询客服。",
+  "account_push_blocked": "请在浏览器中允许通知",
+  "account_push_unavailable": "此浏览器暂不支持",
+  "account_push_off": "尚未开启"
 }
