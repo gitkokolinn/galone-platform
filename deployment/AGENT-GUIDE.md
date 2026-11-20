@@ -48,3 +48,30 @@ eligibility, ownership, existing claims and once-per-stage issuance do not chang
 Local regression: API68/68, user build, actual DB43/50 with7 remaining, all eleven
 individual stage selections, no aggregate total in either locale, copy/share,
 error/retry and four viewport widths PASS.
+
+## Single-goal Burmese explanation and continuing rewards
+
+The latest owner-approved schedule counts 2,000 per qualifying direct player for
+players1–100, then3,000 per newly added qualifying player from101 onward. Rewards
+are issued in target batches:5/10 ->10,000 each,20/30/…/100 ->20,000 each,
+110/120/… ->30,000 each. There is no reset or final target at100. Commission2%/1%
+and the completed-deposit/settled-non-refunded-play qualification remain unchanged.
+
+The interface displays only the current goal, its reward, the actual count and
+remaining people. Stage numbers, stage selectors and future-target lists are
+removed. Past pending/claimed awards have their own collapsible history.
+
+Myanmar copy explains invitations, qualifying players, actual wagering amounts,
+commission examples, deposit confirmation and reward collection without Bet,
+Verified Player, Target, Bonus, Commission or Deposit jargon. Chinese support is
+retained. New reward descriptions and Myanmar notifications also use plain Myanmar.
+
+Already issued awards (including pending rewards) and their historical amounts
+are honored, without rewriting, clawback or duplicate re-issuance. The revised
+amounts apply to targets not yet issued. No database migration is needed because
+the existing unique per-user/target ledger supports continuing targets.
+
+Validation covers43 ->50/7/20,000;99/100/101/109/110 boundaries;130 ->140;
+first100 total200,000 for new accounts; continuing rewards; concurrent duplicate
+protection; legacy-amount preservation; existing bonus claims; single-goal UI,
+Myanmar vocabulary, history, public introduction, four widths and error retry.
