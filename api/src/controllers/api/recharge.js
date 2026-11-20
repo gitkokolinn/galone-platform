@@ -1,3 +1,4 @@
+import {mmtDayBounds} from '../../lib/time.js'
 'use strict'
 import { getTranslation } from '../../plugins/translations.js'
 import crypto from 'node:crypto'
@@ -73,22 +74,22 @@ export async function createRechargeRequest(request, reply) {
     }
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const day=mmtDayBounds()
   const [[{ v: todayBet }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(amount),0) AS v FROM (
-      SELECT amount FROM requestone WHERE user_id = ? AND DATE(created_at) = ?
+      SELECT amount FROM requestone WHERE user_id = ? AND created_at >= ? AND created_at < ?
       UNION ALL
-      SELECT amount FROM requesttwo WHERE user_id = ? AND DATE(created_at) = ?
+      SELECT amount FROM requesttwo WHERE user_id = ? AND created_at >= ? AND created_at < ?
     ) t
-  `, [user_id, todayStr, user_id, todayStr])
+  `, [user_id, day.start, day.end, user_id, day.start, day.end])
   const [[{ v: todayWithdraw }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(ABS(amount)),0) AS v FROM transactions
-    WHERE user_id = ? AND type = 'withdraw' AND DATE(created_at) = ?
-  `, [user_id, todayStr])
+    WHERE user_id = ? AND type = 'withdraw' AND created_at >= ? AND created_at < ?
+  `, [user_id, day.start, day.end])
   const [[{ v: todayDeposit }]] = await fastify.mysql.query(`
     SELECT COALESCE(SUM(amount),0) AS v FROM transactions
-    WHERE user_id = ? AND type = 'recharge' AND DATE(created_at) = ?
-  `, [user_id, todayStr])
+    WHERE user_id = ? AND type = 'recharge' AND created_at >= ? AND created_at < ?
+  `, [user_id, day.start, day.end])
 
   // ── one transaction: user lock → "no other pending deposit" → duplicate Transaction ID → insert ──
   // A named lock on the transaction number makes two simultaneous submissions of the same ID safe.
