@@ -23,10 +23,10 @@ export async function syncAgentMilestones(pool,userId){
   const progress=await agentProgress(db,userId),issued=new Set(progress.rewards.map(r=>Number(r.threshold)));
   for(const milestone of earnedAgentTargets(progress.verified_players)){
    if(milestone.players>progress.verified_players||issued.has(milestone.players))continue;
-   const description=user.language==='ch'?`直属有效玩家达到 ${milestone.players} 人的邀请奖励`:`သတ်မှတ်ချက်ပြည့်သော မိတ်ဆက်သူ ${milestone.players} ယောက်အတွက် ဆုကြေး`;
+   const description=user.language==='ch'?`直属有效玩家达到 ${milestone.players} 人的邀请奖励`:`သင်ဖိတ်ထားသူ ${milestone.players} ယောက် သတ်မှတ်ချက်ပြည့်သည့် ဆုကြေး`;
    const [bonus]=await db.query("INSERT INTO bonuses(user_id,amount,description,status,bonus_type,created_at) VALUES(?,?,?,'pending','referral_milestone',NOW())",[userId,milestone.amount,description]);
    await db.query('INSERT INTO agent_referral_milestones(user_id,threshold,amount,bonus_id) VALUES(?,?,?,?)',[userId,milestone.players,milestone.amount,bonus.insertId]);
-   await db.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,created_at,is_seen) VALUES(?,'bonus',?,?,NOW(),0)",[userId,`已达成 ${milestone.players} 位有效直属玩家：${milestone.amount.toLocaleString('en-US')} Ks 奖励待领取。`,`သတ်မှတ်ချက်ပြည့်သော မိတ်ဆက်သူ ${milestone.players} ယောက် ပြည့်ပါပြီ။ ဆုကြေး ${milestone.amount.toLocaleString('en-US')} ကျပ်ကို ဆုကြေးများတွင် ရယူနိုင်ပါပြီ။`]);
+   await db.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,created_at,is_seen) VALUES(?,'bonus',?,?,NOW(),0)",[userId,`已达成 ${milestone.players} 位有效直属玩家：${milestone.amount.toLocaleString('en-US')} Ks 奖励待领取。`,`သင်ဖိတ်ထားသူ ${milestone.players} ယောက် သတ်မှတ်ချက်ပြည့်ပါပြီ။ ဆုကြေး ${milestone.amount.toLocaleString('en-US')} ကျပ်ကို ဆုကြေးများတွင် ရယူနိုင်ပါပြီ။`]);
   }
   const result=await agentProgress(db,userId);await db.commit();return result;
  }catch(error){await db.rollback();throw error}finally{db.release()}
