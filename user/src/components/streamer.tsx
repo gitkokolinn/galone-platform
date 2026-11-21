@@ -531,7 +531,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //     if (resultsTimerRef.current) clearTimeout(resultsTimerRef.current);
 //     if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
 
-//     const hasWon = Boolean(personalResult?.has_won && Number(personalResult.drawing_id) === currentDrawing?.id);
+//     const matchingResult = personalResult && Number(personalResult.drawing_id) === currentDrawing?.id ? personalResult : null;
 
 //     setSnapshot(hasWon && personalResult ? {
 //       has_won: true,
@@ -2028,10 +2028,10 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     if (resultsTimerRef.current) clearTimeout(resultsTimerRef.current);
     if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
 
-    const hasWon = Boolean(personalResult?.has_won && Number(personalResult.drawing_id) === currentDrawing?.id);
+    const matchingResult = personalResult && Number(personalResult.drawing_id) === currentDrawing?.id ? personalResult : null;
 
-    setSnapshot(hasWon && personalResult ? {
-      has_won: true,
+    setSnapshot(matchingResult && personalResult ? {
+      has_won: personalResult.has_won,
       total_won: personalResult.total_won,
       bets: {
         one_number: personalResult.bets.one_number,
@@ -2093,8 +2093,8 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   }, [currentDrawing?.id, results]);
 
   useEffect(() => {
-    if(!showResults || !personalResult?.has_won || Number(personalResult.drawing_id)!==drawingId)return;
-    setSnapshot({has_won:true,total_won:personalResult.total_won,bets:personalResult.bets});
+    if(!showResults || !personalResult || Number(personalResult.drawing_id)!==drawingId)return;
+    setSnapshot({has_won:personalResult.has_won,total_won:personalResult.total_won,bets:personalResult.bets});
   }, [personalResult, drawingId, showResults]);
 
   const formatId = (id?: number) => (id ? id.toString() : "—");
@@ -2272,7 +2272,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
           <LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!isLoading} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>
 
-          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} totalWon={snapshot?.total_won ?? 0} reason={currentDrawing?.cancel_reason} />}
+          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
 
           {showCancelled && !showResults && (
             <div

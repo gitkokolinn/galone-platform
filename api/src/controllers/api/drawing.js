@@ -201,27 +201,27 @@ export async function getResultsWithStatus(request, reply) {
   const lastRechargeAmount = lastRechargeRows[0] ? Number(lastRechargeRows[0].amount) : 0
 
   const [oneBetRows] = await fastify.mysql.query(`
-    SELECT id, resultOne, amount, commision FROM requestone
-    WHERE user_id = ? AND play_id = ? AND status = 'true'
+    SELECT id, resultOne, amount, commision, status FROM requestone
+    WHERE user_id = ? AND play_id = ? AND status IN ('true','false')
   `, [user_id, drawing.id])
   const oneBets = oneBetRows.map(b => {
     const amount = Number(b.amount) || 0
-    const winAmount = Number(b.commision) || 0
+    const winAmount = b.status === 'true' ? Number(b.commision) || 0 : 0
     return {
-      bet_id: b.id, animal: b.resultOne, amount, won: true, win_amount: winAmount,
+      bet_id: b.id, animal: b.resultOne, amount, won: b.status === 'true', win_amount: winAmount,
       multiplier: amount > 0 ? Math.round((winAmount / amount) * 100) / 100 : 0
     }
   })
 
   const [twoBetRows] = await fastify.mysql.query(`
-    SELECT id, resultOne, resultTwo, amount, commision FROM requesttwo
-    WHERE user_id = ? AND play_id = ? AND status = 'true'
+    SELECT id, resultOne, resultTwo, amount, commision, status FROM requesttwo
+    WHERE user_id = ? AND play_id = ? AND status IN ('true','false')
   `, [user_id, drawing.id])
   const twoBets = twoBetRows.map(b => {
     const amount = Number(b.amount) || 0
-    const winAmount = Number(b.commision) || 0
+    const winAmount = b.status === 'true' ? Number(b.commision) || 0 : 0
     return {
-      bet_id: b.id, animal1: b.resultOne, animal2: b.resultTwo, amount, won: true, win_amount: winAmount,
+      bet_id: b.id, animal1: b.resultOne, animal2: b.resultTwo, amount, won: b.status === 'true', win_amount: winAmount,
       multiplier: amount > 0 ? Math.round((winAmount / amount) * 100) / 100 : 0
     }
   })
@@ -240,7 +240,7 @@ export async function getResultsWithStatus(request, reply) {
       verified_recharge_amount: Number(user.verified_recharge_amount) || 0,
       last_recharge_amount: lastRechargeAmount,
       commission_balance: Number(user.commisionBalance) || 0,
-      total_won: totalWon, has_won: oneBets.length > 0 || twoBets.length > 0,
+      total_won: totalWon, has_won: [...oneBets, ...twoBets].some(b => b.won),
       bets: { one_number: oneBets, two_number: twoBets }
     }
   }

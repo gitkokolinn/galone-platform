@@ -376,7 +376,7 @@ const BettingTab = ({
   }
 
   return (
-    <div data-betting-form className="betting-form flex flex-col h-full relative">
+    <div data-betting-form className="betting-form flex flex-col relative">
       {globalToast&&<BetNotice message={globalToast} success={globalToastType==='success'} receipt={receipt} onClose={()=>{setGlobalToast(null);setReceipt(null)}}/>}
 
       {/* Recharge Restriction Modal */}
@@ -586,7 +586,7 @@ const BettingTab = ({
       ,document.body)} 
 
       {/* Animal Selection */}
-      <div data-bet-controls className="flex-grow space-y-2">
+      <div data-bet-controls className="space-y-1">
         <div>
           <h3 className="text-xs font-black uppercase text-[var(--gold)] mb-1 inline-block pl-2 relative">
             <span className="left-0 absolute transform -translate-y-1/2 w-0.5 h-3.5 bg-gradient-to-b from-[var(--casino-dark-red)] to-[var(--gold)]" />
@@ -633,7 +633,7 @@ const BettingTab = ({
           <div data-amount-row className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-2">
           <div data-amount-heading className="min-w-0">
             <label htmlFor="bet-amount" className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("bet_amount")}</label>
-            <div data-selection-slot className="min-w-0">{amountError?<p role="alert" className="text-[11px] leading-relaxed text-red-400">{amountError}</p>:toast?<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<p className="text-[11px] leading-relaxed text-white/60">{t('min')} {MIN_BET.toLocaleString()} {t('currency_short')}</p>}</div>
+
           </div>
 
           <div className="relative mb-1">
@@ -662,8 +662,9 @@ const BettingTab = ({
           </div>
 
           </div>
-
-
+          <div data-selection-slot className="bet-feedback-slot">
+            {amountError?<SelectionNotice message={amountError} choices={[]} error/>:toast?<SelectionNotice message={toast} amount={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?totalAmount:undefined} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<span className="text-[10px] text-white/50">{t('min_bet')} {MIN_BET.toLocaleString()} {t('currency_short')}</span>}
+          </div>
         </div>
       </div>
 

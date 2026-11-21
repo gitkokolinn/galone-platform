@@ -170,25 +170,25 @@ async function sendPersonalizedResults(fastify, drawingId, drawResults, connecte
       const lastRechargeAmount = lastRecharge ? Number(lastRecharge.amount) : 0
 
       const [oneBetRows] = await conn.query(`
-        SELECT id, resultOne, amount, commision FROM requestone
-        WHERE user_id = ? AND play_id = ? AND status = 'true'
+        SELECT id, resultOne, amount, commision, status FROM requestone
+        WHERE user_id = ? AND play_id = ? AND status IN ('true','false')
       `, [userId, drawingId])
       const oneBets = oneBetRows.map(b => {
-        const amount = Number(b.amount) || 0, winAmount = Number(b.commision) || 0
-        return { bet_id: b.id, animal: b.resultOne, amount, won: true, win_amount: winAmount, multiplier: Math.round((winAmount / (amount || 1)) * 100) / 100 }
+        const amount = Number(b.amount) || 0, winAmount = b.status === 'true' ? Number(b.commision) || 0 : 0
+        return { bet_id: b.id, animal: b.resultOne, amount, won: b.status === 'true', win_amount: winAmount, multiplier: Math.round((winAmount / (amount || 1)) * 100) / 100 }
       })
 
       const [twoBetRows] = await conn.query(`
-        SELECT id, resultOne, resultTwo, amount, commision FROM requesttwo
-        WHERE user_id = ? AND play_id = ? AND status = 'true'
+        SELECT id, resultOne, resultTwo, amount, commision, status FROM requesttwo
+        WHERE user_id = ? AND play_id = ? AND status IN ('true','false')
       `, [userId, drawingId])
       const twoBets = twoBetRows.map(b => {
-        const amount = Number(b.amount) || 0, winAmount = Number(b.commision) || 0
-        return { bet_id: b.id, animal1: b.resultOne, animal2: b.resultTwo, amount, won: true, win_amount: winAmount, multiplier: Math.round((winAmount / (amount || 1)) * 100) / 100 }
+        const amount = Number(b.amount) || 0, winAmount = b.status === 'true' ? Number(b.commision) || 0 : 0
+        return { bet_id: b.id, animal1: b.resultOne, animal2: b.resultTwo, amount, won: b.status === 'true', win_amount: winAmount, multiplier: Math.round((winAmount / (amount || 1)) * 100) / 100 }
       })
 
       const totalWon = [...oneBets, ...twoBets].reduce((s, b) => s + b.win_amount, 0)
-      const hasWon = oneBets.length > 0 || twoBets.length > 0
+      const hasWon = [...oneBets, ...twoBets].some(b => b.won)
       const currentBalance = Number(user.balance) || 0
       const verifiedRechargeAmount = Number(user.verified_recharge_amount) || 0
 

@@ -383,7 +383,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //     if (resultsTimerRef.current) clearTimeout(resultsTimerRef.current);
 //     if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
 
-//     const hasWon = Boolean(personalResult?.has_won && Number(personalResult.drawing_id) === currentDrawing?.id);
+//     const matchingResult = personalResult && Number(personalResult.drawing_id) === currentDrawing?.id ? personalResult : null;
 
 //     setSnapshot(hasWon && personalResult ? {
 //       has_won: true,
@@ -1530,10 +1530,10 @@ const Streamer = () => {
     if (resultsTimerRef.current) clearTimeout(resultsTimerRef.current);
     if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
 
-    const hasWon = Boolean(personalResult?.has_won && Number(personalResult.drawing_id) === currentDrawing?.id);
+    const matchingResult = personalResult && Number(personalResult.drawing_id) === currentDrawing?.id ? personalResult : null;
 
-    setSnapshot(hasWon && personalResult ? {
-      has_won: true,
+    setSnapshot(matchingResult && personalResult ? {
+      has_won: personalResult.has_won,
       total_won: personalResult.total_won,
       bets: {
         one_number: personalResult.bets.one_number,
@@ -1577,8 +1577,8 @@ const Streamer = () => {
   }, [currentDrawing?.id, results]);
 
   useEffect(() => {
-    if(!showResults || !personalResult?.has_won || Number(personalResult.drawing_id)!==drawingId)return;
-    setSnapshot({has_won:true,total_won:personalResult.total_won,bets:personalResult.bets});
+    if(!showResults || !personalResult || Number(personalResult.drawing_id)!==drawingId)return;
+    setSnapshot({has_won:personalResult.has_won,total_won:personalResult.total_won,bets:personalResult.bets});
   }, [personalResult, drawingId, showResults]);
 
   const formatId = (id?: number) => (id ? id.toString() : "—");
@@ -1877,7 +1877,7 @@ const Streamer = () => {
             )}
           </button>
 
-          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={translate} images={animalImages} totalWon={snapshot?.total_won ?? 0} reason={currentDrawing?.cancel_reason} />}
+          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={translate} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
 
           {showCancelled && !showResults && <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/90 px-4"><RefundNotice t={translate} reason={currentDrawing?.cancel_reason} /></div>}
         </div>
