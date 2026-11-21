@@ -863,7 +863,7 @@
   "notification_save_failed": "暂时无法标记为已读，请重试。",
   "notification_claim_failed": "暂时无法确认领取结果，请先刷新余额和奖励状态。",
   "notification_refreshing": "正在刷新消息…",
-  "notification_intro": "点击消息查看详情。",
+  "notification_intro": "长消息可展开阅读全文。",
   "notification_filter": "消息筛选",
   "notification_all": "全部",
   "notification_mark_all": "全部已读",
@@ -1267,5 +1267,7 @@
   "wallet_block_commission_min": "佣金余额未达到最低提现金额5,000缅元。",
   "wallet_block_turnover": "提现前，已结算的有效投注总额需达到充值金额的1倍。目前还差{amount}缅元。",
   "wallet_block_generic": "暂未满足提现条件，请重新检查状态。",
-  "game_ended_hours": "常规开放时间 · 缅甸时间"
+  "game_ended_hours": "常规开放时间 · 缅甸时间",
+  "notification_read_more": "阅读全文",
+  "notification_read_less": "收起"
 }

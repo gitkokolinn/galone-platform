@@ -1,7 +1,7 @@
 import { moneyWording, formatDate as localizedDate, useLanguage, translate, readableError } from "../i18n";
 import { normalizeStatus, statusText, pickText } from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
-import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import type { useGame, PrivateNotification, Bonus, SystemNotification } from "../hooks/useGame";
 import { FaBell, FaGift, FaBullhorn, FaWallet, FaDice, FaTrophy, FaCheckCircle, FaSync, FaInfoCircle, FaExclamationTriangle, FaStar, FaChevronDown, FaChevronUp } from "react-icons/fa";
@@ -54,33 +54,78 @@ const TabButton = ({ label, icon, active, badge, onClick, t }: TabButtonProps) =
   </button>
 );
 
-function NoticeRow({kind,id,title,message,icon,read,expanded,busy,createdAt,lang,t,onOpen,onMarkSeen,warning=false,children}: {
+function NoticeRow({kind,id,title,message,icon,read,expanded,busy,createdAt,lang,t,onOpen,onMarkSeen,warning=false,hasDetails=false,category="info",action,children}: {
   kind: "private" | "system"; id: number; title: string; message: string; icon: ReactNode; read: boolean;
   expanded: boolean; busy: boolean; createdAt: string; lang: Language; t: (key: string) => string;
-  onOpen: () => void; onMarkSeen: (id:number) => void; warning?: boolean; children?: ReactNode;
+  onOpen: () => void; onMarkSeen: (id:number) => void; warning?: boolean; hasDetails?: boolean;
+  category?: string; action?: ReactNode; children?: ReactNode;
 }) {
-  return <article data-notification-kind={kind} data-notification-id={id} data-notification-read={read} className={`inbox-row ${warning ? "warning" : ""}`}>
-    <button type="button" onClick={onOpen} aria-expanded={expanded} className="inbox-row-toggle">
-      <span className="inbox-row-icon" aria-hidden="true">{icon}</span>
-      <span className="inbox-row-content">
-        <span className="inbox-row-heading"><strong>{title}</strong>{!read && <span className="inbox-unread-dot" role="img" aria-label={t("unread")}/>}</span>
-        <span className={`inbox-message ${expanded ? "expanded" : ""}`}>{moneyWording(message)}</span>
-        <span className="inbox-row-meta"><time dateTime={createdAt}>{formatRelativeTime(createdAt,lang)}</time>{read && <span className="inbox-read"><FaCheckCircle aria-hidden="true"/>{t("notification_read")}</span>}<span className="inbox-details-label">{t(expanded ? "ui_hide_details" : "view_details")}{expanded ? <FaChevronUp aria-hidden="true"/> : <FaChevronDown aria-hidden="true"/>}</span></span>
+  const messageRef = useRef<HTMLSpanElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const expandable = hasDetails || overflowing;
+  const open = expandable && expanded;
+
+  // Measure the text at its actual width, including font/language changes.
+  // An expanded message still compares against the same two-line preview.
+  useLayoutEffect(() => {
+    const node = messageRef.current;
+    if (!node) return;
+    let cancelled = false;
+    const measure = () => {
+      if (cancelled) return;
+      const style = getComputedStyle(node);
+      const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.95;
+      setOverflowing(node.scrollHeight > Math.ceil(lineHeight * 2) + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    if (node.parentElement) observer.observe(node.parentElement);
+    void document.fonts.ready.then(measure);
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
+    };
+  }, [message, expandable, open]);
+
+  const content = <>
+    <span className="inbox-row-icon" aria-hidden="true">{icon}</span>
+    <span className="inbox-row-content">
+      <span className="inbox-row-heading"><strong>{title}</strong>{!read && <span className="inbox-unread-dot" role="img" aria-label={t("unread")}/>}</span>
+      <span ref={messageRef} className={`inbox-message ${open ? "expanded" : ""}`}>{moneyWording(message)}</span>
+      <span className="inbox-row-meta">
+        <time dateTime={createdAt}>{formatRelativeTime(createdAt,lang)}</time>
+        {read && <span className="inbox-read"><FaCheckCircle aria-hidden="true"/>{t("notification_read")}</span>}
+        {expandable && <span className="inbox-details-label">{t(open ? "notification_read_less" : hasDetails ? "view_details" : "notification_read_more")}{open ? <FaChevronUp aria-hidden="true"/> : <FaChevronDown aria-hidden="true"/>}</span>}
       </span>
-    </button>
-    {expanded && <div className="inbox-row-expanded">{children}{!read && <div className="inbox-row-actions"><button type="button" disabled={busy} onClick={()=>onMarkSeen(id)}>{t(busy ? "notification_saving" : "mark_read")}</button></div>}</div>}
+    </span>
+  </>;
+
+  return <article data-notification-kind={kind} data-notification-id={id} data-notification-read={read} data-notification-expandable={expandable} data-notification-category={category} className={`inbox-row ${warning ? "warning" : ""}`}>
+    {expandable
+      ? <button type="button" onClick={onOpen} aria-expanded={open} className="inbox-row-toggle">{content}</button>
+      : <div className="inbox-row-toggle">{content}</div>}
+    {((open && hasDetails) || action || (!read && (open || !expandable))) && <div className="inbox-row-expanded">
+      {open && hasDetails && children}
+      {(action || !read) && <div className="inbox-row-actions">{action}{!read && <button type="button" disabled={busy} onClick={()=>onMarkSeen(id)}>{t(busy ? "notification_saving" : "mark_read")}</button>}</div>}
+    </div>}
   </article>;
 }
 
 const PrivateNotifCard = ({item,t,lang,onMarkSeen,busy,onOpen,expanded,game}: {item:PrivateNotification;t:(key:string)=>string;lang:Language;onMarkSeen:(id:number)=>void;busy:boolean;onOpen:()=>void;expanded:boolean;game:ReturnType<typeof useGame>}) => {
   const type=item.type||"default";
+  const paymentRows = type === "recharge" ? [...game.rechargeHistory,...game.pendingRecharges]
+    : type === "commission_withdraw" ? [...game.commissionWithdrawHistory,...game.pendingCommissionWithdrawals]
+    : type === "withdraw" ? [...game.withdrawHistory,...game.pendingWithdrawals] : [];
+  const hasPaymentDetails = paymentRows.length > 0;
   const titles: Record<Language,Record<string,string>> = {
     ch: {commission_withdraw:translate("commission_withdraw","ch"),withdraw:"提现更新",recharge:"充值更新",bet:"投注更新",bonus:"奖励通知",win:"中奖结果",reminder:"提现条件提醒"},
     my: {commission_withdraw:"မိတ်ဆက်ခ ထုတ်ယူမှု",withdraw:"ငွေထုတ်အခြေအနေ",recharge:"ငွေသွင်းအခြေအနေ",bet:"လောင်းကြေးအခြေအနေ",bonus:"ဆုကြေးအကြောင်းကြားချက်",win:"ဆုပေါက်ရလဒ်",reminder:"ငွေထုတ်သတ်မှတ်ချက်"},
   };
-  return <NoticeRow kind="private" id={item.id} title={titles[lang][type]||t("notification")} message={lang==="ch"?item.message:(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="reminder"}>
-    {["recharge","withdraw","commission_withdraw"].includes(type)&&<PaymentActivity game={game} kind={type} t={t}/>}
-    {type==="reminder"&&<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>}
+  return <NoticeRow kind="private" id={item.id} title={titles[lang][type]||t("notification")} message={lang==="ch"?item.message:(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="reminder"} category={type} hasDetails={hasPaymentDetails} action={type==="reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}>
+    {hasPaymentDetails&&<PaymentActivity game={game} kind={type} t={t}/>}
   </NoticeRow>;
 };
 
@@ -96,9 +141,7 @@ const BonusCard = ({bonus,isClaiming,onClaim,t,lang}: {bonus:Bonus;isClaiming:bo
 
 const SysNotifCard = ({item,onMarkSeen,t,lang,busy,expanded,onOpen}: {item:SystemNotification;onMarkSeen:(id:number)=>void;t:(key:string)=>string;lang:Language;busy:boolean;expanded:boolean;onOpen:()=>void}) => {
   const type=item.notification_type||"info";
-  return <NoticeRow kind="system" id={item.id} title={item.title} message={item.message} icon={systemIcons[type]||<FaInfoCircle/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="warning"||type==="reminder"}>
-    {type==="reminder"&&<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>}
-  </NoticeRow>;
+  return <NoticeRow kind="system" id={item.id} title={item.title} message={item.message} icon={systemIcons[type]||<FaInfoCircle/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="warning"||type==="reminder"} category={type} action={type==="reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}/>;
 };
 
 const PaymentActivity=({game,kind,t}:{game:ReturnType<typeof useGame>;kind:string;t:(key:string)=>string})=>{
