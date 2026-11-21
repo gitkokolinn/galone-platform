@@ -1,5 +1,5 @@
 import { translate } from "../i18n";
-import { FaRegMoon } from "react-icons/fa";
+import { FaMoon, FaRegClock } from "react-icons/fa";
 type Translate = (key: string) => string;
 export const EndedScreen = ({
   t,
@@ -13,6 +13,7 @@ export const EndedScreen = ({
   <section
     data-live-region
     data-game-ended
+    data-game-ended-theme="night"
     role="status"
     className="game-live-region game-ended shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-y-auto relative isolate"
   >
@@ -22,14 +23,14 @@ export const EndedScreen = ({
       )}
       <div className="game-ended-heading">
         <span className="game-ended-icon" aria-hidden="true">
-          <FaRegMoon />
+          <FaMoon />
         </span>
         <h2>{t("today_betting_closed")}</h2>
       </div>
       <p>{t("betting_ended_rest")}</p>
       <div className="game-ended-hours">
         <span>{t("game_ended_hours")}</span>
-        <strong>12:00 – 00:00</strong>
+        <strong><FaRegClock aria-hidden="true" />12:00 – 00:00</strong>
       </div>
       <p className="game-ended-thanks">{t("good_luck_tomorrow")}</p>
     </div>
