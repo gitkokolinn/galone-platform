@@ -184,9 +184,8 @@ async function afterDepositCompleted(fastify, r) {
   fastify.broadcastToUser(userId, { type: 'recharge_approved', data: { id, amount, status: 'completed' } })
   fastify.broadcastToUser(userId, { type: 'vip_update', data: { level: r.vip.level, lifetime_deposit: r.vip.lifetime_deposit } })
 
-  await notifyUser(fastify, userId, 'notif_deposit_completed', { amount: amount.toLocaleString('en-US') }, { type: 'recharge', push: true, data: { request_id: id } })
+  await notifyUser(fastify, userId, r.bonus.granted?'notif_deposit_completed_with_bonus':'notif_deposit_completed', { amount: amount.toLocaleString('en-US'), bonus: Number(r.bonus.amount||0).toLocaleString('en-US') }, { type: 'recharge', push: true, data: { request_id: id } })
   if (r.bonus.granted) {
-    await notifyUser(fastify, userId, 'notif_daily_bonus', { amount: r.bonus.amount.toLocaleString('en-US') }, { type: 'bonus', push: false })
     fastify.broadcastToUser(userId, { type: 'bonus_update', data: { auto_credited: true, amount: r.bonus.amount } })
   }
   if (r.vip.upgraded) {

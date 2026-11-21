@@ -1,3 +1,4 @@
+import SubmissionNotice from '../components/submissionNotice';
 import { readableError, useLanguage, translate } from '../i18n';
 import { useState, useEffect, useRef, useId } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
@@ -83,6 +84,7 @@ const ChangePasswordPage = () => {
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col">
+      {error&&<SubmissionNotice type="error" title={t('wallet_details_needed')} message={error} closeLabel={t('notice_close')} onClose={()=>setError(null)}/>}
       <div className="sticky top-0 z-20 flex items-center gap-3 py-4 px-4 sm:px-6 border-b border-[var(--gold)]/40 bg-[#0a0a0a]/90 backdrop-blur-md">
         <button
           type="button" aria-label={t("back")} onClick={() => navigate(-1)}
@@ -147,11 +149,7 @@ const ChangePasswordPage = () => {
               placeholder={t("cp_confirm_placeholder")}
             />
 
-            {error && (
-              <div role="alert" className="rounded-lg bg-red-500/10 border border-red-500/30 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
+
 
             {success && (
               <div role="status" className="rounded-lg bg-[var(--casino-green)]/10 border border-[var(--casino-green)]/30 px-4 py-3 text-sm text-[var(--casino-green)] flex items-center gap-2">

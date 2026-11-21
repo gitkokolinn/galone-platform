@@ -1,3 +1,4 @@
+import {sendWithdrawReminderOnce} from '../../services/withdrawReminder.js'
 'use strict'
 // controllers/broadcast/drawing.js — ESM
 
@@ -7,7 +8,7 @@ import {
   getDrawWait, setDrawWait, clearWaitState, nowSec, elapsedSince
 } from   '../../plugins/broadcast-helpers.js'
 import { getBettingState} from "../../plugins/helpers.js"
-import { getTranslation, tBoth } from "../../plugins/translations.js"
+import { tBoth } from "../../plugins/translations.js"
 
 
 // POST /drawing-update
@@ -192,31 +193,9 @@ async function sendPersonalizedResults(fastify, drawingId, drawResults, connecte
       const currentBalance = Number(user.balance) || 0
       const verifiedRechargeAmount = Number(user.verified_recharge_amount) || 0
 
-      // won but still below the recharge-verification threshold → nudge them
-      if (hasWon && currentBalance >= 10000 && verifiedRechargeAmount < 10000) {
-        // system_notifications has a single text column -> stored in the user's language;
-        // notifications has both columns -> stored in both
-        const userLang = user.language === 'my' ? 'my' : 'ch'
-        const notificationTitle = getTranslation(userLang, 'notif_withdraw_restriction_title')
-        const notificationMessage = getTranslation(userLang, 'notif_withdraw_restriction')
-        const restrictionTexts = tBoth('notif_withdraw_restriction')
-
-        const [sysResult] = await conn.query(`
-          INSERT INTO system_notifications (user_id, title, message, notification_type, created_at, is_seen)
-          VALUES (?, ?, ?, 'warning', NOW(), 0)
-        `, [String(user.user_id), notificationTitle, notificationMessage])
-        const notifId = sysResult.insertId
-
-        await conn.query(`
-          INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
-          VALUES (?, 'system', ?, ?, NOW(), 0)
-        `, [String(user.user_id), restrictionTexts.ch, restrictionTexts.my])
-
-        fastify.broadcastToUser(String(user.user_id), {
-          type: 'system_notification', id: notifId, title: notificationTitle,
-          message: notificationMessage, notification_type: 'warning', timestamp: new Date().toISOString()
-        })
-      }
+      // The eligibility screen explains all current rules; send this actionable
+      // deposit reminder once, using the same qualifying-deposit rule as the gate.
+      if(hasWon&&currentBalance>=10000)await sendWithdrawReminderOnce(fastify,conn,user).catch(error=>fastify.log.error(error,'withdraw reminder failed'));
 
       usersData.push({
         user_id: user.user_id, username: user.username, balance: currentBalance,

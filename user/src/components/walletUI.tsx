@@ -107,18 +107,21 @@ export function WalletRecipient({
   copyLabel,
   onCopy,
   title,
+  nameLabel,
 }: {
   name: string;
   phone: string;
   copyLabel: string;
   onCopy: () => void;
   title: string;
+  nameLabel: string;
 }) {
   return (
     <section data-wallet-recipient className="wallet-recipient">
       <div className="wallet-card-heading">{title}</div>
       <div className="wallet-recipient-row">
         <div>
+          <span className="wallet-recipient-name-label">{nameLabel}</span>
           <strong>{name}</strong>
           <span dir="ltr">{phone}</span>
         </div>

@@ -190,6 +190,7 @@ export interface WithdrawRequest {
 }
 
 export interface WithdrawResponse {
+  held_amount?: number;
   status: string;
   message: string;
   withdraw_id: number;

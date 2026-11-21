@@ -37,7 +37,10 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       : {}),
   });
   try {
-    for (const language of ["my", "ch"]) {
+    for (const language of ["my", "ch"].filter(
+      (lang) =>
+        !process.env.WALLET_LANGUAGE || process.env.WALLET_LANGUAGE === lang,
+    )) {
       const t = require("../user/src/locales/" + language + ".json"),
         errors = [],
         unexpected = [],
@@ -47,16 +50,18 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         expired = false,
         eligibilityFailed = false,
         blocked = false,
+        postFailure = "",
         deposit = [],
         withdraw = [],
         commission = [];
-      const balance = 120000,
+      let balance = 120000,
         commissionBalance = 25000;
       const c = await browser.newContext({
         locale: "my-MM",
         timezoneId: "America/Los_Angeles",
         viewport: { width: 390, height: 844 },
         serviceWorkers: "block",
+        ignoreHTTPSErrors: !local,
       });
       await c.addInitScript(
         ({ origin, language, token }) => {
@@ -125,6 +130,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
                   met: !blocked,
                 },
                 hasUnsettledBet: blocked,
+                minRechargeHistoryMet: !blocked,
                 paymentOpen: !closed,
                 withdrawableAmount: balance,
                 heldAmount: 5000,
@@ -162,6 +168,20 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           ].includes(p)
         ) {
           const body = req.postDataJSON();
+          if (postFailure) {
+            const failure = postFailure;
+            postFailure = "";
+            if (failure === "offline") return route.abort("failed");
+            return json(
+              {
+                detail:
+                  language === "my"
+                    ? "ငွေလွှဲအချက်အလက်ကို ပြန်စစ်ပေးပါ။"
+                    : "请核对转账信息。",
+              },
+              409,
+            );
+          }
           writes.push({ path: p, body });
           const row = {
             id: 700 + writes.length,
@@ -180,6 +200,11 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           return json({
             recharge_id: row.id,
             withdraw_id: row.id,
+            new_commission_balance:
+              p === "/api/withdraw/commission"
+                ? Math.max(0, commissionBalance - Number(body.amount))
+                : commissionBalance,
+            held_amount: p === "/api/withdraw" ? row.amount : undefined,
             success: true,
           });
         }
@@ -286,7 +311,13 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await p.setViewportSize({ width: 390, height: 844 });
       }
       async function fillDeposit() {
-        await p.locator("#recharge-accountHolderName").fill("Fixture Sender");
+        await p
+          .locator("#recharge-accountHolderName")
+          .fill(
+            language === "my"
+              ? "မောင်သက်ပိုင် အကောင့်ပိုင်ရှင်အမည်ရှည် စမ်းသပ်ခြင်း"
+              : "用于测试完整显示的收款人姓名",
+          );
         await p.locator("#recharge-phoneNumber").fill("၀၉၁၂၃၄၅၆၇၈၉");
         assert.equal(
           await p.locator("#recharge-phoneNumber").inputValue(),
@@ -312,6 +343,13 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       }
       await p.goto(base + "/recharge");
       await p.getByText("09900000001", { exact: true }).waitFor();
+      assert.equal(
+        await p.locator(".wallet-recipient-name-label").innerText(),
+        t.wallet_receiver_name,
+      );
+      assert(
+        await p.getByText("Receiver Full Name", { exact: true }).isVisible(),
+      );
       await geometry("deposit");
       await p.getByRole("button", { name: t.copy, exact: true }).click();
       assert.equal(await p.evaluate(() => window.__copied), "09900000001");
@@ -319,6 +357,13 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await p.getByText("09900000002", { exact: true }).waitFor();
       await submit().click();
       await p.locator("#recharge-accountHolderName-error").waitFor();
+      const reminder = await p
+        .locator("[data-submission-notice]")
+        .boundingBox();
+      assert(
+        reminder.y >= 0 && reminder.y + reminder.height < 400,
+        "validation reminder is visible near the top",
+      );
       assert.equal(writes.length, 0);
       await fillDeposit();
       await p.setViewportSize({ width: 390, height: 420 });
@@ -343,6 +388,53 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         exact: true,
       });
       await review.waitFor();
+      assert.equal(
+        await p.locator("[data-submission-notice]").count(),
+        0,
+        "old validation or copy feedback is cleared before review",
+      );
+      for (const size of [
+        { width: 320, height: 568 },
+        { width: 390, height: 844 },
+        { width: 768, height: 1024 },
+        { width: 390, height: 320 },
+      ]) {
+        await p.setViewportSize(size);
+        await pause(100);
+        const bounds = await review.boundingBox(),
+          actions = await review.locator("footer").boundingBox();
+        assert(
+          bounds.y >= 0 &&
+            bounds.y + bounds.height <= size.height + 1 &&
+            actions.y + actions.height <= size.height + 1,
+          JSON.stringify({
+            reason: "review and actions fit the visible viewport",
+            size,
+            bounds,
+            actions,
+          }),
+        );
+        for (const field of await review
+          .locator(".payment-details>div")
+          .all()) {
+          const label = await field.locator("dt").boundingBox(),
+            value = await field.locator("dd").boundingBox();
+          assert(
+            value.y >= label.y + label.height - 1,
+            "each value follows its own label",
+          );
+          assert(
+            await field
+              .locator("dd")
+              .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+            "review text is never cut horizontally",
+          );
+        }
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.screenshot({
+        path: `/tmp/galone-payment-review-${language}.png`,
+      });
       assert((await review.innerText()).includes("09900000002"));
       assert.equal(writes.length, 0);
       await review
@@ -374,7 +466,30 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.equal(writes[0].body.transaction_number, "00001");
       assert.equal(writes[0].body.recipient_token, "fixture-wave");
       assert(await submit().isDisabled());
+      const receipt = p.locator("[data-payment-receipt]");
+      await receipt.waitFor();
+      assert((await receipt.innerText()).includes(t.wallet_received_pending));
+      assert((await receipt.innerText()).includes("5,000"));
+      const receiptBox = await receipt.boundingBox();
+      assert(
+        receiptBox.y >= 0 && receiptBox.y + receiptBox.height <= 321,
+        "request acknowledgement stays visible even in a short viewport",
+      );
       await p.setViewportSize({ width: 390, height: 844 });
+      if (language === "my") {
+        await pause(5200);
+        assert(
+          await receipt.isVisible(),
+          "important request acknowledgement does not vanish on a timer",
+        );
+      }
+      await p.screenshot({
+        path: `/tmp/galone-payment-receipt-${language}.png`,
+      });
+      await receipt
+        .locator("footer")
+        .getByRole("button", { name: t.close, exact: true })
+        .click();
       await p.reload();
       await p.locator("#wallet-latest-request").waitFor();
       assert(await submit().isDisabled());
@@ -434,9 +549,42 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.equal(writes[2].body.amount, commissionBalance);
       assert(await submit().isDisabled());
       commission = [];
+      commissionBalance = 3000;
+      const freshInit = p.waitForResponse((response) =>
+        new URL(response.url()).pathname.startsWith("/api/init/"),
+      );
+      await p.goto(base + "/withdraw");
+      await (await freshInit).finished();
+      await pause(80);
+      await p
+        .getByRole("button", { name: t.commission_withdraw, exact: true })
+        .click();
+      await p
+        .locator("[data-wallet-withdraw-state] li")
+        .filter({ hasText: t.wallet_block_commission_min })
+        .waitFor();
+      assert(await submit().isDisabled());
+      commissionBalance = 25000;
+      balance = 3000;
+      await p.goto(base + "/withdraw");
+      await p
+        .locator("[data-wallet-withdraw-state] li")
+        .filter({ hasText: t.wallet_block_balance_min })
+        .waitFor();
+      assert(await submit().isDisabled());
+      balance = 120000;
       blocked = true;
       await p.goto(base + "/withdraw");
       await p.locator("[data-wallet-conditions]").waitFor();
+      await p.locator("[data-wallet-withdraw-state=blocked] ul").waitFor();
+      const reasons = p.locator("[data-wallet-withdraw-state=blocked] li");
+      assert.equal(await reasons.count(), 3);
+      for (const reason of await reasons.all())
+        assert(await reason.isVisible());
+      assert((await reasons.allInnerTexts()).join(" ").includes("5,000"));
+      await p.screenshot({
+        path: `/tmp/galone-withdraw-blockers-${language}.png`,
+      });
       assert(await submit().isDisabled());
       await p.locator("[data-wallet-conditions] summary").click();
       assert(
@@ -463,6 +611,44 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         .click();
       await p.getByText("09900000001", { exact: true }).waitFor();
       assert(!(await submit().isDisabled()));
+      for (const failure of ["server", "offline"]) {
+        await fillDeposit();
+        postFailure = failure;
+        await submit().click();
+        await review.waitFor();
+        await review
+          .getByRole("button", { name: t.wallet_send_request, exact: true })
+          .click();
+        const failed = p.locator("[data-payment-receipt]");
+        await failed.waitFor();
+        assert(
+          (await failed.innerText()).includes(
+            t[
+              failure === "offline"
+                ? "wallet_unsure_title"
+                : "wallet_submit_error_title"
+            ],
+          ),
+        );
+        const box = await failed.boundingBox();
+        assert(box.y >= 0 && box.y + box.height <= 845);
+        if (failure === "offline")
+          assert(
+            (await failed.innerText()).includes(t.wallet_uncertain_submit),
+          );
+        await failed
+          .locator("footer")
+          .getByRole("button", {
+            name:
+              failure === "offline"
+                ? t.wallet_view_request
+                : t.wallet_edit_details,
+            exact: true,
+          })
+          .click();
+        await failed.waitFor({ state: "hidden" });
+        assert.equal(await p.locator("#recharge-amount").inputValue(), "5000");
+      }
       expired = true;
       await p.evaluate(() => sessionStorage.clear());
       await p.reload();
@@ -482,10 +668,72 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await p.goto(base + "/withdraw");
       await p.locator("[data-payment-closed-notice]").waitFor();
       assert(await submit().isDisabled());
+      await p.route("**/api/drawing/current", (route) =>
+        route.fulfill({
+          json: {
+            id: 99999901,
+            game_paused: false,
+            status: "closed",
+            operation: "break",
+            resultOne: "none",
+            resultTwo: "none",
+            resultThree: "none",
+            betting_state: {
+              type: "closed_for_today",
+              can_bet: false,
+              results: [],
+            },
+          },
+        }),
+      );
+      await p.goto(base + "/");
+      await p.locator("[data-game-ended]").waitFor();
+      assert.equal(
+        await p
+          .getByRole("heading", { name: t.today_betting_closed, exact: true })
+          .count(),
+        1,
+      );
+      assert.equal(
+        await p
+          .locator("[data-game-ended]")
+          .getByText(t.good_luck_tomorrow, { exact: true })
+          .count(),
+        1,
+      );
+      assert.equal(
+        await p
+          .locator("[data-game-ended]")
+          .getByText(t.dont_miss_tomorrow, { exact: true })
+          .count(),
+        0,
+      );
+      for (const width of [320, 390, 768, 1440]) {
+        await p.setViewportSize({ width, height: 844 });
+        assert(
+          await p.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+          ),
+        );
+        assert(
+          await p
+            .locator(".game-ended-card")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        );
+        if (width === 1440) {
+          const region = await p.locator("[data-game-ended]").boundingBox();
+          assert(
+            Math.abs(region.width - width * 0.45) < 2,
+            "closed-day Live region retains the desktop column width",
+          );
+        }
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.screenshot({ path: `/tmp/galone-game-ended-${language}.png` });
       assert.deepEqual(unexpected, []);
       assert.deepEqual(errors, []);
       console.log(
-        `PASS ${language}: 24 responsive wallet layouts; English digits in Myanmar browser locale; native/fullwidth input, last-five transaction zeroes, method/recipient switch, copy, validation, review/edit, single confirmation, pending/reload, rejection history, commission full amount, eligibility/error, recipient retry/expiry and closed-service guards. All payment mutations mocked.`,
+        `PASS ${language}: 24 responsive wallet layouts; English digits in Myanmar browser locale; native/fullwidth input, last-five transaction zeroes, method/recipient switch, copy, validation, review/edit, single confirmation, pending/reload, rejection history, commission full amount, eligibility/error, recipient retry/expiry and closed-service guards, clear blocker list, visible validation, grouped review, persistent central receipt, submission failure/uncertainty, recipient name and concise end-of-day screen. All payment mutations mocked.`,
       );
       await c.unrouteAll({ behavior: "wait" });
       await c.close();
