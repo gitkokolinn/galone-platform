@@ -1929,9 +1929,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
   const isRefund = results.some((r) => r === "refund");
 
-  const outcomeColor = isRefund ? "#fbbf24" : "#f87171";
-  const outcomeBg = isRefund ? "#1c1008" : "#1a0505";
-  const outcomeBorder = isRefund ? "#92400e" : "#7f1d1d";
+  const outcomeColor = "#d4af37";
+  const outcomeBg = "#17160e";
+  const outcomeBorder = "#756335";
 
 
   const getStatusDisplay = () => {

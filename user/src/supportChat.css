@@ -16,3 +16,36 @@ body[data-support-keyboard=true] .legacy-shell>div>header,body[data-support-keyb
 body[data-support-keyboard=true] .support-compose-row>.support-keyboard-dismiss{display:grid}
 
 .support-attachment{min-width:0;margin-top:8px;white-space:normal}.support-attachment-image{display:block;max-width:100%;max-height:280px;border-radius:10px;object-fit:contain;background:#0002}.support-attachment-loading{display:flex;align-items:center;justify-content:center;gap:8px;min-height:100px;font-size:12px;color:#ddd1aa}.support-attachment-info{display:flex;align-items:center;gap:8px;margin-top:8px}.support-attachment-info>span{min-width:0;flex:1}.support-attachment-info strong{display:block;font-size:12px;overflow-wrap:anywhere;line-height:1.7}.support-attachment-info small{font-size:10px;opacity:.75}.support-attachment-info button,.support-file-retry{display:inline-flex;min-height:44px;align-items:center;justify-content:center;gap:6px;border:1px solid #d4af3740;border-radius:9px;padding:6px 9px;font-size:11px;color:#f4df9a;background:#0002}.support-attachment-info button:disabled{opacity:.5}.support-selected-file{display:flex;align-items:center;gap:8px;padding:5px 10px;margin-bottom:8px;background:#d4af3712;border:1px solid #d4af3730;border-radius:9px;font-size:12px}.support-selected-file span{min-width:0;flex:1;overflow-wrap:anywhere}.support-selected-file button{min-width:44px;min-height:44px;display:grid;place-items:center}.support-file-help{font-size:10px;line-height:1.7;color:#bcb296;margin-top:5px}.user-support-shell[data-compact=true] .support-file-help{display:none}
+
+/* Keep the conversation and composer prominent; secondary help opens on demand. */
+.user-support-shell{background:radial-gradient(ellipse at top,#242016 0%,#0c0e0c 70%);padding:16px}
+.user-support-chat{max-width:820px;border-color:#c4a34b30;border-radius:20px;box-shadow:0 12px 40px #0004;background:#101410}
+.support-chat-header{position:relative;padding:12px 16px;gap:10px;background:#191e15}
+.support-chat-header h1{font-size:15px;line-height:1.6}
+.support-chat-header p{font-size:11px;line-height:1.6;margin-top:2px}
+.support-avatar{width:36px;height:36px;border-radius:50%;font-size:18px;flex-shrink:0}
+.support-chat-info{margin-left:auto;flex-shrink:0}
+.support-chat-info summary{display:grid;place-items:center;list-style:none;width:40px;height:40px;border-radius:50%;color:#d4bc79;background:#d4af3709;cursor:pointer}
+.support-chat-info summary::-webkit-details-marker{display:none}
+.support-chat-info[open] summary{background:#d4af3720}
+.support-chat-info>div{position:absolute;z-index:30;right:12px;top:calc(100% - 6px);width:min(300px,calc(100% - 24px));padding:14px;border:1px solid #d4af3740;border-radius:14px;background:#202318;box-shadow:0 8px 24px #0007}
+.support-chat-info h2{font-size:12px;font-weight:700;color:#e7cf8b}
+.support-chat-info p{font-size:11px;line-height:1.8;color:#ded9c6;margin-top:8px;overflow-wrap:anywhere}
+.support-message-scroll{padding:12px 16px;background:linear-gradient(150deg,#111710,#101210)}
+.support-message{font-size:14px;line-height:1.8;padding:10px 13px;margin-bottom:8px}
+.support-message.mine{background:#21482f;border:1px solid #79aa5e20}
+.support-message.theirs{background:#25291f;border-color:#d4af3715}
+.support-author{font-size:10px;margin-bottom:3px;color:#d6be7f}
+.support-message-meta{font-size:10px;margin-top:5px}
+.support-welcome{padding:30px 16px}
+.support-welcome>svg{font-size:26px;margin-bottom:12px}
+.support-welcome h2{font-size:15px}
+.support-welcome p{font-size:12px;line-height:1.8;max-width:290px}
+.support-composer{padding:10px 12px max(10px,env(safe-area-inset-bottom));background:#191e15}
+.support-compose-row{gap:8px;align-items:flex-end}
+.support-compose-row textarea{border-color:#b99a4135;background:#0e130e;border-radius:14px;padding:10px 12px;min-height:46px;line-height:1.6}
+.support-compose-row>button{width:44px;height:46px;border-radius:13px;font-size:16px}
+.support-compose-row>button:first-child{width:36px;background:transparent;border-color:transparent;color:#d5bf81}
+.support-composer-meta{margin-top:6px;font-size:10px}
+.support-resolved{margin-left:0;max-width:90px}
+@media(max-width:600px){.user-support-shell{padding:0}.user-support-chat{border-radius:0}.support-chat-header{padding:10px 12px}.support-message-scroll{padding:10px 12px}}

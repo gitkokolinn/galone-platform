@@ -119,3 +119,12 @@ body:has([data-notification-drawer]) .notice-stack{display:none}
 .live-toolbar [data-live-caption]>div{gap:4px}
 .live-toolbar [data-live-caption] [role=status]{font-size:10px!important;line-height:18px;overflow:hidden}
 .live-toolbar [data-draw-wait-time]{font-size:10px!important;line-height:18px}
+
+/* Full names take priority over a forced single line. Ordinary entries stay compact. */
+.live-activity [data-feed-entry] .activity-line{display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:15px}
+[data-activity-actor]{display:inline-block;max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;vertical-align:top}
+[data-activity-detail]{display:inline-block;max-width:100%;white-space:nowrap;vertical-align:top}
+.activity-entry{line-height:15px}
+
+[data-activity-detail]{white-space:normal;overflow-wrap:anywhere}
+[data-activity-money]{display:inline-block;white-space:nowrap}
