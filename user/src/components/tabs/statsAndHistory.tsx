@@ -885,7 +885,7 @@ const DrawingHistory = () => {
                 return (
                   <div
                     key={g.id}
-                    data-history-row className="group grid h-20 grid-cols-[44px_minmax(0,1fr)_56px] items-center gap-2 px-3 transition-colors hover:bg-white/[0.03]"
+                    data-history-row className="history-row group grid min-h-20 items-center gap-1.5 overflow-hidden px-2 py-2 transition-colors hover:bg-white/[0.03]"
                   >
                     <div className="min-w-0">
                       <span className="block text-[0.5rem] uppercase text-white/30 font-bold">{t("round")}</span>
@@ -903,6 +903,7 @@ const DrawingHistory = () => {
                         return (
                           <div
                             key={idx}
+                            data-history-animal
                             className="group-hover:scale-110 transition-transform relative h-9 w-9 rounded-lg bg-zinc-900 ring-1 ring-white/10 overflow-hidden shadow-2xl"
                           >
                             <img loading="lazy" decoding="async"
@@ -916,7 +917,7 @@ const DrawingHistory = () => {
                       })}
                     </div>
 
-                    <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
+                    <div data-history-summary className="flex min-w-0 flex-col items-end gap-0.5 text-right">
                       <div className="text-[0.55rem] text-white/30 font-medium">
                         {formatTime(g.timestamp)}
                       </div>
@@ -925,7 +926,8 @@ const DrawingHistory = () => {
                         <div className={`text-[0.55rem] font-medium ${
                           netAmount >= 0 ? 'text-green-400' : 'text-red-400'
                         }`}>
-                          {netAmount >= 0 ? `${t("profit")} ` : `${t("loss")} `}{netAmount.toLocaleString()} {translate("currency_short")}
+                          <span data-history-profit-label className="block">{t(netAmount >= 0?'profit':'loss')}</span>
+                          <span data-history-money className="flex max-w-full flex-wrap justify-end gap-x-1 font-mono leading-4"><bdi className="min-w-0 break-all">{netAmount.toLocaleString()}</bdi><span className="whitespace-nowrap">{translate("currency_short")}</span></span>
                         </div>
                       )}
                       

@@ -39,9 +39,9 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 @media(min-width:1024px){.game-live-region{height:100%;min-height:280px}}
 
 /* Status spans the whole Live region, independently of the activity panel. */
-.live-toolbar{display:flex;gap:4px;height:44px;padding-block:0}
-.activity-switch{white-space:nowrap;min-width:54px;line-height:16px}
-.live-toolbar-copy{flex:1 1 0;min-width:0}
+.live-toolbar{display:flex;gap:4px;height:36px;padding-block:0}
+.activity-switch{min-width:32px}
+.live-toolbar-copy{flex:1 1 0;min-width:0;flex-direction:row}
 .live-toolbar [data-live-status]{white-space:nowrap}
 .live-toolbar>a{width:32px}
 .live-toolbar svg{flex-shrink:0}
@@ -51,8 +51,10 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 [data-live-body][data-activity-open=true]>[data-live-video-column]{flex:0 0 50%;max-width:60%}
 .live-activity[aria-hidden=false]{flex:1 1 0;max-width:none}
 .live-activity [data-feed-scroll]{overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none}
-.live-activity [data-feed-entry] p{white-space:normal;overflow-wrap:anywhere}
-.activity-entry{font-size:10px;line-height:1.7;animation:activity-arrive .18s ease-out both}
+.live-activity [data-feed-entry] p{display:flex;align-items:center;gap:2px;white-space:nowrap;overflow:hidden;overflow-wrap:normal;line-height:16px}
+[data-activity-actor]{flex:0 1 auto}
+[data-activity-detail]{white-space:nowrap;flex-shrink:0}
+.activity-entry{font-size:9px;line-height:16px;animation:activity-arrive .18s ease-out both}
 .user-live-video-surface{margin-left:0;width:100%}
 [data-live-body][data-activity-open=true]{--live-rail-space:64px}
 [data-live-player-container]{padding-left:var(--live-rail-space,0px)}
@@ -100,3 +102,20 @@ body:has([data-notification-drawer]) .notice-stack{display:none}
 /* Keep outcome and amounts above the fold, even in the shortest Live panel. */
 .game-live-region [data-result-animals] img{max-width:48px}
 @container (max-height:220px){.game-live-region [data-result-animals] img{max-width:32px}}
+
+.amount-feedback-floating{pointer-events:auto;max-height:60px;overflow-y:auto;overscroll-behavior:contain;filter:drop-shadow(0 4px 10px rgb(0 0 0 / .5))}
+.amount-feedback-floating .selection-pill{max-height:none;border-radius:12px;padding:8px 12px;font-size:11px;line-height:18px;background:rgb(54 17 23 / .96);border-color:rgb(252 165 165 / .45)}
+.history-row{grid-template-columns:64px minmax(0,1fr) clamp(92px,27vw,132px)}
+[data-history-summary]{max-width:100%;overflow-wrap:anywhere}
+[data-history-summary]>div{max-width:100%}
+[data-history-money]{font-size:9px}
+
+.history-row>div:first-child{min-width:0;overflow:hidden}
+.history-row>div:first-child span:last-child{font-size:10px;overflow-wrap:anywhere}
+[data-history-animal]{aspect-ratio:1;flex:1 1 0;height:auto;max-width:36px;min-width:0}
+
+.live-toolbar [data-live-round],.live-toolbar [data-live-status]{font-size:10px}
+.live-toolbar [data-live-countdown]{font-size:11px}
+.live-toolbar [data-live-caption]>div{gap:4px}
+.live-toolbar [data-live-caption] [role=status]{font-size:10px!important;line-height:18px;overflow:hidden}
+.live-toolbar [data-draw-wait-time]{font-size:10px!important;line-height:18px}
