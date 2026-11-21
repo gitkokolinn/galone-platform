@@ -1,5 +1,6 @@
 import useLiveSafety from "../utils/useLiveSafety";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {createPortal} from 'react-dom';
 import type { RefObject } from "react";
 import { FaPlay, FaRedo, FaPauseCircle, FaWifi, FaExclamationTriangle } from "react-icons/fa";
 import { translate, useLanguage } from "../i18n";
@@ -13,6 +14,7 @@ type Phase =
   | "ended"
   | "error";
 type Props = {
+  coverHostRef?: RefObject<HTMLDivElement | null>;
   reloadToken?: number;
   iframeRef: RefObject<HTMLIFrameElement | null>;
   src: string;
@@ -27,7 +29,10 @@ export default function LivePlayer({
   onFrameLoad,
   reloadToken = 0,
   onPlayingChange,
+  coverHostRef,
 }: Props) {
+  const [coverHost,setCoverHost] = useState<HTMLDivElement|null>(null);
+  useLayoutEffect(()=>{setCoverHost(coverHostRef?.current||null);},[coverHostRef]);
   const [language] = useLanguage(),
     t = (key: string) => translate(key, language),
     id = "galone-player-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -179,12 +184,12 @@ export default function LivePlayer({
   const waiting = phase === "connecting" || phase === "buffering",
     watchId = embedSrc.split("/embed/")[1]?.split("?")[0] || "",
     watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(watchId)}`;
-  if (safety.reason)
-    return (
+  if (safety.reason) {
+    const stopped = (
       <div
         data-live-auto-stopped={safety.reason}
         role="status"
-        className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#09090b] px-5 text-center text-white"
+        className="live-player-cover absolute inset-0 z-40 flex h-full w-full flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-5 text-center text-white"
       >
         <span aria-hidden="true" className="text-3xl">
           <FaPauseCircle/>
@@ -203,7 +208,23 @@ export default function LivePlayer({
         </div>
       </div>
     );
+    return coverHost?createPortal(stopped,coverHost):stopped;
+  }
+  const cover = (phase !== 'playing' || safety.checking) ? (
+        <div data-player-cover className="live-player-cover absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-4 py-3 text-center text-white">
+          {waiting || safety.checking ? <>
+            <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full border-2 border-[var(--gold)]/20 border-t-[var(--gold)] motion-safe:animate-spin"/>
+            <p role="status" className="text-sm font-semibold leading-relaxed text-[var(--gold)]">{t(safety.checking?'player_live_checking':phase==='buffering'?'player_buffering':'player_connecting')}</p>
+          </> : <>
+            <span aria-hidden="true" className="text-xl text-[var(--gold)]">{phase==='error'?<FaExclamationTriangle/>:<FaWifi/>}</span>
+            <p role="status" className="text-sm leading-relaxed text-white/85">{t(phase==='error'?'player_error':phase==='ended'?'player_ended':'player_tap_help')}</p>
+            {phase!=='ended'&&<button type="button" onClick={phase==='error'?retry:play} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--gold)]/40 px-3 py-2 text-xs font-bold text-[var(--gold)]">{phase==='error'?<FaRedo aria-hidden="true"/>:<FaPlay aria-hidden="true"/>}{t(phase==='error'?'retry':'player_start')}</button>}
+            {watchId&&<a href={watchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-white/75 underline">{t('player_open_youtube')}</a>}
+          </>}
+        </div>
+  ) : null;
   return (
+    <div data-live-player-container className="relative flex h-full w-full items-center justify-center">
     <div
       data-live-player-shell
       data-player-phase={phase}
@@ -224,68 +245,8 @@ export default function LivePlayer({
         allowFullScreen
         onLoad={load}
       />}
-      {(phase !== "playing" || safety.checking) && (
-        <div
-          data-player-cover
-          className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-[#09090b] px-5 py-4 text-center text-white"
-        >
-          {waiting || safety.checking ? (
-            <>
-              <span
-                aria-hidden="true"
-                className="h-8 w-8 rounded-full border-2 border-[var(--gold)]/20 border-t-[var(--gold)] motion-safe:animate-spin"
-              />
-              <p
-                role="status"
-                className="max-w-sm text-sm font-semibold leading-relaxed text-[var(--gold)]"
-              >
-                {t(
-                  safety.checking
-                    ? "player_live_checking"
-                    : phase === "buffering"
-                      ? "player_buffering"
-                      : "player_connecting",
-                )}
-              </p>
-            </>
-          ) : (
-            <>
-              <span aria-hidden="true" className="text-2xl text-[var(--gold)]">{phase==='error'?<FaExclamationTriangle/>:<FaWifi/>}</span>
-              <p role="status" className="max-w-sm text-sm leading-relaxed text-white/85">
-                {t(
-                  phase === "error"
-                    ? "player_error"
-                    : phase === "ended"
-                      ? "player_ended"
-                      : "player_tap_help",
-                )}
-              </p>
-              {phase !== "ended" && (
-                <button
-                  type="button"
-                  onClick={phase === "error" ? retry : play}
-                  className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--gold)]/40 bg-[var(--gold)]/10 px-4 py-2 text-xs font-bold text-[var(--gold)]"
-                >
-                  {phase === "error" ? (
-                    <FaRedo aria-hidden="true" />
-                  ) : (
-                    <FaPlay aria-hidden="true" />
-                  )}
-                  {t(phase === "error" ? "retry" : "player_start")}
-                </button>
-              )}
-              {watchId&&<a
-                href={watchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center text-xs text-white/75 underline"
-              >
-                {t("player_open_youtube")}
-              </a>}
-            </>
-          )}
-        </div>
-      )}
+    </div>
+    {coverHost&&cover?createPortal(cover,coverHost):cover}
     </div>
   );
 }

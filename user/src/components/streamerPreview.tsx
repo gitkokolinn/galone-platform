@@ -1478,14 +1478,14 @@ import { TEST_SERVER_ORIGIN } from "../config";
 
 // export default Streamer;
 import LiveChrome from "./liveChrome";
-import { FaStream, FaChevronRight } from "react-icons/fa";
+import ActivityFeed from "./activityFeed";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useGame } from "../hooks/useGame";
 import { DrawWaitFlag, RefundNotice } from "./drawWait";
 import PlayerNotice from "./livePlayerNotice";
 import { EndedScreen } from "./endedScreen";
-import { injectKeyframes, animalEmojis } from "./streamerShared";
+import { injectKeyframes } from "./streamerShared";
 import type { Transaction } from "./streamerShared";
 import { useDrawWaitView } from "../hooks/useDrawWait";
 import { usePreviewGame } from "../hooks/previewUseGame";
@@ -1682,7 +1682,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const iframeRef             = useRef<HTMLIFrameElement>(null);
   const [playerReloadToken,setPlayerReloadToken]=useState(0);
   const containerRef          = useRef<HTMLDivElement>(null);
-  const scrollRef             = useRef<HTMLDivElement>(null);
+  const playerAreaRef         = useRef<HTMLDivElement>(null);
   const resultsTimerRef       = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1969,7 +1969,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       data-live-region className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={isRegistered?()=>setIsCollapsed(value=>!value):undefined} />
-      <div data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div ref={playerAreaRef} data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
 
         <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
@@ -2084,7 +2084,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
           <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
             {!isStreamPaused && streamUrl && (
 
-              <LivePlayer key={`${streamUrl}:${playerReloadToken}`} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
+              <LivePlayer key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
             )}
   {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}
           </div>
@@ -2117,49 +2117,13 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
         } border-l border-white/5`}
         style={{ background: "#0d0d10" }}
       >
-        <div className="flex min-h-11 shrink-0 items-center justify-between gap-1 border-b border-white/10 px-2 text-white/70">
-          <FaStream aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]"/>
-          <button type="button" aria-label={t("hide")} title={t("hide")} aria-controls="live-activity" aria-expanded="true" onClick={() => setIsCollapsed(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-white/10">
-            <FaChevronRight aria-hidden="true" className="h-3.5 w-3.5"/>
-          </button>
-        </div>
-
-        <div
-          ref={scrollRef}
-          data-feed-scroll className={`min-h-0 flex-1 overflow-auto py-1.5 px-2 space-y-1 transition-opacity duration-400 ${
-            showResults || showCancelled ? "opacity-20" : "opacity-100"
-          }`}
-        >
-          {transactions.map((tx, i) => (
-            <div
-              key={tx.id}
-              data-feed-entry className="min-w-max px-1.5 py-1 rounded"
-              style={{ background: "rgba(255,255,255,0.03)" }}
-            >
-              {tx.type === "notification" ? (
-                <p className="text-[11px] leading-relaxed text-amber-300/90 whitespace-nowrap">
-                  {tx.message}
-                </p>
-              ) : (
-                <p className="text-[11px] leading-relaxed text-white/70 whitespace-nowrap">
-                  <span className="text-white/80 font-medium" title={tx.username}>{tx.username}</span>{" "}
-                  {tx.type === "bet" && <span className="text-blue-400/70">{t("bet")} {animalEmojis[i % animalEmojis.length]}</span>}
-                  {tx.type === "recharge" && <span className="text-green-400/70">{t("recharge")}</span>}
-                  {tx.type === "withdraw" && <span className="text-red-400/70">{t("withdraw")}</span>}
-                  {tx.amount > 0 && (
-                    <span className="text-amber-400/60 font-mono ml-1">{tx.amount.toLocaleString()}</span>
-                  )}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
+        <ActivityFeed entries={transactions} open={!isCollapsed} dimmed={showResults||showCancelled}/>
 
         {showResults && (
           <div
             data-feed-overlay className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 overflow-y-auto px-2 py-2"
             style={{
-              top: "44px", bottom: "0px",
+              top: "0px", bottom: "0px",
               background: `linear-gradient(to bottom, #0d0d10, ${outcomeBg})`,
               borderTop: `1px solid ${outcomeBorder}50`,
               borderBottom: `1px solid ${outcomeBorder}50`,
@@ -2210,7 +2174,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
           <div
             data-feed-overlay className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 overflow-y-auto px-2 py-2"
             style={{
-              top: "44px", bottom: "0px",
+              top: "0px", bottom: "0px",
               background: "linear-gradient(to bottom, #0d0d10, #130f08)",
               borderTop: "1px solid rgba(251,191,36,0.15)",
               borderBottom: "1px solid rgba(251,191,36,0.15)",
@@ -2221,8 +2185,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
           </div>
         )}
 
-        <div className="px-2.5 py-1.5 border-t border-white/5 flex justify-between shrink-0">
-        </div>
+
       </div>
 
 
