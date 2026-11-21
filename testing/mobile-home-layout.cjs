@@ -146,6 +146,10 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    const notice=p.locator('[data-selection-notice]');await notice.waitFor();
    assert.equal(await notice.evaluate(e=>getComputedStyle(e).position),'static');
    assert.equal(await p.locator('#galone-notice-stack [data-selection-notice]').count(),0);
+   if(size.width<1024&&size.height>500){
+    const feedback=await p.locator('[data-selection-slot]').boundingBox(),action=await dock.boundingBox();
+    assert(feedback.y>=0&&feedback.y+feedback.height<=action.y,'selection feedback is fully visible above the action without scrolling');
+   }
    const liveBox=await p.locator('[data-live-region]').boundingBox(),noticeBox=await notice.boundingBox();
    assert(noticeBox.y>=liveBox.y+liveBox.height-1||noticeBox.x>=liveBox.x+liveBox.width-1,'selection never covers Live');
    assert.equal(await p.locator('[data-place-bet]').isEnabled(),true);
