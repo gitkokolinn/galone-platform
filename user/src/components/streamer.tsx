@@ -2339,9 +2339,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
         {showResults && (
           <div
-            className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 px-3 py-4"
+            data-feed-overlay className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 overflow-y-auto px-2 py-2"
             style={{
-              top: "29px", bottom: "26px",
+              top: "44px", bottom: "0px",
               background: `linear-gradient(to bottom, #0d0d10, ${outcomeBg})`,
               borderTop: `1px solid ${outcomeBorder}50`,
               borderBottom: `1px solid ${outcomeBorder}50`,
@@ -2349,11 +2349,11 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
             }}
           >
             {!isRefund && (
-              <div className="flex gap-1.5">
+              <div data-feed-results className="grid w-full grid-cols-3 gap-1">
                 {results.map((animal, i) => (
                   <div
                     key={i}
-                    className="w-8 h-8 rounded-md overflow-hidden"
+                    className="aspect-square w-full min-w-0 rounded-md overflow-hidden"
                     style={{
                       border: `1.5px solid ${outcomeColor}40`,
                       animation: `scaleIn 0.3s ${i * 0.05}s cubic-bezier(0.22,1,0.36,1) both`,
@@ -2405,9 +2405,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
         {showCancelled && !showResults && (
           <div
-            className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 px-3"
+            data-feed-overlay className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 overflow-y-auto px-2 py-2"
             style={{
-              top: "29px", bottom: "26px",
+              top: "44px", bottom: "0px",
               background: "linear-gradient(to bottom, #0d0d10, #130f08)",
               borderTop: "1px solid rgba(251,191,36,0.15)",
               borderBottom: "1px solid rgba(251,191,36,0.15)",
