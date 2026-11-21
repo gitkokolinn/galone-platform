@@ -53,7 +53,7 @@ export function mp4DurationMs(buffer){
  const scale=buffer.readUInt32BE(mvhd.data+(version===1?20:12));
  const ticks=version===1?Number(buffer.readBigUInt64BE(mvhd.data+24)):buffer.readUInt32BE(mvhd.data+16);
  const ms=Math.ceil(ticks/scale*1000);
- if(!scale||!Number.isSafeInteger(ms)||ms<1||ms>MAX_REPLAY_SECONDS*1000)throw replayError('ဗီဒီယိုအရှည်ကို ၅ မိနစ်အတွင်း ပို့ပေးပါ။',400);
+ if(!scale||!Number.isSafeInteger(ms)||ms<1||ms>MAX_REPLAY_SECONDS*1000)throw replayError('ဗီဒီယိုအရှည်ကို 5 မိနစ်အတွင်း ပို့ပေးပါ။',400);
  return ms;
 }
 export function replayDirectory(){return resolve(process.env.TEST_MEDIA_DIR||resolve(process.env.TEST_DATA_ROOT||process.cwd(),'.testing-media','replays'));}

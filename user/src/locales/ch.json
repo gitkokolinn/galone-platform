@@ -1235,5 +1235,9 @@
   "round_even": "本期不盈不亏",
   "round_net_result": "本期净盈亏",
   "round_next_countdown": "{seconds} 秒后返回直播",
-  "round_winning_count": "{count} 笔中奖投注"
+  "round_winning_count": "{count} 笔中奖投注",
+  "wallet_deposit_form": "转账信息",
+  "wallet_payout_form": "收款账户",
+  "wallet_help_label": "操作说明与规则",
+  "wallet_saved_phones": "使用过的手机号"
 }

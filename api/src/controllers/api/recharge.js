@@ -170,17 +170,17 @@ export async function createRechargeRequest(request, reply) {
     `တောင်းဆိုမှုအမှတ်: <b>#${rechargeId}</b>\n` +
     `အသုံးပြုသူ အမှတ်: <b>${user_id}</b>\n` +
     `အသုံးပြုသူအမည်: <b>${esc(user.username)}</b>\n\n` +
-    `📥 <b>ငွေပမာဏ:</b> ${Number(amount).toLocaleString()} Ks\n` +
+    `📥 <b>ငွေပမာဏ:</b> ${Number(amount).toLocaleString('en-US')} Ks\n` +
     `ငွေပေးချေမှုနည်းလမ်း: <b>${methodDisplay}</b>\n` +
     `အကောင့်အမည်: <b>${esc(acc_name)}</b>\n` +
     `ဖုန်းနံပါတ်: <b>${esc(acc_number)}</b>\n` +
     `ငွေလွှဲအမှတ်: <b>${esc(transaction_number)}</b>\n` +
     (recipient?`လက်ခံအကောင့်: <b>${esc(recipient.name)}</b> — <code>${esc(recipient.phone)}</code>\n\n`:'\n') +
-    `လက်ကျန်ငွေ: <b>${balance.toLocaleString()} Ks</b>\n` +
-    `မိတ်ဆက်ခ လက်ကျန်ငွေ: <b>${commissionBalance.toLocaleString()} Ks</b>\n` +
-    `ယနေ့ လောင်းငွေ: <b>${Number(todayBet).toLocaleString()} Ks</b>\n` +
-    `ယနေ့ ငွေသွင်း: <b>${Number(todayDeposit).toLocaleString()} Ks</b>\n` +
-    `ယနေ့ ငွေထုတ်: <b>${Number(todayWithdraw).toLocaleString()} Ks</b>\n\n` +
+    `လက်ကျန်ငွေ: <b>${balance.toLocaleString('en-US')} Ks</b>\n` +
+    `မိတ်ဆက်ခ လက်ကျန်ငွေ: <b>${commissionBalance.toLocaleString('en-US')} Ks</b>\n` +
+    `ယနေ့ လောင်းငွေ: <b>${Number(todayBet).toLocaleString('en-US')} Ks</b>\n` +
+    `ယနေ့ ငွေသွင်း: <b>${Number(todayDeposit).toLocaleString('en-US')} Ks</b>\n` +
+    `ယနေ့ ငွေထုတ်: <b>${Number(todayWithdraw).toLocaleString('en-US')} Ks</b>\n\n` +
     `↩️ Approve: ဒီစာကို Reply ပြီး <code>+${amount}</code>\n` +
     `✏️ ပမာဏပြင်: Reply <code>edit ပမာဏ</code>`
   postRequestMessage(fastify, 'deposit', rechargeId, user_id, baseText).catch(e => fastify.log.error(e, 'post deposit message failed'))

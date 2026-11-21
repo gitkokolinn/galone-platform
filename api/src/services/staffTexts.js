@@ -45,9 +45,9 @@ export const STAFF = {
   // ── Reminders (Tasks 01, 06) ────────────────────────────────────
   reminder: (kind, id, uid, amt, minutes) => {
     const label = kind === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'
-    if (minutes === 3) return `⏰ ${label} #${id} | အကောင့် ${uid} | ${fmtKs(amt)} ကျပ် — ၃ မိနစ် စောင့်နေပါပြီ။ စစ်ဆေးပေးပါ။`
-    if (minutes === 5) return `⚠️ ${label} #${id} | အကောင့် ${uid} | ${fmtKs(amt)} ကျပ် — ၅ မိနစ်ကြာ မပြီးသေးပါ။ အမြန်စစ်ဆေးပေးပါ။`
-    return `🚨 ${label} #${id} | အကောင့် ${uid} | ${fmtKs(amt)} ကျပ် — ၁၀ မိနစ်ကျော်နေပါပြီ။ တာဝန်ရှိသူ စစ်ဆေးပေးပါ။`
+    if (minutes === 3) return `⏰ ${label} #${id} | အကောင့် ${uid} | ${fmtKs(amt)} ကျပ် — 3 မိနစ် စောင့်နေပါပြီ။ စစ်ဆေးပေးပါ။`
+    if (minutes === 5) return `⚠️ ${label} #${id} | အကောင့် ${uid} | ${fmtKs(amt)} ကျပ် — 5 မိနစ်ကြာ မပြီးသေးပါ။ အမြန်စစ်ဆေးပေးပါ။`
+    return `🚨 ${label} #${id} | အကောင့် ${uid} | ${fmtKs(amt)} ကျပ် — 10 မိနစ်ကျော်နေပါပြီ။ တာဝန်ရှိသူ စစ်ဆေးပေးပါ။`
   },
 
   // ── YouTube (Task 18) ───────────────────────────────────────────

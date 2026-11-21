@@ -1,7 +1,7 @@
 export function mmk(n){return Number(n||0).toLocaleString('en-US')+' ကျပ်'}
 export function compactMmk(n){return mmk(n)}
 export function timeAgo(iso){const m=Math.max(0,Math.floor((Date.now()-new Date(iso).getTime())/60000));return m<1?'ယခုလေးတင်':m<60?`${m} မိနစ်အကြာက`:m<1440?`${Math.floor(m/60)} နာရီအကြာက`:`${Math.floor(m/1440)} ရက်အကြာက`}
-const fmt=(iso,options)=>iso?new Intl.DateTimeFormat('my-MM',{timeZone:'Asia/Yangon',...options}).format(new Date(iso)):'—';
+const fmt=(iso,options)=>iso?new Intl.DateTimeFormat('my-MM',{timeZone:'Asia/Yangon',...options,numberingSystem:'latn'}).format(new Date(iso)):'—';
 export const dateShort=iso=>fmt(iso,{year:'numeric',month:'short',day:'numeric'});
 export const dateTime=iso=>fmt(iso,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:false});
 export const mmtTime=dateTime;

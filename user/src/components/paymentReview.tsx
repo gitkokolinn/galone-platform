@@ -9,7 +9,7 @@ export default function PaymentReview({data,busy,t,error,onClose,onConfirm}:{dat
    <h2 className="shrink-0 text-lg font-bold text-[var(--gold)]">{t('wallet_review_title')}</h2>
    <div className="min-h-0 overflow-y-auto py-3">
     <p className="text-sm text-white/70">{t(data.kind==='deposit'?'wallet_review_deposit':data.kind==='commission'?'wallet_review_commission':'wallet_review_withdraw')}</p>
-    <p className="my-3 text-center text-2xl font-bold text-[var(--gold)]">{data.amount.toLocaleString()} {t('currency_short')}</p>
+    <p className="my-3 text-center text-2xl font-bold text-[var(--gold)]">{data.amount.toLocaleString('en-US')} {t('currency_short')}</p>
     <dl className="space-y-2">{rows.map(([label,value])=><div key={label} className="grid grid-cols-[1fr_1.4fr] gap-3 border-b border-white/10 pb-2 text-sm"><dt className="text-white/60">{label}</dt><dd className="break-all text-right font-semibold">{value}</dd></div>)}</dl>
     <p className="mt-3 text-xs leading-relaxed text-amber-200">{t('wallet_check_details')}</p>
     {error&&<p role="alert" className="mt-3 rounded-lg border border-red-400/30 bg-red-400/10 p-3 text-sm leading-relaxed text-red-200">{error}</p>}

@@ -62,7 +62,7 @@ export async function placeOneNumberBet(request, reply) {
     await awardCommission(conn, user_id, amount)
 
     const emoji = getAnimalEmoji(animal)
-    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: emoji, amount: amount.toLocaleString() })
+    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: emoji, amount: amount.toLocaleString('en-US') })
     const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
     afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
@@ -117,7 +117,7 @@ export async function placeTwoNumberBet(request, reply) {
     await awardCommission(conn, user_id, amount)
 
     const e1 = getAnimalEmoji(animal1), e2 = getAnimalEmoji(animal2)
-    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}`, amount: amount.toLocaleString() })
+    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}`, amount: amount.toLocaleString('en-US') })
     const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
     afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
@@ -178,7 +178,7 @@ export async function placeThreeNumberBet(request, reply) {
     await awardCommission(conn, user_id, totalAmount)
 
     const e1 = getAnimalEmoji(animal1), e2 = getAnimalEmoji(animal2), e3 = getAnimalEmoji(animal3)
-    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}${e3}`, amount: totalAmount.toLocaleString() })
+    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}${e3}`, amount: totalAmount.toLocaleString('en-US') })
     const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
     afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
 
@@ -281,7 +281,7 @@ export  async function clearBet(request, reply) {
     await revokeCommission(conn, user_id, refund)
 
     const pub = publicNotificationTexts('pub_cancel_bet', {
-      username, play_id, desc: betDescBoth, type: tBoth(`pub_type_${type}`), amount: Number(refund).toLocaleString()
+      username, play_id, desc: betDescBoth, type: tBoth(`pub_type_${type}`), amount: Number(refund).toLocaleString('en-US')
     })
     const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
     afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
@@ -302,7 +302,7 @@ export  async function clearBet(request, reply) {
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
   await fastify.sendPrivateNotification(
     user_id,
-    tBoth('notif_bet_cancelled', { desc: betDescBoth, amount: Number(refund).toLocaleString() }),
+    tBoth('notif_bet_cancelled', { desc: betDescBoth, amount: Number(refund).toLocaleString('en-US') }),
     { mode: 'info' }
   )
   await broadcastDrawingBets(fastify, play_id)
@@ -369,7 +369,7 @@ export async function clearAllBets(request, reply) {
     await revokeCommission(conn, user_id, totalRefund)
 
     const pub = publicNotificationTexts('pub_clear_all', {
-      username, play_id, count: clearedCount, amount: totalRefund.toLocaleString()
+      username, play_id, count: clearedCount, amount: totalRefund.toLocaleString('en-US')
     })
     const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
     afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
@@ -390,7 +390,7 @@ export async function clearAllBets(request, reply) {
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
   await fastify.sendPrivateNotification(
     user_id,
-    tBoth('notif_bet_cancelled', { desc: tBoth('pub_desc_one_bet'), amount: totalRefund.toLocaleString() }),
+    tBoth('notif_bet_cancelled', { desc: tBoth('pub_desc_one_bet'), amount: totalRefund.toLocaleString('en-US') }),
     { mode: 'info' }
   )
   await broadcastDrawingBets(fastify, play_id)

@@ -1931,7 +1931,7 @@ const Streamer = () => {
                   {tx.type === "recharge" && <span className="text-green-400/70">{translate("recharge_title")}</span>}
                   {tx.type === "withdraw" && <span className="text-red-400/70">{translate("withdraw_title")}</span>}
                   {tx.amount > 0 && (
-                    <span className="text-amber-400/60 font-mono ml-1">{tx.amount.toLocaleString()}</span>
+                    <span className="text-amber-400/60 font-mono ml-1">{tx.amount.toLocaleString('en-US')}</span>
                   )}
                 </p>
               )}

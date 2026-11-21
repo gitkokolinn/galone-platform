@@ -11,8 +11,8 @@ const TABLE = { deposit: 'recharge_requests', withdraw: 'withdraw_requests' }
 export function withdrawKeyboard(userId) {
   return {
     inline_keyboard: [
-      [{ text: 'နောက်ဆုံးငွေသွင်း ၁၀ခု', callback_data: `last_deposits:${userId}` }],
-      [{ text: 'နောက်ဆုံးငွေထုတ် ၁၀ခု', callback_data: `last_withdraws:${userId}` }]
+      [{ text: 'နောက်ဆုံးငွေသွင်း 10ခု', callback_data: `last_deposits:${userId}` }],
+      [{ text: 'နောက်ဆုံးငွေထုတ် 10ခု', callback_data: `last_withdraws:${userId}` }]
     ]
   }
 }

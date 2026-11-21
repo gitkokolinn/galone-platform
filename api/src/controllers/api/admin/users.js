@@ -253,8 +253,8 @@ export async function adjustBalance(request, reply) {
        VALUES (?, 'admin_adjustment', ?, ?, NOW(), 0)`,
       [
         id,
-        `Your balance was adjusted by ${Number(amount).toLocaleString()} MMK. Reason: ${reason}`,
-        `သင့်လက်ကျန်ငွေကို ${Number(amount).toLocaleString()} MMK ချိန်ညှိလိုက်ပါသည်။ အကြောင်းအရင်း: ${reason}`
+        `Your balance was adjusted by ${Number(amount).toLocaleString('en-US')} MMK. Reason: ${reason}`,
+        `သင့်လက်ကျန်ငွေကို ${Number(amount).toLocaleString('en-US')} MMK ချိန်ညှိလိုက်ပါသည်။ အကြောင်းအရင်း: ${reason}`
       ]
     )
 

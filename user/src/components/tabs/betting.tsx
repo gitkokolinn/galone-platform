@@ -153,11 +153,11 @@ const BettingTab = ({
   const amountError =
     betAmount && amount > 0
       ? amount < MIN_BET
-        ? `${t("min_bet")} ${MIN_BET.toLocaleString()} ${translate("currency_short")}`
+        ? `${t("min_bet")} ${MIN_BET.toLocaleString('en-US')} ${translate("currency_short")}`
         : amount > MAX_BET
-        ? `${t("max_bet")} ${MAX_BET.toLocaleString()} ${t("currency_short")}`
+        ? `${t("max_bet")} ${MAX_BET.toLocaleString('en-US')} ${t("currency_short")}`
         : isThreeBet && totalAmount > (user?.balance || 0)
-        ? `${t("total_bet_prefix")} ${totalAmount.toLocaleString()} ${translate("currency_short")} ${t("exceeds_balance")}`
+        ? `${t("total_bet_prefix")} ${totalAmount.toLocaleString('en-US')} ${translate("currency_short")} ${t("exceeds_balance")}`
         : !isThreeBet && amount > (user?.balance || 0)
         ? t("insufficient_balance")
         : null
@@ -251,10 +251,10 @@ const BettingTab = ({
       return
     }
 
-    if(amount>MAX_BET){setGlobalToastType("error");setGlobalToast(`${t("max_bet")} ${MAX_BET.toLocaleString()} ${t("currency_short")}`);setShowConfirm(false);return}
+    if(amount>MAX_BET){setGlobalToastType("error");setGlobalToast(`${t("max_bet")} ${MAX_BET.toLocaleString('en-US')} ${t("currency_short")}`);setShowConfirm(false);return}
     if (!Number.isSafeInteger(amount)||!Number.isSafeInteger(totalAmount)||amount < MIN_BET||selectedAnimals.length<1||selectedAnimals.length>3) {
       setGlobalToastType("error")
-      setGlobalToast(`${t("min_bet")} ${MIN_BET.toLocaleString()} ${translate("currency_short")}`)
+      setGlobalToast(`${t("min_bet")} ${MIN_BET.toLocaleString('en-US')} ${translate("currency_short")}`)
       setShowConfirm(false)
       return
     }
@@ -364,14 +364,14 @@ const BettingTab = ({
       return (
         <>
           <span>{t("bet")} •</span>
-          <span className="font-mono">{totalAmount.toLocaleString()} {translate("currency_short")} ({t("three_combinations")})</span>
+          <span className="font-mono">{totalAmount.toLocaleString('en-US')} {translate("currency_short")} ({t("three_combinations")})</span>
         </>
       )
     }
     return (
       <>
         <span>{t("bet")} •</span>
-        <span className="font-mono">{Number(betAmount || 0).toLocaleString()} {translate("currency_short")}</span>
+        <span className="font-mono">{Number(betAmount || 0).toLocaleString('en-US')} {translate("currency_short")}</span>
       </>
     )
   }
@@ -393,7 +393,7 @@ const BettingTab = ({
                 {t("need_recharge_message")}
               </p>
               <p className="text-xs text-white/40 mt-2">
-                {t("current_verified_amount")}: {(user?.verified_recharge_amount ?? 0).toLocaleString()} {translate("currency_short")}
+                {t("current_verified_amount")}: {(user?.verified_recharge_amount ?? 0).toLocaleString('en-US')} {translate("currency_short")}
               </p>
             </div>
             <div className="flex gap-2">
@@ -528,7 +528,7 @@ const BettingTab = ({
                           <span className="text-[var(--gold)] text-sm font-black">{getAnimalLabel(b)}</span>
                         </div>
                         <span className="text-white/50 text-xs font-bold tabular-nums">
-                          {amount.toLocaleString()} {translate("currency_short")}
+                          {amount.toLocaleString('en-US')} {translate("currency_short")}
                         </span>
                       </div>
                     ))}
@@ -541,17 +541,17 @@ const BettingTab = ({
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-[10px] text-white/35">
                       <span>{t("per_bet_amount")}</span>
-                      <span className="tabular-nums">{amount.toLocaleString()} {translate("currency_short")}</span>
+                      <span className="tabular-nums">{amount.toLocaleString('en-US')} {translate("currency_short")}</span>
                     </div>
                     <div className="flex justify-between text-[10px] text-white/35">
                       <span>× 3 {t("combinations")}</span>
-                      <span className="tabular-nums">= {totalAmount.toLocaleString()} {translate("currency_short")}</span>
+                      <span className="tabular-nums">= {totalAmount.toLocaleString('en-US')} {translate("currency_short")}</span>
                     </div>
                     <div className="h-px bg-white/10" />
                     <div className="flex justify-between items-center pt-0.5">
                       <span className="text-xs text-white/60 font-bold">{t("total_deduction")}</span>
                       <span className="text-[var(--gold)] text-base font-black tabular-nums">
-                        {totalAmount.toLocaleString()} {translate("currency_short")}
+                        {totalAmount.toLocaleString('en-US')} {translate("currency_short")}
                       </span>
                     </div>
                   </div>
@@ -559,7 +559,7 @@ const BettingTab = ({
                   <div className="flex justify-between items-center">
                     <span className="text-xs text-white/60 font-bold">{t("bet_amount")}</span>
                     <span className="text-[var(--gold)] text-lg font-black tabular-nums">
-                      {amount.toLocaleString()} {translate("currency_short")}
+                      {amount.toLocaleString('en-US')} {translate("currency_short")}
                     </span>
                   </div>
                 )}
@@ -652,7 +652,7 @@ const BettingTab = ({
               onKeyDown={(e) => {
                 if (e.key === "Enter") { e.preventDefault(); dismissKeyboard() }
               }}
-              placeholder={`${t("min_bet")} ${MIN_BET.toLocaleString()} ${translate("currency_short")}`}
+              placeholder={`${t("min_bet")} ${MIN_BET.toLocaleString('en-US')} ${translate("currency_short")}`}
               disabled={!effectiveCanBet || isPlacing || needsRechargeRestriction}
               className={`w-full bg-gradient-to-b from-black/60 to-[var(--bg-secondary)]/60 border-2 text-white text-sm font-bold pl-9 pr-3 py-2 rounded min-h-11 transition-colors ${
                 !effectiveCanBet || needsRechargeRestriction
@@ -666,7 +666,7 @@ const BettingTab = ({
 
           </div>
           <div data-selection-slot className="bet-feedback-slot">
-            {amountError?<AmountFeedback message={amountError} inputId="bet-amount"/>:toast?<SelectionNotice message={toast} amount={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?totalAmount:undefined} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<span className="text-[10px] text-white/50">{t('min_bet')} {MIN_BET.toLocaleString()} {t('currency_short')}</span>}
+            {amountError?<AmountFeedback message={amountError} inputId="bet-amount"/>:toast?<SelectionNotice message={toast} amount={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?totalAmount:undefined} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<span className="text-[10px] text-white/50">{t('min_bet')} {MIN_BET.toLocaleString('en-US')} {t('currency_short')}</span>}
           </div>
         </div>
       </div>
