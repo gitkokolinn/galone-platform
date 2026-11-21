@@ -16,7 +16,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  }
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
  try{
- for(const language of ['my','ch']){
+ for(const language of ['my','ch'].filter(lang=>!process.env.HOME_LAYOUT_LANG||process.env.HOME_LAYOUT_LANG===lang)){
   const labels=language==='my'?my:ch;
   const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:!local});
   const sockets=[],writes=[],errors=[];
@@ -153,9 +153,10 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    if(size.width===390){await p.locator('#main-content').evaluate(e=>e.scrollTop=0);await p.screenshot({path:`/tmp/galone-home-${language}.png`})}
   }
   await p.setViewportSize({width:390,height:844});
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const amountShape=()=>p.locator('[data-amount-row]').evaluate(el=>{const box=el.getBoundingClientRect(),input=el.querySelector('input').getBoundingClientRect();return {height:box.height,inputY:input.y-box.y,width:box.width}});
   const baseline=await amountShape();
-  for(const value of ['100','999999999999','20000','1000']){await p.locator('#bet-amount').fill(value);assert.deepEqual(await amountShape(),baseline,'short and long warnings never move or resize the amount field');}
+  for(const value of ['100','999999999999','20000','1000']){await p.locator('#bet-amount').fill(value);const actual=await amountShape();assert.deepEqual(actual,baseline,JSON.stringify({reason:'amount geometry',value,baseline,actual}));}
   await p.locator('#bet-amount').fill('100');
   await p.locator('[data-amount-feedback-floating] [role=alert]').waitFor();
   assert.equal(await p.locator('[data-place-bet]').isDisabled(),true);
