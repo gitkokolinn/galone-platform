@@ -35,11 +35,11 @@ img[data-brand-logo]{display:block;width:100%;height:100%;object-fit:cover;borde
 body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 
 /* A lobby below the Live area must never shrink the player into a strip. */
-.game-live-region{height:clamp(208px,34dvh,360px);flex-shrink:0}
+.game-live-region{--live-rail-space:0px;height:clamp(200px,34dvh,360px);flex-shrink:0}
 @media(min-width:1024px){.game-live-region{height:100%;min-height:280px}}
 
 /* Status spans the whole Live region, independently of the activity panel. */
-.live-toolbar{grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;min-height:44px}
+.live-toolbar{grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:27px 22px;height:60px;padding-block:5px}
 .live-toolbar>button,.live-toolbar>a{grid-row:1 / 3}
 .live-toolbar>button{grid-column:2}
 .live-toolbar>a{grid-column:3}
@@ -49,20 +49,40 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 /* Reclaim portrait letterboxing for the open feed; keep its text on one line. */
 [data-live-body][data-activity-open=true]>[data-live-video-column]{flex:0 0 50%;max-width:60%}
 .live-activity[aria-hidden=false]{flex:1 1 0;max-width:none}
-.live-activity [data-feed-scroll]{overscroll-behavior:contain}
-.live-activity [data-feed-entry] p{white-space:nowrap;overflow-wrap:normal}
-.user-live-video-surface{margin-left:64px;width:calc(100% - 64px)}
+.live-activity [data-feed-scroll]{overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none}
+.live-activity [data-feed-entry] p{white-space:normal;overflow-wrap:anywhere}
+.activity-entry{font-size:10px;line-height:1.7;animation:activity-arrive .18s ease-out both}
+.user-live-video-surface{margin-left:0;width:100%}
+[data-live-body][data-activity-open=true]{--live-rail-space:64px}
+[data-live-player-container]{padding-left:var(--live-rail-space,0px)}
+.live-player-cover{justify-content:safe center;padding-inline:clamp(16px,20%,72px)}
 @supports(width:1cqh){
  [data-live-body]{container-type:size}
  [data-live-body][data-activity-open=true]>[data-live-video-column]{flex:0 0 auto;width:min(60%,calc(56.25cqh + 64px))}
 }
 .game-live-region [data-player-cover]{justify-content:safe center;overflow-wrap:anywhere}
-@media(max-width:1023px) and (max-height:500px){.game-live-region{height:clamp(164px,42dvh,210px)}}
+@media(max-width:1023px) and (max-height:500px){.game-live-region{height:clamp(176px,42dvh,210px)}}
 .game-live-region:fullscreen{width:100%;height:100%;min-height:0}
-.game-live-region:fullscreen .user-live-video-surface{margin-left:0;width:100%}
+.game-live-region:fullscreen{--live-rail-space:0px}
+.game-live-region:fullscreen [data-live-body]{--live-rail-space:0px}
 
 /* One viewport-pinned action, with space reserved at the end of the form. */
 .betting-form{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 .bet-action-dock{position:fixed;inset:auto 0 0;z-index:40;padding:6px 8px max(8px,env(safe-area-inset-bottom,0px));border-top:1px solid rgb(212 175 55 / .3);background:#0c100d;box-shadow:0 -4px 16px rgb(0 0 0 / .35)}
 body:has([data-notification-drawer]) [data-bet-dock],body:has([role=dialog]) [data-bet-dock],body:has(.game-live-region:fullscreen) [data-bet-dock]{display:none}
 @media(min-width:1024px){.bet-action-dock{left:45vw;padding-inline:16px}}
+
+/* Reserve message space so warnings and translations never move the amount field. */
+[data-amount-row]{height:56px}
+[data-amount-heading]{height:56px;overflow:hidden}
+[data-amount-heading] label{line-height:20px;white-space:nowrap}
+[data-selection-slot]{height:36px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+[data-notice-summary=important]{height:76px;max-height:76px;overflow:hidden;padding:8px}
+.lobby-tab-label{display:block;max-width:100%;white-space:nowrap;font-size:clamp(10px,2.65vw,12px);line-height:16px}
+.lobby-tab{padding-inline:0}
+.game-live-region [data-live-indicator]{font-size:10px}
+@keyframes waiting-hourglass{0%,22%{transform:rotate(0)}48%,72%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
+.draw-wait-icon{animation:waiting-hourglass 2.4s ease-in-out infinite}
+@keyframes activity-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(max-height:500px){.live-control-button{height:36px}[data-live-badges]{margin-top:6px;gap:0;line-height:14px}[data-live-indicator]{padding-block:0}}
+@media(prefers-reduced-motion:reduce){.draw-wait-icon,.activity-entry{animation:none!important}}

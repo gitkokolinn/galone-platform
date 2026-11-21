@@ -1,4 +1,4 @@
-import {FaHourglassHalf,FaDice,FaExclamationCircle} from 'react-icons/fa';
+import {FaHourglassHalf} from 'react-icons/fa';
 import { useElapsedSeconds, formatElapsed } from "../hooks/useDrawWait";
 import type { DrawWaitState } from "../hooks/useDrawWait";
 
@@ -19,17 +19,17 @@ export const DrawWaitFlag = ({ state, t }: { state: DrawWaitState; t: Translate 
 
   return (
     <div
-      className="inline-flex flex-wrap items-center justify-start gap-x-2 gap-y-0.5"
+      className="flex min-w-0 items-center gap-2"
 
       style={{ maxWidth: "100%" }}
     >
       <span
-        role="status" aria-live="polite" className="inline-flex items-center gap-1 font-medium leading-relaxed"
+        role="status" aria-live="polite" className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap font-medium leading-relaxed"
         style={{ fontSize: "0.6875rem", color: `rgb(${accent})` }}
       >
-        <span aria-hidden="true">{delayed?<FaExclamationCircle/>:state.phase==='drawing'?<FaDice/>:<FaHourglassHalf/>}</span>{t(textKey)}
+        <span data-draw-wait-icon aria-hidden="true" className="draw-wait-icon inline-flex h-3 w-3 shrink-0 items-center justify-center"><FaHourglassHalf/></span>{t(textKey)}
       </span>
-      <span role="timer" aria-live="off" aria-label={t("draw_wait_time").replace("{time}", formatElapsed(elapsed))} className="text-white/85 font-mono leading-relaxed" style={{ fontSize: "0.6875rem" }}>
+      <span data-draw-wait-time role="timer" aria-live="off" aria-label={t("draw_wait_time").replace("{time}", formatElapsed(elapsed))} className="shrink-0 rounded bg-black/25 px-1 font-mono font-bold leading-5 tabular-nums text-white/90" style={{ fontSize: "0.75rem" }}>
         {formatElapsed(elapsed)}
       </span>
     </div>

@@ -1000,7 +1000,7 @@
   "vip_menu_cashback": "净亏损返现",
   "vip_menu_benefits": "当前 VIP 权益",
   "player_connecting": "正在连接直播…",
-  "player_buffering": "直播正在缓冲，请稍候…",
+  "player_buffering": "正在恢复直播…",
   "player_tap_help": "视频尚未开始，请点击下方按钮播放。",
   "player_start": "播放视频",
   "player_error": "暂时无法播放视频，请重试。",
@@ -1013,7 +1013,7 @@
   "tilted_next_after_video": "工作人员上传后，视频将在这里展示。展示结束后才会开始下一轮。",
   "tilted_showing_video": "正在展示异常视频。展示结束后将开始下一轮，可在视频控件中开启声音。",
   "tilted_video_error": "暂时无法播放，请重试，或稍后在历史记录中观看。",
-  "player_live_checking": "正在确认直播状态…",
+  "player_live_checking": "正在检查直播…",
   "player_live_ended_stopped": "直播暂时中断。",
   "player_not_live_stopped": "直播暂时中断。",
   "player_live_restore_help": "工作人员正在处理，争取尽快恢复直播。",
@@ -1217,5 +1217,7 @@
   "account_push_blocked": "请在浏览器中允许通知",
   "account_push_unavailable": "此浏览器暂不支持",
   "account_push_off": "尚未开启",
-  "commission_settlement_note": "相关邀请玩家的局全部结算后方可申请佣金提现。待处理金额在审核通过时扣除，请在充值提现服务开放时间内提交申请。"
+  "commission_settlement_note": "相关邀请玩家的局全部结算后方可申请佣金提现。待处理金额在审核通过时扣除，请在充值提现服务开放时间内提交申请。",
+  "my_bets_tab_short": "注单",
+  "wallet_tab_short": "充值/提现"
 }

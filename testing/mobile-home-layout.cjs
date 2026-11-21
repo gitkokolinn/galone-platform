@@ -20,13 +20,17 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const labels=language==='my'?my:ch;
   const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:!local});
   const sockets=[],writes=[],errors=[];
-  const longFeedMessage=(language==='my'?'မိတ်ဆွေ အမည်ရှည်ပါသော ကစားသမား၏ လှုပ်ရှားမှုစာအပြည့်အစုံ 10,000 ကျပ် — ':'玩家完整姓名和完整游戏动态消息 10,000 缅币 — ').repeat(8)+'END';
+  const longFeedMessage=language==='my'?'alice သည် ပွဲစဉ် 123 ၏ လောင်းကြေး 100 ခုလုံးကို ပယ်ဖျက်ပြီး 10,000 MMK ပြန်အမ်းငွေ ရရှိသည်':'alice 撤销了第 123 期的全部 100 笔注单，退款 10,000 MMK';
+  const history=Array.from({length:15},(_,i)=>({message:language==='my'?`💰 player${i} သည် 10,000 MMK ငွေသွင်းသွင်းသည်`:`💰 player${i} 充值 10,000 MMK`,timestamp:new Date(Date.now()-16000+i*1000).toISOString()}));
+  history.push({message:longFeedMessage,timestamp:new Date().toISOString()});
+  let holdPlayer=false;
+
   await c.addInitScript(({token,language,origin})=>{if(location.origin!==origin)return;localStorage.setItem('language',language);localStorage.setItem('token',token)},{token:user.token,language,origin:new URL(base).origin});
   await c.routeWebSocket(/\/ws\//,ws=>{sockets.push(ws);ws.onMessage(()=>{})});
   const drawing={id:20000001,status:'active',operation:'continue',resultOne:'none',resultTwo:'none',resultThree:'none',created_at:new Date().toISOString(),game_paused:false,tilted_video:null,betting_deadline_at:new Date(Date.now()+300000).toISOString(),betting_state:{type:'betting_open',can_bet:true,results:[]}};
   await c.route('**/*',async r=>{
    const u=new URL(r.request().url()),method=r.request().method();
-   if(u.hostname==='www.youtube.com')return r.fulfill({contentType:'text/html',body:`<body style="margin:0;background:linear-gradient(#233d30,#15291e);color:white;font:12px sans-serif;display:grid;place-items:center;height:100vh"><div>9:16 LIVE<br>LOCAL FIXTURE</div><script>setInterval(()=>parent.postMessage(JSON.stringify({event:'onStateChange',info:1}),'${new URL(base).origin}'),100)</script></body>`});
+   if(u.hostname==='www.youtube.com')return r.fulfill({contentType:'text/html',body:`<body style="margin:0;background:linear-gradient(#233d30,#15291e);color:white;font:12px sans-serif;display:grid;place-items:center;height:100vh"><div>9:16 LIVE<br>LOCAL FIXTURE</div><script>let playing=${!holdPlayer};addEventListener('message',e=>{if(e.data?.layoutPlay)playing=true});setInterval(()=>{if(playing)parent.postMessage(JSON.stringify({event:'onStateChange',info:1}),'${new URL(base).origin}')},100)</script></body>`});
    if(u.origin!==new URL(base).origin)return r.abort();
    if(!u.pathname.startsWith('/api/'))return r.continue();
    if(!['GET','HEAD','OPTIONS'].includes(method)){
@@ -35,11 +39,12 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    }
    if(u.pathname==='/api/push/prompt')return r.fulfill({json:{should_ask:false,subscribed:false}});
    if(u.pathname==='/api/live-display')return r.fulfill({json:{mode:'youtube',live_ended:false,video_status:'resume'}});
+   if(u.pathname==='/api/time')return r.fulfill({json:{remaining_sec:drawing.betting_state.can_bet?Math.max(0,Math.floor((new Date(drawing.betting_deadline_at)-Date.now())/1000)):0}});
    if(u.pathname==='/api/drawing/current')return r.fulfill({json:drawing});
    if(u.pathname==='/api/settings'){const response=await r.fetch();return r.fulfill({response,json:{...await response.json(),video:'https://www.youtube.com/embed/layout-probe',video_status:'resume',betting_status:'open'}})}
    if(u.pathname.startsWith('/api/init/')){
     const response=await r.fetch(),data=await response.json();
-    Object.assign(data,{drawing,private_notifications:[],bonuses:[],unclaimed_bonus_count:0,drawing_history:[],public_notifications:[{message:longFeedMessage,timestamp:new Date().toISOString()}]});
+    Object.assign(data,{drawing,private_notifications:[],bonuses:[],unclaimed_bonus_count:0,drawing_history:[],public_notifications:history.slice().reverse()});
     Object.assign(data.user,{balance:10000,verified_recharge_amount:5000,is_frozen:false});
     if(data.settings)Object.assign(data.settings,{video:'https://www.youtube.com/embed/layout-probe',video_status:'resume',betting_status:'open'});
     return r.fulfill({response,json:data});
@@ -47,8 +52,8 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    return r.continue();
   });
   const p=await c.newPage();p.setDefaultTimeout(16000);p.on('pageerror',e=>errors.push(e.message));
-  await p.goto(base+'/');await p.locator('[data-live-player-shell][data-player-phase=playing]').waitFor();
-  const frame=await p.locator('[data-live-player]').elementHandle();
+  await p.goto(base+'/');await p.evaluate(()=>document.fonts.ready);await p.locator('[data-live-player-shell][data-player-phase=playing]').waitFor();
+  let frame=await p.locator('[data-live-player]').elementHandle();
   for(const size of [{width:320,height:568},{width:360,height:740},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:844,height:390},{width:390,height:420},{width:1440,height:900}]){
    await p.setViewportSize(size);await pause(100);
    await p.locator('#main-content').evaluate(e=>e.scrollTop=0);
@@ -60,13 +65,17 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    assert(!(await p.locator('[data-bet-dock]').innerText()).includes(labels.current_balance),'no duplicate balance in action dock');
    if(size.width===320&&size.height===568){const action=await p.locator('[data-bet-dock]').boundingBox();await p.screenshot({path:`/tmp/galone-compact-small-${language}.png`});assert(amountInput.y+amountInput.height<=action.y,'amount entry is visible without scrolling on a small phone');}
 
+   const closedFrame=await p.locator('[data-live-player-shell]').boundingBox(),closedRegion=await p.locator('[data-live-region]').boundingBox();
+   assert(Math.abs(closedFrame.x+closedFrame.width/2-(closedRegion.x+closedRegion.width/2))<2,'closed activity keeps the portrait exactly centered');
+   for(const label of await p.locator('[data-lobby-tabs] .lobby-tab-label').all())assert(await label.evaluate(el=>getComputedStyle(el).whiteSpace==='nowrap'&&el.scrollWidth<=el.clientWidth+1),'all four tab labels fit one line');
    await p.locator('[data-activity-toggle]').click();
    await p.waitForFunction(()=>{const shell=document.querySelector('[data-live-player-shell]')?.getBoundingClientRect();return shell&&shell.width>30&&shell.height>50&&Math.abs(shell.width/shell.height-9/16)<0.002},{},{timeout:2000});
    await pause(60);
    assert.equal(await p.locator('[data-activity-toggle]').count(),0);
    const toolbar=await p.locator('[data-live-toolbar]').boundingBox(),region=await p.locator('[data-live-region]').boundingBox();
    assert(Math.abs(toolbar.width-region.width)<2,'activity must not squeeze the status line');
-   assert(toolbar.height<=60,'short round/status labels retain a compact toolbar');
+   assert.equal(toolbar.height,60,'round/status toolbar has a stable reserved height');
+   const timer=p.locator('[data-live-countdown]');await timer.waitFor();assert.match(await timer.innerText(),/\d{2}:\d{2}/);assert(parseFloat(await timer.evaluate(el=>getComputedStyle(el).fontSize))>=14,'round countdown is prominent');
    const geometry=await p.locator('[data-live-toolbar]').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,children:[...e.children].map(n=>({width:n.clientWidth,scroll:n.scrollWidth}))}));
    assert(geometry.scroll<=geometry.width+1,JSON.stringify(geometry));
    assert(geometry.children.every(n=>n.scroll<=n.width+1),'no clipped status or round text');
@@ -76,25 +85,33 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    assert(shell.width<=surface.width+1&&shell.height<=surface.height+1,JSON.stringify({size,shell,surface}));
    const activity=await p.locator('[data-live-activity]').boundingBox();
    assert(activity.width>=region.width*0.4-2,'open feed reclaims at least 40% of the Live region');
-   assert(Math.abs(shell.width-surface.width)<2,'no unused side gaps beside the portrait when the feed is open');
+   assert(Math.abs(shell.width-(surface.width-64))<2,'only the control rail is reserved beside the open portrait');
    const live=await p.locator('[data-live-indicator]').boundingBox(),viewers=await p.locator('[data-live-viewers]').boundingBox();
    assert(live.y+live.height<=viewers.y+1,'live label and viewer count are stacked vertically');
+   assert(live.y-toolbar.y-toolbar.height>=5,'live badge has breathing space below the toolbar');
    const tools=p.locator('[data-live-tools] button');
    const refresh=await tools.first().boundingBox(),fullscreen=await tools.last().boundingBox();
    assert(refresh.y+refresh.height<=fullscreen.y+1&&Math.abs(refresh.x-fullscreen.x)<1,'refresh and fullscreen are stacked vertically');
    const rail=await p.locator('[data-live-rail]').boundingBox();
    assert(rail.x+rail.width<=shell.x+1,'vertical controls never cover the video');
    assert(viewers.y+viewers.height<=refresh.y+1,'all four items fit without overlapping');
-   const feed=p.locator('[data-feed-scroll]'),entry=feed.locator('[data-feed-entry] p').filter({hasText:longFeedMessage});
-   await entry.waitFor();assert.equal(await entry.innerText(),longFeedMessage,'the full message is retained');
-   const lines=await entry.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return new Set([...range.getClientRects()].map(r=>Math.round(r.y))).size});
-   assert.equal(lines,1,'long Myanmar and Chinese feed messages remain on one line');
-   assert.equal(await entry.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
-   await feed.evaluate(el=>el.scrollLeft=el.scrollWidth);
-   const reachable=await entry.evaluate(el=>{const range=document.createRange(),text=el.firstChild;range.setStart(text,text.length-3);range.setEnd(text,text.length);const last=range.getBoundingClientRect(),viewport=el.closest('[data-feed-scroll]').getBoundingClientRect();return last.x>=viewport.x-1&&last.right<=viewport.right+1});
-   assert(reachable,'the end of a long message is reachable by horizontal scrolling');
-   await feed.evaluate(el=>el.scrollLeft=0);
-   if(size.width===390&&size.height===844)await p.screenshot({path:`/tmp/galone-wide-feed-${language}.png`});
+   const feed=p.locator('[data-feed-scroll]'),entry=feed.locator('[data-feed-entry] p').filter({hasText:'alice'});
+   await entry.waitFor();const summary=await entry.innerText();assert(summary.includes('10,000')&&summary.includes('#123')&&summary.length<longFeedMessage.length,'activity is shortened without changing actor, round or amount');
+   assert(await feed.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'no horizontal dragging is needed');
+   const feedBox=await feed.boundingBox();assert(Math.abs(feedBox.y-activity.y)<2&&Math.abs(feedBox.height-activity.height)<2,'no activity header or footer wastes feed space');
+   assert.equal(await p.locator('[data-live-activity] button').count(),0,'only the toolbar toggles the activity panel');
+   const before=await entry.boundingBox();
+   const actor='latest'+size.width+'x'+size.height+('L'.repeat(size.width===320?35:2));
+   const eventMessage=language==='my'?`🎉 ${actor} ပလက်ဖောင်းသို့ ဝင်ရောက်လာပါပြီ`:`🎉 ${actor} 加入平台`;
+   for(const ws of sockets)ws.send(JSON.stringify({type:'public_notification',message:eventMessage,timestamp:new Date().toISOString()}));
+   const newest=feed.locator('[data-feed-entry]').filter({hasText:actor}).last();await newest.waitFor();
+   await p.waitForFunction(()=>{const feed=document.querySelector('[data-feed-scroll]');return feed.scrollHeight-feed.clientHeight-feed.scrollTop<3});
+   const latestBox=await newest.boundingBox(),viewport=await feed.boundingBox();
+   assert(Math.abs(latestBox.y+latestBox.height-(viewport.y+viewport.height-4))<5,'newest activity stays at the bottom');
+   assert((await entry.boundingBox()).y<before.y,'existing activity moves upward automatically');
+   assert(await newest.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long names remain visible without horizontal scrolling');
+   assert(await feed.locator('[data-feed-entry]').count()<=20,'feed retains the latest twenty entries');
+   if(size.width===390&&size.height===844)await p.screenshot({path:`/tmp/galone-stable-feed-${language}.png`});
    assert.equal(await frame.evaluate(e=>e.isConnected),true,'opening activity never reloads Live');
    assert.equal((await p.locator('[data-activity-close]').boundingBox()).width,44);
    await p.locator('[data-activity-close]').click();
@@ -120,6 +137,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    if(size.width===390){await p.locator('#main-content').evaluate(e=>e.scrollTop=0);await p.screenshot({path:`/tmp/galone-home-${language}.png`})}
   }
   await p.setViewportSize({width:390,height:844});
+  const amountShape=()=>p.locator('[data-amount-row]').evaluate(el=>{const box=el.getBoundingClientRect(),input=el.querySelector('input').getBoundingClientRect();return {height:box.height,inputY:input.y-box.y,width:box.width}});
+  const baseline=await amountShape();
+  for(const value of ['100','999999999999','20000','1000']){await p.locator('#bet-amount').fill(value);assert.deepEqual(await amountShape(),baseline,'short and long warnings never move or resize the amount field');}
   await p.locator('#bet-amount').fill('100');
   await p.locator('[data-amount-heading] [role=alert]').waitFor();
   assert.equal(await p.locator('[data-place-bet]').isDisabled(),true);
@@ -139,6 +159,15 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   for(const index of [1,2,3]){await p.locator('[data-lobby-tabs] button').nth(index).click();await p.locator('[data-bet-dock]').waitFor({state:'detached'});}
   await p.locator('[data-lobby-tabs] button').first().click();await p.locator('[data-bet-dock]').waitFor();
   assert.equal(await frame.evaluate(e=>e.isConnected),true,'tabs preserve Live');
+  holdPlayer=true;const oldFrame=frame;await p.getByRole('button',{name:labels.refresh_video,exact:true}).click();
+  const cover=p.locator('[data-player-cover]');await cover.waitFor();
+  const coverBox=await cover.boundingBox(),bodyBox=await p.locator('[data-live-body]').boundingBox();
+  assert(Math.abs(coverBox.width-bodyBox.width)<2&&Math.abs(coverBox.height-bodyBox.height)<2,'refresh status uses the full Live area');
+  const caption=cover.getByRole('status');assert(await caption.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.clientHeight<=48&&parseFloat(getComputedStyle(el).fontSize)>=13),'connecting caption has sufficient width');
+  await p.locator('[data-live-player]').evaluate(el=>el.contentWindow.postMessage({layoutPlay:true},'https://www.youtube.com'));
+  await p.locator('[data-live-player-shell][data-player-phase=playing]').waitFor();
+  assert.equal(await oldFrame.evaluate(el=>el.isConnected),false);frame=await p.locator('[data-live-player]').elementHandle();holdPlayer=false;
+
   await p.setViewportSize({width:320,height:568});await p.locator('#main-content').evaluate(e=>e.scrollTop=0);
   await p.locator('[data-activity-toggle]').click();
   Object.assign(drawing,{resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
@@ -162,9 +191,15 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await p.locator('[data-place-bet]').isDisabled(),true);
   assert(await p.locator('[data-live-status]').isVisible());
   assert(await p.locator('[data-live-status]').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  const waitIcon=p.locator('[data-draw-wait-icon]');await waitIcon.waitFor();
+  await p.emulateMedia({reducedMotion:'no-preference'});assert.equal(await waitIcon.evaluate(el=>getComputedStyle(el).animationName),'waiting-hourglass');
+  const firstTransform=await waitIcon.evaluate(el=>getComputedStyle(el).transform);await pause(850);
+  assert.notEqual(await waitIcon.evaluate(el=>getComputedStyle(el).transform),firstTransform,'waiting hourglass visibly animates');
+  await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await waitIcon.evaluate(el=>getComputedStyle(el).animationName),'none');
+
   await p.screenshot({path:`/tmp/galone-home-closed-${language}.png`});
   assert.deepEqual(writes,[],'no financial writes');assert.deepEqual(errors,[]);
-  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, wide single-line scrollable feed, vertical controls, compact adjacent controls and no duplicate balances, no financial writes`);
+  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, no financial writes`);
   await c.unrouteAll({behavior:'wait'});await c.close();
  }
  }finally{await browser.close()}
