@@ -44,8 +44,8 @@ export default function PaymentReview({
   ];
   const rows = (values: string[][]) => (
     <dl className="payment-details">
-      {values.map(([label, value]) => (
-        <div key={label}>
+      {values.map(([label, value], index) => (
+        <div key={label} className={index === 0 ? "payment-account-name" : undefined}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
@@ -63,18 +63,7 @@ export default function PaymentReview({
         className="payment-dialog wallet-review-dialog"
       >
         <header className="payment-dialog-header">
-          <div>
-            <span className="payment-eyebrow">
-              {t(
-                data.kind === "deposit"
-                  ? "wallet_review_deposit"
-                  : data.kind === "commission"
-                    ? "wallet_review_commission"
-                    : "wallet_review_withdraw",
-              )}
-            </span>
-            <h2>{t("wallet_review_title")}</h2>
-          </div>
+          <h2>{t("wallet_review_title")}</h2>
           <button
             type="button"
             disabled={busy}
@@ -87,7 +76,7 @@ export default function PaymentReview({
         </header>
         <div className="payment-dialog-scroll">
           <div className="payment-amount">
-            <span>{t("amount_label")}</span>
+            <span>{t(data.kind === "deposit" ? "wallet_review_deposit" : data.kind === "commission" ? "wallet_review_commission" : "wallet_review_withdraw")}</span>
             <strong>
               {data.amount.toLocaleString("en-US")}{" "}
               <small>{t("currency_short")}</small>

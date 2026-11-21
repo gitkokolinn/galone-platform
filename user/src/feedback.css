@@ -589,3 +589,41 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
   background: #dbad9a0c;
   color: #f3cbbb;
 }
+
+/* Review all ordinary payment details together, without scrolling on phones. */
+.wallet-review-dialog { max-width: 480px; border-radius: 14px; }
+.wallet-review-dialog .payment-dialog-header { padding: 6px 12px; }
+.wallet-review-dialog .payment-dialog-header h2 { font-size: 14px; }
+.wallet-review-dialog .payment-icon-close { height: 40px; width: 40px; }
+.wallet-review-dialog .payment-dialog-scroll { padding: 8px 12px; }
+.wallet-review-dialog .payment-amount { padding: 7px 10px; margin-bottom: 7px; gap: 0 8px; border-radius: 9px; }
+.wallet-review-dialog .payment-amount > span:first-child { font-size: 10px; line-height: 1.6; }
+.wallet-review-dialog .payment-amount > strong { font-size: 22px; line-height: 1.4; }
+.wallet-review-dialog .payment-method-badge { padding: 4px 7px; font-size: 10px; }
+.wallet-review-dialog .payment-detail-group { padding: 7px 10px; margin-top: 7px; border-radius: 9px; }
+.wallet-review-dialog .payment-detail-group h3 { font-size: 10px; line-height: 1.7; margin-bottom: 4px; }
+.wallet-review-dialog .payment-details { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 10px; }
+.wallet-review-dialog .payment-account-name { grid-column: 1/-1; }
+.wallet-review-dialog .payment-details > div + div { border-top: 0; padding-top: 0; }
+.wallet-review-dialog .payment-details dt { font-size: 10px; line-height: 1.6; }
+.wallet-review-dialog .payment-details dd { margin-top: 1px; font-size: 13px; line-height: 1.65; }
+.wallet-review-dialog .payment-review-note { margin-top: 7px; font-size: 10px; line-height: 1.8; gap: 6px; }
+.wallet-review-dialog .payment-review-note svg { width: 11px; height: 11px; margin-top: 3px; }
+.wallet-review-dialog .payment-dialog-actions { padding: 8px 12px; gap: 8px; }
+.wallet-review-dialog .payment-dialog-actions button { min-height: 44px; padding: 5px 7px; font-size: 11px; }
+
+/* A blocked withdrawal must read as a warning, not another balance card. */
+.wallet-withdraw-state.blocked { border: 1px solid #e9ac59; border-left: 4px solid #f2b65e; background: #2b2017; box-shadow: 0 3px 16px #0003; }
+.wallet-withdraw-state.blocked > header > span { color: #ffd18c; background: #58391e; border: 1px solid #e9ac5940; }
+.wallet-withdraw-state.blocked h2 { color: #ffd6a0; font-size: 14px; }
+.wallet-withdraw-state.blocked header p { color: #e6ceb4; }
+.wallet-withdraw-state.blocked ul { background: none; border: 0; padding: 0; gap: 7px; }
+.wallet-withdraw-state.blocked li { padding: 9px 10px; background: #17100b80; border: 1px solid #eab46d35; border-radius: 8px; color: #ffe2bd; font-weight: 550; }
+.wallet-withdraw-state.blocked li > span { display: grid; place-items: center; width: 17px; height: 17px; margin-top: 3px; border-radius: 50%; background: #e7ad56; color: #30200d; font: 800 11px/1 system-ui,sans-serif; }
+@media (max-height: 600px) {
+  .wallet-review-dialog .payment-dialog-header { padding-block: 3px; }
+  .wallet-review-dialog .payment-detail-group { padding-block: 5px; margin-top: 5px; }
+  .wallet-review-dialog .payment-details { gap: 3px 8px; }
+  .wallet-review-dialog .payment-review-note { margin-top: 5px; }
+  .wallet-review-dialog .payment-dialog-actions { padding-block: 6px; }
+}

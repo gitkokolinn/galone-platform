@@ -275,6 +275,26 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       p.setDefaultTimeout(12000);
       p.on("pageerror", (e) => errors.push(e.message));
       const submit = () => p.locator(".wallet-submit button");
+      async function reviewFitsWithoutScroll(kind) {
+        for (const size of [
+          { width: 320, height: 568 },
+          { width: 360, height: 640 },
+          { width: 390, height: 844 },
+          { width: 768, height: 1024 },
+        ]) {
+          await p.setViewportSize(size);
+          await pause(100);
+          const dialog = p.locator(".wallet-review-dialog");
+          const content = dialog.locator(".payment-dialog-scroll");
+          assert(
+            await content.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+            kind + " review shows every field without scrolling at " + JSON.stringify(size),
+          );
+          const footer = await dialog.locator("footer").boundingBox();
+          assert(footer.y >= 0 && footer.y + footer.height <= size.height + 1);
+        }
+        await p.setViewportSize({ width: 390, height: 844 });
+      }
       async function geometry(pageName) {
         for (const size of [
           { width: 320, height: 568 },
@@ -404,6 +424,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         exact: true,
       });
       await review.waitFor();
+      await reviewFitsWithoutScroll("deposit");
       assert.equal(
         await p.locator("[data-submission-notice]").count(),
         0,
@@ -536,6 +557,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await submit().click();
       await review.waitFor();
       assert.equal(writes.length, 1);
+      await reviewFitsWithoutScroll("withdraw");
       await review
         .getByRole("button", { name: t.wallet_send_request, exact: true })
         .click();
@@ -557,6 +579,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await submit().click();
       await review.waitFor();
       assert((await review.innerText()).includes("25,000"));
+      await reviewFitsWithoutScroll("commission");
       await review
         .getByRole("button", { name: t.wallet_send_request, exact: true })
         .click();
@@ -598,6 +621,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       for (const reason of await reasons.all())
         assert(await reason.isVisible());
       assert((await reasons.allInnerTexts()).join(" ").includes("5,000"));
+      assert((await reasons.allInnerTexts()).join(" ").includes(language === "my" ? "1 ဆ" : "1倍"));
       await p.screenshot({
         path: `/tmp/galone-withdraw-blockers-${language}.png`,
       });
