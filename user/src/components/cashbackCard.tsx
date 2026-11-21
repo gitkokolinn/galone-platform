@@ -59,7 +59,7 @@ export const CashbackCard = ({
   const claiming = phase === "claiming";
 
   return (
-    <div className="rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/5 p-4 space-y-3">
+    <div data-cashback-card className="rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/5 p-4 space-y-3">
       {hasUnclaimed ? (
         <>
           <p className="text-sm font-black text-[#D4AF37] leading-snug">

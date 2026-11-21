@@ -1,4 +1,4 @@
-import { FaCheckCircle, FaExclamationCircle, FaSync } from "react-icons/fa";
+import { FaCheckCircle, FaExclamationTriangle, FaSync } from "react-icons/fa";
 import {
   withdrawalReasons,
   type WithdrawalStatusData,
@@ -53,7 +53,7 @@ export default function WithdrawStatus({
           {checking ? (
             <FaSync className="animate-spin" />
           ) : blocked ? (
-            <FaExclamationCircle />
+            <FaExclamationTriangle />
           ) : (
             <FaCheckCircle />
           )}
@@ -87,7 +87,7 @@ export default function WithdrawStatus({
         <ul role="alert">
           {reasons.map((reason) => (
             <li key={reason}>
-              <span aria-hidden="true">•</span>
+              <span aria-hidden="true">!</span>
               {reason}
             </li>
           ))}

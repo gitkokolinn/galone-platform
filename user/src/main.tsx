@@ -6,6 +6,7 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import './ux.css';
 import './feedback.css';
+import './inbox.css';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Preview from './pages/preview';
 import AppPreview from './pages/AppPreview';
