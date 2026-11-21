@@ -41,16 +41,16 @@ export const DrawWaitFlag = ({ state, t }: { state: DrawWaitState; t: Translate 
 export const RefundNotice = ({ t, variant = "full", reason }: { t: Translate; variant?: "full" | "compact"; reason?: string | null }) => {
   const compact = variant === "compact";
   return (
-    <div className="flex flex-col items-center gap-1 text-center px-2">
+    <div data-refund-notice className="flex flex-col items-center gap-1 text-center px-2">
       <p
-        className="text-amber-400 font-black tracking-wide"
-        style={{ fontSize: compact ? "0.5rem" : "0.7rem", animation: "fadeUp 0.3s cubic-bezier(0.22,1,0.36,1) both" }}
+        data-refund-title className="text-amber-400 font-bold"
+        style={{ fontSize: compact ? "0.625rem" : "0.8125rem", lineHeight: 1.9 }}
       >
         {t(reason === "an_sao" ? "an_sao_cancel_title" : reason === "timeout" ? "auto_cancel_title" : "manual_cancel_title")}
       </p>
       <p
-        className="text-amber-300/90 font-bold whitespace-pre-line"
-        style={{ fontSize: compact ? "0.44rem" : "0.56rem", animation: "fadeUp 0.35s 0.08s cubic-bezier(0.22,1,0.36,1) both" }}
+        data-refund-body className="text-amber-200 font-medium whitespace-pre-line"
+        style={{ fontSize: compact ? "0.625rem" : "0.75rem", lineHeight: 1.9 }}
       >
         {t(reason === "timeout" ? "auto_cancel_body" : "cancel_refund_body")}
       </p>

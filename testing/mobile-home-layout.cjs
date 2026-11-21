@@ -210,11 +210,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert((await receipt.innerText()).includes('1,000'));
   assert.equal(await receipt.locator('img').count(),0,'receipt avoids large animal thumbnails');
   await receipt.getByRole('button',{name:labels.close,exact:true}).click();
+  await p.locator('[data-activity-toggle]').click();
   await p.locator('[data-lobby-tabs] button').nth(1).click();
   await p.getByRole('button',{name:labels.confirm_cancel_bet,exact:true}).click();
   await p.getByRole('dialog').getByRole('button',{name:labels.confirm_cancel,exact:true}).click();
   const cancelled=p.locator('[data-submission-notice]');await cancelled.waitFor();
   assert(fixtureCancelled,'cancellation was fulfilled by the browser fixture');
+  assert.equal(await p.locator('[data-live-activity]').getAttribute('aria-hidden'),'true','successful personal cancellation closes activity');
   const cancelBox=await cancelled.boundingBox();
   assert(cancelBox.y>=liveBounds.y+liveBounds.height&&cancelBox.height<=90,'cancellation confirmation is compact and outside Live');
   await cancelled.getByRole('button',{name:labels.close,exact:true}).click();
@@ -247,14 +249,15 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await p.locator('[data-activity-toggle]').click();
   Object.assign(drawing,{resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
   for(const ws of sockets)ws.send(JSON.stringify({type:'drawing_update',data:drawing}));
-  await p.locator('[data-feed-results]').waitFor();
+  await p.locator('[data-round-results=main]').waitFor();
+  assert.equal(await p.locator('[data-live-activity]').getAttribute('aria-hidden'),'true','result closes the activity immediately');
+  assert.equal(await p.locator('[data-activity-close],[data-activity-toggle]').count(),0,'activity cannot squeeze the active result');
+  assert.equal(await p.locator('[data-feed-results]').count(),0,'one full result presentation');
+  await p.waitForFunction(()=>{const result=document.querySelector('[data-round-results=main]')?.getBoundingClientRect(),body=document.querySelector('[data-live-body]')?.getBoundingClientRect();return result&&body&&Math.abs(result.width-body.width)<2},{},{timeout:3000});
+  const fullResult=await p.locator('[data-round-results=main]').boundingBox(),fullBody=await p.locator('[data-live-body]').boundingBox();
+  assert(Math.abs(fullResult.width-fullBody.width)<2,JSON.stringify({reason:'result takes the full width',fullResult,fullBody}));
+  assert.equal(await p.locator('[data-bet-dock]').isVisible(),false,'disabled betting dock cannot cover the result');
   await p.waitForFunction(()=>[...document.querySelectorAll('[data-result-animals] img')].length===3&&[...document.querySelectorAll('[data-result-animals] img')].every(img=>{const b=img.getBoundingClientRect();return img.complete&&b.width>12&&Math.abs(b.width-b.height)<2}));
-  assert(await p.locator('[data-result-animals]').evaluate(el=>el.scrollWidth<=el.clientWidth),'main result cards fit the narrower portrait column');
-  const feedImages=await p.locator('[data-feed-results]').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,children:[...e.children].map(n=>n.getBoundingClientRect().width)}));
-  assert(feedImages.scroll<=feedImages.width,'all three result images fit inside the narrow activity feed');
-  assert(feedImages.children.every(width=>width>12),'result images remain visible');
-  assert.equal(await p.locator('[data-activity-close]').isVisible(),true);
-  await p.locator('[data-activity-close]').click();
   const personal={user_id:String(user.user_id),username:'fixture',balance:10000,has_won:true,total_won:2800,bets:{one_number:[{bet_id:901,animal:'ကျား',amount:500,won:true,win_amount:1000,multiplier:2},{bet_id:902,animal:'ကြက်',amount:700,won:false,win_amount:0,multiplier:0}],two_number:[{bet_id:903,animal1:'ဆင်',animal2:'ငါး',amount:600,won:true,win_amount:1800,multiplier:3},{bet_id:904,animal1:'ကြက်',animal2:'ပုဇွန်',amount:400,won:false,win_amount:0,multiplier:0}]}};
   const sendPersonal=()=>{for(const ws of sockets)ws.send(JSON.stringify({type:'results_with_status',drawing_id:drawing.id,results:['ကျား','ဆင်','ငါး'],user:personal}))};
   sendPersonal();await p.locator('[data-personal-outcome=won]').waitFor();
@@ -265,6 +268,17 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert(outcome.y>=resultPanel.y&&outcome.y+outcome.height<=resultPanel.y+resultPanel.height,'personal outcome and amounts are visible without scrolling');
   const animalRow=await p.locator('[data-result-animals]').boundingBox(),resultFooter=await p.locator('[data-round-results=main] footer').boundingBox();
   assert(animalRow.y+animalRow.height<=resultFooter.y,'all three result animals remain visible with the personal outcome');
+  for(const bet of await p.locator('[data-winning-bet]').all()){
+   const b=await bet.boundingBox();assert(b.y>=resultPanel.y&&b.y+b.height<=resultFooter.y,'both winning bets are visible without scrolling');
+  }
+  for(const size of [{width:320,height:568},{width:360,height:740},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:844,height:390},{width:390,height:420},{width:1440,height:900}]){
+   await p.setViewportSize(size);await pause(70);
+   const panel=await p.locator('[data-round-results=main]').boundingBox(),footer=await p.locator('[data-round-results=main] footer').boundingBox();
+   for(const selector of ['[data-personal-outcome]','[data-round-net]','[data-round-stake]','[data-round-payout]','[data-result-animals]','[data-winning-bet]'])for(const item of await p.locator(selector).all()){
+    const b=await item.boundingBox();assert(b.y>=panel.y-1&&b.y+b.height<=footer.y+1&&b.x>=panel.x-1&&b.x+b.width<=panel.x+panel.width+1,JSON.stringify({reason:'complete personal result',selector,size,panel,footer,item:b}));
+   }
+  }
+  await p.setViewportSize({width:320,height:568});
   await p.screenshot({path:`/tmp/galone-personal-outcome-${language}.png`});
   personal.total_won=1000;personal.bets.two_number[0].won=false;personal.bets.two_number[0].win_amount=0;sendPersonal();await p.locator('[data-personal-outcome=lost]').waitFor();assert((await p.locator('[data-round-net]').innerText()).includes('-1,200'),'partial winning bets can still produce a net loss');assert.equal(await p.locator('[data-winning-bet]').count(),1);
   personal.bets.two_number[0].won=true;personal.bets.two_number[0].win_amount=1800;personal.bets.one_number[1].amount=1300;personal.total_won=2800;sendPersonal();await p.locator('[data-personal-outcome=even]').waitFor();assert((await p.locator('[data-round-net]').innerText()).startsWith('0'));
@@ -272,6 +286,16 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await p.locator('[data-personal-outcome=lost]').waitFor();
   assert((await p.locator('[data-round-stake]').innerText()).includes('2,200'));
   assert.equal(await p.locator('[data-winning-bets]').count(),0);
+  personal.has_won=true;personal.total_won=16*1999999999.5;
+  personal.bets={one_number:Array.from({length:16},(_,i)=>({bet_id:1001+i,animal:'ကျား',amount:999999999.75,won:true,win_amount:1999999999.5,multiplier:2})),two_number:[]};
+  sendPersonal();await p.locator('[data-personal-outcome=won]').waitFor();
+  const winningList=p.locator('[data-winning-bets]');
+  assert(await winningList.evaluate(el=>el.scrollHeight>el.clientHeight),'large winning list scrolls within its own space');
+  const beforeSummary=await p.locator('[data-personal-outcome]').boundingBox();
+  await winningList.evaluate(el=>el.scrollTop=el.scrollHeight);
+  assert.deepEqual(await p.locator('[data-personal-outcome]').boundingBox(),beforeSummary,'scrolling winning bets keeps the main amounts visible');
+  for(const money of await p.locator('.round-winning-money').all())assert(await money.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'large winning amounts remain in their own column');
+  await p.screenshot({path:`/tmp/galone-large-result-${language}.png`});
   personal.bets={one_number:[],two_number:[]};sendPersonal();await p.locator('[data-personal-outcome=not-played]').waitFor();
   assert.equal(await p.locator('[data-round-stake]').count(),0,'spectators are never told they lost');
   await p.locator('[data-round-results=main]').waitFor({state:'hidden',timeout:15000});
@@ -291,9 +315,36 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.notEqual(await waitIcon.evaluate(el=>getComputedStyle(el).transform),firstTransform,'waiting hourglass visibly animates');
   await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await waitIcon.evaluate(el=>getComputedStyle(el).animationName),'none');
 
+  const send=event=>{for(const ws of sockets)ws.send(JSON.stringify(event))};
+  const resume=async()=>{
+   Object.assign(drawing,{id:drawing.id+1,status:'active',operation:'continue',game_paused:false,resultOne:'none',resultTwo:'none',resultThree:'none',betting_deadline_at:new Date(Date.now()+300000).toISOString(),betting_state:{type:'betting_open',can_bet:true,results:[]}});
+   send({type:'drawing_update',data:drawing});send({type:'video_status',status:'resume'});send({type:'live_display_changed',data:{mode:'youtube',live_ended:false}});
+   await p.locator('[data-activity-toggle]').waitFor();assert.equal(await p.locator('[data-activity-toggle]').getAttribute('aria-expanded'),'false','returning to play keeps activity closed');
+  };
+  // Live notices keep the entire width and cannot be squeezed by activity.
+  await p.locator('[data-activity-close]').click();
+  for(const event of [{type:'video_status',status:'pause'},{type:'live_display_changed',data:{mode:'youtube',live_ended:true}},{type:'live_display_changed',data:{mode:'custom',announcement:{title:{my:'ယာယီရပ်နားထားပါသည်',ch:'暂时休息'},message:{my:'ခဏနေရင် ပြန်လာပါမယ်။',ch:'稍后回来。'}}}}]){
+   await p.locator('[data-activity-toggle]').click();send(event);
+   await p.locator('[data-live-notice]').waitFor();assert.equal(await p.locator('[data-live-activity]').getAttribute('aria-hidden'),'true');
+   assert.equal(await p.locator('[data-activity-toggle],[data-activity-close]').count(),0);
+   const notice=await p.locator('[data-live-notice]').boundingBox(),body=await p.locator('[data-live-body]').boundingBox();assert(Math.abs(notice.width-body.width)<2,'pause/stop announcement uses the full width');
+   await resume();
+  }
+  await p.locator('[data-activity-toggle]').click();
+  Object.assign(drawing,{game_paused:true,betting_state:{type:'game_paused',can_bet:false,results:[]}});send({type:'drawing_update',data:drawing});
+  await p.locator('[data-game-paused]').waitFor();assert.equal(await p.locator('[data-round-results]').count(),0,'a game pause is not a refund');
+  await resume();await p.locator('[data-activity-toggle]').click();
+  Object.assign(drawing,{resultOne:'refund',resultTwo:'refund',resultThree:'refund',cancel_reason:'manual',betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']}});send({type:'drawing_update',data:drawing});
+  await p.locator('[data-result-tone=refund]').waitFor();assert.equal(await p.locator('[data-live-activity]').getAttribute('aria-hidden'),'true');
+  assert.equal(await p.locator('[data-activity-toggle],[data-activity-close]').count(),0);
+  const refundBody=p.locator('[data-result-tone=refund] [data-refund-body]');await refundBody.waitFor();
+  assert(parseFloat(await refundBody.evaluate(el=>getComputedStyle(el).fontSize))>=12,'refund explanation is readable immediately');
+  assert.equal(await refundBody.evaluate(el=>getComputedStyle(el).opacity),'1');
+  await p.screenshot({path:`/tmp/galone-full-refund-${language}.png`});
+  await resume();
   await p.screenshot({path:`/tmp/galone-home-closed-${language}.png`});
   assert.deepEqual(writes,[],'no financial writes');assert.deepEqual(errors,[]);
-  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, compact non-obstructing placement/cancellation receipts and private won/lost/spectator outcomes, keyboard overlay/panning errors, single-row toolbar and activities, contained large history money, no financial writes`);
+  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, compact placement/cancellation receipts, automatic activity closure for results/refunds/game-pause/Live notices and own cancellations, full-width complete won/lost/spectator outcomes at eight sizes and independently scrollable large winning lists, keyboard overlay/panning errors, single-row toolbar and activities, contained large history money, no financial writes`);
   await c.unrouteAll({behavior:'wait'});await c.close();
  }
  }finally{await browser.close()}
