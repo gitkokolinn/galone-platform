@@ -2108,11 +2108,10 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   }, [canBet, drawingStatus]);
 
   const isRefund = results.some((r) => r === "refund");
-  const hasWon = snapshot?.has_won ?? false;
 
-  const outcomeColor = hasWon ? "#4ade80" : isRefund ? "#fbbf24" : "#f87171";
-  const outcomeBg = hasWon ? "#052e16" : isRefund ? "#1c1008" : "#1a0505";
-  const outcomeBorder = hasWon ? "#166534" : isRefund ? "#92400e" : "#7f1d1d";
+  const outcomeColor = "#d4af37";
+  const outcomeBg = "#17160e";
+  const outcomeBorder = "#756335";
 
   const getStatusDisplay = () => {
     if (canBet) {
@@ -2328,32 +2327,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
                 ))}
               </div>
             )}
-            {!isRefund && snapshot && hasWon && (
-              <div className="text-center">
-                <p
-                  className="font-black mb-0.5"
-                  style={{
-                    fontSize: "0.75rem",
-                    background: "linear-gradient(90deg, #4ade80, #86efac, #4ade80)",
-                    backgroundSize: "200% auto",
-                    WebkitBackgroundClip: "text",
-                    WebkitTextFillColor: "transparent",
-                    animation: "goldShimmer 2s linear infinite",
-                  }}
-                >
-                  {t("congrats_winner")}
-                </p>
-                <p className="text-green-300 font-semibold text-sm">+{snapshot.total_won.toLocaleString()} {translate("currency_short")}</p>
-                <p style={{ fontSize: "0.34rem", color: "rgba(134,239,172,0.4)", marginTop: 2 }}>{t("good_fortune")}</p>
-              </div>
-            )}
-            {!isRefund && !hasWon && (
-              <div className="text-center">
-                <p style={{ fontSize: "1rem", lineHeight: 1, marginBottom: 4 }}>😔</p>
-                <p className="font-bold" style={{ fontSize: "0.75rem", color: "#f87171", marginBottom: 2 }}>{t("no_win")}</p>
-                <p style={{ fontSize: "0.36rem", color: "rgba(248,113,113,0.4)" }}>{t("comeback_next")}</p>
-              </div>
-            )}
+            {!isRefund&&<p className="text-center text-xs text-amber-200">{t('drawing_results_title')}</p>}
             {isRefund && <RefundNotice t={t} variant="compact" />}
             <div className="flex gap-1 mt-1">
               {[...Array(10)].map((_, i) => (
