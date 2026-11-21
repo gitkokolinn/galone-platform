@@ -207,7 +207,7 @@ export default function LivePlayer({
     <div
       data-live-player-shell
       data-player-phase={phase}
-      className="relative h-full min-h-0 w-full overflow-hidden border-0 bg-[#09090b] shadow-none outline-none"
+      className="relative mx-auto h-full w-auto min-h-0 max-w-full overflow-hidden border-0 bg-[#09090b] shadow-none outline-none aspect-[9/16]"
     >
       {embedSrc&&<iframe
         key={src + ":" + reload + ":" + reloadToken}

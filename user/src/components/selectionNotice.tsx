@@ -1,9 +1,8 @@
-import NoticePortal from './noticePortal';
+import { FaCheckCircle, FaInfoCircle } from 'react-icons/fa';
 export default function SelectionNotice({message,choices}:{message:string;choices:{name:string;image:string}[]}){
- return <NoticePortal><div data-selection-notice role="status" aria-live="polite" className="pointer-events-none flex items-center justify-center">
-  <div className="w-full max-w-xs rounded-xl border border-[var(--gold)]/50 bg-[#17110b] px-4 py-3 text-center text-white shadow-xl">
-   <div className="flex items-center justify-center gap-2"><span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--gold)]/15 text-sm font-bold text-[var(--gold)]">{choices.length||'!'}</span><p className="text-sm font-bold leading-relaxed text-[var(--gold)]">{message}</p></div>
-   {choices.length>0&&<div className="mt-2 flex flex-wrap items-center justify-center gap-2 border-t border-white/10 pt-2">{choices.map((choice,i)=><span key={choice.name} className="flex items-center gap-1.5 text-xs text-white/85">{i>0&&<span aria-hidden="true" className="mr-1 text-[var(--gold)]">+</span>}<img src={choice.image} alt="" className="h-7 w-7 rounded-full"/>{choice.name}</span>)}</div>}
-  </div>
- </div></NoticePortal>;
+ // Selection feedback stays with the form, never over the Live player.
+ return <div data-selection-notice role="status" aria-live="polite" aria-atomic="true" className="flex min-h-9 items-center gap-2 py-1 text-xs leading-relaxed text-[var(--gold)]">
+  {choices.length>0?<FaCheckCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0"/>:<FaInfoCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0"/>}
+  <span className="min-w-0 break-words">{message}{choices.length>0&&<span className="ml-2 text-white/80">{choices.map(choice=>choice.name).join(' + ')}</span>}</span>
+ </div>;
 }
