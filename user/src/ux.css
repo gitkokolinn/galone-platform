@@ -35,14 +35,15 @@ img[data-brand-logo]{display:block;width:100%;height:100%;object-fit:cover;borde
 body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 
 /* A lobby below the Live area must never shrink the player into a strip. */
-.game-live-region{--live-rail-space:0px;height:clamp(200px,34dvh,360px);flex-shrink:0}
+.game-live-region{--live-rail-space:0px;height:clamp(196px,calc(var(--app-viewport-height,100dvh) - 378px),480px);flex-shrink:0}
 @media(min-width:1024px){.game-live-region{height:100%;min-height:280px}}
 
 /* Status spans the whole Live region, independently of the activity panel. */
-.live-toolbar{grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:27px 22px;height:60px;padding-block:5px}
-.live-toolbar>button,.live-toolbar>a{grid-row:1 / 3}
-.live-toolbar>button{grid-column:2}
-.live-toolbar>a{grid-column:3}
+.live-toolbar{display:flex;gap:4px;height:44px;padding-block:0}
+.activity-switch{white-space:nowrap;min-width:54px;line-height:16px}
+.live-toolbar-copy{flex:1 1 0;min-width:0}
+.live-toolbar [data-live-status]{white-space:nowrap}
+.live-toolbar>a{width:32px}
 .live-toolbar svg{flex-shrink:0}
 .live-activity p{overflow-wrap:anywhere}
 .live-activity [data-feed-overlay]{justify-content:safe center}
@@ -67,22 +68,35 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 .game-live-region:fullscreen [data-live-body]{--live-rail-space:0px}
 
 /* One viewport-pinned action, with space reserved at the end of the form. */
-.betting-form{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.betting-form{height:auto;min-height:0;padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
 .bet-action-dock{position:fixed;inset:auto 0 0;z-index:40;padding:6px 8px max(8px,env(safe-area-inset-bottom,0px));border-top:1px solid rgb(212 175 55 / .3);background:#0c100d;box-shadow:0 -4px 16px rgb(0 0 0 / .35)}
 body:has([data-notification-drawer]) [data-bet-dock],body:has([role=dialog]) [data-bet-dock],body:has(.game-live-region:fullscreen) [data-bet-dock]{display:none}
 @media(min-width:1024px){.bet-action-dock{left:45vw;padding-inline:16px}}
 
 /* Reserve message space so warnings and translations never move the amount field. */
-[data-amount-row]{height:56px}
-[data-amount-heading]{height:56px;overflow:hidden}
-[data-amount-heading] label{line-height:20px;white-space:nowrap}
-[data-selection-slot]{height:36px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
-[data-notice-summary=important]{height:76px;max-height:76px;overflow:hidden;padding:8px}
-.lobby-tab-label{display:block;max-width:100%;white-space:nowrap;font-size:clamp(10px,2.65vw,12px);line-height:16px}
-.lobby-tab{padding-inline:0}
+[data-amount-row]{height:44px;grid-template-columns:104px minmax(0,1fr)}
+[data-amount-heading]{height:auto;min-width:0}
+[data-amount-heading] label{line-height:20px;white-space:nowrap;font-size:11px}
+[data-amount-row] input{min-height:42px}
+.bet-feedback-slot{height:30px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
+.selection-pill{max-height:30px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+[data-notice-summary=important]{height:52px;max-height:52px;overflow:hidden;padding:6px}
+[data-notice-summary=private],[data-notice-summary=bonus]{min-height:32px}
+.lobby-tab-label{display:block;max-width:100%;white-space:nowrap;font-size:clamp(9px,2.55vw,12px);line-height:16px}
+.lobby-tab{height:44px;padding-inline:0}
+[data-lobby-tabs]{grid-template-columns:.88fr 1fr 1fr 1.25fr}
+.notice-stack{bottom:calc(12px + env(safe-area-inset-bottom,0px));max-height:min(112px,calc(var(--app-viewport-height,100dvh) - 100px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+body:has([data-bet-dock]) .notice-stack{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+body:has([data-notification-drawer]) .notice-stack{display:none}
+.compact-action-notice{flex-shrink:0}
+@media(min-width:1024px){body:has([data-live-region]) .notice-stack{left:calc(45vw + 12px)}}
 .game-live-region [data-live-indicator]{font-size:10px}
 @keyframes waiting-hourglass{0%,22%{transform:rotate(0)}48%,72%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
 .draw-wait-icon{animation:waiting-hourglass 2.4s ease-in-out infinite}
 @keyframes activity-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(max-height:500px){.live-control-button{height:36px}[data-live-badges]{margin-top:6px;gap:0;line-height:14px}[data-live-indicator]{padding-block:0}}
 @media(prefers-reduced-motion:reduce){.draw-wait-icon,.activity-entry{animation:none!important}}
+
+/* Keep outcome and amounts above the fold, even in the shortest Live panel. */
+.game-live-region [data-result-animals] img{max-width:48px}
+@container (max-height:220px){.game-live-region [data-result-animals] img{max-width:32px}}

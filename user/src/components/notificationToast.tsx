@@ -29,12 +29,12 @@ export default function NotificationToast({userId, panelOpen}: {userId?: string;
   useEffect(() => {if (panelOpen) setQueue([]);}, [panelOpen]);
   useEffect(() => {if (!item) return; const timer = window.setTimeout(() => setQueue(rows => rows.slice(1)), 6000); return () => clearTimeout(timer);}, [item]);
   if (!item) return null;
-  return <NoticePortal><div data-incoming-notice role="status" className="pointer-events-auto flex items-start gap-2 rounded-xl border border-[var(--gold)]/35 border-l-4 bg-[#17130f] p-3 text-white shadow-xl">
+  return <NoticePortal><div data-incoming-notice role="status" className="compact-action-notice pointer-events-auto flex items-center gap-2 rounded-xl border border-[var(--gold)]/25 bg-[#17130f]/90 px-3 py-2 text-white shadow-lg backdrop-blur-md">
     <button type="button" onClick={() => {openNotifications(item.kind, item.id); setQueue(rows => rows.slice(1));}} className="min-h-11 min-w-0 flex-1 text-left">
-      <span className="block text-sm font-bold text-[var(--gold)]">{t('ui_new_notification')}</span>
-      <span className="mt-1 block line-clamp-2 break-words text-xs leading-relaxed text-white/80">{language === 'my' ? item.myanmar_message || item.message : item.message}</span>
-      <span className="mt-2 block text-xs font-bold text-[var(--gold)]">{t('view_details')} →</span>
+      <span className="block text-[11px] font-bold text-[var(--gold)]">{t('ui_new_notification')}</span>
+      <span className="mt-0.5 block line-clamp-2 break-words text-[11px] leading-relaxed text-white/80">{language === 'my' ? item.myanmar_message || item.message : item.message}</span>
+      <span className="sr-only">{t('view_details')}</span>
     </button>
-    <button type="button" aria-label={t('close')} onClick={() => setQueue(rows => rows.slice(1))} className="h-11 w-11 shrink-0 rounded-lg text-xl text-white/70 hover:bg-white/10">×</button>
+    <button type="button" aria-label={t('close')} onClick={() => setQueue(rows => rows.slice(1))} className="h-11 w-9 shrink-0 rounded-lg text-xl text-white/70 hover:bg-white/10">×</button>
   </div></NoticePortal>;
 }

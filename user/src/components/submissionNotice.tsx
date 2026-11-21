@@ -1,12 +1,9 @@
 import NoticePortal from './noticePortal';
 export default function SubmissionNotice({type,title,message,closeLabel,onClose}:{type:'success'|'error';title:string;message:string;closeLabel:string;onClose:()=>void}){
  const success=type==='success';
- // Render outside the route's scrolling/stacking containers so the whole notice stays visible.
- return <NoticePortal><div data-submission-notice className="pointer-events-none flex justify-center">
-  <div role={success?'status':'alert'} aria-live={success?'polite':'assertive'} aria-atomic="true" className={`pointer-events-auto flex w-full max-w-sm items-start gap-2 overflow-hidden rounded-xl border border-l-4 bg-[#17130f] p-3 text-white shadow-xl ${success?'border-white/15 border-l-emerald-400':'border-white/15 border-l-red-400'}`} style={{maxHeight:'calc(var(--app-viewport-height,100dvh) - var(--test-notice-height, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)'}}>
-   <span aria-hidden="true" className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold ${success?'bg-emerald-400/15 text-emerald-300':'bg-red-400/15 text-red-300'}`}>{success?'✓':'!'}</span>
-   <div className="flex min-h-0 min-w-0 flex-1 flex-col self-stretch py-1"><p className="shrink-0 break-words text-sm font-bold text-[var(--gold)]">{title}</p><p data-submission-message className="mt-1 min-h-0 overflow-y-auto overscroll-contain whitespace-pre-line break-words text-sm leading-relaxed text-white/85" style={{overflowWrap:'anywhere'}}>{message}</p></div>
-   <button type="button" onClick={onClose} aria-label={closeLabel} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-xl text-white/70 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[var(--gold)]">×</button>
-  </div>
+ return <NoticePortal><div data-submission-notice role={success?'status':'alert'} aria-live={success?'polite':'assertive'} aria-atomic="true" className={`compact-action-notice pointer-events-auto flex items-center gap-2 rounded-xl border bg-[#17130f]/90 px-3 py-2 text-white shadow-lg backdrop-blur-md ${success?'border-emerald-300/25':'border-red-300/25'}`}>
+  <span aria-hidden="true" className={`shrink-0 text-sm ${success?'text-emerald-300':'text-red-300'}`}>{success?'✓':'!'}</span>
+  <div className="min-h-0 min-w-0 flex-1"><span className="sr-only">{title}: </span><p data-submission-message className="break-words whitespace-pre-line text-xs leading-relaxed text-white/90" style={{overflowWrap:'anywhere'}}>{message}</p></div>
+  <button type="button" onClick={onClose} aria-label={closeLabel} className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-lg text-white/70 hover:bg-white/10">×</button>
  </div></NoticePortal>;
 }

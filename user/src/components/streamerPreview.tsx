@@ -2092,7 +2092,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
           <LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!isLoading} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>
 
-          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} totalWon={0} reason={currentDrawing?.cancel_reason} />}
+          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={null} reason={currentDrawing?.cancel_reason} />}
 
           {showCancelled && !showResults && (
             <div
