@@ -54,7 +54,7 @@ export default function ActivityFeed({entries, open, dimmed}: {entries:Transacti
     return <div key={`${fingerprint}:${occurrence}`} data-feed-entry data-activity-kind={summary.kind} className="activity-entry flex min-w-0 shrink-0 items-start gap-1 rounded bg-white/[.025] px-1 py-0.5 text-amber-200/85">
      <Icon aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0 opacity-65"/>
      <p className="activity-line min-w-0 flex-1" title={summary.original} aria-label={summary.text}>
-      {summary.actor!==undefined?<><span data-activity-actor className="min-w-0 truncate">{summary.actor}</span><span aria-hidden="true" className="opacity-50">·</span><span data-activity-detail className="shrink-0">{summary.kind==='bet'?summary.detail?.replace(/ကျား|ဆင်|ငါး|လိပ်|ကြက်|ပုဇွန်|虎|象|鱼|龟|鸡|虾/gu,word=>animalEmoji[word]||word):summary.detail}</span></>:summary.text}
+      {summary.actor!==undefined?<><span data-activity-actor className="min-w-0 truncate">{summary.actor}</span><span aria-hidden="true" className="opacity-50">·</span><span data-activity-detail className="shrink-0">{summary.kind==='bet'?summary.detail?.replace(/ကျား|ဆင်|ငါး|လိပ်|ကြက်|ပုဇွန်|虎|象|鱼|龟|鸡|虾/gu,word=>animalEmoji[word]||word).replace(/\s*\+\s*/g,'+').replace(/\s*·\s*/g,' '):summary.detail}</span></>:summary.text}
      </p>
     </div>;
    })}
