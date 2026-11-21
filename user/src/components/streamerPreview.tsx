@@ -2063,7 +2063,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
           {showCancelled && !showResults && (
             <div
-              className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 px-4"
+              className="absolute inset-0 z-60 flex flex-col items-center justify-center gap-3 px-4"
               style={{
                 background: "linear-gradient(to bottom, #0a0a0c, #130f08)",
                 animation: "fadeUp 0.3s cubic-bezier(0.22,1,0.36,1) both",

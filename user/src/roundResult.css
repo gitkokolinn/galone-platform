@@ -34,10 +34,10 @@
 /* Results temporarily get the whole visible Live area on stacked layouts.
    Keep the lobby mounted below it so selections and forms survive the result. */
 @media (max-width:1023px) {
- [data-game-layout]:has(>[data-live-region][data-live-presentation="result"]) { height:100%;min-height:0;overflow-y:auto; }
- [data-game-layout]:has(>[data-live-region][data-live-presentation="result"])>[data-live-region][data-live-presentation="result"]:not(:fullscreen) { flex:0 0 100%;height:100%;min-height:0;max-height:none; }
- [data-game-layout]:has(>[data-live-presentation="result"])>[data-game-lobby] { flex:none;min-height:0; }
+ [data-game-layout]:has(>[data-live-region]:is([data-live-presentation="result"],[data-live-presentation="refund"])) { height:100%;min-height:0;overflow-y:auto; }
+ [data-game-layout]:has(>[data-live-region]:is([data-live-presentation="result"],[data-live-presentation="refund"]))>[data-live-region]:is([data-live-presentation="result"],[data-live-presentation="refund"]):not(:fullscreen) { flex:0 0 100%;height:100%;min-height:0;max-height:none; }
+ [data-game-layout]:has(>:is([data-live-presentation="result"],[data-live-presentation="refund"]))>[data-game-lobby] { flex:none;min-height:0; }
 }
-body:has([data-live-presentation="result"]) [data-bet-dock] { display:none; }
+body:has([data-live-presentation="result"],[data-live-presentation="refund"]) [data-bet-dock] { display:none; }
 [data-live-presentation] [data-live-activity] { display:none; }
 [data-live-presentation] [data-live-body] { --live-rail-space:0px; }

@@ -331,6 +331,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    await resume();
   }
   await p.locator('[data-activity-toggle]').click();
+  Object.assign(drawing,{cancel_reason:'timeout',betting_state:{type:'cancelled_refund',can_bet:false,results:[]}});send({type:'drawing_update',data:drawing});
+  const standalone=p.locator('[data-live-presentation=refund] [data-refund-notice]');await standalone.waitFor();
+  await standalone.getByText(labels.auto_cancel_title,{exact:true}).waitFor();
+  assert.equal(await p.locator('[data-live-activity]').getAttribute('aria-hidden'),'true');
+  assert(await standalone.locator('[data-refund-title]').evaluate(el=>{const b=el.getBoundingClientRect();return !!document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('[data-refund-notice]')}),'refund notice is above player controls and loading covers');
+  await resume();
+  await p.locator('[data-activity-toggle]').click();
   Object.assign(drawing,{game_paused:true,betting_state:{type:'game_paused',can_bet:false,results:[]}});send({type:'drawing_update',data:drawing});
   await p.locator('[data-game-paused]').waitFor();assert.equal(await p.locator('[data-round-results]').count(),0,'a game pause is not a refund');
   await resume();await p.locator('[data-activity-toggle]').click();
