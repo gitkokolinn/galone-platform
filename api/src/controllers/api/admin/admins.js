@@ -58,7 +58,7 @@ export async function updateAdmin(request, reply) {
   const { id } = request.params
   const { name, email, role, password } = request.body||{}
   if(String(id)===String(request.currentAdmin.admin_id)&&role&&role!==request.currentAdmin.role)return reply.code(400).send({detail:'မိမိ၏ အဓိက Admin ခွင့်ကို ပြောင်းမရပါ။'})
-  if(password&&(typeof password!=='string'||password.length<16||password.length>128))return reply.code(400).send({detail:'စကားဝှက် ၁၆ မှ ၁၂၈ လုံး လိုပါသည်။'})
+  if(password&&(typeof password!=='string'||password.length<16||password.length>128))return reply.code(400).send({detail:'စကားဝှက် 16 မှ 128 လုံး လိုပါသည်။'})
   if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>100))return reply.code(400).send({detail:'အမည် ပြန်စစ်ပါ။'})
   if(email!==undefined&&(typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||email.length>190))return reply.code(400).send({detail:'Email ပြန်စစ်ပါ။'})
 

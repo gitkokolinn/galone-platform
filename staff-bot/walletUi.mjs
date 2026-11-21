@@ -5,8 +5,8 @@ const TTL=10*60*1000;
 const clean=value=>String(value??'—').replace(/[\r\n\t]/g,' ').slice(0,120);
 const ks=value=>`${Number(value||0).toLocaleString('en-US')} ကျပ်`;
 export const WALLET_HELP={
- deposit:'📥 ငွေသွင်း စစ်ဆေးနည်း\n\n၁။ တောင်းဆိုချက်ထဲက “ငွေဝင် စစ်မည်” ကို နှိပ်ပါ။\n၂။ ငွေလက်ခံအကောင့်မှာ တကယ်ဝင်လာသည့် ပမာဏကို ပြန်ပို့ပါ။\n၃။ ပမာဏကိုက်ညီပြီး အချက်အလက်မှန်မှ “ငွေထည့် အတည်ပြုမည်” နှိပ်ပါ။\n\n✏️ ပမာဏမှားလျှင် “ပမာဏပြင်မည်” ကို သုံးပါ။ ပြင်ရုံနှင့် ငွေမဝင်သေးပါ။\n↩️ ပယ်ချမည်ဆိုလျှင် အကြောင်းရင်း ထည့်ပေးပါ။\nℹ️ ယခင်နည်းအတိုင်း မူရင်းစာကို Reply လုပ်ပြီး +5000၊ edit 5000၊ reject အကြောင်းရင်း လည်း သုံးနိုင်ပါတယ်။',
- withdraw:'📤 ငွေထုတ် ဆောင်ရွက်နည်း\n\n၁။ “ငွေထုတ် စစ်မည်” ကို နှိပ်ပြီး ပမာဏ၊ လက်ခံသူအမည်နှင့် နံပါတ်ကို စစ်ပါ။\n၂။ တောင်းဆိုထားသည့် ပမာဏကို ပြန်ပို့ပါ။\n၃။ ပြင်ပငွေလွှဲအက်ပ်မှာ တကယ်လွှဲပြီး အောင်မြင်ကြောင်း စစ်ပါ။\n၄။ ထို့နောက်မှ “ငွေလွှဲပြီး အတည်ပြုမည်” ကို နှိပ်ပါ။\n\n⚠️ Bot က ဘဏ်/ငွေလွှဲအက်ပ်ထဲမှ ငွေကို အလိုအလျောက် မလွှဲပေးပါ။\n↩️ မဆောင်ရွက်နိုင်လျှင် အကြောင်းရင်းဖြင့် ပယ်ချနိုင်ပါတယ်။ ထိန်းထားသည့်ငွေကို ကစားသူထံ ပြန်အမ်းပါမယ်။\nℹ️ ယခင်နည်းအတိုင်း မူရင်းစာကို Reply လုပ်ပြီး -5000၊ reject အကြောင်းရင်း လည်း သုံးနိုင်ပါတယ်။'
+ deposit:'📥 ငွေသွင်း စစ်ဆေးနည်း\n\n1။ တောင်းဆိုချက်ထဲက “ငွေဝင် စစ်မည်” ကို နှိပ်ပါ။\n2။ ငွေလက်ခံအကောင့်မှာ တကယ်ဝင်လာသည့် ပမာဏကို ပြန်ပို့ပါ။\n3။ ပမာဏကိုက်ညီပြီး အချက်အလက်မှန်မှ “ငွေထည့် အတည်ပြုမည်” နှိပ်ပါ။\n\n✏️ ပမာဏမှားလျှင် “ပမာဏပြင်မည်” ကို သုံးပါ။ ပြင်ရုံနှင့် ငွေမဝင်သေးပါ။\n↩️ ပယ်ချမည်ဆိုလျှင် အကြောင်းရင်း ထည့်ပေးပါ။\nℹ️ ယခင်နည်းအတိုင်း မူရင်းစာကို Reply လုပ်ပြီး +5000၊ edit 5000၊ reject အကြောင်းရင်း လည်း သုံးနိုင်ပါတယ်။',
+ withdraw:'📤 ငွေထုတ် ဆောင်ရွက်နည်း\n\n1။ “ငွေထုတ် စစ်မည်” ကို နှိပ်ပြီး ပမာဏ၊ လက်ခံသူအမည်နှင့် နံပါတ်ကို စစ်ပါ။\n2။ တောင်းဆိုထားသည့် ပမာဏကို ပြန်ပို့ပါ။\n3။ ပြင်ပငွေလွှဲအက်ပ်မှာ တကယ်လွှဲပြီး အောင်မြင်ကြောင်း စစ်ပါ။\n4။ ထို့နောက်မှ “ငွေလွှဲပြီး အတည်ပြုမည်” ကို နှိပ်ပါ။\n\n⚠️ Bot က ဘဏ်/ငွေလွှဲအက်ပ်ထဲမှ ငွေကို အလိုအလျောက် မလွှဲပေးပါ။\n↩️ မဆောင်ရွက်နိုင်လျှင် အကြောင်းရင်းဖြင့် ပယ်ချနိုင်ပါတယ်။ ထိန်းထားသည့်ငွေကို ကစားသူထံ ပြန်အမ်းပါမယ်။\nℹ️ ယခင်နည်းအတိုင်း မူရင်းစာကို Reply လုပ်ပြီး -5000၊ reject အကြောင်းရင်း လည်း သုံးနိုင်ပါတယ်။'
 };
 export function walletResult(result){
  if(result?.staff_message)return result.staff_message;
@@ -90,8 +90,8 @@ export async function handleWalletUi({text='',callback,message,c,chat,user,isAdm
  }
  if(type!==role)return false;
  const current=await get(type,id);if(current.status!=='pending'){await send(chat,requestCard(type,current).text);return true;}
- if(intent==='reject'){const reason=value.trim();if(reason.length<2||reason.length>255)throw Error('အကြောင်းရင်းကို စာလုံး ၂ လုံးမှ ၂၅၅ လုံးအတွင်း ရေးပေးပါ။');if(type==='withdraw'){const claim=await api(`/withdraw/${id}/claim`,{actor:user});if(claim.result!=='claimed'){await showResult(claim);return true;}}await confirm(type,id,'reject',Number(current.amount),reason);}
- else{const amount=parseAmount(value);if(amount===null||((type==='deposit'||intent==='edit')&&value.trim().startsWith('-')))throw Error('ပမာဏကို အပေါင်းဂဏန်းဖြင့် ထည့်ပေးပါ။ ဥပမာ 5000 သို့မဟုတ် ၅၀၀၀။');
+ if(intent==='reject'){const reason=value.trim();if(reason.length<2||reason.length>255)throw Error('အကြောင်းရင်းကို စာလုံး 2 လုံးမှ 255 လုံးအတွင်း ရေးပေးပါ။');if(type==='withdraw'){const claim=await api(`/withdraw/${id}/claim`,{actor:user});if(claim.result!=='claimed'){await showResult(claim);return true;}}await confirm(type,id,'reject',Number(current.amount),reason);}
+ else{const amount=parseAmount(value);if(amount===null||((type==='deposit'||intent==='edit')&&value.trim().startsWith('-')))throw Error('ပမာဏကို အပေါင်းဂဏန်းဖြင့် ထည့်ပေးပါ။ ဥပမာ 5000 သို့မဟုတ် 5000။');
   if(intent==='edit'){if(type!=='deposit')return false;await showResult(await api(`/deposit/${id}/edit`,{amount,actor:user}));await refresh(type,id);}
   else if(type==='deposit'){if(amount!==Number(current.amount)){await send(chat,`⚠️ ငွေသွင်း #${id} — ပမာဏ မကိုက်ပါ။\nတောင်းဆိုထားသည်: ${ks(current.amount)}\nသင်ထည့်ထားသည်: ${ks(amount)}\nငွေမထည့်ရသေးပါ။ ပမာဏကို ပြန်စစ်ပြီး အပေါ်က ပမာဏတောင်းထားသည့်စာကို Reply ထပ်ပို့ပါ။`);return true;}await confirm(type,id,'approve',amount);}
   else{const result=await api(`/withdraw/${id}/verify`,{amount,actor:user});if(result.result!=='amount_ok'){await showResult(result);return true;}await confirm(type,id,'complete',amount);}

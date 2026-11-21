@@ -199,7 +199,7 @@ export default function CameraRecorder({ roundId, busy, onClip, onActive }) {
           setPhase("idle");
           setError(
             blob.size > LIMIT
-              ? "ဗီဒီယို ၂၀ မီဂါဘိုက် ကျော်သွားပါတယ်။ ပိုတိုအောင် ပြန်ရိုက်ပေးပါ။"
+              ? "ဗီဒီယို 20 မီဂါဘိုက် ကျော်သွားပါတယ်။ ပိုတိုအောင် ပြန်ရိုက်ပေးပါ။"
               : "ဗီဒီယို မရလိုက်ပါ။ ပြန်ရိုက်ပေးပါ။",
           );
           return;
@@ -316,7 +316,7 @@ export default function CameraRecorder({ roundId, busy, onClip, onActive }) {
         </p>
       )}
       <p className="camera-help">
-        ကင်မရာဗီဒီယိုသာ ရိုက်ပါမည်။ အများဆုံး ၅ မိနစ် / ၂၀ မီဂါဘိုက်။ မပို့ခင်
+        ကင်မရာဗီဒီယိုသာ ရိုက်ပါမည်။ အများဆုံး 5 မိနစ် / 20 မီဂါဘိုက်။ မပို့ခင်
         ပြန်ကြည့်စစ်နိုင်ပါတယ်။
       </p>
     </section>

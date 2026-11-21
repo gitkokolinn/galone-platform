@@ -165,7 +165,7 @@ export async function register(request, reply) {
     `ဘာသာစကား: <b>${userLanguage === 'my' ? 'မြန်မာ' : 'တရုတ်'}</b>`,
     `ဖိတ်ခေါ်သူ: <b>${esc(inviterUsername || 'မရှိ')}</b> (ID: <b>${inviterId || 'N/A'}</b>) ${agentLabel}`,
     `ဒုတိယ ဖိတ်ခေါ်သူ: <b>${esc(secondInviterUsername || 'မရှိ')}</b> (ID: <b>${secondInviterId || 'N/A'}</b>)`,
-    '', `🎁 Register Bonus: <b>${REGISTER_BONUS_AMOUNT.toLocaleString()}Ks</b> (မယူရသေး)`
+    '', `🎁 Register Bonus: <b>${REGISTER_BONUS_AMOUNT.toLocaleString('en-US')}Ks</b> (မယူရသေး)`
   ].join('\n'))
 
   return {
@@ -293,7 +293,7 @@ export async function telegramConfirm(request, reply) {
         `Telegram ID: <b>${telegram_id}</b>`,
         `ဖိတ်ခေါ်သူ ID: <b>${inviterId || 'မရှိ'}</b>`,
         `ဒုတိယ ဖိတ်ခေါ်သူ ID: <b>${secondInviterId || 'မရှိ'}</b>`,
-        '', `🎁 Register Bonus: <b>${REGISTER_BONUS_AMOUNT.toLocaleString()}Ks</b> (ယူပြီး)`
+        '', `🎁 Register Bonus: <b>${REGISTER_BONUS_AMOUNT.toLocaleString('en-US')}Ks</b> (ယူပြီး)`
       ].join('\n'))
     }
 

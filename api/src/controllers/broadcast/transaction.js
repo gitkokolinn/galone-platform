@@ -23,7 +23,7 @@ async function handleCancelled(request, reply, { idField, table, type, key, admi
   const fastify = request.server
   const { user_id, amount, message, mm_message } = request.body
   // explicit text from the caller wins; otherwise the default text in both languages
-  const def = tBoth(key, { amount: Math.trunc(amount).toLocaleString() })
+  const def = tBoth(key, { amount: Math.trunc(amount).toLocaleString('en-US') })
   const texts = { ch: message || def.ch, my: mm_message || def.my }
 
   const [[user]] = await fastify.mysql.query('SELECT username FROM users WHERE user_id = ?', [user_id])
@@ -83,7 +83,7 @@ async function broadcastWithdrawAccepted_legacy(request, reply) {
 
   const [[user]] = await fastify.mysql.query('SELECT username FROM users WHERE user_id = ?', [user_id])
   const username = user ? user.username : 'Unknown'
-  const def = tBoth('notif_withdraw_approved', { amount: amount.toLocaleString() })
+  const def = tBoth('notif_withdraw_approved', { amount: amount.toLocaleString('en-US') })
   const texts = { ch: message || def.ch, my: mm_message || def.my }
 
   await fastify.mysql.query(`UPDATE withdraw_requests SET status = 'completed' WHERE id = ?`, [withdraw_id])
@@ -94,7 +94,7 @@ async function broadcastWithdrawAccepted_legacy(request, reply) {
   `, [user_id, texts.ch, texts.my])
   const notificationId = result.insertId
 
-  const pub = publicNotificationTexts('pub_withdraw', { username, amount: amount.toLocaleString() })
+  const pub = publicNotificationTexts('pub_withdraw', { username, amount: amount.toLocaleString('en-US') })
   await fastify.mysql.query(`
     INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())
   `, [user_id, pub.message, pub.myanmar_message])
@@ -124,7 +124,7 @@ async function broadcastRechargeAccepted_legacy(request, reply) {
 
   const [[user]] = await fastify.mysql.query('SELECT username FROM users WHERE user_id = ?', [user_id])
   const username = user ? user.username : 'Unknown'
-  const def = tBoth('notif_recharge_approved', { amount: amount.toLocaleString() })
+  const def = tBoth('notif_recharge_approved', { amount: amount.toLocaleString('en-US') })
   const texts = { ch: message || def.ch, my: mm_message || def.my }
 
   const [result] = await fastify.mysql.query(`
@@ -133,7 +133,7 @@ async function broadcastRechargeAccepted_legacy(request, reply) {
   `, [user_id, texts.ch, texts.my])
   const notificationId = result.insertId
 
-  const pub = publicNotificationTexts('pub_recharge', { username, amount: amount.toLocaleString() })
+  const pub = publicNotificationTexts('pub_recharge', { username, amount: amount.toLocaleString('en-US') })
   await fastify.mysql.query(`
     INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())
   `, [user_id, pub.message, pub.myanmar_message])
@@ -170,7 +170,7 @@ export async function broadcastCommissionWithdrawAccepted(request, reply) {
 
   const [[user]] = await fastify.mysql.query('SELECT username FROM users WHERE user_id = ?', [user_id])
   const username = user ? user.username : 'Unknown'
-  const def = tBoth('notif_commission_withdraw_approved', { amount: amount.toLocaleString() })
+  const def = tBoth('notif_commission_withdraw_approved', { amount: amount.toLocaleString('en-US') })
   const texts = { ch: message || def.ch, my: mm_message || def.my }
 
   await fastify.mysql.query(`UPDATE commission_withdraw_requests SET status = 'completed' WHERE id = ?`, [withdraw_id])
@@ -181,7 +181,7 @@ export async function broadcastCommissionWithdrawAccepted(request, reply) {
   `, [user_id, texts.ch, texts.my])
   const notificationId = result.insertId
 
-  const pub = publicNotificationTexts('pub_commission_withdraw', { username, amount: amount.toLocaleString() })
+  const pub = publicNotificationTexts('pub_commission_withdraw', { username, amount: amount.toLocaleString('en-US') })
   await fastify.mysql.query(`
     INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())
   `, [user_id, pub.message, pub.myanmar_message])

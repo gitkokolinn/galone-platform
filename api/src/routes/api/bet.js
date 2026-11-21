@@ -7,7 +7,7 @@ export default async function betRoutes(fastify, opts) {
     const valid = ['ကြက်','ငါး','ကျား','ဆင်','လိပ်','ပုဇွန်'];
     const expected = request.url.split('?')[0].endsWith('/one') ? 1 : request.url.split('?')[0].endsWith('/two') ? 2 : 3;
     if (!Number.isSafeInteger(b.amount) || b.amount < 500 || b.amount > 100000 || animals.length !== expected || animals.some(v => !valid.includes(v)) || new Set(animals).size !== expected) {
-      return reply.code(400).send({ detail:'လောင်းကြေးကို ၅၀၀ မှ ၁၀၀,၀၀၀ အတွင်း ဂဏန်းပြည့်ဖြင့် ထည့်ပြီး မတူညီသော အကောင်များကို ရွေးပါ။' });
+      return reply.code(400).send({ detail:'လောင်းကြေးကို 500 မှ 100,000 အတွင်း ဂဏန်းပြည့်ဖြင့် ထည့်ပြီး မတူညီသော အကောင်များကို ရွေးပါ။' });
     }
   });
   fastify.post('/bet/one', { preHandler: [fastify.authenticate] }, placeOneNumberBet );

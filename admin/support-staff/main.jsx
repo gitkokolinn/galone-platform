@@ -3,7 +3,7 @@ import AlertToggle from '../shared/AlertToggle';import {useAlerts} from '../shar
 import{useEffect,useLayoutEffect,useRef,useState}from'react';import{createRoot}from'react-dom/client';
 import{Headphones,Search,Send,ArrowLeft,CheckCheck,Check,RefreshCw,LogOut,Volume2,VolumeX,MessageCircle,UserRound,ChevronDown,CheckCircle2,Unlock,Inbox,Paperclip,X}from'lucide-react';
 import{useSupport,useInbox,useThread}from'./useSupport';import './style.css';
-const when=(v,date=false)=>new Intl.DateTimeFormat('my-MM',{timeZone:'Asia/Yangon',...(date?{month:'short',day:'2-digit'}:{hour:'2-digit',minute:'2-digit',hour12:false})}).format(new Date(v));
+const when=(v,date=false)=>new Intl.DateTimeFormat('my-MM',{timeZone:'Asia/Yangon',...(date?{month:'short',day:'2-digit'}:{hour:'2-digit',minute:'2-digit',hour12:false}),numberingSystem:'latn'}).format(new Date(v));
 const safeRead=key=>{try{return sessionStorage.getItem(key)||''}catch{return''}},safeWrite=(key,value)=>{try{sessionStorage.setItem(key,value)}catch{}};
 function App(){
  const alerts=useAlerts();

@@ -927,7 +927,7 @@ const DrawingHistory = () => {
                           netAmount >= 0 ? 'text-green-400' : 'text-red-400'
                         }`}>
                           <span data-history-profit-label className="block">{t(netAmount >= 0?'profit':'loss')}</span>
-                          <span data-history-money className="flex max-w-full flex-wrap justify-end gap-x-1 font-mono leading-4"><bdi className="min-w-0 break-all">{netAmount.toLocaleString()}</bdi><span className="whitespace-nowrap">{translate("currency_short")}</span></span>
+                          <span data-history-money className="flex max-w-full flex-wrap justify-end gap-x-1 font-mono leading-4"><bdi className="min-w-0 break-all">{netAmount.toLocaleString('en-US')}</bdi><span className="whitespace-nowrap">{translate("currency_short")}</span></span>
                         </div>
                       )}
                       

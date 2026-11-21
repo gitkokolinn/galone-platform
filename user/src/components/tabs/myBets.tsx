@@ -324,7 +324,7 @@ const MyBets = () => {
                     </div>
                   </div>
                   <p className="text-[var(--gold)] text-lg font-black">
-                    {confirmModal.bet.amount.toLocaleString()} {translate("currency_short")}
+                    {confirmModal.bet.amount.toLocaleString('en-US')} {translate("currency_short")}
                   </p>
                   <p className="text-white/70 text-[10px] mt-1">
                     {t("animal")}: {getAnimalName(confirmModal.bet.animal)}
@@ -346,7 +346,7 @@ const MyBets = () => {
                     ))}
                   </div>
                   <p className="text-[var(--gold)] text-lg font-black">
-                    {confirmModal.bet.amount.toLocaleString()} {translate("currency_short")}
+                    {confirmModal.bet.amount.toLocaleString('en-US')} {translate("currency_short")}
                   </p>
                   <p className="text-white/70 text-[10px] mt-1">
                     {getAnimalName(confirmModal.bet.animal1)} + {getAnimalName(confirmModal.bet.animal2)}
@@ -417,7 +417,7 @@ const MyBets = () => {
                       <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
+                      <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString('en-US')} {translate("currency_short")}</div>
                       <div className="text-xs text-green-400">{t("pending_result")}</div>
                     </div>
                   </div>
@@ -446,7 +446,7 @@ const MyBets = () => {
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
+                      <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString('en-US')} {translate("currency_short")}</div>
                       <div className="text-xs text-green-400">{t("pending_result")}</div>
                     </div>
                   </div>
@@ -556,11 +556,11 @@ const MyBets = () => {
                             <div className="grid grid-cols-2 gap-2">
                               <div className="bg-black/30 rounded-lg p-2 text-center">
                                 <div className="text-xs text-white/70">{t("total_bet")}</div>
-                                <div className="text-xs font-bold">{round.total_bet_amount.toLocaleString()}</div>
+                                <div className="text-xs font-bold">{round.total_bet_amount.toLocaleString('en-US')}</div>
                               </div>
                               <div className="bg-green-500/5 rounded-lg p-2 text-center border border-green-500/20">
                                 <div className="text-xs text-green-400/60">{t("won")}</div>
-                                <div className="text-xs font-bold text-green-400">+{round.total_won_amount.toLocaleString()}</div>
+                                <div className="text-xs font-bold text-green-400">+{round.total_won_amount.toLocaleString('en-US')}</div>
                               </div>
                             </div>
                             
@@ -587,14 +587,14 @@ const MyBets = () => {
                                           </div>
                                         )}
                                         <div>
-                                          <div className="text-xs font-bold text-white">{bet.amount.toLocaleString()} {translate("currency_short")}</div>
+                                          <div className="text-xs font-bold text-white">{bet.amount.toLocaleString('en-US')} {translate("currency_short")}</div>
                                           <div className="text-xs text-white/65">{localizedDate(bet.created_at, "time")}</div>
                                         </div>
                                       </div>
                                       <div className="text-right">
                                         <div className="text-xs text-white/70">{isRefunded ? t("refund") : isWon ? t("win") : t("loss")}</div>
                                         <div className={`text-xs font-bold ${isRefunded ? 'text-amber-300' : isWon ? 'text-green-400' : 'text-red-400'}`}>
-                                          {isRefunded || isWon ? '+' : '-'}{(isWon ? (bet.commission || 0) : bet.amount).toLocaleString()}
+                                          {isRefunded || isWon ? '+' : '-'}{(isWon ? (bet.commission || 0) : bet.amount).toLocaleString('en-US')}
                                         </div>
                                       </div>
                                     </div>

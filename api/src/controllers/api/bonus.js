@@ -69,8 +69,8 @@ export async function claimBonus(request, reply) {
       VALUES (?, 'bonus', ?, ?, NOW(), 0)
     `, [
       userId,
-      `✅ 奖金 ${amount.toLocaleString()} MMK 领取成功！（${description}）`,
-      `✅ ဘောနပ်စ် ${amount.toLocaleString()} MMK ကို အောင်မြင်စွာ ထုတ်ယူပြီးပါပြီ။ (${description})`
+      `✅ 奖金 ${amount.toLocaleString('en-US')} MMK 领取成功！（${description}）`,
+      `✅ ဘောနပ်စ် ${amount.toLocaleString('en-US')} MMK ကို အောင်မြင်စွာ ထုတ်ယူပြီးပါပြီ။ (${description})`
     ])
 
     await conn.commit()

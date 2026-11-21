@@ -30,7 +30,7 @@ export async function sendBonusToUser(request, reply) {
   `, [user_id, amount, description])
   const bonusId = result.insertId
 
-  const bonusTexts = tBoth('notif_new_bonus', { amount: amount.toLocaleString(), description })
+  const bonusTexts = tBoth('notif_new_bonus', { amount: amount.toLocaleString('en-US'), description })
   await fastify.mysql.query(`
     INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
     VALUES (?, 'bonus', ?, ?, NOW(), 0)
@@ -67,7 +67,7 @@ export async function sendBonusToRange(request, reply) {
     `, [uid, amount, description])
     bonusRows.push({ uid, bonusId: result.insertId, username })
 
-    const bonusTexts = tBoth('notif_new_bonus', { amount: amount.toLocaleString(), description })
+    const bonusTexts = tBoth('notif_new_bonus', { amount: amount.toLocaleString('en-US'), description })
     await fastify.mysql.query(`
       INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
       VALUES (?, 'bonus', ?, ?, NOW(), 0)
@@ -111,7 +111,7 @@ export async function sendBonusByRole(request, reply) {
     `, [uid, amount, description])
     bonusRows.push({ uid, bonusId: result.insertId })
 
-    const bonusTexts = tBoth('notif_new_bonus', { amount: amount.toLocaleString(), description })
+    const bonusTexts = tBoth('notif_new_bonus', { amount: amount.toLocaleString('en-US'), description })
     await fastify.mysql.query(`
       INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
       VALUES (?, 'bonus', ?, ?, NOW(), 0)

@@ -1,7 +1,7 @@
 const phases = new Set(['waiting','betting','closed','drawing','result','cancelled','paused','day-ended']);
 
-const timeFormat = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Yangon',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-const isoDateFormat = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'});
+const timeFormat = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Yangon',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit',numberingSystem:'latn'});
+const isoDateFormat = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',numberingSystem:'latn'});
 
 export function myanmarCalendar(epoch) {
   const date = new Date(epoch);

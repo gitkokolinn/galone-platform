@@ -113,15 +113,15 @@ export async function createWithdrawRequest(request, reply) {
     `တောင်းဆိုမှုအမှတ်: <b>#${withdrawId}</b>\n` +
     `အသုံးပြုသူ အမှတ်: <b>${user_id}</b>\n` +
     `အသုံးပြုသူအမည်: <b>${esc(user.username)}</b>\n\n` +
-    `📤 ငွေပမာဏ: <b>${Number(amount).toLocaleString()}Ks</b> (ယာယီထိန်းထား)\n` +
+    `📤 ငွေပမာဏ: <b>${Number(amount).toLocaleString('en-US')}Ks</b> (ယာယီထိန်းထား)\n` +
     `ငွေပေးချေမှုနည်းလမ်း: <b>${methodDisplay}</b>\n` +
     `အကောင့်အမည်: <b>${esc(acc_name)}</b>\n` +
     `ဖုန်းနံပါတ်: <b>${esc(acc_number)}</b>\n\n` +
-    `လက်ကျန်ငွေ (ထိန်းပြီးနောက်): <b>${newBalance.toLocaleString()}Ks</b>\n` +
-    `မိတ်ဆက်ခ လက်ကျန်ငွေ: <b>${commissionBalance.toLocaleString()}Ks</b>\n` +
-    `ယနေ့ လောင်းငွေ: <b>${Number(todayBet).toLocaleString()}Ks</b>\n` +
-    `ယနေ့ ငွေသွင်း: <b>${Number(todayDeposit).toLocaleString()}Ks</b>\n` +
-    `ယနေ့ ငွေထုတ်: <b>${Number(todayWithdraw).toLocaleString()}Ks</b>\n\n` +
+    `လက်ကျန်ငွေ (ထိန်းပြီးနောက်): <b>${newBalance.toLocaleString('en-US')}Ks</b>\n` +
+    `မိတ်ဆက်ခ လက်ကျန်ငွေ: <b>${commissionBalance.toLocaleString('en-US')}Ks</b>\n` +
+    `ယနေ့ လောင်းငွေ: <b>${Number(todayBet).toLocaleString('en-US')}Ks</b>\n` +
+    `ယနေ့ ငွေသွင်း: <b>${Number(todayDeposit).toLocaleString('en-US')}Ks</b>\n` +
+    `ယနေ့ ငွေထုတ်: <b>${Number(todayWithdraw).toLocaleString('en-US')}Ks</b>\n\n` +
     `↩️ ငွေလွှဲပြီးလျှင် ဒီစာကို Reply: <code>-${amount}</code> → [Confirm]\n` +
     `❌ ပယ်ချလျှင် Reply: <code>reject အကြောင်းပြချက်</code>`
   postRequestMessage(fastify, 'withdraw', withdrawId, user_id, baseText).catch(e => fastify.log.error(e, 'post withdraw message failed'))
@@ -250,7 +250,7 @@ export async function createCommissionWithdrawRequest(request, reply) {
     `တောင်းဆိုမှု အမှတ်: <b>#${withdrawId}</b>\n` +
     `အသုံးပြုသူ အမှတ်: <b>${user_id}</b>\n` +
     `အသုံးပြုသူအမည်: <b>${esc(user.username)}</b>\n` +
-    `ငွေပမာဏ: <b>${Number(amount).toLocaleString()} Ks</b>\n` +
+    `ငွေပမာဏ: <b>${Number(amount).toLocaleString('en-US')} Ks</b>\n` +
     `နည်းလမ်း: <b>${methodDisplay}</b>\n` +
     `အကောင့်အမည်: <b>${esc(acc_name)}</b>\n` +
     `ဖုန်းနံပါတ်: <b>${esc(acc_number)}</b>\n` +

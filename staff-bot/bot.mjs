@@ -19,7 +19,7 @@ export function parseRound(text){
 }
 export async function handleReplayCommand({text,c,chat,user,isAdmin,api,send}){
  if(!c.ready||chat!==c.groups.control||!isAdmin)return false;
- if(text==='အံစောင်းဗီဒီယိုတင်မည်'||/^\/replay(?:@galone_test_control_bot)?(?:\s|$)/i.test(text)){const m=/^\/replay(?:@galone_test_control_bot)?\s+(\d+)\s+(https:\/\/\S+)$/i.exec(text);if(!m){await send(chat,'🎬 အံစောင်းဗီဒီယိုတင်ရန်\nလက်ရှိ အံစောင်းပွဲ၏ ဗီဒီယိုတောင်းစာကို Reply လုပ်ပြီး MP4 ဗီဒီယိုဖိုင် ပို့ပါ။ 20 MB / ၅ မိနစ်အတွင်း ဖြစ်ရပါမယ်။\nUser ဘက်မှာ ဗီဒီယိုပြပြီးမှ နောက်ပွဲ အလိုအလျောက်စပါမယ်။\nပွဲဟောင်းများအတွက်သာ /replay ပွဲစဉ်နံပါတ် YouTubeလင့်ခ် ကို သုံးနိုင်ပါတယ်။');return true}const result=await api('/replay',{drawing_id:Number(m[1]),url:m[2],actor:user});await send(chat,`🎬 ပွဲစဉ် #${result.drawing_id} အံစောင်းဗီဒီယို ချိတ်ပြီးပါပြီ။\nကစားသူများက ရလဒ်မှတ်တမ်းထဲက “ဗီဒီယိုပြန်ကြည့်မည်” ကို နှိပ်နိုင်ပါပြီ။`);return true;}
+ if(text==='အံစောင်းဗီဒီယိုတင်မည်'||/^\/replay(?:@galone_test_control_bot)?(?:\s|$)/i.test(text)){const m=/^\/replay(?:@galone_test_control_bot)?\s+(\d+)\s+(https:\/\/\S+)$/i.exec(text);if(!m){await send(chat,'🎬 အံစောင်းဗီဒီယိုတင်ရန်\nလက်ရှိ အံစောင်းပွဲ၏ ဗီဒီယိုတောင်းစာကို Reply လုပ်ပြီး MP4 ဗီဒီယိုဖိုင် ပို့ပါ။ 20 MB / 5 မိနစ်အတွင်း ဖြစ်ရပါမယ်။\nUser ဘက်မှာ ဗီဒီယိုပြပြီးမှ နောက်ပွဲ အလိုအလျောက်စပါမယ်။\nပွဲဟောင်းများအတွက်သာ /replay ပွဲစဉ်နံပါတ် YouTubeလင့်ခ် ကို သုံးနိုင်ပါတယ်။');return true}const result=await api('/replay',{drawing_id:Number(m[1]),url:m[2],actor:user});await send(chat,`🎬 ပွဲစဉ် #${result.drawing_id} အံစောင်းဗီဒီယို ချိတ်ပြီးပါပြီ။\nကစားသူများက ရလဒ်မှတ်တမ်းထဲက “ဗီဒီယိုပြန်ကြည့်မည်” ကို နှိပ်နိုင်ပါပြီ။`);return true;}
  return false;
 }
 export function parseLive(text){
@@ -108,7 +108,7 @@ export async function start(c=config(),transport=fetch,{signal,onHealthy=()=>{}}
    if(text==='အသုံးပြုနည်း'||/^\/help(?:@galone_test_control_bot)?$/.test(text)){await send(chat,HELP_TEXT,controlKeyboard);return;}
    if(text==='ပွဲအခြေအနေ'){const[{drawing:d},live]=await Promise.all([api('/snapshot'),api('/live')]);await send(chat,roundSummary(d,live),controlKeyboard);return;}
    if(await handleReplayCommand({text,c,chat,user,isAdmin,api,send}))return;
-   const live=parseLive(text);if(live){await handleLiveCommand({command:live,c,chat,user,isAdmin,api,send});return;}const command=parseRound(text);if(command){await round(command,user);if(command.action==='finish')await send(chat,'🌙 ပွဲပြီးဆုံးရန် မှတ်ထားပါပြီ။\nလက်ရှိပွဲ မပြီးသေးရင် ရလဒ်အရင်ထည့်ပေးပါ။ ရလဒ်ပြပြီး ၁၀ စက္ကန့်ပြည့်မှ ယနေ့ပွဲများကို ပိတ်ပေးပါမယ်။',controlKeyboard);return;}}
+   const live=parseLive(text);if(live){await handleLiveCommand({command:live,c,chat,user,isAdmin,api,send});return;}const command=parseRound(text);if(command){await round(command,user);if(command.action==='finish')await send(chat,'🌙 ပွဲပြီးဆုံးရန် မှတ်ထားပါပြီ။\nလက်ရှိပွဲ မပြီးသေးရင် ရလဒ်အရင်ထည့်ပေးပါ။ ရလဒ်ပြပြီး 10 စက္ကန့်ပြည့်မှ ယနေ့ပွဲများကို ပိတ်ပေးပါမယ်။',controlKeyboard);return;}}
   await handleWalletUi({text,callback,message,c,chat,user,isAdmin,state,api,send,tg,save});
  };
  while(!signal?.aborted){try{

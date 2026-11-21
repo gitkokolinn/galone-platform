@@ -60,7 +60,7 @@ export default function ActivityFeed({entries, open, dimmed}: {entries:Transacti
    {entries.map(entry => {
     if(entry.type==='notification'&&(typeof entry.message!=='string'||!entry.message.trim()))return null;
     const key = entry.type==='bet'?'bet':entry.type==='recharge'?'recharge':'withdraw';
-    const raw = typeof entry.message==='string'&&entry.message.trim()?entry.message:`${entry.username || ''} · ${translate(key,language)} ${entry.amount.toLocaleString()} ${translate('currency_short',language)}`;
+    const raw = typeof entry.message==='string'&&entry.message.trim()?entry.message:`${entry.username || ''} · ${translate(key,language)} ${entry.amount.toLocaleString('en-US')} ${translate('currency_short',language)}`;
     const summary = summarizeActivity(raw, language), kind=entry.type==='notification'?summary.kind:entry.type==='recharge'?'deposit':entry.type;
     const detail=summary.kind==='bet'?summary.detail?.replace(/ကျား|ဆင်|ငါး|လိပ်|ကြက်|ပုဇွန်|虎|象|鱼|龟|鸡|虾/gu,word=>animalEmoji[word]||word).replace(/\s*\+\s*/g,'+').replace(/\s*·\s*/g,' '):summary.detail;
     const money=detail?.match(/[0-9][0-9,]*(?:\.[0-9]+)? (?:ကျပ်|缅币)$/u)?.[0];

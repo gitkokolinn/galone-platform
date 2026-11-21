@@ -63,15 +63,15 @@ export const CashbackCard = ({
       {hasUnclaimed ? (
         <>
           <p className="text-sm font-black text-[#D4AF37] leading-snug">
-            {t("cashback_available").replace("{total}", total.toLocaleString())}
+            {t("cashback_available").replace("{total}", total.toLocaleString('en-US'))}
           </p>
 
           <div className="space-y-1.5">
             {days.map((d) => (
               <div key={d.id} className="flex items-center justify-between text-[11px] text-white/60 bg-black/30 rounded-lg px-3 py-2">
                 <span className="font-mono">{d.date}</span>
-                <span className="text-white/40">{t("net_loss_label")} {Number(d.net_loss).toLocaleString()} · {d.rate}%</span>
-                <span className="text-[#D4AF37] font-bold">{Number(d.amount).toLocaleString()} {translate("currency_short")}</span>
+                <span className="text-white/40">{t("net_loss_label")} {Number(d.net_loss).toLocaleString('en-US')} · {d.rate}%</span>
+                <span className="text-[#D4AF37] font-bold">{Number(d.amount).toLocaleString('en-US')} {translate("currency_short")}</span>
               </div>
             ))}
           </div>
@@ -86,7 +86,7 @@ export const CashbackCard = ({
         </>
       ) : phase === "claimed" ? (
         <p className="text-sm font-black text-green-400 leading-snug">
-          {msg || t("cashback_claimed_done").replace("{total}", claimedTotal.toLocaleString())}
+          {msg || t("cashback_claimed_done").replace("{total}", claimedTotal.toLocaleString('en-US'))}
         </p>
       ) : (
         <p className="text-sm text-white/60 leading-snug">
@@ -111,7 +111,7 @@ export const CashbackCard = ({
                   <div key={h.id ?? i} className="text-[11px] text-white/55 bg-black/30 rounded-lg px-3 py-2 space-y-0.5">
                     <div className="flex justify-between">
                       <span>{t("cashback_claim_day")}: {String(h.claimed_at ?? h.created_at ?? "").slice(0, 10)}</span>
-                      <span className="text-[#D4AF37] font-bold">{Number(h.total ?? h.total_claimed ?? h.amount ?? 0).toLocaleString()} {translate("currency_short")}</span>
+                      <span className="text-[#D4AF37] font-bold">{Number(h.total ?? h.total_claimed ?? h.amount ?? 0).toLocaleString('en-US')} {translate("currency_short")}</span>
                     </div>
                     {days.length > 0 && <div className="text-white/35">{t("cashback_days")}: {days.join(", ")}</div>}
                   </div>

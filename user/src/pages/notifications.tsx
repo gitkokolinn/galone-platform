@@ -293,11 +293,11 @@ const BonusCard = ({ bonus, isClaiming, onClaim, t, lang }: BonusCardProps) => {
 
               <p className={`text-xl font-black tabular-nums flex items-center gap-1 ${isPending ? "text-[#D4AF37]" : "text-white/80"}`}>
                 <GiTakeMyMoney className="text-sm" />
-                {bonus.amount.toLocaleString()} <span className="text-sm font-medium">{translate("currency_short")}</span>
+                {bonus.amount.toLocaleString('en-US')} <span className="text-sm font-medium">{translate("currency_short")}</span>
               </p>
 
               {bonus.description && (
-                <p className="text-xs text-white/70 mt-0.5 leading-relaxed">{bonus.description}</p>
+                <p className="text-xs text-white/70 mt-0.5 leading-relaxed">{moneyWording(bonus.description)}</p>
               )}
             </div>
           </div>
@@ -439,7 +439,7 @@ const PaymentActivity=({game,kind,t}:{game:ReturnType<typeof useGame>;kind:strin
  const refresh=async()=>{if(busy)return;setBusy(true);setFailed(false);try{const results=await Promise.all(kind==='recharge'?[game.refreshRechargeHistory(),game.refreshPendingRecharges()]:kind==='commission_withdraw'?[game.refreshCommissionWithdrawHistory(),game.refreshPendingCommissionWithdrawals()]:[game.refreshWithdrawHistory(),game.refreshPendingWithdrawals()]);if(results.some(result=>result===false))setFailed(true)}catch{setFailed(true)}finally{setBusy(false)}};
  useEffect(()=>{void refresh()},[kind]);
  return <section data-notice-payments className="mt-3 space-y-2 border-t border-white/10 pt-3"><h3 className="text-sm font-bold text-[var(--gold)]">{t('ui_payment_history')}</h3><p className="text-xs leading-relaxed text-white/65">{t('ui_payment_history_note')}</p>
-  {unique.map(row=>{const status=normalizeStatus(row.status);return <div key={row.id} data-payment-request={row.id} className="rounded-lg border border-white/10 bg-black/30 p-3"><div className="flex flex-wrap justify-between gap-2 text-xs"><span className="font-bold text-white">#{row.id} · {Number(row.amount).toLocaleString()} {t('currency_short')}</span><span className={status==='completed'?'text-emerald-300':status==='cancelled'?'text-red-300':'text-amber-200'}>{statusText(row.status)}</span></div><p className="mt-1 text-xs text-white/60">{row.created_at?localizedDate(row.created_at,'datetime'):''}</p>{'reason' in row&&!!row.reason&&<p className="mt-2 break-words text-xs text-red-200">{pickText(row.reason as Parameters<typeof pickText>[0])}</p>}</div>})}
+  {unique.map(row=>{const status=normalizeStatus(row.status);return <div key={row.id} data-payment-request={row.id} className="rounded-lg border border-white/10 bg-black/30 p-3"><div className="flex flex-wrap justify-between gap-2 text-xs"><span className="font-bold text-white">#{row.id} · {Number(row.amount).toLocaleString('en-US')} {t('currency_short')}</span><span className={status==='completed'?'text-emerald-300':status==='cancelled'?'text-red-300':'text-amber-200'}>{statusText(row.status)}</span></div><p className="mt-1 text-xs text-white/60">{row.created_at?localizedDate(row.created_at,'datetime'):''}</p>{'reason' in row&&!!row.reason&&<p className="mt-2 break-words text-xs text-red-200">{pickText(row.reason as Parameters<typeof pickText>[0])}</p>}</div>})}
   {!unique.length&&<p className="text-xs text-white/70">{t('ui_no_payment_history')}</p>}{failed&&<p role="alert" className="text-xs text-red-200">{t('wallet_status_failed')}</p>}
   <button type="button" disabled={busy} onClick={()=>void refresh()} className="min-h-11 rounded-lg border border-[var(--gold)]/30 px-3 text-xs text-[var(--gold)]">{t(busy?'wallet_checking_status':'wallet_check_status')}</button>
  </section>;
@@ -508,7 +508,7 @@ export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeo
   <nav data-notification-tabs aria-label={t('message_center')} className="grid grid-cols-3 gap-2">{(['private','bonus','system']as Tab[]).map((tab,i)=><TabButton key={tab} label={['Notifications','Bonuses','Announcements'][i]} icon={[<FaBell/>,<FaGift/>,<FaBullhorn/>][i]} active={activeTab===tab} badge={[game.unreadNotificationCount,game.unclaimedBonusCount,sysUnread][i]} onClick={()=>changeTab(tab)} t={t}/>)}</nav>
   <div className="flex flex-wrap items-center justify-between gap-2"><div role="group" aria-label={t('notification_filter')} className="flex gap-1 rounded-lg border border-white/10 p-1">{[false,true].map(value=><button type="button" key={String(value)} aria-pressed={onlyNew===value} onClick={()=>setOnlyNew(value)} className={`min-h-11 rounded-md px-3 text-xs ${onlyNew===value?'bg-white/15 font-bold text-[var(--gold)]':'text-white/80'}`}>{t(value?(activeTab==='bonus'?'unclaimed':'unread'):'notification_all')}</button>)}</div>{activeTab!=='bonus'&&activeUnread>0&&<button type="button" disabled={marking!==null} onClick={()=>void mark(activeTab)} className="min-h-11 rounded-lg border border-[var(--gold)]/30 px-3 text-xs font-bold text-[var(--gold)] disabled:opacity-60">{t(marking?'notification_saving':'notification_mark_all')}</button>}</div>
   {error&&<div role="alert" className="rounded-lg border border-red-400/40 bg-red-950/30 p-3 text-sm leading-relaxed text-red-100">{error}</div>}
-  {claimSuccess!==null&&<p role="status" className="rounded-lg border border-green-400/30 bg-green-950/30 p-3 text-sm text-green-100">✓ {t('success_claimed')} {claimSuccess.toLocaleString()} {t('currency_short')}</p>}
+  {claimSuccess!==null&&<p role="status" className="rounded-lg border border-green-400/30 bg-green-950/30 p-3 text-sm text-green-100">✓ {t('success_claimed')} {claimSuccess.toLocaleString('en-US')} {t('currency_short')}</p>}
   {isRefreshing&&<p role="status" className="text-xs text-white/70">{t('notification_refreshing')}</p>}
   <section aria-label={t(activeTab==='private'?'notifications_tab':activeTab==='bonus'?'bonuses_tab':'announcements_tab')} className="space-y-3">
    {activeTab==='private'&&(privateRows.length?privateRows.map(item=><PrivateNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('private',id)} game={game} expanded={selected==='private:'+item.id} onOpen={()=>openRow('private',item.id)}/>):<EmptyState icon={<FaBell/>} message={t(onlyNew?'notification_no_unread':'no_notifications')}/>)}

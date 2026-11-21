@@ -10,11 +10,11 @@ export const BETTING_SECONDS=Number(process.env.ROUND_BETTING_SECONDS)||89;
 const animalEmoji={'ကျား':'🐯','ဆင်':'🐘','ငါး':'🐟','လိပ်':'🐢','ကြက်':'🐓','ပုဇွန်':'🦐'};
 export const STAFF_ROUND_TEXTS={
  opened:(id,live)=>`🟢 ပွဲစဉ် #${id} စတင်ပါပြီ။\nလောင်းကြေးများ လက်ခံနေပါပြီ။\n${live?'📺 Live ကို ပြန်ဖွင့်ပေးထားပါပြီ။':'📺 Live ရပ်ထားပါတယ်။ YouTube လင့်ခ် ထည့်ပြီး “Live ဖွင့်မည်” နှိပ်ပေးပါ။'}`,
- betting_closed:id=>`🔒 ပွဲစဉ် #${id} — လောင်းကြေးပိတ်ပါပြီ။\n🎲 အဆင်သင့်ဖြစ်ရင် “အလုံးစဆွဲမည်” ကို နှိပ်ပေးပါ။\n⏱️ ၃ မိနစ်အတွင်း မစဆွဲရသေးရင် ပွဲပယ်ဖျက်ပြီး လောင်းကြေးများ ပြန်အမ်းပါမယ်။`,
+ betting_closed:id=>`🔒 ပွဲစဉ် #${id} — လောင်းကြေးပိတ်ပါပြီ။\n🎲 အဆင်သင့်ဖြစ်ရင် “အလုံးစဆွဲမည်” ကို နှိပ်ပေးပါ။\n⏱️ 3 မိနစ်အတွင်း မစဆွဲရသေးရင် ပွဲပယ်ဖျက်ပြီး လောင်းကြေးများ ပြန်အမ်းပါမယ်။`,
  drawing_started:id=>`🎲 ပွဲစဉ် #${id} — အလုံးစဆွဲနေပါပြီ။\nအလုံးသုံးလုံး ပြည့်ရင် “ရလဒ်ထည့်မည်” ကို နှိပ်ပြီး ရလဒ်ရွေးပေးပါ။`,
- result:(id,results)=>`✅ ပွဲစဉ် #${id} — ရလဒ်ထွက်ပါပြီ။\n${results.map(a=>`${animalEmoji[a]||''} ${a}`).join('  |  ')}\n⏱️ ကစားသူများဘက်မှာ ရလဒ်ကို ၁၀ စက္ကန့် ပြပေးနေပါတယ်။`,
- an_sao:id=>`⚠️ ပွဲစဉ် #${id} — အံစောင်းကြောင့် ပယ်ဖျက်ပါပြီ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n🎬 အံစောင်းဗီဒီယို ပွဲစဉ် #${id}\nဒီစာကို Reply လုပ်ပြီး အံစောင်းဖြစ်ချိန် ဗီဒီယိုကို ပို့ပေးပါ။ MP4 / 20 MB / ၅ မိနစ်အတွင်း ဖြစ်ရပါမယ်။\n⏳ ဗီဒီယိုမတင်ရသေးမချင်း နောက်ပွဲ မစပါ။ User ဘက်မှာ ဗီဒီယိုပြပြီးမှ နောက်ပွဲစပါမယ်။`,
- timeout:id=>`⏸️ ပွဲစဉ် #${id} — အလိုအလျောက်ပယ်ဖျက်ပါပြီ။\n⏱️ လောင်းကြေးပိတ်ပြီး ၃ မိနစ်အတွင်း အလုံးမစဆွဲရသေးလို့ပါ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n📺 Live နဲ့ လောင်းကြေးကို ခဏရပ်ထားပါတယ်။\n▶️ ပြန်ကစားဖို့ “ပြန်လည်စတင်” ကို နှိပ်ပေးပါ။`,
+ result:(id,results)=>`✅ ပွဲစဉ် #${id} — ရလဒ်ထွက်ပါပြီ။\n${results.map(a=>`${animalEmoji[a]||''} ${a}`).join('  |  ')}\n⏱️ ကစားသူများဘက်မှာ ရလဒ်ကို 10 စက္ကန့် ပြပေးနေပါတယ်။`,
+ an_sao:id=>`⚠️ ပွဲစဉ် #${id} — အံစောင်းကြောင့် ပယ်ဖျက်ပါပြီ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n🎬 အံစောင်းဗီဒီယို ပွဲစဉ် #${id}\nဒီစာကို Reply လုပ်ပြီး အံစောင်းဖြစ်ချိန် ဗီဒီယိုကို ပို့ပေးပါ။ MP4 / 20 MB / 5 မိနစ်အတွင်း ဖြစ်ရပါမယ်။\n⏳ ဗီဒီယိုမတင်ရသေးမချင်း နောက်ပွဲ မစပါ။ User ဘက်မှာ ဗီဒီယိုပြပြီးမှ နောက်ပွဲစပါမယ်။`,
+ timeout:id=>`⏸️ ပွဲစဉ် #${id} — အလိုအလျောက်ပယ်ဖျက်ပါပြီ။\n⏱️ လောင်းကြေးပိတ်ပြီး 3 မိနစ်အတွင်း အလုံးမစဆွဲရသေးလို့ပါ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n📺 Live နဲ့ လောင်းကြေးကို ခဏရပ်ထားပါတယ်။\n▶️ ပြန်ကစားဖို့ “ပြန်လည်စတင်” ကို နှိပ်ပေးပါ။`,
  manual:id=>`⊘ ပွဲစဉ် #${id} — ပုံမှန်ပယ်ဖျက်ပါပြီ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။`,
  closed:()=>`🎉 ဒီနေ့အတွက် ပွဲစဉ်တွေ ပြီးဆုံးသွားပါပြီနော်!\n💖 ဒီနေ့လည်း အားလုံးကြိုးစားပေးခဲ့ကြလို့ ကျေးဇူးအများကြီးတင်ပါတယ်။\n🥰 ကောင်းကောင်းအနားယူကြပါဦးနော်။ မနက်ဖြန် ပြန်တွေ့ကြမယ်နော်! 👋✨`
 };
@@ -78,7 +78,7 @@ export async function closeRound(fastify,id){
  setDrawWait({drawing_id:Number(id),closed_at:Date.now()/1000,draw_started:false});await broadcastRound(fastify,'betting_closed',{closed_at:Date.now()/1000,elapsed_sec:0});
 }
 export async function startDraw(fastify,id){
- await transaction(fastify,async conn=>{const state=await control(conn);if(state.mode==='paused'||state.mode==='closed')fail('ပွဲကို ခဏရပ်ထားပါတယ်။ “ပွဲစတင်မည်” ကို အရင် နှိပ်ပေးပါ။');const[[d]]=await conn.query('SELECT * FROM drawing WHERE id=? FOR UPDATE',[id]);if(!d||d.status!=='closed'||d.resultOne!=='none')fail('လောင်းကြေးပိတ်ပြီး ရလဒ်မထည့်ရသေးတဲ့ ပွဲမှာသာ အလုံးစဆွဲနိုင်ပါတယ်။');if(!d.draw_started_at && d.closed_at && Date.now()-new Date(d.closed_at).getTime()>=DRAW_TIMEOUT_SECONDS*1000)fail('၃ မိနစ် ပြည့်သွားပါပြီ။ အလိုအလျောက်ပယ်ဖျက်ပြီးမှ “ပွဲစတင်မည်” နှိပ်ပေးပါ။');await conn.query('UPDATE drawing SET draw_started_at=COALESCE(draw_started_at,UTC_TIMESTAMP(3)) WHERE id=?',[id]);if(!d.draw_started_at)await event(conn,'drawing_started',id);});
+ await transaction(fastify,async conn=>{const state=await control(conn);if(state.mode==='paused'||state.mode==='closed')fail('ပွဲကို ခဏရပ်ထားပါတယ်။ “ပွဲစတင်မည်” ကို အရင် နှိပ်ပေးပါ။');const[[d]]=await conn.query('SELECT * FROM drawing WHERE id=? FOR UPDATE',[id]);if(!d||d.status!=='closed'||d.resultOne!=='none')fail('လောင်းကြေးပိတ်ပြီး ရလဒ်မထည့်ရသေးတဲ့ ပွဲမှာသာ အလုံးစဆွဲနိုင်ပါတယ်။');if(!d.draw_started_at && d.closed_at && Date.now()-new Date(d.closed_at).getTime()>=DRAW_TIMEOUT_SECONDS*1000)fail('3 မိနစ် ပြည့်သွားပါပြီ။ အလိုအလျောက်ပယ်ဖျက်ပြီးမှ “ပွဲစတင်မည်” နှိပ်ပေးပါ။');await conn.query('UPDATE drawing SET draw_started_at=COALESCE(draw_started_at,UTC_TIMESTAMP(3)) WHERE id=?',[id]);if(!d.draw_started_at)await event(conn,'drawing_started',id);});
  const data=await fetchDrawing(fastify.mysql);setDrawWait({drawing_id:Number(id),closed_at:new Date(data.closed_at).getTime()/1000,draw_started:true});await broadcastRound(fastify,'draw_started',{closed_at:new Date(data.closed_at).getTime()/1000});
 }
 export async function settleRound(fastify,id,{results,reason=null,actor=null,now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started'}={}){

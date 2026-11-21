@@ -25,6 +25,6 @@ test('Telegram commands through the real testing backend, outbox retry and confi
   await start(c,transport,{signal:abort.signal});
   const[[drawing]]=await db.query('SELECT * FROM drawing WHERE id=?',[currentId]);assert.deepEqual([drawing.resultOne,drawing.resultTwo,drawing.resultThree],['ကျား','ကျား','ဆင်']);const[[settings]]=await db.query('SELECT video_status FROM settings WHERE id=1');assert.equal(settings.video_status,'resume');
   for(const chat of ['-101','-104'])assert.equal(sent.filter(m=>m.chat_id===chat&&m.text.includes('လောင်းကြေးပိတ်ပါပြီ')).length,1);
-  assert.ok(sent.some(m=>m.text.includes('၁၀ စက္ကန့်')));assert.ok(sent.some(m=>m.reply_markup?.keyboard?.flat().includes('ရလဒ်ထည့်မည်')));
+  assert.ok(sent.some(m=>m.text.includes('10 စက္ကန့်')));assert.ok(sent.some(m=>m.reply_markup?.keyboard?.flat().includes('ရလဒ်ထည့်မည်')));
  }finally{if(prior===undefined)delete process.env.STAFF_API_KEY;else process.env.STAFF_API_KEY=prior;await app.close();await db.end();await rm(stateDir,{recursive:true,force:true})}
 });

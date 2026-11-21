@@ -33,12 +33,12 @@ export function formatMoney(amount: number, language: AppLanguage = getLanguage(
 export function formatDate(value: string | number | Date, mode: 'date' | 'time' | 'datetime' = 'datetime') {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return translate('no_record');
-  const parts = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Yangon', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(date);
+  const parts = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Yangon', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23',numberingSystem:'latn'}).formatToParts(date);
   const part = (name: string) => parts.find(item => item.type === name)?.value ?? '';
   const time = `${part('hour')}:${part('minute')}`;
   const day = getLanguage() === 'ch' ? `${part('year')}年${part('month')}月${part('day')}日` : `${part('year')}/${part('month')}/${part('day')}`;
   const result = mode === 'time' ? time : mode === 'date' ? day : `${day} ${time}`;
-  return getLanguage() === 'my' ? result.replace(/[0-9]/g, digit => '၀၁၂၃၄၅၆၇၈၉'[Number(digit)]) : result;
+  return result;
 }
 
 const animals = [
@@ -57,4 +57,6 @@ export function readableError(value: unknown, fallback: string, language = getLa
   return (language === 'ch' ? /[\u4e00-\u9fff]/ : /[\u1000-\u109f]/).test(text) ? text : fallback;
 }
 
-export function moneyWording(text: string) { return text.replaceAll('ငွေဖြည့်','ငွေသွင်း').replaceAll('ငွေဖြည့်','ငွေသွင်း'); }
+export function englishDigits(text: string) { return text.replace(/[၀-၉]/g,char=>String(char.charCodeAt(0)-0x1040)); }
+
+export function moneyWording(text: string) { return englishDigits(text).replaceAll('ငွေဖြည့်','ငွေသွင်း').replaceAll('ငွေဖြည့်','ငွေသွင်း'); }

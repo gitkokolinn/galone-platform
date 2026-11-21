@@ -19,7 +19,7 @@ test('PDF round lifecycle acceptance',async t=>{
   await lifecycleTick(app,{now:new Date(closed.getTime()+179999),timeoutPolicy:'missing_result'});assert.equal((await row(id)).resultOne,'none');assert.equal(await balance(),before-500);
   await Promise.all([lifecycleTick(app,{now:new Date(closed.getTime()+180000),timeoutPolicy:'missing_result'}),lifecycleTick(app,{now:new Date(closed.getTime()+180000),timeoutPolicy:'missing_result'})]);
   assert.equal(await balance(),before);assert.equal((await row(id)).cancel_reason,'timeout');assert.equal((await state()).mode,'paused');let settings=await one('SELECT * FROM settings WHERE id=1');assert.equal(settings.video_status,'pause');assert.equal(settings.betting_status,'close');assert.equal((await one('SELECT MAX(id) AS id FROM drawing')).id,id);await assert.rejects(()=>createRound(app),e=>e.statusCode===409);
-  const event=await one('SELECT * FROM staff_round_events ORDER BY id DESC LIMIT 1');assert.equal(event.kind,'timeout');assert.equal(event.action_label,'ပြန်လည်စတင်');assert.ok(event.message.includes('၃ မိနစ်'));
+  const event=await one('SELECT * FROM staff_round_events ORDER BY id DESC LIMIT 1');assert.equal(event.kind,'timeout');assert.equal(event.action_label,'ပြန်လည်စတင်');assert.ok(event.message.includes('3 မိနစ်'));
   messages.length=0;const fresh=await next();assert.equal(fresh,id+1);assert.equal((await state()).mode,'running');settings=await one('SELECT video_status FROM settings WHERE id=1');assert.equal(settings.video_status,'resume');const live=messages.find(m=>m.type==='live_display_changed');assert.equal(live.mode,'youtube');assert.equal(live.live_ended,false);assert.ok(messages.some(m=>m.type==='video_status'&&m.status==='resume'));await settleRound(app,fresh,{reason:'manual'});
  });
  await t.test('both owner-selectable timeout policies',async()=>{
@@ -50,7 +50,7 @@ test('PDF round lifecycle acceptance',async t=>{
   const id=await next();const d=await row(id);await lifecycleTick(app,{now:new Date(d.betting_deadline_at.getTime()-1)});assert.equal((await row(id)).status,'active');
   await lifecycleTick(app,{now:d.betting_deadline_at});assert.equal((await row(id)).status,'closed');
   await lifecycleTick(app,{now:d.betting_deadline_at});await assert.rejects(()=>closeRound(app,id),e=>e.statusCode===409);
-  const[events]=await db.query("SELECT * FROM staff_round_events WHERE drawing_id=? AND kind='betting_closed'",[id]);assert.equal(events.length,1);assert.ok(events[0].message.includes('၃ မိနစ်'));assert.equal(events[0].action_label,'အလုံးစဆွဲမည်');
+  const[events]=await db.query("SELECT * FROM staff_round_events WHERE drawing_id=? AND kind='betting_closed'",[id]);assert.equal(events.length,1);assert.ok(events[0].message.includes('3 မိနစ်'));assert.equal(events[0].action_label,'အလုံးစဆွဲမည်');
   await settleRound(app,id,{reason:'manual'});
  });
  await t.test('5,000 deposit minimum/recharge requirement, unchanged 10,000 balance trigger, UTC timestamps',async()=>{
