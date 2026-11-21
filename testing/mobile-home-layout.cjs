@@ -117,6 +117,18 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   for(const index of [1,2,3]){await p.locator('[data-lobby-tabs] button').nth(index).click();await p.locator('[data-bet-dock]').waitFor({state:'detached'});}
   await p.locator('[data-lobby-tabs] button').first().click();await p.locator('[data-bet-dock]').waitFor();
   assert.equal(await frame.evaluate(e=>e.isConnected),true,'tabs preserve Live');
+  await p.setViewportSize({width:320,height:568});await p.locator('#main-content').evaluate(e=>e.scrollTop=0);
+  await p.locator('[data-activity-toggle]').click();
+  Object.assign(drawing,{resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
+  for(const ws of sockets)ws.send(JSON.stringify({type:'drawing_update',data:drawing}));
+  await p.locator('[data-feed-results]').waitFor();
+  const feedImages=await p.locator('[data-feed-results]').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,children:[...e.children].map(n=>n.getBoundingClientRect().width)}));
+  assert(feedImages.scroll<=feedImages.width,'all three result images fit inside the narrow activity feed');
+  assert(feedImages.children.every(width=>width>12),'result images remain visible');
+  assert.equal(await p.locator('[data-activity-close]').isVisible(),true);
+  await p.locator('[data-activity-close]').click();
+  await p.locator('[data-round-results=main]').waitFor({state:'hidden',timeout:15000});
+  Object.assign(drawing,{id:20000002,resultOne:'none',resultTwo:'none',resultThree:'none'});
   drawing.betting_deadline_at=new Date(Date.now()-30000).toISOString();drawing.betting_state={type:'betting_closed_no_results',can_bet:false,results:[]};
   for(const ws of sockets)ws.send(JSON.stringify({type:'drawing_update',data:drawing}));
   await p.locator('[data-live-toolbar][data-live-state=closed]').waitFor();

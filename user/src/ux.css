@@ -45,6 +45,7 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 .live-toolbar>a{grid-column:3}
 .live-toolbar svg{flex-shrink:0}
 .live-activity p{overflow-wrap:anywhere}
+.live-activity [data-feed-overlay]{justify-content:safe center}
 /* Keep a short or landscape player from acquiring a disproportionately wide feed. */
 @supports(width:1cqh){
  [data-live-body]{container-type:size}
