@@ -16,7 +16,11 @@ export default function ActivityFeed({entries, open, dimmed}: {entries:Transacti
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const node = viewport.current;
   if (!initialized.current) node.scrollTop = node.scrollHeight;
-  const fitLines=()=>{
+  let fittedWidth=-1;
+  const fitLines=(force=false)=>{
+   const width=node.clientWidth;
+   if(!force&&width===fittedWidth)return;
+   fittedWidth=width;
    const lines=[...content.current?.querySelectorAll<HTMLElement>('.activity-line')??[]];
    for(const line of lines){line.style.setProperty('font-size','8.5px','important');const actor=line.querySelector<HTMLElement>('[data-activity-actor]');if(actor){actor.style.whiteSpace='nowrap';actor.style.width='max-content';}}
    const sizes=lines.map(line=>{
@@ -46,8 +50,10 @@ export default function ActivityFeed({entries, open, dimmed}: {entries:Transacti
    frame = requestAnimationFrame(() => {node.scrollTop = node.scrollHeight;});
   });
   observer.observe(content.current);
-  return () => {cancelAnimationFrame(frame);observer.disconnect();};
- }, [entries, open]);
+  const fontsReady=()=>{fitLines(true);node.scrollTop=node.scrollHeight;};
+  document.fonts?.addEventListener('loadingdone',fontsReady);
+  return () => {cancelAnimationFrame(frame);observer.disconnect();document.fonts?.removeEventListener('loadingdone',fontsReady);};
+ }, [entries, open, language]);
  const occurrences = new Map<string, number>();
  return <div ref={viewport} data-feed-scroll className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden ${dimmed?'opacity-20':'opacity-100'}`}>
   <div ref={content} data-feed-content className="flex min-h-full flex-col justify-end space-y-1 p-1">

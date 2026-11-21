@@ -121,10 +121,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    const eventMessage=language==='my'?`🎉 ${actor} ပလက်ဖောင်းသို့ ဝင်ရောက်လာပါပြီ`:`🎉 ${actor} 加入平台`;
    for(const ws of sockets)ws.send(JSON.stringify({type:'public_notification',message:eventMessage,timestamp:new Date().toISOString()}));
    const newest=feed.locator('[data-feed-entry]').filter({hasText:actor}).last();await newest.waitFor();
-   await p.waitForFunction(()=>{const feed=document.querySelector('[data-feed-scroll]'),entry=feed.querySelector('[data-feed-entry]:last-child');if(!entry)return false;const box=feed.getBoundingClientRect(),last=entry.getBoundingClientRect();return feed.scrollHeight-feed.clientHeight-feed.scrollTop<3&&Math.abs(last.bottom-(box.bottom-4))<5});
-   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-   const latestBox=await newest.boundingBox(),viewport=await feed.boundingBox();
-   assert(Math.abs(latestBox.y+latestBox.height-(viewport.y+viewport.height-4))<5,JSON.stringify({reason:'newest bottom',size,latestBox,viewport,scroll:await feed.evaluate(el=>({top:el.scrollTop,height:el.scrollHeight,client:el.clientHeight}))}));
+   await p.waitForFunction(key=>{
+    const feed=document.querySelector('[data-feed-scroll]'),entry=feed.querySelector('[data-feed-entry]:last-child');if(!entry)return false;
+    const box=feed.getBoundingClientRect(),last=entry.getBoundingClientRect(),stamp=`${feed.scrollHeight}:${last.height}:${feed.clientWidth}`;
+    const good=feed.scrollHeight-feed.clientHeight-feed.scrollTop<3&&Math.abs(last.bottom-(box.bottom-4))<5;
+    const prior=feed.__stableProbe;feed.__stableProbe={key,stamp,count:good&&prior?.key===key&&prior?.stamp===stamp?prior.count+1:0};
+    return good&&feed.__stableProbe.count>=6;
+   },actor);
    assert((await entry.boundingBox()).y<before.y,'existing activity moves upward automatically');
    assert(await newest.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long names do not create horizontal scrolling');
    const fullName=newest.locator('[data-activity-actor]');assert.equal(await fullName.innerText(),actor);assert(await fullName.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'the complete long name fits inside its own row');
