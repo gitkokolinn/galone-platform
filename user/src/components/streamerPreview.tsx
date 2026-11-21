@@ -1969,8 +1969,8 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       data-live-region className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={isRegistered?()=>setIsCollapsed(value=>!value):undefined} />
-      <div data-live-body className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <div className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
+      <div data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
 
         <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
           {showCurtain && !isStreamPaused && (
@@ -2113,7 +2113,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
         className={`live-activity flex min-h-0 min-w-0 flex-col shrink-0 relative transition-[width,opacity] duration-200 ${
           isCollapsed
             ? "w-0 opacity-0 pointer-events-none"
-            : "w-[32%] max-w-[180px] opacity-100"
+            : "flex-1 opacity-100"
         } border-l border-white/5`}
         style={{ background: "#0d0d10" }}
       >
@@ -2126,23 +2126,23 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
         <div
           ref={scrollRef}
-          className={`flex-1 overflow-y-auto py-1.5 px-2 space-y-1 scrollbar-hide transition-opacity duration-400 ${
+          data-feed-scroll className={`min-h-0 flex-1 overflow-auto py-1.5 px-2 space-y-1 transition-opacity duration-400 ${
             showResults || showCancelled ? "opacity-20" : "opacity-100"
           }`}
         >
           {transactions.map((tx, i) => (
             <div
               key={tx.id}
-              className="px-1.5 py-1 rounded"
+              data-feed-entry className="min-w-max px-1.5 py-1 rounded"
               style={{ background: "rgba(255,255,255,0.03)" }}
             >
               {tx.type === "notification" ? (
-                <p className="text-[11px] leading-relaxed text-amber-300/90 break-words whitespace-normal">
+                <p className="text-[11px] leading-relaxed text-amber-300/90 whitespace-nowrap">
                   {tx.message}
                 </p>
               ) : (
-                <p className="text-[11px] leading-relaxed text-white/70 break-words whitespace-normal">
-                  <span className="block truncate text-white/80 font-medium" title={tx.username}>{tx.username}</span>{" "}
+                <p className="text-[11px] leading-relaxed text-white/70 whitespace-nowrap">
+                  <span className="text-white/80 font-medium" title={tx.username}>{tx.username}</span>{" "}
                   {tx.type === "bet" && <span className="text-blue-400/70">{t("bet")} {animalEmojis[i % animalEmojis.length]}</span>}
                   {tx.type === "recharge" && <span className="text-green-400/70">{t("recharge")}</span>}
                   {tx.type === "withdraw" && <span className="text-red-400/70">{t("withdraw")}</span>}

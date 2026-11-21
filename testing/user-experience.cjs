@@ -75,7 +75,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     let allowPlay=false,state=-1;const origin=${JSON.stringify(origin)};
     const send=(event,info)=>parent.postMessage(JSON.stringify({event,info}),origin);
     addEventListener('message',event=>{let data=event.data;try{if(typeof data==='string')data=JSON.parse(data)}catch{return}
-      if(data?.fixture){if(data.fixture.allowPlay!==undefined)allowPlay=data.fixture.allowPlay;if(data.fixture.event){if(data.fixture.event==='onStateChange')state=data.fixture.info;send(data.fixture.event,data.fixture.info)}return}
+      if(data?.fixture){if(data.fixture.nonLive) setInterval(()=>send('infoDelivery',{playerState:1,videoData:{video_id:'UXPLAYER01A',isLive:false}}),400);if(data.fixture.allowPlay!==undefined)allowPlay=data.fixture.allowPlay;if(data.fixture.event){if(data.fixture.event==='onStateChange')state=data.fixture.info;send(data.fixture.event,data.fixture.info)}return}
       if(data?.event==='listening')send('onReady',{});
       if(data?.event==='command'&&data.func==='playVideo'&&allowPlay){state=1;send('onStateChange',1);send('infoDelivery',{playerState:1,videoData:{video_id:'UXPLAYER01A',isLive:true}})}
     });
@@ -109,7 +109,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    const old=await p.locator('[data-live-player]').elementHandle(),loads=model.frameLoads;await p.getByRole('button',{name:my.refresh_video,exact:true}).click();await p.locator('[data-player-cover]').waitFor();await p.waitForFunction(()=>!!document.querySelector('[data-live-player]'));assert.equal(await old.evaluate(e=>e.isConnected),false);assert.equal(await p.locator('[data-live-player]').isVisible(),false);await p.waitForTimeout(100);assert(model.frameLoads>loads);
    await p.getByRole('button',{name:my.fullscreen,exact:true}).click();await p.waitForFunction(()=>!!document.fullscreenElement);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const full=await shell.boundingBox(),overlay=await p.locator('[data-player-cover]').boundingBox();assert(Math.abs(full.width-overlay.width)<2&&Math.abs(full.height-overlay.height)<2,JSON.stringify({full,overlay}));await p.getByRole('button',{name:my.exit_fullscreen,exact:true}).click();await p.waitForFunction(()=>!document.fullscreenElement);
    await emit({allowPlay:true,event:'onStateChange',info:1});await p.locator('[data-player-phase=playing]').waitFor();
-   await emit({event:'infoDelivery',info:{playerState:1,videoData:{video_id:'UXPLAYER01A',isLive:false}}});await pause(500);await emit({event:'infoDelivery',info:{playerState:1,videoData:{video_id:'UXPLAYER01A',isLive:false}}});await p.locator('[data-live-auto-stopped=not_live]').waitFor();assert.equal(await p.locator('[data-live-player]').count(),0);
+   await emit({nonLive:true});await p.locator('[data-live-auto-stopped=not_live]').waitFor();assert.equal(await p.locator('[data-live-player]').count(),0);
    await h.close();result.push((member?'member':'guest')+' Live full cover, four sizes, real play click, buffering, refresh removes old frame, fullscreen and live-only stop');
   }
   console.log('PASS Live viewport, refresh, controls and safety in guest/member modes');
