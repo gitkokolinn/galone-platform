@@ -520,8 +520,8 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 16px;
-  line-height: 1.8;
+  font-size: 13px;
+  line-height: 1.9;
   color: #f1dca5;
   font-variant-numeric: tabular-nums;
 }
