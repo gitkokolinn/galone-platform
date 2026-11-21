@@ -4,6 +4,7 @@ import {translate, useLanguage} from '../i18n';
 import {summarizeActivity} from '../utils/activitySummary';
 import type {Transaction} from './streamerShared';
 
+const animalEmoji:Record<string,string>={'ကျား':'🐯','ဆင်':'🐘','ငါး':'🐟','လိပ်':'🐢','ကြက်':'🐓','ပုဇွန်':'🦐','虎':'🐯','象':'🐘','鱼':'🐟','龟':'🐢','鸡':'🐓','虾':'🦐'};
 const icons = {bet:FaDice, deposit:FaArrowDown, withdraw:FaArrowUp, commission:FaCoins, register:FaUserPlus, refund:FaUndo, notice:FaInfoCircle};
 
 export default function ActivityFeed({entries, open, dimmed}: {entries:Transaction[]; open:boolean; dimmed:boolean}) {
@@ -15,12 +16,23 @@ export default function ActivityFeed({entries, open, dimmed}: {entries:Transacti
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const node = viewport.current;
   if (!initialized.current) node.scrollTop = node.scrollHeight;
+  const fitLines=()=>{
+   const lines=[...content.current?.querySelectorAll<HTMLElement>('.activity-line')??[]].filter(line=>line.querySelector('[data-activity-detail]'));
+   for(const line of lines)line.style.setProperty('font-size','9px','important');
+   const sizes=lines.map(line=>{
+    const detail=line.querySelector<HTMLElement>('[data-activity-detail]')!;
+    return Math.max(7.5,Math.min(9,9*Math.max(1,line.clientWidth-24)/Math.max(1,detail.scrollWidth)));
+   });
+   lines.forEach((line,index)=>{line.style.setProperty('font-size',`${sizes[index]}px`,'important');});
+  };
   let frame = requestAnimationFrame(() => {
+   fitLines();
    node.scrollTo({top:node.scrollHeight, behavior:initialized.current&&!reduced?'smooth':'auto'});
    initialized.current = true;
   });
   let observed = false;
   const observer = new ResizeObserver(() => {
+   fitLines();
    if (!observed) {observed = true; return;}
    cancelAnimationFrame(frame);
    frame = requestAnimationFrame(() => {node.scrollTop = node.scrollHeight;});
@@ -39,9 +51,11 @@ export default function ActivityFeed({entries, open, dimmed}: {entries:Transacti
     const Icon = icons[kind];
     const fingerprint = `${entry.timestamp}:${raw}`;
     const occurrence = occurrences.get(fingerprint)||0; occurrences.set(fingerprint,occurrence+1);
-    return <div key={`${fingerprint}:${occurrence}`} data-feed-entry data-activity-kind={summary.kind} className="activity-entry flex min-w-0 shrink-0 items-start gap-1 rounded bg-white/[.025] px-1 py-1 text-amber-200/85">
-     <Icon aria-hidden="true" className="mt-1 h-2.5 w-2.5 shrink-0 opacity-65"/>
-     <p className="min-w-0 flex-1" title={summary.original}>{summary.text}</p>
+    return <div key={`${fingerprint}:${occurrence}`} data-feed-entry data-activity-kind={summary.kind} className="activity-entry flex min-w-0 shrink-0 items-start gap-1 rounded bg-white/[.025] px-1 py-0.5 text-amber-200/85">
+     <Icon aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0 opacity-65"/>
+     <p className="activity-line min-w-0 flex-1" title={summary.original} aria-label={summary.text}>
+      {summary.actor!==undefined?<><span data-activity-actor className="min-w-0 truncate">{summary.actor}</span><span aria-hidden="true" className="opacity-50">·</span><span data-activity-detail className="shrink-0">{summary.kind==='bet'?summary.detail?.replace(/ကျား|ဆင်|ငါး|လိပ်|ကြက်|ပုဇွန်|虎|象|鱼|龟|鸡|虾/gu,word=>animalEmoji[word]||word).replace(/\s*\+\s*/g,'+').replace(/\s*·\s*/g,' '):summary.detail}</span></>:summary.text}
+     </p>
     </div>;
    })}
   </div>

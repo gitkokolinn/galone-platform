@@ -1,3 +1,4 @@
+import AmountFeedback from '../amountFeedback';
 import {createPortal} from 'react-dom';
 import {openNotifications} from "../../utils/notificationNavigation";
 import BetNotice from '../betNotice';
@@ -640,6 +641,8 @@ const BettingTab = ({
             <FaCoins aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--gold)]" />
             <input
               id="bet-amount"
+              aria-invalid={!!amountError}
+              aria-describedby={amountError?"bet-amount-feedback":undefined}
               ref={inputRef}
               aria-label={t("bet_amount")}
               type="number"
@@ -663,7 +666,7 @@ const BettingTab = ({
 
           </div>
           <div data-selection-slot className="bet-feedback-slot">
-            {amountError?<SelectionNotice message={amountError} choices={[]} error/>:toast?<SelectionNotice message={toast} amount={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?totalAmount:undefined} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<span className="text-[10px] text-white/50">{t('min_bet')} {MIN_BET.toLocaleString()} {t('currency_short')}</span>}
+            {amountError?<AmountFeedback message={amountError} inputId="bet-amount"/>:toast?<SelectionNotice message={toast} amount={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?totalAmount:undefined} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<span className="text-[10px] text-white/50">{t('min_bet')} {MIN_BET.toLocaleString()} {t('currency_short')}</span>}
           </div>
         </div>
       </div>

@@ -16,14 +16,19 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  }
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
  try{
- for(const language of ['my','ch']){
+ for(const language of ['my','ch'].filter(lang=>!process.env.HOME_LAYOUT_LANG||process.env.HOME_LAYOUT_LANG===lang)){
   const labels=language==='my'?my:ch;
   const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:!local});
   const sockets=[],writes=[],errors=[];
   const longFeedMessage=language==='my'?'alice သည် ပွဲစဉ် 123 ၏ လောင်းကြေး 100 ခုလုံးကို ပယ်ဖျက်ပြီး 10,000 MMK ပြန်အမ်းငွေ ရရှိသည်':'alice 撤销了第 123 期的全部 100 笔注单，退款 10,000 MMK';
   const history=Array.from({length:15},(_,i)=>({message:language==='my'?`💰 player${i} သည် 10,000 MMK ငွေသွင်းသွင်းသည်`:`💰 player${i} 充值 10,000 MMK`,timestamp:new Date(Date.now()-16000+i*1000).toISOString()}));
+  history.push({message:language==='my'?'chaopiao သည် ဆင် ကို 1,000 MMK လောင်းလိုက်သည်':'chaopiao 投注 象 1,000 MMK',timestamp:new Date().toISOString()});
+  history.push({message:language==='my'?'player2 သည် ကျား + ဆင် ကို 10,000 MMK လောင်းလိုက်သည်':'player2 投注 虎 + 象 10,000 MMK',timestamp:new Date().toISOString()});
+  history.push({message:language==='my'?'player3 သည် ကျား + ဆင် + ငါး ကို 10,000 MMK လောင်းလိုက်သည်':'player3 投注 虎 + 象 + 鱼 10,000 MMK',timestamp:new Date().toISOString()});
   history.push({message:longFeedMessage,timestamp:new Date().toISOString()});
   let holdPlayer=false,fixtureBet=false,fixtureCancelled=false;
+  const historyRounds=Array.from({length:3},(_,i)=>({id:30000001+i,status:'closed',resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',created_at:new Date(Date.now()-i*60000).toISOString()}));
+  const personalHistory=historyRounds.map((r,i)=>({drawing_id:r.id,total_bet_amount:999999999.75,total_won_amount:i===1?1999999999.5:0,bets:{one:[{amount:999999999.75}],two:[]}}));
 
   await c.addInitScript(({token,language,origin})=>{if(location.origin!==origin)return;localStorage.setItem('language',language);localStorage.setItem('token',token)},{token:user.token,language,origin:new URL(base).origin});
   await c.routeWebSocket(/\/ws\//,ws=>{sockets.push(ws);ws.onMessage(()=>{})});
@@ -43,12 +48,14 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    if(u.pathname==='/api/drawing/current-bets'&&fixtureBet)return r.fulfill({json:{bets:{one:fixtureCancelled?[]:[{id:991,result:'ကျား',amount:1000,commission:0,status:'pending',created_at:new Date().toISOString()}],two:[]}}});
    if(u.pathname==='/api/push/prompt')return r.fulfill({json:{should_ask:false,subscribed:false}});
    if(u.pathname==='/api/live-display')return r.fulfill({json:{mode:'youtube',live_ended:false,video_status:'resume'}});
+   if(u.pathname==='/api/drawing/history')return r.fulfill({json:{history:historyRounds}});
+   if(u.pathname==='/api/drawing/bet-history')return r.fulfill({json:{rounds:personalHistory}});
    if(u.pathname==='/api/time')return r.fulfill({json:{remaining_sec:drawing.betting_state.can_bet?Math.max(0,Math.floor((new Date(drawing.betting_deadline_at)-Date.now())/1000)):0}});
    if(u.pathname==='/api/drawing/current')return r.fulfill({json:drawing});
    if(u.pathname==='/api/settings'){const response=await r.fetch();return r.fulfill({response,json:{...await response.json(),video:'https://www.youtube.com/embed/layout-probe',video_status:'resume',betting_status:'open'}})}
    if(u.pathname.startsWith('/api/init/')){
     const response=await r.fetch(),data=await response.json();
-    Object.assign(data,{drawing,private_notifications:[],bonuses:[],unclaimed_bonus_count:0,drawing_history:[],public_notifications:history.slice().reverse()});
+    Object.assign(data,{drawing,private_notifications:[],bonuses:[],unclaimed_bonus_count:0,drawing_history:historyRounds,public_notifications:history.slice().reverse()});
     Object.assign(data.user,{balance:10000,verified_recharge_amount:5000,is_frozen:false});
     if(data.settings)Object.assign(data.settings,{video:'https://www.youtube.com/embed/layout-probe',video_status:'resume',betting_status:'open'});
     return r.fulfill({response,json:data});
@@ -78,11 +85,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal(await p.locator('[data-activity-toggle]').count(),0);
    const toolbar=await p.locator('[data-live-toolbar]').boundingBox(),region=await p.locator('[data-live-region]').boundingBox();
    assert(Math.abs(toolbar.width-region.width)<2,'activity must not squeeze the status line');
-   assert.equal(toolbar.height,44,'round/status toolbar has a stable reserved height');
-   const timer=p.locator('[data-live-countdown]');await timer.waitFor();assert.match(await timer.innerText(),/\d{2}:\d{2}/);assert(parseFloat(await timer.evaluate(el=>getComputedStyle(el).fontSize))>=11,'countdown remains readable without an oversized badge');
+   assert.equal(toolbar.height,36,'round/status toolbar has a stable reserved height');
+   const timer=p.locator('[data-live-countdown]');await timer.waitFor();assert.match(await timer.innerText(),/\d{2}:\d{2}/);assert(parseFloat(await timer.evaluate(el=>getComputedStyle(el).fontSize))>=10,'countdown remains readable without an oversized badge');
    const geometry=await p.locator('[data-live-toolbar]').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,children:[...e.children].map(n=>({width:n.clientWidth,scroll:n.scrollWidth}))}));
    assert(geometry.scroll<=geometry.width+1,JSON.stringify(geometry));
    assert(geometry.children.every(n=>n.scroll<=n.width+1),'no clipped status or round text');
+   const roundBox=await p.locator('[data-live-round]').boundingBox(),statusBox=await p.locator('[data-live-status]').boundingBox();
+   assert(Math.abs(roundBox.y+roundBox.height/2-statusBox.y-statusBox.height/2)<3,'round, status and clock share one line');
    for(const selector of ['[data-live-player-shell]','[data-live-status]','[data-live-round]'])assert(await p.locator(selector).isVisible());
    const shell=await p.locator('[data-live-player-shell]').boundingBox(),surface=await p.locator('.user-live-video-surface').boundingBox();
    assert(Math.abs(shell.width/shell.height-9/16)<0.01,JSON.stringify({reason:'complete portrait player',size,shell,surface}));
@@ -102,6 +111,8 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    const feed=p.locator('[data-feed-scroll]'),entry=feed.locator('[data-feed-entry] p').filter({hasText:'alice'});
    await entry.waitFor();const summary=await entry.innerText();assert(summary.includes('10,000')&&summary.includes('#123')&&summary.length<longFeedMessage.length,'activity is shortened without changing actor, round or amount');
    assert(await feed.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'no horizontal dragging is needed');
+   for(const line of await feed.locator('.activity-line').all())assert(await line.evaluate(el=>el.clientHeight<=17&&getComputedStyle(el).whiteSpace==='nowrap'),'every activity occupies exactly one text line');
+   for(const detail of await feed.locator('[data-activity-detail]').all()){const geometry=await detail.evaluate(el=>{const p=el.parentElement.getBoundingClientRect(),b=el.getBoundingClientRect();return {fits:b.right<=p.right+1,parent:p.width,width:b.width,right:b.right,parentRight:p.right,font:getComputedStyle(el).fontSize,text:el.textContent}});assert(geometry.fits,JSON.stringify({size,...geometry}));}
    const feedBox=await feed.boundingBox();assert(Math.abs(feedBox.y-activity.y)<2&&Math.abs(feedBox.height-activity.height)<2,'no activity header or footer wastes feed space');
    assert.equal(await p.locator('[data-live-activity] button').count(),0,'only the toolbar toggles the activity panel');
    const before=await entry.boundingBox();
@@ -113,13 +124,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    const latestBox=await newest.boundingBox(),viewport=await feed.boundingBox();
    assert(Math.abs(latestBox.y+latestBox.height-(viewport.y+viewport.height-4))<5,'newest activity stays at the bottom');
    assert((await entry.boundingBox()).y<before.y,'existing activity moves upward automatically');
-   assert(await newest.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long names remain visible without horizontal scrolling');
+   assert(await newest.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long names do not create horizontal scrolling');
    assert(await feed.locator('[data-feed-entry]').count()<=20,'feed retains the latest twenty entries');
    if(size.width===390&&size.height===844)await p.screenshot({path:`/tmp/galone-stable-feed-${language}.png`});
    assert.equal(await frame.evaluate(e=>e.isConnected),true,'opening activity never reloads Live');
-   assert((await p.locator('[data-activity-close]').innerText()).includes(labels.activity_hide));
+   assert.equal((await p.locator('[data-activity-close]').innerText()).trim(),'');assert.equal(await p.locator('[data-activity-close]').getAttribute('aria-pressed'),'true');
    await p.locator('[data-activity-close]').click();
-   assert.equal((await p.locator('[data-activity-toggle]').innerText()).trim(),labels.activity_show,'open and close actions are visibly different');
+   assert.equal((await p.locator('[data-activity-toggle]').innerText()).trim(),'','activity uses only an icon');assert.equal(await p.locator('[data-activity-toggle]').getAttribute('aria-pressed'),'false');
    const dock=p.locator('[data-bet-dock]');
    for(const scroll of [0,200,10000]){
     await p.locator('#main-content').evaluate((e,top)=>e.scrollTop=top,scroll);
@@ -142,14 +153,34 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    if(size.width===390){await p.locator('#main-content').evaluate(e=>e.scrollTop=0);await p.screenshot({path:`/tmp/galone-home-${language}.png`})}
   }
   await p.setViewportSize({width:390,height:844});
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const amountShape=()=>p.locator('[data-amount-row]').evaluate(el=>{const box=el.getBoundingClientRect(),input=el.querySelector('input').getBoundingClientRect();return {height:box.height,inputY:input.y-box.y,width:box.width}});
   const baseline=await amountShape();
-  for(const value of ['100','999999999999','20000','1000']){await p.locator('#bet-amount').fill(value);assert.deepEqual(await amountShape(),baseline,'short and long warnings never move or resize the amount field');}
+  for(const value of ['100','999999999999','20000','1000']){await p.locator('#bet-amount').fill(value);const actual=await amountShape();assert.deepEqual(actual,baseline,JSON.stringify({reason:'amount geometry',value,baseline,actual}));}
   await p.locator('#bet-amount').fill('100');
-  await p.locator('[data-selection-slot] [role=alert]').waitFor();
+  await p.locator('[data-amount-feedback-floating] [role=alert]').waitFor();
   assert.equal(await p.locator('[data-place-bet]').isDisabled(),true);
+  // A keyboard may change visualViewport without changing the layout viewport.
+  await p.evaluate(()=>{
+   window.__nativeViewport=window.visualViewport;
+   const v=Object.assign(new EventTarget(),{height:330,width:390,offsetTop:130,offsetLeft:0});
+   Object.defineProperty(window,'visualViewport',{configurable:true,value:v});
+  });
+  for(const value of ['20000','999999999999','100']){
+   await p.locator('#bet-amount').fill(value);await pause(80);
+   const warning=await p.locator('[data-amount-feedback-floating]').boundingBox();
+   assert(warning.y>=138&&warning.y+warning.height<=460,'typing errors stay above the overlay keyboard');
+   assert.equal(await p.locator('#bet-amount').getAttribute('aria-invalid'),'true');
+   assert.equal(await p.locator('#bet-amount').getAttribute('aria-describedby'),'bet-amount-feedback');
+  }
+  await p.evaluate(()=>{Object.assign(window.visualViewport,{height:280,offsetTop:190});window.visualViewport.dispatchEvent(new Event('scroll'))});await pause(80);
+  const pannedWarning=await p.locator('[data-amount-feedback-floating]').boundingBox();
+  assert(pannedWarning.y>=198&&pannedWarning.y+pannedWarning.height<=470,'viewport panning keeps the error visible');
+  await p.screenshot({path:`/tmp/galone-keyboard-feedback-${language}.png`});
+  await p.evaluate(()=>Object.defineProperty(window,'visualViewport',{configurable:true,value:window.__nativeViewport}));
   await p.locator('#bet-amount').fill('1000');
   await p.locator('#bet-amount').blur();
+  await p.locator('[data-amount-feedback-floating]').waitFor({state:'detached'});
   const animals=language==='my'?['ကျား','ဆင်','ငါး','လိပ်']:['虎','象','鱼','龟'];
   for(const animal of animals.slice(0,3))await p.getByRole('button',{name:animal,exact:true}).click();
   assert((await p.locator('[data-place-bet]').innerText()).includes('3,000'),'three combinations use the total in the pinned action');
@@ -182,6 +213,15 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await p.locator('[data-bet-dock]').isVisible(),false);
   await p.keyboard.press('Escape');await p.locator('[data-bet-dock]').waitFor();
   for(const index of [1,2,3]){await p.locator('[data-lobby-tabs] button').nth(index).click();await p.locator('[data-bet-dock]').waitFor({state:'detached'});}
+  await p.locator('[data-lobby-tabs] button').nth(2).click();await p.locator('[data-history-row]').first().waitFor();
+  for(const width of [320,390,768,1440]){
+   await p.setViewportSize({width,height:844});await pause(60);
+   for(const row of await p.locator('[data-history-row]').all())assert(await row.evaluate(el=>{
+    const b=el.getBoundingClientRect();return [...el.querySelectorAll('[data-history-summary], [data-history-money], [data-history-money] *')].every(n=>{const r=n.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&r.left>=b.left-1&&r.right<=b.right+1});
+   }),'large profits, losses and currency remain inside their own history row');
+  }
+  await p.setViewportSize({width:320,height:844});await p.screenshot({path:`/tmp/galone-history-contained-${language}.png`});
+  await p.setViewportSize({width:390,height:844});
   await p.locator('[data-lobby-tabs] button').first().click();await p.locator('[data-bet-dock]').waitFor();
   assert.equal(await frame.evaluate(e=>e.isConnected),true,'tabs preserve Live');
   holdPlayer=true;const oldFrame=frame;await p.getByRole('button',{name:labels.refresh_video,exact:true}).click();
@@ -241,7 +281,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 
   await p.screenshot({path:`/tmp/galone-home-closed-${language}.png`});
   assert.deepEqual(writes,[],'no financial writes');assert.deepEqual(errors,[]);
-  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, compact non-obstructing placement/cancellation receipts and private won/lost/spectator outcomes, no financial writes`);
+  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, compact non-obstructing placement/cancellation receipts and private won/lost/spectator outcomes, keyboard overlay/panning errors, single-row toolbar and activities, contained large history money, no financial writes`);
   await c.unrouteAll({behavior:'wait'});await c.close();
  }
  }finally{await browser.close()}

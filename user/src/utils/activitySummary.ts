@@ -1,5 +1,5 @@
 export type ActivityKind = 'bet' | 'register' | 'deposit' | 'withdraw' | 'commission' | 'refund' | 'notice';
-export type ActivitySummary = {kind: ActivityKind; text: string; original: string};
+export type ActivitySummary = {kind: ActivityKind; text: string; original: string; actor?:string; detail?:string};
 
 // Summarize only recognized public activity templates. Custom notices retain
 // their complete wording; amounts are never rounded, abbreviated or recalculated.
@@ -38,7 +38,7 @@ export function summarizeActivity(message: string, language: 'my' | 'ch'): Activ
   }
   else if (shape === 'refund') text = `${actor} · #${match[2]} ${words.refund} ${match[3]} ${currency}`;
   else text = `${actor} · ${words[kind as 'deposit' | 'withdraw' | 'commission']} ${match[2]} ${currency}`;
-  return {kind, text, original};
+  return {kind, text, original, actor, detail:text.slice(actor.length+3)};
  }
  return {kind:'notice', text:original, original};
 }
