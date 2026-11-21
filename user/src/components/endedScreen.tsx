@@ -30,7 +30,7 @@ export const EndedScreen = ({
       <p>{t("betting_ended_rest")}</p>
       <div className="game-ended-hours">
         <span>{t("game_ended_hours")}</span>
-        <strong><FaRegClock aria-hidden="true" />12:00 – 00:00</strong>
+        <strong><FaRegClock aria-hidden="true" />{t("game_ended_time_range")}</strong>
       </div>
       <p className="game-ended-thanks">{t("good_luck_tomorrow")}</p>
     </div>

@@ -39,7 +39,9 @@ const local=['localhost','127.0.0.1'].includes(new URL(base).hostname);
    await p.evaluate(()=>document.fonts.ready);
    assert.equal(await region.getByRole('heading',{name:t.today_betting_closed,exact:true}).count(),1);
    assert.equal(await region.getByText(t.good_luck_tomorrow,{exact:true}).count(),1);
-   assert((await region.innerText()).includes('12:00 – 00:00'));
+   assert((await region.innerText()).includes(t.game_ended_time_range));
+   assert(!(await region.innerText()).includes('00:00'),'no 24-hour-only midnight label');
+   if(language==='my')assert.equal(t.game_ended_time_range,'နေ့လယ် 12:00 မှ ည 12:00 အထိ');
    assert((await region.innerText()).includes(t.betting_ended_rest));
    assert(!/[၀-၉]/.test(await region.innerText()),'English schedule digits');
    for(const size of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:1440,height:900},{width:844,height:390}]){

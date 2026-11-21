@@ -603,7 +603,7 @@
   "betting_closing_soon": "距停止投注 {time}",
   "round_cancelled": "本期已取消",
   "today_betting_closed": "今日场次已结束",
-  "betting_ended_rest": "夜间休息中，下次开场再见。",
+  "betting_ended_rest": "下次场次开始后，欢迎继续参与。",
   "betting_time": "投注时间：12:00–24:00（缅甸时间）",
   "good_luck_tomorrow": "感谢您的参与。",
   "daily_betting_hours": "每日投注开放时间（缅甸时间）",
@@ -1269,5 +1269,6 @@
   "wallet_block_generic": "暂未满足提现条件，请重新检查状态。",
   "game_ended_hours": "常规开放时间 · 缅甸时间",
   "notification_read_more": "阅读全文",
-  "notification_read_less": "收起"
+  "notification_read_less": "收起",
+  "game_ended_time_range": "中午12:00至午夜12:00"
 }
