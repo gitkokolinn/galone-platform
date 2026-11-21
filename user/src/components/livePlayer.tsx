@@ -32,7 +32,13 @@ export default function LivePlayer({
   coverHostRef,
 }: Props) {
   const [coverHost,setCoverHost] = useState<HTMLDivElement|null>(null);
-  useLayoutEffect(()=>{setCoverHost(coverHostRef?.current||null);},[coverHostRef]);
+  useLayoutEffect(()=>{
+    if(!coverHostRef)return;
+    if(coverHostRef.current){setCoverHost(coverHostRef.current);return;}
+    // An ancestor's ref can attach after this child's layout effect.
+    const frame=requestAnimationFrame(()=>setCoverHost(coverHostRef.current));
+    return()=>cancelAnimationFrame(frame);
+  },[coverHostRef]);
   const [language] = useLanguage(),
     t = (key: string) => translate(key, language),
     id = "galone-player-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");

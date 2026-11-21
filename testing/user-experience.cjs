@@ -96,6 +96,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    console.log('TEST Live mode:',member?'member':'guest');const h=await context(member),{page:p,model,emit}=h;
    await p.goto(base+(member?'/':'/preview'));await p.locator('[data-live-player][src*="UXPLAYER01A"]').waitFor({state:'attached'});
    const surface=p.locator('.user-live-video-surface'),shell=p.locator('[data-live-player-shell]');
+   if(member){await p.locator('[data-activity-toggle]').click();await p.waitForFunction(()=>{const cover=document.querySelector('[data-player-cover]')?.getBoundingClientRect(),body=document.querySelector('[data-live-body]')?.getBoundingClientRect();return cover&&body&&Math.abs(cover.width-body.width)<2},{},{timeout:2000});await p.locator('[data-activity-close]').click();}
    for(const size of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
     await p.setViewportSize(size);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await h.overflow('live '+JSON.stringify(size));
     const viewport=await surface.boundingBox(),box=await shell.boundingBox(),cover=await p.locator('[data-player-cover]').boundingBox(),body=await p.locator('[data-live-body]').boundingBox();
