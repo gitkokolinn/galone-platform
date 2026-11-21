@@ -46,14 +46,20 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 .live-toolbar svg{flex-shrink:0}
 .live-activity p{overflow-wrap:anywhere}
 .live-activity [data-feed-overlay]{justify-content:safe center}
-/* Keep a short or landscape player from acquiring a disproportionately wide feed. */
+/* Reclaim portrait letterboxing for the open feed; keep its text on one line. */
+[data-live-body][data-activity-open=true]>[data-live-video-column]{flex:0 0 50%;max-width:60%}
+.live-activity[aria-hidden=false]{flex:1 1 0;max-width:none}
+.live-activity [data-feed-scroll]{overscroll-behavior:contain}
+.live-activity [data-feed-entry] p{white-space:nowrap;overflow-wrap:normal}
+.user-live-video-surface{margin-left:64px;width:calc(100% - 64px)}
 @supports(width:1cqh){
  [data-live-body]{container-type:size}
- .live-activity[aria-hidden=false]{max-width:max(88px,min(180px,56.25cqh))}
+ [data-live-body][data-activity-open=true]>[data-live-video-column]{flex:0 0 auto;width:min(60%,calc(56.25cqh + 64px))}
 }
 .game-live-region [data-player-cover]{justify-content:safe center;overflow-wrap:anywhere}
-@media(max-width:1023px) and (max-height:500px){.game-live-region{height:clamp(156px,42dvh,210px)}}
+@media(max-width:1023px) and (max-height:500px){.game-live-region{height:clamp(164px,42dvh,210px)}}
 .game-live-region:fullscreen{width:100%;height:100%;min-height:0}
+.game-live-region:fullscreen .user-live-video-surface{margin-left:0;width:100%}
 
 /* One viewport-pinned action, with space reserved at the end of the form. */
 .betting-form{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}

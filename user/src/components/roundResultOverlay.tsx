@@ -12,9 +12,9 @@ export default function RoundResultOverlay({results,roundNumber,countdown,t,imag
   </header>
   <div className="min-h-0 flex-1 overflow-y-auto flex flex-col items-center gap-2 py-2" style={{justifyContent:'safe center'}}>
    {refunded ? <RefundNotice reason={reason} t={t}/> : <>
-    <div className="flex w-full justify-center gap-2 sm:gap-3" data-result-animals>
+    <div className="grid w-full grid-cols-3 justify-center gap-2 sm:gap-3" data-result-animals>
      {results.map((animal,index)=><div key={index} className="min-w-0 text-center">
-      <img src={images[animal]} alt={animalLabel(animal)} className="mx-auto h-[clamp(38px,8vh,76px)] w-[clamp(38px,8vh,76px)] rounded-lg object-cover ring-1 ring-amber-400/40"/>
+      <img src={images[animal]} alt={animalLabel(animal)} className="mx-auto aspect-square h-auto w-full max-w-[76px] rounded-lg object-cover ring-1 ring-amber-400/40"/>
       <p className="mt-1 text-[clamp(10px,2vw,14px)] font-bold text-amber-200">{animalLabel(animal)}</p>
      </div>)}
     </div>
