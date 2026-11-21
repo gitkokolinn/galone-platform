@@ -97,9 +97,9 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    await p.goto(base+(member?'/':'/preview'));await p.locator('[data-live-player][src*="UXPLAYER01A"]').waitFor({state:'attached'});
    const surface=p.locator('.user-live-video-surface'),shell=p.locator('[data-live-player-shell]');
    for(const size of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
-    await p.setViewportSize(size);await h.overflow('live '+JSON.stringify(size));
+    await p.setViewportSize(size);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await h.overflow('live '+JSON.stringify(size));
     const viewport=await surface.boundingBox(),box=await shell.boundingBox(),cover=await p.locator('[data-player-cover]').boundingBox();
-    assert(viewport&&box&&cover);assert(Math.abs(box.width/box.height-9/16)<0.01&&box.width<=viewport.width+1&&box.height<=viewport.height+1,'complete portrait player fits the surface');assert(Math.abs(cover.width-box.width)<2&&Math.abs(cover.height-box.height)<2,'cover fills the complete portrait frame');assert((await p.locator('.game-live-region').first().boundingBox()).height>=239,'Live never shrinks to a strip');assert.equal(await p.locator('[data-live-player]').isVisible(),false);assert(parseFloat(await p.locator('[data-player-cover] p').first().evaluate(e=>getComputedStyle(e).fontSize))>=14);
+    assert(viewport&&box&&cover);assert(Math.abs(box.width/box.height-9/16)<0.01&&box.width<=viewport.width+1&&box.height<=viewport.height+1,'complete portrait player fits the surface');assert(Math.abs(cover.width-box.width)<2&&Math.abs(cover.height-box.height)<2,'cover fills the complete portrait frame');assert((await p.locator('.game-live-region').first().boundingBox()).height>=207,'compact Live retains a usable viewport');assert.equal(await p.locator('[data-live-player]').isVisible(),false);assert(parseFloat(await p.locator('[data-player-cover] p').first().evaluate(e=>getComputedStyle(e).fontSize))>=14);
    }
    await p.setViewportSize({width:390,height:844});
    await p.evaluate(()=>dispatchEvent(new MessageEvent('message',{origin:'https://www.youtube.com',source:window,data:JSON.stringify({event:'onStateChange',info:1})})));

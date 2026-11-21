@@ -19,18 +19,18 @@ export const DrawWaitFlag = ({ state, t }: { state: DrawWaitState; t: Translate 
 
   return (
     <div
-      className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5"
+      className="inline-flex flex-wrap items-center justify-start gap-x-2 gap-y-0.5"
 
       style={{ maxWidth: "100%" }}
     >
       <span
-        role="status" aria-live="polite" className="inline-flex items-center gap-1.5 font-bold leading-relaxed"
-        style={{ fontSize: "0.75rem", color: `rgb(${accent})`, textShadow: "0 1px 2px rgba(0,0,0,0.5)" }}
+        role="status" aria-live="polite" className="inline-flex items-center gap-1 font-medium leading-relaxed"
+        style={{ fontSize: "0.6875rem", color: `rgb(${accent})` }}
       >
         <span aria-hidden="true">{delayed?<FaExclamationCircle/>:state.phase==='drawing'?<FaDice/>:<FaHourglassHalf/>}</span>{t(textKey)}
       </span>
-      <span aria-live="off" className="text-white/85 font-mono leading-relaxed" style={{ fontSize: "0.6875rem" }}>
-        {t("draw_wait_time").replace("{time}", formatElapsed(elapsed))}
+      <span role="timer" aria-live="off" aria-label={t("draw_wait_time").replace("{time}", formatElapsed(elapsed))} className="text-white/85 font-mono leading-relaxed" style={{ fontSize: "0.6875rem" }}>
+        {formatElapsed(elapsed)}
       </span>
     </div>
   );
