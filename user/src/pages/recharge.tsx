@@ -1,3 +1,6 @@
+import PaymentReceipt, {
+  type PaymentReceiptData,
+} from "../components/paymentReceipt";
 import {
   WalletHeader,
   WalletMethods,
@@ -205,6 +208,7 @@ const RechargePage = () => {
   }, [toast]);
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<PaymentReviewData | null>(null);
+  const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
   const [submissionError, setSubmissionError] = useState("");
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] =
@@ -399,10 +403,16 @@ const RechargePage = () => {
     const firstInvalid = Object.entries(newErrors).find(([, message]) =>
       Boolean(message),
     )?.[0];
-    if (firstInvalid)
+    if (firstInvalid) {
+      setToast({
+        type: "error",
+        titleKey: "wallet_details_needed",
+        message: Object.values(newErrors).find(Boolean) || t("error_default"),
+      });
       requestAnimationFrame(() =>
         document.getElementById("recharge-" + firstInvalid)?.focus(),
       );
+    }
     return isValid;
   };
 
@@ -416,11 +426,17 @@ const RechargePage = () => {
       !review ||
       review.kind !== "deposit" ||
       !review.transactionId ||
-      !game.user ||
-      hasPendingRecharge ||
-      paymentClosed
+      !game.user
     )
       return;
+    if (hasPendingRecharge) {
+      setSubmissionError(t("has_pending_recharge"));
+      return;
+    }
+    if (paymentClosed) {
+      setSubmissionError(t("wallet_block_service"));
+      return;
+    }
     if (!recipient || recipientExpired || recipient.method !== review.method) {
       setSubmissionError(t("deposit_recipient_expired"));
       return;
@@ -453,17 +469,8 @@ const RechargePage = () => {
       setReview(null);
       void game.refreshPendingRecharges();
       void game.refreshRechargeHistory();
-      requestAnimationFrame(() => {
-        const card = document.getElementById("wallet-latest-request");
-        card?.focus({ preventScroll: true });
-        card?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
 
-      setToast({
-        type: "success",
-        titleKey: "wallet_request_sent",
-        message: `${t("recharge_success_prefix")} #${result.recharge_id} ${t("recharge_success_suffix")}\n${t("wallet_wait_review")}`,
-      });
+      setReceipt({ type: "success", request });
 
       setFormData({
         accountHolderName: "",
@@ -487,7 +494,14 @@ const RechargePage = () => {
           ? t("wallet_uncertain_submit")
           : errorMessage,
       );
-      setToast({ type: "error", message: errorMessage });
+      setReceipt({
+        type: "error",
+        uncertain: !!(error?.request && !error?.response),
+        message:
+          error?.request && !error?.response
+            ? t("wallet_uncertain_submit")
+            : errorMessage,
+      });
       if (code === "duplicate_transaction_id") {
         // the server saved the row as cancelled with a reason: show it in history and clear the bad ID
         setFormData((f) => ({ ...f, transactionId: "" }));
@@ -517,6 +531,7 @@ const RechargePage = () => {
     )
       return;
     setSubmissionError("");
+    setToast(null);
     setReview({
       kind: "deposit",
       amount: Number(formData.amount),
@@ -568,6 +583,34 @@ const RechargePage = () => {
           message={toast.message}
           closeLabel={t("notice_close")}
           onClose={() => setToast(null)}
+        />
+      )}
+      {receipt && (
+        <PaymentReceipt
+          data={receipt}
+          t={t}
+          onClose={() => {
+            setReceipt(null);
+            requestAnimationFrame(() =>
+              document
+                .getElementById("wallet-latest-request")
+                ?.focus({ preventScroll: true }),
+            );
+          }}
+          onCheck={async () => {
+            const results = await refreshRequests();
+            if (results.some((result) => result === false)) return false;
+            setReceipt(null);
+            requestAnimationFrame(() => {
+              const card = document.getElementById("wallet-latest-request");
+              if (card) {
+                const details = card.querySelector("details");
+                if (details) details.open = true;
+                card.focus({ preventScroll: true });
+                card.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            });
+          }}
         />
       )}
       <WalletHeader
@@ -636,6 +679,7 @@ const RechargePage = () => {
               )}
             {!recipientLoading && !paymentClosed && phoneOptions.length > 0 && (
               <WalletRecipient
+                nameLabel={t("wallet_receiver_name")}
                 title={t("receive_account")}
                 name={accountName}
                 phone={phoneOptions[0]}

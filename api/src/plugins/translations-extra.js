@@ -22,6 +22,7 @@ export const EXTRA = {
     // ── notifications (in-app + push) ───────────────────────────────
     notif_deposit_submitted: 'ငွေသွင်းတောင်းဆိုမှု လက်ခံရရှိပါပြီ။ စစ်ဆေးနေပါတယ်။',
     notif_deposit_completed: 'ငွေသွင်း {amount} ကျပ် အောင်မြင်ပါပြီ။',
+    notif_deposit_completed_with_bonus: 'ငွေသွင်း {amount} ကျပ် အတည်ပြုပြီးပါပြီ။ VIP ဆုကြေး {bonus} ကျပ်ကိုလည်း လက်ကျန်ငွေထဲ ထည့်ပေးထားပါတယ်။',
     notif_deposit_cancelled: 'ငွေသွင်းမအောင်မြင်ပါ။ အကြောင်းပြချက် — {reason}',
     notif_withdraw_submitted: 'ငွေထုတ်တောင်းဆိုမှု လက်ခံရရှိပါပြီ။ စစ်ဆေးနေပါတယ်။',
     notif_withdraw_completed: 'ငွေထုတ် {amount} ကျပ် အောင်မြင်ပါပြီ။',
@@ -79,6 +80,7 @@ export const EXTRA = {
 
     notif_deposit_submitted: '已收到您的充值申请，正在审核中。',
     notif_deposit_completed: '充值 {amount} 缅元成功。',
+    notif_deposit_completed_with_bonus: '充值 {amount} 缅元已确认，VIP 奖金 {bonus} 缅元也已计入余额。',
     notif_deposit_cancelled: '充值未成功。原因：{reason}',
     notif_withdraw_submitted: '已收到您的提现申请，正在审核中。',
     notif_withdraw_completed: '提现 {amount} 缅元成功。',

@@ -300,11 +300,7 @@ export  async function clearBet(request, reply) {
 
   afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
-  await fastify.sendPrivateNotification(
-    user_id,
-    tBoth('notif_bet_cancelled', { desc: betDescBoth, amount: Number(refund).toLocaleString('en-US') }),
-    { mode: 'info' }
-  )
+  // Local cancellation receipt and balance refresh already acknowledge this action.
   await broadcastDrawingBets(fastify, play_id)
 
   return {
@@ -388,11 +384,7 @@ export async function clearAllBets(request, reply) {
 
   afterCommit?.()
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
-  await fastify.sendPrivateNotification(
-    user_id,
-    tBoth('notif_bet_cancelled', { desc: tBoth('pub_desc_one_bet'), amount: totalRefund.toLocaleString('en-US') }),
-    { mode: 'info' }
-  )
+  // Local cancellation receipt and balance refresh already acknowledge this action.
   await broadcastDrawingBets(fastify, play_id)
 
   return {

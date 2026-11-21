@@ -328,12 +328,7 @@ async function autoClaimedBonusForUser(conn, userId, amount, description, bonusT
   `, [userId, amount, description, bonusType])
   const bonusId = result.insertId
 
-  const notiMessage = `✅ 奖金 ${amount.toLocaleString('en-US')} MMK 领取成功！（🎉 ${description}）`
-  const notiMessageMm = `✅ ဘောနပ်စ် ${amount.toLocaleString('en-US')} MMK ကို အောင်မြင်စွာ ထုတ်ယူပြီးပါပြီ။ （🎉 ${description}）`
-  await conn.query(`
-    INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
-    VALUES (?, 'bonus', ?, ?, NOW(), 0)
-  `, [userId, notiMessage, notiMessageMm])
+  // Already credited: retain the bonus record without adding an inbox receipt.
 
   return bonusId
 }

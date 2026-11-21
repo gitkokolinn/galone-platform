@@ -3,6 +3,7 @@
 // Used for: Submitted / Completed / Rejected, VIP bonus, VIP upgrade. (No "Processing" notification, ever.)
 
 import webpush from 'web-push'
+import {shouldDeliverNotification} from './notificationPolicy.js'
 import '../controllers/api/push.js' // side effect: configures VAPID details when VAPID_PUBLIC_KEY is set
 import { tBoth, getTranslation, getUserLanguage, pickText } from '../plugins/translations.js'
 
@@ -51,6 +52,7 @@ async function pushToUser(fastify, userId, title, body, data = {}) {
 export async function notifyUser(fastify, userId, key, params = {}, opts = {}) {
   const { type = 'system', push = true, data = {} } = opts
   const texts = tBoth(key, params)
+  if(!shouldDeliverNotification(key))return {id:null,texts,suppressed:true}
   let notificationId = null
   try {
     const [r] = await fastify.mysql.query(`

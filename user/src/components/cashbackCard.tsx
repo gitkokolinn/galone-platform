@@ -85,7 +85,7 @@ export const CashbackCard = ({
           </button>
         </>
       ) : phase === "claimed" ? (
-        <p className="text-sm font-black text-green-400 leading-snug">
+        <p role="status" className="payment-inline-success">
           {msg || t("cashback_claimed_done").replace("{total}", claimedTotal.toLocaleString('en-US'))}
         </p>
       ) : (
@@ -95,7 +95,7 @@ export const CashbackCard = ({
       )}
 
       {phase === "claiming" && !hasUnclaimed && <p className="text-xs text-white/50">{t("cashback_claiming")}</p>}
-      {phase === "error" && msg && <p className="text-xs text-red-400">{msg}</p>}
+      {phase === "error" && msg && <p role="alert" className="payment-inline-error">{msg}</p>}
       {phase === "nothing" && hasUnclaimed === false && msg && <p className="text-xs text-white/50">{msg}</p>}
 
       {(info?.history?.length ?? 0) > 0 && (

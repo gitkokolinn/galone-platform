@@ -1,3 +1,8 @@
+import { withdrawalReasons } from "../utils/withdrawReasons";
+import WithdrawStatus from "../components/withdrawStatus";
+import PaymentReceipt, {
+  type PaymentReceiptData,
+} from "../components/paymentReceipt";
 import {
   WalletHeader,
   WalletMethods,
@@ -16,7 +21,7 @@ import PaymentRequestStatus, {
 import { normalizePaymentDigits } from "../utils/paymentInput";
 import { useLanguage, translate } from "../i18n";
 import { TEST_API_BASE } from "../config";
-import { pickText, apiErrorText } from "../utils/api";
+import { apiErrorText } from "../utils/api";
 import PaymentClosedNotice from "../components/paymentClosedNotice";
 import { useState, useEffect, useRef } from "react";
 import { useOutletContext } from "react-router-dom";
@@ -50,6 +55,7 @@ interface CommissionFormErrors {
 }
 
 interface Toast {
+  titleKey?: string;
   type: ToastType;
   message: string;
 }
@@ -179,6 +185,7 @@ const WithdrawPage = () => {
   const [method, setMethod] = useState<Method>("kpay");
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<PaymentReviewData | null>(null);
+  const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
   const [submissionError, setSubmissionError] = useState("");
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] = useState<{
@@ -202,7 +209,7 @@ const WithdrawPage = () => {
 
   const [eligibility, setEligibility] =
     useState<WithdrawEligibility>(DEFAULT_ELIGIBILITY);
-  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibilityLoading, setEligibilityLoading] = useState(true);
 
   const [formData, setFormData] = useState<WithdrawFormData>({
     accountHolderName: "",
@@ -241,7 +248,10 @@ const WithdrawPage = () => {
       const turnover = raw.turnover ?? {
         required: raw.requiredWagering ?? 0,
         done: raw.totalWagered ?? 0,
-        remaining: 0,
+        remaining: Math.max(
+          0,
+          Number(raw.requiredWagering ?? 0) - Number(raw.totalWagered ?? 0),
+        ),
         met: !!raw.wageringRequirementMet,
       };
       const data: WithdrawEligibility = {
@@ -423,10 +433,16 @@ const WithdrawPage = () => {
     const firstInvalid = Object.entries(newErrors).find(([, message]) =>
       Boolean(message),
     )?.[0];
-    if (firstInvalid)
+    if (firstInvalid) {
+      setToast({
+        type: "error",
+        titleKey: "wallet_details_needed",
+        message: Object.values(newErrors).find(Boolean) || t("error_default"),
+      });
       requestAnimationFrame(() =>
         document.getElementById("withdraw-" + firstInvalid)?.focus(),
       );
+    }
     return isValid;
   };
 
@@ -461,27 +477,52 @@ const WithdrawPage = () => {
     const firstInvalid = Object.entries(newErrors).find(([, message]) =>
       Boolean(message),
     )?.[0];
-    if (firstInvalid)
+    if (firstInvalid) {
+      setToast({
+        type: "error",
+        titleKey: "wallet_details_needed",
+        message: Object.values(newErrors).find(Boolean) || t("error_default"),
+      });
       requestAnimationFrame(() =>
         document.getElementById("withdraw-" + firstInvalid)?.focus(),
       );
+    }
     return isValid;
-  };
-
-  const showToast = (type: ToastType, message: string) => {
-    setToast({ type, message });
   };
 
   const submitRequest = async () => {
     if (submitting.current || loading || !review || !game.user) return;
-    if (activeTab === "balance" && hasPendingWithdrawal) return;
-    if (activeTab === "commission" && hasPendingCommission) return;
+    if (
+      (activeTab === "balance" && hasPendingWithdrawal) ||
+      (activeTab === "commission" && hasPendingCommission)
+    ) {
+      setSubmissionError(t("wallet_block_pending"));
+      return;
+    }
+    if (paymentClosed) {
+      setSubmissionError(t("wallet_block_service"));
+      return;
+    }
     if (
       activeTab === "balance" &&
       (eligibilityLoading || eligibilityError || !eligibility.canWithdraw)
-    )
+    ) {
+      setSubmissionError(
+        eligibilityLoading
+          ? t("wallet_checking_status")
+          : eligibilityError
+            ? t("wallet_eligibility_failed")
+            : withdrawalReasons({
+                data: eligibility,
+                closed: paymentClosed,
+                pending: hasPendingWithdrawal,
+                balance: game.user.balance,
+                t,
+                language,
+              }).join("\n") || t("conditions_not_met"),
+      );
       return;
-    if (paymentClosed) return;
+    }
 
     submitting.current = true;
     setSubmissionError("");
@@ -509,19 +550,11 @@ const WithdrawPage = () => {
         setReview(null);
         void game.refreshPendingWithdrawals();
         void game.refreshWithdrawHistory();
-        requestAnimationFrame(() => {
-          const card = document.getElementById("wallet-latest-request");
-          card?.focus({ preventScroll: true });
-          card?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setReceipt({
+          type: "success",
+          request,
+          heldAmount: Number(result.held_amount || 0),
         });
-        const heldNote = (result as any).held_amount
-          ? `\n${t("withdraw_held_note").replace("{amount}", Number((result as any).held_amount).toLocaleString("en-US"))}`
-          : "";
-        showToast(
-          "success",
-          `${t("withdraw_success_prefix")} #${result.withdraw_id} ${t("withdraw_success_suffix")}` +
-            heldNote,
-        );
         game.refreshBalance();
         setFormData({ accountHolderName: "", phoneNumber: "", amount: "" });
         setErrors({});
@@ -534,31 +567,21 @@ const WithdrawPage = () => {
           acc_name: review.name,
           acc_number: review.phone,
         });
-        setSubmittedRequest({
-          kind: "commission",
-          request: {
-            id: result.withdraw_id,
-            amount,
-            method: review.method,
-            status: "pending",
-            acc_name: review.name,
-            acc_number: review.phone,
-            created_at: new Date().toISOString(),
-          },
-        });
+        const request = {
+          id: result.withdraw_id,
+          amount,
+          method: review.method,
+          status: "pending",
+          acc_name: review.name,
+          acc_number: review.phone,
+          created_at: new Date().toISOString(),
+        };
+        setSubmittedRequest({ kind: "commission", request });
+        setReceipt({ type: "success", request });
         setHasPendingCommission(true);
         setReview(null);
         void game.refreshPendingCommissionWithdrawals();
         void game.refreshCommissionWithdrawHistory();
-        requestAnimationFrame(() => {
-          const card = document.getElementById("wallet-latest-request");
-          card?.focus({ preventScroll: true });
-          card?.scrollIntoView({ behavior: "smooth", block: "start" });
-        });
-        showToast(
-          "success",
-          `${t("commission_success_prefix")} #${result.withdraw_id} ${t("commission_success_suffix")} ${amount.toLocaleString("en-US")} ${translate("currency_short")}`,
-        );
         setCommissionFormData({ accountHolderName: "", phoneNumber: "" });
         setCommissionErrors({});
       }
@@ -568,7 +591,14 @@ const WithdrawPage = () => {
       setSubmissionError(
         error?.request && !error?.response ? t("wallet_uncertain_submit") : msg,
       );
-      showToast("error", msg);
+      setReceipt({
+        type: "error",
+        uncertain: !!(error?.request && !error?.response),
+        message:
+          error?.request && !error?.response
+            ? t("wallet_uncertain_submit")
+            : msg,
+      });
       if (activeTab === "balance") fetchEligibility(); // gate may have changed (bet settled, payment closed...)
     } finally {
       submitting.current = false;
@@ -595,6 +625,7 @@ const WithdrawPage = () => {
       return;
     const form = activeTab === "balance" ? formData : commissionFormData;
     setSubmissionError("");
+    setToast(null);
     setReview({
       kind: activeTab === "balance" ? "withdraw" : "commission",
       amount:
@@ -638,8 +669,14 @@ const WithdrawPage = () => {
     (eligibilityLoading || eligibilityError || !eligibility.canWithdraw);
 
   const isFormDisabled = loading || !game.user || isPending;
+  const isBalanceTooLow =
+    Number(
+      activeTab === "balance"
+        ? (game.user?.balance ?? 0)
+        : (game.user?.commission_balance ?? 0),
+    ) < 5000;
   const isSubmitDisabled =
-    isFormDisabled || isEligibilityBlocked || paymentClosed;
+    isFormDisabled || isEligibilityBlocked || paymentClosed || isBalanceTooLow;
 
   const RequirementRow = ({
     met,
@@ -697,10 +734,40 @@ const WithdrawPage = () => {
       {toast && (
         <SubmissionNotice
           type={toast.type}
-          title={t(toast.type === "success" ? "success" : "failed")}
+          title={t(
+            toast.titleKey ?? (toast.type === "success" ? "success" : "failed"),
+          )}
           message={toast.message}
           closeLabel={t("notice_close")}
           onClose={() => setToast(null)}
+        />
+      )}
+      {receipt && (
+        <PaymentReceipt
+          data={receipt}
+          t={t}
+          onClose={() => {
+            setReceipt(null);
+            requestAnimationFrame(() =>
+              document
+                .getElementById("wallet-latest-request")
+                ?.focus({ preventScroll: true }),
+            );
+          }}
+          onCheck={async () => {
+            const results = await refreshRequests();
+            if (results.some((result) => result === false)) return false;
+            setReceipt(null);
+            requestAnimationFrame(() => {
+              const card = document.getElementById("wallet-latest-request");
+              if (card) {
+                const details = card.querySelector("details");
+                if (details) details.open = true;
+                card.focus({ preventScroll: true });
+                card.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            });
+          }}
         />
       )}
       <WalletHeader
@@ -748,76 +815,28 @@ const WithdrawPage = () => {
         )}
         <div className="wallet-layout">
           <div className="wallet-side">
-            {activeTab === "balance" ? (
-              <section
-                className="wallet-overview"
-                aria-label={t("wallet_withdraw_overview")}
-              >
-                <h2>{t("wallet_withdraw_overview")}</h2>
-                <dl className="wallet-metrics">
-                  <div>
-                    <dt>{t("withdrawable_amount")}</dt>
-                    <dd>
-                      {eligibilityLoading || eligibilityError
-                        ? "—"
-                        : (eligibility.withdrawableAmount ?? 0).toLocaleString(
-                            "en-US",
-                          )}{" "}
-                      {t("currency_short")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t("held_amount")}</dt>
-                    <dd>
-                      {eligibilityLoading || eligibilityError
-                        ? "—"
-                        : (
-                            eligibility.heldAmount ??
-                            game.user?.withdraw_hold ??
-                            0
-                          ).toLocaleString("en-US")}{" "}
-                      {t("currency_short")}
-                    </dd>
-                  </div>
-                </dl>
-                <p
-                  className={eligibility.canWithdraw ? "ready" : ""}
-                  role="status"
-                >
-                  {eligibilityLoading
-                    ? t("wallet_checking_status")
-                    : eligibilityError
-                      ? t("wallet_eligibility_failed")
-                      : eligibility.canWithdraw
-                        ? t("wallet_ready_withdraw")
-                        : pickText(eligibility.message, language) ||
-                          t("conditions_not_met")}
-                </p>
-                {eligibilityError && (
-                  <button type="button" onClick={() => void fetchEligibility()}>
-                    {t("wallet_check_status")}
-                  </button>
-                )}
-                <p>{t("wallet_minimum")}</p>
-              </section>
-            ) : (
-              <section className="wallet-overview">
-                <h2>{t("commission_amount")}</h2>
-                <dl className="wallet-metrics">
-                  <div>
-                    <dt>{t("commission_withdraw")}</dt>
-                    <dd>
-                      {(game.user?.commission_balance ?? 0).toLocaleString(
-                        "en-US",
-                      )}{" "}
-                      {t("currency_short")}
-                    </dd>
-                  </div>
-                </dl>
-                <p>{t("commission_withdraw_desc")}</p>
-                <p>{t("commission_settlement_note")}</p>
-              </section>
-            )}
+            <WithdrawStatus
+              data={activeTab === "balance" ? eligibility : undefined}
+              checking={activeTab === "balance" && eligibilityLoading}
+              failed={activeTab === "balance" && eligibilityError}
+              closed={paymentClosed}
+              pending={isPending}
+              commission={activeTab === "commission"}
+              balance={Number(
+                activeTab === "balance"
+                  ? (game.user?.balance ?? 0)
+                  : (game.user?.commission_balance ?? 0),
+              )}
+              available={Number(
+                activeTab === "balance"
+                  ? (eligibility.withdrawableAmount ?? 0)
+                  : (game.user?.commission_balance ?? 0),
+              )}
+              held={eligibility.heldAmount ?? game.user?.withdraw_hold ?? 0}
+              onRefresh={() => void fetchEligibility()}
+              t={t}
+              language={language}
+            />
             <WalletMethods
               method={method}
               onChange={setMethod}
@@ -1001,7 +1020,7 @@ const WithdrawPage = () => {
                         ? "please_login"
                         : isPending
                           ? "has_pending"
-                          : isEligibilityBlocked
+                          : isEligibilityBlocked || isBalanceTooLow
                             ? "conditions_not_met"
                             : "wallet_review_button",
                   )}
@@ -1018,6 +1037,12 @@ const WithdrawPage = () => {
                 activeTab === "balance" ? "withdraw_rules" : "commission_rules",
               )}
             </h3>
+            {activeTab === "commission" && (
+              <>
+                <p>{t("commission_withdraw_desc")}</p>
+                <p>{t("commission_settlement_note")}</p>
+              </>
+            )}
             <ul>
               {(activeTab === "balance"
                 ? [

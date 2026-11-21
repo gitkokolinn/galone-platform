@@ -1,0 +1,591 @@
+/* User action feedback shares one clear visual hierarchy. */
+body:not(:has(.game-live-region)) .notice-stack {
+  top: calc(66px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  max-height: min(184px, calc(var(--app-viewport-height, 100dvh) - 96px));
+  left: 12px;
+  right: 12px;
+}
+body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
+  visibility: hidden;
+}
+.action-notice-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.7;
+  color: #fff5d5;
+  margin-bottom: 2px;
+}
+[data-submission-notice].compact-action-notice {
+  border-left-width: 3px;
+  background: #142119f5;
+  box-shadow: 0 6px 24px #0006;
+}
+[data-submission-notice].compact-action-notice[data-notice-tone="error"] {
+  background: #301a1cf5;
+}
+.payment-dialog-backdrop {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100000005;
+  height: var(--app-viewport-height, 100dvh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: #020705cc;
+  backdrop-filter: blur(4px);
+}
+.payment-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(var(--app-viewport-height, 100dvh) - 24px);
+  border: 1px solid #d8bd6a55;
+  border-radius: 18px;
+  background: linear-gradient(150deg, #182219, #101610);
+  box-shadow: 0 24px 80px #000a;
+  color: #f8f0d9;
+  overflow: hidden;
+}
+.payment-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #ffffff10;
+}
+.payment-dialog-header > div {
+  min-width: 0;
+}
+.payment-dialog-header h2 {
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.payment-eyebrow {
+  display: block;
+  font-size: 11px;
+  line-height: 1.8;
+  color: #b4baa4;
+  margin-bottom: 2px;
+}
+.payment-icon-close {
+  width: 38px;
+  height: 42px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #d4d8c9;
+  background: #ffffff05;
+}
+.payment-icon-close:disabled {
+  opacity: 0.4;
+}
+.payment-icon-close svg {
+  width: 14px;
+  height: 14px;
+}
+.payment-dialog-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+  scroll-padding-block: 12px;
+}
+.payment-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #dfc77b30;
+  border-radius: 12px;
+  background: #d4af3709;
+  margin-bottom: 12px;
+}
+.payment-amount > span:first-child {
+  font-size: 11px;
+  line-height: 1.8;
+  color: #bfc6ae;
+}
+.payment-amount > strong {
+  grid-column: 1;
+  font-size: 24px;
+  line-height: 1.5;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  color: #edcf7b;
+}
+.payment-amount small {
+  font-size: 12px;
+  font-weight: 550;
+}
+.payment-method-badge {
+  grid-column: 2;
+  grid-row: 1/3;
+  align-self: center;
+  border: 1px solid #d2b66a30;
+  border-radius: 7px;
+  padding: 5px 8px;
+  color: #e4d3a2;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.payment-detail-group {
+  border: 1px solid #ffffff12;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 10px;
+}
+.payment-detail-group h3 {
+  font-size: 11px;
+  font-weight: 650;
+  color: #dbc383;
+  line-height: 1.8;
+  margin-bottom: 8px;
+}
+.payment-details {
+  display: grid;
+  gap: 9px;
+}
+.payment-details > div {
+  min-width: 0;
+}
+.payment-details > div + div {
+  padding-top: 9px;
+  border-top: 1px solid #ffffff0b;
+}
+.payment-details dt {
+  font-size: 10px;
+  color: #b2baa4;
+  line-height: 1.8;
+}
+.payment-details dd {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  color: #f4eddb;
+}
+.payment-review-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 11px;
+  line-height: 1.9;
+  color: #c4c8b5;
+}
+.payment-review-note svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  margin-top: 4px;
+  color: #c8b174;
+}
+.payment-form-alert {
+  white-space: pre-line;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.9;
+  background: #381e19;
+  border: 1px solid #f0b4a455;
+  border-radius: 10px;
+  color: #ffccba;
+  margin-bottom: 10px;
+}
+.payment-dialog-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid #ffffff10;
+  flex-shrink: 0;
+  background: #10180f;
+}
+.payment-dialog-actions button {
+  min-width: 0;
+  min-height: 46px;
+  padding: 7px 9px;
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.8;
+  color: #e7e8d7;
+}
+.payment-dialog-actions .primary {
+  background: #dec16c;
+  color: #172014;
+  border-color: #e7cb7c;
+}
+.payment-dialog-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.wallet-receipt-dialog .payment-dialog-header h2 {
+  font-size: 15px;
+}
+.payment-receipt-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border: 1px solid #9bd3b044;
+  background: #72b38b16;
+  border-radius: 50%;
+  color: #b2e2bd;
+}
+.wallet-receipt-dialog.error .payment-receipt-icon {
+  border-color: #e0b16a55;
+  background: #9e70221c;
+  color: #f0c98c;
+}
+.payment-receipt-message {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.9;
+  color: #f1ebd8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.payment-receipt-summary {
+  margin-top: 14px;
+  border: 1px solid #ffffff15;
+  background: #ffffff03;
+  padding: 12px;
+  border-radius: 12px;
+}
+.payment-receipt-summary > p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  line-height: 1.8;
+  color: #b7c1aa;
+}
+.payment-receipt-summary > p strong {
+  color: #f2e6c2;
+  font-size: 13px;
+}
+.payment-receipt-summary .payment-receipt-amount {
+  display: block;
+  font-size: 24px;
+  color: #e9cb7e;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.payment-receipt-amount small {
+  font-size: 12px;
+  font-weight: 550;
+}
+.payment-pending {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #e7cb84;
+}
+.payment-pending svg {
+  width: 11px;
+  height: 11px;
+}
+.payment-receipt-note {
+  font-size: 11px;
+  line-height: 1.9;
+  color: #b4bea7;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.wallet-withdraw-state {
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #ffffff1a;
+  background: #ffffff04;
+}
+.wallet-withdraw-state > header {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.wallet-withdraw-state > header > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: #ffffff08;
+  color: #d4c48e;
+}
+.wallet-withdraw-state h2 {
+  font-size: 13px;
+  line-height: 1.8;
+  font-weight: 750;
+  color: #ecdfb5;
+}
+.wallet-withdraw-state header p {
+  font-size: 11px;
+  line-height: 1.9;
+  color: #c4c7af;
+  margin-top: 2px;
+}
+.wallet-withdraw-state.blocked {
+  border-color: #e4b26855;
+  background: #3a2a121c;
+}
+.wallet-withdraw-state.blocked > header > span {
+  color: #f4cb87;
+  background: #e1b25613;
+}
+.wallet-withdraw-state.blocked h2 {
+  color: #f4d29b;
+}
+.wallet-withdraw-state.ready {
+  border-color: #85cba13d;
+  background: #89bb9510;
+}
+.wallet-withdraw-state.ready > header > span {
+  color: #a6dcb4;
+  background: #89bb9514;
+}
+.wallet-withdraw-state.ready h2 {
+  color: #b8e6be;
+}
+.wallet-withdraw-state ul {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #dbab5810;
+  border: 1px solid #d8b16b20;
+}
+.wallet-withdraw-state li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.9;
+  color: #f4dec0;
+}
+.wallet-withdraw-state li > span {
+  color: #e2b875;
+  flex-shrink: 0;
+}
+.wallet-withdraw-state .wallet-metrics {
+  padding-top: 10px;
+  border-top: 1px solid #ffffff12;
+}
+.wallet-state-minimum {
+  font-size: 10px;
+  line-height: 1.8;
+  color: #aeb79f;
+  margin-top: 7px;
+}
+.wallet-status-retry {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 40px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #edcb7d;
+}
+.wallet-status-retry svg {
+  width: 12px;
+}
+.wallet-recipient-name-label {
+  display: block;
+  font-size: 10px;
+  line-height: 1.8;
+  color: #b8bba3;
+}
+.wallet-recipient .wallet-recipient-row strong {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #f7eacc;
+  margin-bottom: 3px;
+}
+.wallet-recipient .wallet-recipient-row > div > span[dir="ltr"] {
+  font-size: 17px;
+}
+.game-ended {
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  padding: 14px;
+  background: radial-gradient(ellipse at top, #233025, #0d160f 75%);
+}
+.game-ended-card {
+  width: 100%;
+  max-width: 340px;
+  text-align: left;
+  padding: 16px;
+  border: 1px solid #d4bd7138;
+  border-radius: 16px;
+  background: #d4bd7105;
+  color: #e9e9d7;
+}
+.game-ended-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.game-ended-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  background: #d4bd7112;
+  border-radius: 12px;
+  color: #d8c382;
+}
+.game-ended h2 {
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.8;
+  color: #f1dfac;
+}
+.game-ended p {
+  font-size: 12px;
+  line-height: 1.9;
+  color: #c3cdb8;
+  margin-top: 9px;
+}
+.game-ended-hours {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px solid #ffffff12;
+  background: #ffffff03;
+  border-radius: 10px;
+}
+.game-ended-hours span {
+  display: block;
+  font-size: 10px;
+  line-height: 1.8;
+  color: #aab79f;
+}
+.game-ended-hours strong {
+  display: block;
+  font-size: 17px;
+  line-height: 1.8;
+  color: #edcf82;
+  font-variant-numeric: tabular-nums;
+}
+.game-ended .game-ended-thanks {
+  font-size: 11px;
+  color: #aebfa7;
+  margin-top: 10px;
+}
+@media (max-width: 1023px) and (min-height: 501px) {
+  [data-game-layout]:has([data-betting-form])
+    > [data-game-ended]:not(:fullscreen) {
+    flex-basis: 196px;
+    min-height: 196px;
+  }
+}
+@media (min-width: 480px) {
+  .payment-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .payment-details > div + div {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+@media (max-height: 500px) {
+  .payment-dialog-header {
+    padding: 8px 12px;
+  }
+  .payment-dialog-header h2 {
+    font-size: 14px;
+  }
+  .payment-dialog-scroll {
+    padding: 10px 12px;
+  }
+  .payment-dialog-actions {
+    padding: 8px 12px;
+  }
+  .game-ended {
+    padding: 8px;
+  }
+  .game-ended-card {
+    padding: 10px;
+  }
+  .game-ended h2 {
+    font-size: 13px;
+  }
+  .game-ended-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .game-ended p {
+    font-size: 11px;
+    margin-top: 5px;
+  }
+  .game-ended-hours {
+    padding: 5px 8px;
+    margin-top: 6px;
+  }
+  .game-ended-hours strong {
+    font-size: 14px;
+  }
+  .game-ended .game-ended-thanks {
+    margin-top: 5px;
+  }
+}
+
+.payment-dialog-actions.single-action > button {
+  grid-column: 1/-1;
+}
+
+.notification-action-feedback {
+  position: sticky;
+  top: 8px;
+  z-index: 35;
+  border: 1px solid #b9d5a844;
+  border-left-width: 3px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #18291af7;
+  color: #d9edc7;
+  font-size: 12px;
+  line-height: 1.9;
+  box-shadow: 0 5px 20px #0005;
+}
+.notification-action-feedback.error {
+  background: #311e1bf7;
+  border-color: #deaf9866;
+  color: #f5d2c0;
+}
+.payment-inline-success,
+.payment-inline-error {
+  padding: 10px 12px;
+  border: 1px solid #a6cd9b44;
+  border-radius: 10px;
+  background: #a6cd9b0c;
+  color: #cae5ba;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.payment-inline-error {
+  border-color: #dbad9a55;
+  background: #dbad9a0c;
+  color: #f3cbbb;
+}

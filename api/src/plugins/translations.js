@@ -57,7 +57,7 @@ const TRANSLATIONS = {
     notif_commission_withdraw_approved: '✅ 佣金提现 {amount} 缅元 已确认完成。',
     notif_new_bonus: '🎁 您有一笔新奖金 {amount} MMK！{description}',
     notif_withdraw_restriction_title: '⚠️ 提现限制提醒',
-    notif_withdraw_restriction: '⚠️ 恭喜！您的奖金任务已完成。\n\n如需继续游戏或提取收益，请先充值至少 5,000 Ks。',
+    notif_withdraw_restriction: '申请提现前，需要至少一笔已确认的5,000缅元充值。可在提现页面查看全部条件。',
     notif_bet_cancelled: '{desc} 已撤销，退款：{amount} MMK',
 
     // public activity feed
@@ -128,7 +128,7 @@ const TRANSLATIONS = {
     notif_commission_withdraw_approved: '✅ ကော်မရှင်ငွေထုတ်မှု {amount} အောင်မြင်စွာ ပြီးမြောက်ပါသည်',
     notif_new_bonus: '🎁 သင့်တွင် ဘောနပ်စ်အသစ် {amount} MMK ရှိပါသည်။ {description}',
     notif_withdraw_restriction_title: '⚠️ ငွေထုတ်ခြင်း ကန့်သတ်ချက် သတိပေးချက်',
-    notif_withdraw_restriction: '⚠️ ဂုဏ်ယူပါတယ်။ သင့်ဘောနပ်စ် လုပ်ငန်းစဉ် ပြီးမြောက်ပါပြီ။\n\nဆက်လက်ကစားရန် သို့မဟုတ် ငွေထုတ်ရန် ကျေးဇူးပြု၍ အနည်းဆုံး 5,000 Ks ဖြည့်သွင်းပါ။',
+    notif_withdraw_restriction: 'ငွေထုတ်တောင်းဆိုရန် အနည်းဆုံး 5,000 ကျပ် ငွေသွင်းမှုတစ်ကြိမ် အတည်ပြုပြီးရန် လိုပါတယ်။ ငွေထုတ်စာမျက်နှာမှာ လိုအပ်ချက်အားလုံး စစ်ဆေးနိုင်ပါတယ်။',
     notif_bet_cancelled: '{desc} ကို ပယ်ဖျက်ပြီးပါပြီ။ ပြန်အမ်းငွေ - {amount} MMK',
 
     // public activity feed
