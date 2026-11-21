@@ -46,6 +46,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         unexpected = [],
         writes = [];
       let closed = false,
+        closedDay = false,
         recipientFailed = false,
         expired = false,
         eligibilityFailed = false,
@@ -54,6 +55,20 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         deposit = [],
         withdraw = [],
         commission = [];
+      const endedDrawing = {
+        id: 99999901,
+        game_paused: false,
+        status: "closed",
+        operation: "break",
+        resultOne: "none",
+        resultTwo: "none",
+        resultThree: "none",
+        betting_state: {
+          type: "closed_for_today",
+          can_bet: false,
+          results: [],
+        },
+      };
       let balance = 120000,
         commissionBalance = 25000;
       const c = await browser.newContext({
@@ -219,6 +234,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
             response,
             json: {
               ...data,
+              ...(closedDay ? { drawing: endedDrawing } : {}),
               user: {
                 ...data.user,
                 balance,
@@ -668,22 +684,10 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await p.goto(base + "/withdraw");
       await p.locator("[data-payment-closed-notice]").waitFor();
       assert(await submit().isDisabled());
+      closedDay = true;
       await p.route("**/api/drawing/current", (route) =>
         route.fulfill({
-          json: {
-            id: 99999901,
-            game_paused: false,
-            status: "closed",
-            operation: "break",
-            resultOne: "none",
-            resultTwo: "none",
-            resultThree: "none",
-            betting_state: {
-              type: "closed_for_today",
-              can_bet: false,
-              results: [],
-            },
-          },
+          json: endedDrawing,
         }),
       );
       await p.goto(base + "/");
