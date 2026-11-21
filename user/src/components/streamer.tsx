@@ -1670,7 +1670,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 // const RELOAD_STREAM_AFTER_RESULTS = true;
 
 // export default Streamer;
-import { FaEye, FaCaretRight, FaExpand, FaCompress, FaSync } from "react-icons/fa";
+import { FaStream, FaChevronRight, FaExpand, FaCompress, FaSync } from "react-icons/fa";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useGame } from "../hooks/useGame";
@@ -2145,10 +2145,11 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   return (
     <div
       ref={containerRef}
-      data-live-region className="game-live-region flex shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
+      data-live-region className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
+      <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} />
+      <div data-live-body className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
-        <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} />
 
         <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
           {showCurtain && !isStreamPaused && (
@@ -2344,29 +2345,18 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       </div>
 
       <div
-        className={`flex flex-col shrink-0 relative transition-all duration-400 ${
+        id="live-activity" data-live-activity role="region" aria-label={t("real_time_updates")} aria-hidden={isCollapsed} inert={isCollapsed}
+        className={`live-activity flex min-h-0 min-w-0 flex-col shrink-0 relative transition-[width,opacity] duration-200 ${
           isCollapsed
             ? "w-0 opacity-0 pointer-events-none"
-            : "w-[42%] md:w-[220px] lg:w-[240px] opacity-100"
+            : "w-[42%] max-w-[220px] opacity-100"
         } border-l border-white/5`}
         style={{ background: "#0d0d10" }}
       >
-        <div className="flex items-center justify-between px-2.5 py-2 border-b border-white/5 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <div
-              className="w-1.5 h-1.5 rounded-full bg-green-500"
-              style={{ animation: "softPulse 2s ease-in-out infinite" }}
-            />
-            <span className="text-[0.42rem] uppercase tracking-[0.2em] text-white/35 font-medium">
-              {t("real_time_updates")}
-            </span>
-          </div>
-          <button
-            onClick={() => setIsCollapsed(true)}
-            className="hit-area flex items-center gap-1 px-2 py-1 rounded-md bg-white/8 hover:bg-white/15 border border-white/10 hover:border-white/25 text-white/50 hover:text-white/90 transition-all duration-150"
-          >
-            <FaCaretRight size={10} />
-            <span className="text-[0.45rem] font-bold uppercase tracking-wide">{t("hide")}</span>
+        <div className="flex min-h-11 shrink-0 items-center justify-between gap-1 border-b border-white/10 px-2 text-white/70">
+          <FaStream aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--gold)]"/>
+          <button type="button" data-activity-close aria-label={t("hide")} title={t("hide")} aria-controls="live-activity" aria-expanded="true" onClick={() => setIsCollapsed(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-white/10">
+            <FaChevronRight aria-hidden="true" className="h-4 w-4"/>
           </button>
         </div>
 
@@ -2383,11 +2373,11 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
               style={{ background: "rgba(255,255,255,0.03)" }}
             >
               {tx.type === "notification" ? (
-                <p className="text-[0.45rem] leading-relaxed text-amber-400/80 break-words whitespace-normal">
+                <p className="text-xs leading-relaxed text-amber-300/90 break-words whitespace-normal">
                   {tx.message}
                 </p>
               ) : (
-                <p className="text-[0.45rem] leading-relaxed text-white/40 break-words whitespace-normal">
+                <p className="text-xs leading-relaxed text-white/70 break-words whitespace-normal">
                   <span className="text-white/70 font-medium">{tx.username}</span>{" "}
                   {tx.type === "bet" && <span className="text-blue-400/70">{t("bet")} {animalEmojis[i % animalEmojis.length]}</span>}
                   {tx.type === "recharge" && <span className="text-green-400/70">{t("recharge")}</span>}
@@ -2489,16 +2479,11 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
  
 
       {isCollapsed && isRegistered && (
-        <button
-          onClick={() => setIsCollapsed(false)}
-          className="absolute right-0 top-1/2 -translate-y-1/2 z-30 flex items-center gap-2 px-3 py-2 bg-[#1a1a1f] hover:bg-[#252530] border-l border-t border-b border-white/10 hover:border-white/20 text-white/40 hover:text-white/80 transition-all duration-150 rounded-l-lg"
-        >
-          <FaEye size={11} />
-          <span className="text-[0.4rem] font-bold uppercase tracking-widest whitespace-nowrap">
-            {t("real_time_updates")}
-          </span>
+        <button type="button" data-activity-toggle aria-label={t("real_time_updates")} title={t("real_time_updates")} aria-controls="live-activity" aria-expanded="false" onClick={() => setIsCollapsed(false)} className="absolute right-0 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-white/20 bg-[#17171d]/95 text-[var(--gold)] hover:bg-[#252530]">
+          <FaStream aria-hidden="true" className="h-4 w-4"/>
         </button>
       )}
+      </div>
     </div>
   );
 };

@@ -215,7 +215,7 @@ const BettingTab = ({
   }
 
   useEffect(() => {
-    if (!effectiveCanBet) return
+    if (!effectiveCanBet || selectedAnimals.length === 0) { setToast(null); return }
     if (selectedAnimals.length === 1) setToast(t("single_bet"))
     if (selectedAnimals.length === 2) setToast(t("double_bet"))
     if (selectedAnimals.length === 3) setToast(t("triple_bet"))
@@ -231,6 +231,7 @@ const BettingTab = ({
       setGlobalToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
       return
     }
+    dismissKeyboard()
     setShowConfirm(true)
   }
 
@@ -375,10 +376,7 @@ const BettingTab = ({
   }
 
   return (
-    <div className="flex flex-col h-full relative">
-      
-      {toast&&<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>} 
-
+    <div data-betting-form className="betting-form flex flex-col h-full relative">
       {globalToast&&<BetNotice message={globalToast} success={globalToastType==='success'} receipt={receipt} onClose={()=>{setGlobalToast(null);setReceipt(null)}}/>}
 
       {/* Recharge Restriction Modal */}
@@ -588,7 +586,7 @@ const BettingTab = ({
       ,document.body)} 
 
       {/* Animal Selection */}
-      <div className="flex-grow overflow-y-auto pr-1 space-y-3">
+      <div className="flex-grow pr-1 space-y-3">
         <div>
           <h3 className="text-xs font-black uppercase text-[var(--gold)] mb-1 inline-block pl-2 relative">
             <span className="left-0 absolute transform -translate-y-1/2 w-0.5 h-3.5 bg-gradient-to-b from-[var(--casino-dark-red)] to-[var(--gold)]" />
@@ -629,6 +627,10 @@ const BettingTab = ({
         </div>
 
         
+
+        <div data-selection-slot className="min-h-9">
+          {toast&&<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>}
+        </div>
 
         {/* Bet Amount Input */}
         <div>
@@ -678,25 +680,20 @@ const BettingTab = ({
         </div>
       </div>
 
-      {/* Balance Display */}
-      <div className="text-center text-xs font-bold text-[var(--gold)] mb-1">
-        {t("current_balance")}: {(user?.balance ?? balance).toLocaleString()} {translate("currency_short")}
-      </div>
-
-      {/* <div className="flex-shrink-0 pt-2 mt-auto mb-20 sticky bottom-20"> */}
-      <div className=" flex-shrink-0 pt-2 mb-0 bottom-10 sticky">
-        <button
-          onClick={handleOpenConfirm}
-          disabled={isBetDisabled}
-          className={`w-full py-3.5 px-4 rounded font-black uppercase tracking-wider text-xs flex items-center justify-center gap-2 border-2 ${
+      {createPortal(
+        <div data-bet-dock className="bet-action-dock">
+          <p className="mb-1 text-center text-[11px] font-bold leading-relaxed text-[var(--gold)]">
+            {t("current_balance")}: {(user?.balance ?? balance).toLocaleString()} {translate("currency_short")}
+          </p>
+          <button type="button" data-place-bet onClick={handleOpenConfirm} disabled={isBetDisabled} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-xs font-black leading-relaxed ${
             isBetDisabled
-              ? "bg-[var(--casino-green)] text-white/30 border-gray-600/50 cursor-not-allowed"
+              ? "bg-[var(--casino-green)] text-white/50 border-gray-600/50 cursor-not-allowed"
               : "bg-gradient-to-b from-[var(--gold)] to-[var(--gold-dim)] text-[var(--casino-dark-red)] border-[var(--gold)]"
-          }`}
-        >
-          {getBetButtonLabel()}
-        </button>
-      </div>
+          }`}>
+            {getBetButtonLabel()}
+          </button>
+        </div>, document.body
+      )}
 
 {/* <br />
 <br />
