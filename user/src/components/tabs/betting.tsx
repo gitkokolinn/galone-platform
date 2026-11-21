@@ -6,7 +6,7 @@ import {MIN_BET,MAX_BET} from "../../utils/betLimits";
 import SelectionNotice from "../selectionNotice";
 import { animalLabel } from '../../i18n';
 import { translate,useLanguage } from '../../i18n';
-import { FaCoins } from "react-icons/fa"
+import { FaCoins, FaBell, FaGift } from "react-icons/fa"
 import { useState, useEffect, useRef, useMemo } from "react"
 import { useOutletContext, useNavigate } from "react-router-dom"
 import { useGame } from "../../hooks/useGame"
@@ -423,9 +423,9 @@ const BettingTab = ({
         </button>
       )}
       {(unreadNotificationCount > 0 || unclaimedBonusCount > 0) && (
-        <div className="mb-3 grid gap-2 sm:grid-cols-2">
-          {unreadNotificationCount > 0 && <button type="button" data-notice-summary="private" onClick={()=>openNotifications('private', undefined, true)} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--gold)]/25 bg-white/5 p-3 text-left transition-colors hover:bg-white/10"><span aria-hidden="true" className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-[var(--gold)]/10 text-sm font-bold text-[var(--gold)]">{unreadNotificationCount}</span><span className="flex-1 text-xs leading-relaxed text-white/90">{t('ui_new_notification')}<span className="mt-1 block font-bold text-[var(--gold)]">{t('ui_view_new')} →</span></span></button>}
-          {unclaimedBonusCount > 0 && <button type="button" data-notice-summary="bonus" onClick={()=>openNotifications('bonus', undefined, true)} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--gold)]/35 bg-[var(--gold)]/10 p-3 text-left transition-colors hover:bg-[var(--gold)]/15"><span aria-hidden="true" className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-[var(--gold)]/15 text-sm font-bold text-[var(--gold)]">{unclaimedBonusCount}</span><span className="flex-1 text-xs leading-relaxed text-white/90">{t('ui_bonus_available')}<span className="mt-1 block font-bold text-[var(--gold)]">{t('ui_view_bonus')} →</span></span></button>}
+        <div data-bet-notices className={`mb-1.5 grid gap-2 ${unreadNotificationCount>0&&unclaimedBonusCount>0?'grid-cols-2':'grid-cols-1'}`}>
+          {unreadNotificationCount > 0 && <button type="button" data-notice-summary="private" onClick={()=>openNotifications('private', undefined, true)} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border border-[var(--gold)]/25 bg-[var(--gold)]/5 px-2 py-1 text-left hover:bg-white/10"><FaBell aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--gold)]"/><span className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/85">{t('notifications')}</span><span className="shrink-0 text-[11px] font-bold tabular-nums text-[var(--gold)]">{unreadNotificationCount} ›</span></button>}
+          {unclaimedBonusCount > 0 && <button type="button" data-notice-summary="bonus" onClick={()=>openNotifications('bonus', undefined, true)} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border border-[var(--gold)]/25 bg-[var(--gold)]/5 px-2 py-1 text-left hover:bg-white/10"><FaGift aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--gold)]"/><span className="min-w-0 flex-1 text-[11px] leading-relaxed text-white/85">{t('bonuses')}</span><span className="shrink-0 text-[11px] font-bold tabular-nums text-[var(--gold)]">{unclaimedBonusCount} ›</span></button>}
         </div>
       )}
 
@@ -586,7 +586,7 @@ const BettingTab = ({
       ,document.body)} 
 
       {/* Animal Selection */}
-      <div className="flex-grow pr-1 space-y-3">
+      <div data-bet-controls className="flex-grow space-y-2">
         <div>
           <h3 className="text-xs font-black uppercase text-[var(--gold)] mb-1 inline-block pl-2 relative">
             <span className="left-0 absolute transform -translate-y-1/2 w-0.5 h-3.5 bg-gradient-to-b from-[var(--casino-dark-red)] to-[var(--gold)]" />
@@ -628,20 +628,18 @@ const BettingTab = ({
 
         
 
-        <div data-selection-slot className="min-h-9">
-          {toast&&<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>}
-        </div>
-
         {/* Bet Amount Input */}
         <div>
-          <h3 className="text-xs font-black uppercase tracking-wider text-[var(--gold)] mb-2 inline-block pl-2 relative">
-            <span className="absolute left-0 top-1/2 transform -translate-y-1/2 w-0.5 h-3.5 bg-gradient-to-b from-[var(--casino-dark-red)] to-[var(--gold)]" />
-            {t("bet_amount")} / {(user?.balance ?? balance).toLocaleString()} {translate("currency_short")}
-          </h3>
+          <div data-amount-row className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-2">
+          <div data-amount-heading className="min-w-0">
+            <label htmlFor="bet-amount" className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("bet_amount")}</label>
+            <div data-selection-slot className="min-w-0">{toast&&<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>}</div>
+          </div>
 
           <div className="relative mb-1">
-            <FaCoins className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--gold)] text-lg" />
+            <FaCoins aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--gold)]" />
             <input
+              id="bet-amount"
               ref={inputRef}
               aria-label={t("bet_amount")}
               type="number"
@@ -653,7 +651,7 @@ const BettingTab = ({
               }}
               placeholder={`${t("min_bet")} ${MIN_BET.toLocaleString()} ${translate("currency_short")}`}
               disabled={!effectiveCanBet || isPlacing || needsRechargeRestriction}
-              className={`w-full bg-gradient-to-b from-black/60 to-[var(--bg-secondary)]/60 border-2 text-white text-sm font-bold pl-10 pr-3 py-2.5 rounded transition-colors ${
+              className={`w-full bg-gradient-to-b from-black/60 to-[var(--bg-secondary)]/60 border-2 text-white text-sm font-bold pl-9 pr-3 py-2 rounded min-h-11 transition-colors ${
                 !effectiveCanBet || needsRechargeRestriction
                   ? "opacity-50 cursor-not-allowed border-[var(--casino-dark-red)]"
                   : amountError
@@ -661,6 +659,8 @@ const BettingTab = ({
                   : "border-[var(--casino-dark-red)]"
               }`}
             />
+          </div>
+
           </div>
 
           {amountError && (
@@ -674,7 +674,7 @@ const BettingTab = ({
             </p>
           )}
 
-          <p className="text-[10px] text-white/20 px-1">
+          <p className="text-[11px] leading-relaxed text-white/60 px-1">
             {t("min_bet")} {MIN_BET.toLocaleString()} {translate("currency_short")}
           </p>
         </div>
@@ -682,9 +682,7 @@ const BettingTab = ({
 
       {createPortal(
         <div data-bet-dock className="bet-action-dock">
-          <p className="mb-1 text-center text-[11px] font-bold leading-relaxed text-[var(--gold)]">
-            {t("current_balance")}: {(user?.balance ?? balance).toLocaleString()} {translate("currency_short")}
-          </p>
+
           <button type="button" data-place-bet onClick={handleOpenConfirm} disabled={isBetDisabled} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-xs font-black leading-relaxed ${
             isBetDisabled
               ? "bg-[var(--casino-green)] text-white/50 border-gray-600/50 cursor-not-allowed"

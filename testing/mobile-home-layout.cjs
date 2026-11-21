@@ -51,6 +51,14 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   for(const size of [{width:320,height:568},{width:360,height:740},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:844,height:390},{width:390,height:420},{width:1440,height:900}]){
    await p.setViewportSize(size);await pause(100);
    await p.locator('#main-content').evaluate(e=>e.scrollTop=0);
+   await p.locator('#bet-amount').evaluate(input=>{for(let el=input.parentElement;el;el=el.parentElement)el.scrollTop=0});
+   const amountInput=await p.locator('#bet-amount').boundingBox(),animal=await p.getByRole('button',{name:language==='my'?'ကျား':'虎',exact:true}).boundingBox();
+   assert(amountInput.y-(animal.y+animal.height)<=42,'animals and amount stay adjacent');
+   assert.equal((await p.locator('label[for=bet-amount]').innerText()).trim(),labels.bet_amount,'no balance attached to amount label');
+   assert.equal(await p.locator('[data-header-balance]').count(),1);
+   assert(!(await p.locator('[data-bet-dock]').innerText()).includes(labels.current_balance),'no duplicate balance in action dock');
+   if(size.width===320&&size.height===568){const action=await p.locator('[data-bet-dock]').boundingBox();await p.screenshot({path:`/tmp/galone-compact-small-${language}.png`});assert(amountInput.y+amountInput.height<=action.y,'amount entry is visible without scrolling on a small phone');}
+
    await p.locator('[data-activity-toggle]').click();await pause(60);
    assert.equal(await p.locator('[data-activity-toggle]').count(),0);
    const toolbar=await p.locator('[data-live-toolbar]').boundingBox(),region=await p.locator('[data-live-region]').boundingBox();
@@ -112,7 +120,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert(await p.locator('[data-live-status]').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await p.screenshot({path:`/tmp/galone-home-closed-${language}.png`});
   assert.deepEqual(writes,[],'no financial writes');assert.deepEqual(errors,[]);
-  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, no financial writes`);
+  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact adjacent controls and no duplicate balances, no financial writes`);
   await c.unrouteAll({behavior:'wait'});await c.close();
  }
  }finally{await browser.close()}
