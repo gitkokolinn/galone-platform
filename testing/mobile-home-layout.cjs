@@ -98,6 +98,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    if(size.width===390){await p.locator('#main-content').evaluate(e=>e.scrollTop=0);await p.screenshot({path:`/tmp/galone-home-${language}.png`})}
   }
   await p.setViewportSize({width:390,height:844});
+  await p.locator('#bet-amount').fill('100');
+  await p.locator('[data-amount-heading] [role=alert]').waitFor();
+  assert.equal(await p.locator('[data-place-bet]').isDisabled(),true);
+  await p.locator('#bet-amount').fill('1000');
+  await p.locator('#bet-amount').blur();
   const animals=language==='my'?['ကျား','ဆင်','ငါး','လိပ်']:['虎','象','鱼','龟'];
   for(const animal of animals.slice(0,3))await p.getByRole('button',{name:animal,exact:true}).click();
   assert((await p.locator('[data-place-bet]').innerText()).includes('3,000'),'three combinations use the total in the pinned action');

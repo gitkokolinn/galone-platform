@@ -633,7 +633,7 @@ const BettingTab = ({
           <div data-amount-row className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-2">
           <div data-amount-heading className="min-w-0">
             <label htmlFor="bet-amount" className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("bet_amount")}</label>
-            <div data-selection-slot className="min-w-0">{toast&&<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>}</div>
+            <div data-selection-slot className="min-w-0">{amountError?<p role="alert" className="text-[11px] leading-relaxed text-red-400">{amountError}</p>:toast?<SelectionNotice message={toast} choices={[t('single_bet'),t('double_bet'),t('triple_bet')].includes(toast)?selectedAnimalObjects.map(a=>({name:getAnimalLabel(a),image:a.image})):[]}/>:<p className="text-[11px] leading-relaxed text-white/60">{t('min')} {MIN_BET.toLocaleString()} {t('currency_short')}</p>}</div>
           </div>
 
           <div className="relative mb-1">
@@ -663,20 +663,7 @@ const BettingTab = ({
 
           </div>
 
-          {amountError && (
-            <p className="text-red-400 text-[10px] font-bold px-1 mb-1">{amountError}</p>
-          )}
 
-          {isThreeBet && amount >= MIN_BET && !amountError && (
-            <p className="text-[10px] text-white/35 text-right pr-1">
-              {t("three_combinations")} ={" "}
-              <span className="text-[var(--gold)] font-black">{totalAmount.toLocaleString()} {translate("currency_short")}</span> {t("total")}
-            </p>
-          )}
-
-          <p className="text-[11px] leading-relaxed text-white/60 px-1">
-            {t("min_bet")} {MIN_BET.toLocaleString()} {translate("currency_short")}
-          </p>
         </div>
       </div>
 
