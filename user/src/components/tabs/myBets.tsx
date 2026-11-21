@@ -248,7 +248,7 @@ const MyBets = () => {
       if (confirmModal.type === "one") await executeCancelOne(confirmModal.bet);
       else if (confirmModal.type === "two") await executeCancelTwo(confirmModal.bet);
       else await executeClearAll();
-      await game.refreshBalance();setNotice({type:'success',message:t('bets_cancelled_notice')});
+      await game.refreshBalance();window.dispatchEvent(new Event('galone:bet-cancelled'));setNotice({type:'success',message:t('bets_cancelled_notice')});
     } catch(error:any){
       setNotice({type:'error',message:readableError(error?.response?.data?.detail,t('bets_cancel_uncertain'))});
       void fetchBets();void game.refreshBalance();

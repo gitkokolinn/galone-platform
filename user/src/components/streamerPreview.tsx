@@ -1477,6 +1477,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 // };
 
 // export default Streamer;
+import {useActivityPanel} from "../hooks/useActivityPanel";
 import LiveChrome from "./liveChrome";
 import ActivityFeed from "./activityFeed";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -1521,41 +1522,7 @@ const animalImages: Record<string, string> = {
   "ပုဇွန်": "shrimp.png",
 };
 
-const animalNamesChinese: Record<string, string> = {
-  "ကျား":   "虎",
-  "ဆင်":    "象",
-  "ငါး":    "鱼",
-  "လိပ်":   "龟",
-  "ကြက်":   "鸡",
-  "ပုဇွန်": "虾",
-  Tiger:    "虎",
-  Elephant: "象",
-  Fish:     "鱼",
-  Tortoise: "龟",
-  Chicken:  "鸡",
-  Shrimp:   "虾",
-};
 
-const animalNamesMyanmar: Record<string, string> = {
-  "ကျား":   "ကျား",
-  "ဆင်":    "ဆင်",
-  "ငါး":    "ငါး",
-  "လိပ်":   "လိပ်",
-  "ကြက်":   "ကြက်",
-  "ပုဇွန်": "ပုဇွန်",
-  Tiger:    "ကျား",
-  Elephant: "ဆင်",
-  Fish:     "ငါး",
-  Tortoise: "လိပ်",
-  Chicken:  "ကြက်",
-  Shrimp:   "ပုဇွန်",
-};
-
-// Animal name in the selected language (Chinese or Myanmar)
-const getAnimalName = (animal: string): string =>
-  getLanguage() === "my"
-    ? (animalNamesMyanmar[animal] ?? animal)
-    : (animalNamesChinese[animal] ?? animal);
 
 
 // Check if user is in preview mode
@@ -1665,10 +1632,11 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const isStreamPaused = streamUrl === "paused" || videoStatus === "pause" || customMode || liveEnded;
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [isCollapsed, setIsCollapsed] = useState(true);
   const [showResults, setShowResults] = useState(false);
   const [showCancelled, setShowCancelled] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
+  const activityLocked = showResults || showCancelled || showClosed || isStreamPaused || !!currentDrawing?.game_paused || drawingStatus === "cancelled_refund" || drawingStatus === "closed_for_today";
+  const [isCollapsed, setIsCollapsed] = useActivityPanel(activityLocked);
   const [results, setResults] = useState<string[]>([]);
   const [drawingId, setDrawingId] = useState<number | null>(null);
   const [countdown, setCountdown] = useState(10);
@@ -1687,6 +1655,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const countdownIntervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bettingIntervalRef    = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    if (showResults || showCancelled) containerRef.current?.scrollIntoView({block: "start", behavior: "auto"});
+  }, [showResults, showCancelled]);
   const previousShowResultsRef = useRef(showResults);
   const prevPausedRef         = useRef(isStreamPaused);
   const BASE_URL = TEST_SERVER_ORIGIN;
@@ -1868,13 +1839,13 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   }, [drawingResults, currentDrawing?.id, drawingId]);
 
   useEffect(() => {
-    if ((drawingStatus === "cancelled_refund" || drawingStatus === "game_paused") && !showResults) {
+    if (drawingStatus === "cancelled_refund" && !showResults) {
       setShowCancelled(true);
       if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
       cancelledTimerRef.current = setTimeout(() => {
         setShowCancelled(false);
       }, 10000);
-    } else if (drawingStatus !== "cancelled_refund" && drawingStatus !== "game_paused") {
+    } else if (drawingStatus !== "cancelled_refund") {
       setShowCancelled(false);
       if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
     }
@@ -1927,11 +1898,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     return "bg-red-800";
   }, [canBet, drawingStatus]);
 
-  const isRefund = results.some((r) => r === "refund");
 
-  const outcomeColor = "#d4af37";
-  const outcomeBg = "#17160e";
-  const outcomeBorder = "#756335";
 
 
   const getStatusDisplay = () => {
@@ -1960,15 +1927,15 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
 
 
-  if (currentDrawing?.game_paused && !showResults && !showCancelled) return <PausedScreen />;
+  if (currentDrawing?.game_paused && !showResults) return <PausedScreen />;
   if (showClosed) return <EndedScreen t={t} />;
 
   return (
     <div
       ref={containerRef}
-      data-live-region className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
+      data-live-region data-live-presentation={showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
-      <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={isRegistered?()=>setIsCollapsed(value=>!value):undefined} />
+      <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={isRegistered&&!activityLocked?()=>setIsCollapsed(value=>!value):undefined} />
       <div ref={playerAreaRef} data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
 
@@ -2096,13 +2063,13 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
           {showCancelled && !showResults && (
             <div
-              className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 px-4"
+              className="absolute inset-0 z-60 flex flex-col items-center justify-center gap-3 px-4"
               style={{
                 background: "linear-gradient(to bottom, #0a0a0c, #130f08)",
                 animation: "fadeUp 0.3s cubic-bezier(0.22,1,0.36,1) both",
               }}
             >
-              <RefundNotice t={t} variant="full" />
+              <RefundNotice t={t} variant="full" reason={currentDrawing?.cancel_reason} />
             </div>
           )}
         </div>
@@ -2119,71 +2086,6 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       >
         <ActivityFeed entries={transactions} open={!isCollapsed} dimmed={showResults||showCancelled}/>
 
-        {showResults && (
-          <div
-            data-feed-overlay className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 overflow-y-auto px-2 py-2"
-            style={{
-              top: "0px", bottom: "0px",
-              background: `linear-gradient(to bottom, #0d0d10, ${outcomeBg})`,
-              borderTop: `1px solid ${outcomeBorder}50`,
-              borderBottom: `1px solid ${outcomeBorder}50`,
-              animation: "fadeUp 0.3s cubic-bezier(0.22,1,0.36,1) both",
-            }}
-          >
-            {!isRefund && (
-              <div data-feed-results className="grid w-full grid-cols-3 gap-1">
-                {results.map((animal, i) => (
-                  <div
-                    key={i}
-                    className="aspect-square w-full min-w-0 rounded-md overflow-hidden"
-                    style={{
-                      border: `1.5px solid ${outcomeColor}40`,
-                      animation: `scaleIn 0.3s ${i * 0.05}s cubic-bezier(0.22,1,0.36,1) both`,
-                    }}
-                  >
-                    <img loading="lazy" decoding="async" src={animalImages[animal]} alt={getAnimalName(animal)} className="w-full h-full object-cover" />
-                  </div>
-                ))}
-              </div>
-            )}
-            
-            {/* Preview mode in sidebar */}
-            {isPreview && !isRefund && (
-              <div className="text-center px-2">
-                
-                <p className="text-white/30 text-[0.38rem] leading-relaxed">
-                  {getLanguage() === "ch" ? translate("ui_personal_results_hint") : "အကောင့်ဖွင့်ပြီး ကိုယ်ပိုင်ဆုရလဒ်ကိုကြည့်ပါ"}
-                </p>
-              </div>
-            )}
-
-            {isRefund && <RefundNotice t={t} variant="compact" />}
-            <div className="flex gap-1 mt-1">
-              {[...Array(10)].map((_, i) => (
-                <div
-                  key={i}
-                  className="w-1 h-1 rounded-full transition-all duration-500"
-                  style={{ background: i < (10 - countdown) ? "rgba(255,255,255,0.08)" : outcomeColor }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {showCancelled && !showResults && (
-          <div
-            data-feed-overlay className="absolute inset-x-0 z-30 flex flex-col items-center justify-center gap-2 overflow-y-auto px-2 py-2"
-            style={{
-              top: "0px", bottom: "0px",
-              background: "linear-gradient(to bottom, #0d0d10, #130f08)",
-              borderTop: "1px solid rgba(251,191,36,0.15)",
-              borderBottom: "1px solid rgba(251,191,36,0.15)",
-              animation: "fadeUp 0.3s cubic-bezier(0.22,1,0.36,1) both",
-            }}
-          >
-            <RefundNotice t={t} variant="compact" />
-          </div>
-        )}
 
 
       </div>

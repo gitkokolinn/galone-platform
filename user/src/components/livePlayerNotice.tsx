@@ -16,7 +16,7 @@ export const PlayerNotice = ({ liveDisplay, t }: { liveDisplay: LiveDisplay | nu
     const title = pickText(a.title, lang);
     const message = pickText(a.message, lang);
     return (
-      <div className="absolute inset-0 z-[5] overflow-y-auto scrollbar-hide" style={{ background: "linear-gradient(160deg,#0d0518 0%,#080612 45%,#04040b 100%)" }}>
+      <div data-live-notice className="absolute inset-0 z-[5] overflow-y-auto scrollbar-hide" style={{ background: "linear-gradient(160deg,#0d0518 0%,#080612 45%,#04040b 100%)" }}>
         <div className="min-h-full flex flex-col items-center justify-center gap-2 px-5 py-4 text-center">
           <div className="text-2xl text-[var(--gold)]" aria-hidden><FaBullhorn/></div>
           {title && <p className="text-amber-400 font-black leading-snug" style={{ fontSize: "0.8rem", letterSpacing: "0.04em" }}>{title}</p>}
@@ -33,10 +33,10 @@ export const PlayerNotice = ({ liveDisplay, t }: { liveDisplay: LiveDisplay | nu
 
   const text = pickText(liveDisplay?.live_ended_text, lang) || t("live_stopped_text");
   return (
-    <div className="absolute inset-0 z-[5] flex items-center justify-center px-5 text-center" style={{ background: "linear-gradient(160deg,#0d0518 0%,#080612 45%,#04040b 100%)" }}>
-      <p className="text-white/85 font-bold leading-relaxed whitespace-pre-line" style={{ fontSize: "0.875rem", maxWidth: 320 }}>
+    <div data-live-notice className="absolute inset-0 z-[5] overflow-y-auto px-5 text-center" style={{ background: "linear-gradient(160deg,#0d0518 0%,#080612 45%,#04040b 100%)" }}>
+      <div className="min-h-full flex items-center justify-center py-4"><p className="text-white/85 font-bold leading-relaxed whitespace-pre-line" style={{ fontSize: "0.875rem", maxWidth: 320 }}>
         {text}
-      </p>
+      </p></div>
     </div>
   );
 };
