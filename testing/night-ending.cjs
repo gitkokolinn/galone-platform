@@ -61,7 +61,7 @@ const local=['localhost','127.0.0.1'].includes(new URL(base).hostname);
    await p.reload();await p.locator('[data-game-paused]').waitFor();
    assert.equal(await p.locator('[data-game-ended]').count(),0);
    assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-   await c.close();console.log(`PASS ${language}/${mode}: night ending at seven phone/tablet/desktop/landscape sizes, one clear status and English schedule, reduced motion, separate manual pause; zero financial or live-round mutations`);
+   await c.unrouteAll({behavior:'wait'});await c.close();console.log(`PASS ${language}/${mode}: night ending at seven phone/tablet/desktop/landscape sizes, one clear status and English schedule, reduced motion, separate manual pause; zero financial or live-round mutations`);
   }
  }finally{await browser.close()}
 })().catch(e=>{console.error(String(e.stack).split('\n').slice(0,8).join('\n'));process.exitCode=1});
