@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const translations = {my:require('../user/src/locales/my.json'),ch:require('../user/src/locales/ch.json')};
 const base = process.env.LIVE_TRANSITIONS_BASE || 'http://127.0.0.1:4201';
 const origin = new URL(base).origin;
 const local = ['127.0.0.1', 'localhost'].includes(new URL(base).hostname);
@@ -113,16 +114,29 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             await child.evaluate(() => window.notLiveForTest());
             const checking = p.locator('[data-player-cover]');
             await checking.waitFor();
-            assert.equal(await checking.locator('p').count(), 0, 'non-live confirmation has no interim visible message to overlap the final notice');
+            assert.equal(await checking.locator('p').count(), 1, 'checking shows one meaningful loading message');
+            assert.equal(await checking.locator('[data-live-loading-message]').innerText(), translations[language].player_live_checking);
+            assert.equal(await checking.locator('[data-live-loading-message]').evaluate(e => getComputedStyle(e).whiteSpace), 'nowrap');
             assert.equal(await p.locator('[data-live-badges]').count(), 0, 'old LIVE label is removed before the checking frame is painted');
             assert.equal(await checking.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(9, 9, 11)');
+            await p.screenshot({path:`testing-results/live-checking-${language}-${member?'member':'guest'}.png`});
             await advance(3200);
             await p.locator('[data-live-auto-stopped=not_live]').waitFor();
             assert.equal(await p.locator('[data-live-auto-stopped]').count(), 1);
             assert.equal(await p.locator('[data-player-cover]').count(), 0);
             assert.equal(await p.locator('[data-live-player]').count(), 0);
-            await p.screenshot({ path: `testing-results/live-notice-${language}-${member ? 'member' : 'guest'}.png` });
-            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: opaque text-free checking, one non-live notice, no stale LIVE badge`);
+            assert.deepEqual(await p.locator('[data-live-auto-stopped] [data-live-message-line]').allTextContents(), [translations[language].player_not_live_stopped,...translations[language].player_live_restore_help.split('\n')]);
+            for (const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
+              await p.setViewportSize({width,height});
+              await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+              await p.evaluate(() => document.fonts.ready);
+              const lines = await p.locator('[data-live-auto-stopped] [data-live-message-line]').evaluateAll(nodes => nodes.map(e => {const r=e.getBoundingClientRect(),s=getComputedStyle(e);return{text:e.textContent,width:r.width,height:r.height,lineHeight:parseFloat(s.lineHeight),fontSize:parseFloat(s.fontSize),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,nowrap:s.whiteSpace==='nowrap'}}));
+              assert(lines.every(line=>line.nowrap&&line.height<=line.lineHeight+1&&line.scrollWidth<=line.clientWidth+1&&line.fontSize>=11), `complete single lines at ${width}x${height}: `+JSON.stringify(lines));
+              assert(await p.locator('[data-live-auto-stopped]').evaluate(e=>e.scrollHeight<=e.clientHeight+1), `notice fits the visible Live height at ${width}x${height}`);
+              if(width===390&&height===844)await p.screenshot({path:`testing-results/live-notice-${language}-${member?'member':'guest'}.png`});
+              if(width===320&&height===568)await p.screenshot({path:`testing-results/live-notice-small-${language}-${member?'member':'guest'}.png`});
+            }
+            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: one meaningful loading message, three complete notice lines at eight sizes, no stale LIVE badge`);
           }
           assert.deepEqual(errors, []);
           assert(writes.every(x => x === '/api/user/change-language'), 'all requests are fulfilled locally; no financial/chat action is issued');
