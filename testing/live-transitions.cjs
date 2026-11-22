@@ -21,6 +21,8 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           let drawing = fresh();
           const user = { user_id: '1', username: 'notice_fixture', phone: '09123456789', balance: 10000, commission_balance: 0, verified_recharge_amount: 5000, is_frozen: false, vip_level: 1, lifetime_deposit: 5000, language };
           const settings = { video: 'https://www.youtube.com/embed/UXPLAYER01A', video_status: 'resume', betting_status: 'open' };
+          let liveDisplay = { mode: 'youtube', live_ended: false };
+          const legacyStoppedText = {my:'📡 တိုက်ရိုက်ထုတ်လွှင့်မှုကို ယာယီရပ်ထားပါသည်။\nပြန်လည်ထုတ်လွှင့်သည်အထိ ခဏစောင့်ပါ...',ch:'📡 直播暂时中断。\n请稍候，直播恢复后将自动显示...'};
           const bets = { drawing_id: drawingId, bets: { one: [], two: [] }, total_bets: 0 };
           const empty = { history: [], rounds: [], notifications: [], bonuses: [], pending_withdrawals: [], pending_recharges: [], pending_commission_withdrawals: [], unread_count: 0, unclaimed_count: 0, count: 0, one_bets: [], two_bets: [], videos: [] };
           const api = p => {
@@ -29,7 +31,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             if (p === '/api/settings') return settings;
             if (p === '/api/drawing/current') return drawing;
             if (p === '/api/drawing/current-bets') return bets;
-            if (p === '/api/live-display') return { mode: 'youtube', live_ended: false, video_status: settings.video_status };
+            if (p === '/api/live-display') return { ...liveDisplay, video_status: settings.video_status };
             if (p === '/api/payment/status') return { open: true, timezone: 'Asia/Yangon' };
             if (p === '/api/push/prompt') return { should_ask: false, subscribed: false };
             if (p === '/api/time') return { remaining_sec: 180 };
@@ -77,6 +79,19 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           const shown = '[data-result-tone=refund], [data-live-presentation=refund]';
           const hidden = async label => assert.equal(await p.locator(shown).count(), 0, label);
           const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); };
+
+          const checkNoticeLayout = async scenario => {
+            for (const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
+              await p.setViewportSize({width,height});
+              await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+              await p.evaluate(() => document.fonts.ready);
+              const lines = await p.locator('[data-live-interruption-notice] [data-live-message-line]').evaluateAll(nodes => nodes.map(e => {const r=e.getBoundingClientRect(),s=getComputedStyle(e);return{text:e.textContent,width:r.width,height:r.height,lineHeight:parseFloat(s.lineHeight),fontSize:parseFloat(s.fontSize),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,nowrap:s.whiteSpace==='nowrap'}}));
+              assert(lines.every(line=>line.nowrap&&line.height<=line.lineHeight+1&&line.scrollWidth<=line.clientWidth+1&&line.fontSize>=11), `complete single lines at ${width}x${height}: `+JSON.stringify(lines));
+              assert(await p.locator('[data-live-interruption-notice]').evaluate(e=>e.scrollHeight<=e.clientHeight+1), `notice fits the visible Live height at ${width}x${height}`);
+              if(width===390&&height===844)await p.screenshot({path:`testing-results/live-notice-${scenario}-${language}-${member?'member':'guest'}.png`});
+              if(width===320&&height===568)await p.screenshot({path:`testing-results/live-notice-small-${scenario}-${language}-${member?'member':'guest'}.png`});
+            }
+          };
 
           if (process.env.LIVE_TRANSITIONS_SCENARIO !== 'nonlive') {
             cancel();
@@ -126,17 +141,40 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             assert.equal(await p.locator('[data-player-cover]').count(), 0);
             assert.equal(await p.locator('[data-live-player]').count(), 0);
             assert.deepEqual(await p.locator('[data-live-auto-stopped] [data-live-message-line]').allTextContents(), [translations[language].player_not_live_stopped,...translations[language].player_live_restore_help.split('\n')]);
-            for (const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
-              await p.setViewportSize({width,height});
-              await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-              await p.evaluate(() => document.fonts.ready);
-              const lines = await p.locator('[data-live-auto-stopped] [data-live-message-line]').evaluateAll(nodes => nodes.map(e => {const r=e.getBoundingClientRect(),s=getComputedStyle(e);return{text:e.textContent,width:r.width,height:r.height,lineHeight:parseFloat(s.lineHeight),fontSize:parseFloat(s.fontSize),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,nowrap:s.whiteSpace==='nowrap'}}));
-              assert(lines.every(line=>line.nowrap&&line.height<=line.lineHeight+1&&line.scrollWidth<=line.clientWidth+1&&line.fontSize>=11), `complete single lines at ${width}x${height}: `+JSON.stringify(lines));
-              assert(await p.locator('[data-live-auto-stopped]').evaluate(e=>e.scrollHeight<=e.clientHeight+1), `notice fits the visible Live height at ${width}x${height}`);
-              if(width===390&&height===844)await p.screenshot({path:`testing-results/live-notice-${language}-${member?'member':'guest'}.png`});
-              if(width===320&&height===568)await p.screenshot({path:`testing-results/live-notice-small-${language}-${member?'member':'guest'}.png`});
-            }
+            await checkNoticeLayout('player');
             console.log(`PASS ${language} ${member ? 'member' : 'guest'}: one meaningful loading message, three complete notice lines at eight sizes, no stale LIVE badge`);
+            for (const scenario of ['server-pause', 'server-ended']) {
+              settings.video_status = scenario === 'server-pause' ? 'pause' : 'resume';
+              liveDisplay = {mode:'youtube',live_ended:scenario === 'server-ended',live_ended_text:legacyStoppedText};
+              await p.reload({waitUntil:'domcontentloaded'});
+              const notice = p.locator('[data-live-notice][data-live-interruption-notice]');
+              await notice.waitFor();
+              assert.deepEqual(await notice.locator('[data-live-message-line]').allTextContents(), [translations[language].player_not_live_stopped,...translations[language].player_live_restore_help.split('\n')]);
+              assert(!(await notice.innerText()).includes('📡'), 'legacy server text is not rendered');
+              assert.equal(await p.locator('[data-live-player], [data-player-cover]').count(), 0, 'server pause has no underlying iframe or competing loading cover');
+              await checkNoticeLayout(scenario);
+              console.log(`PASS ${language} ${member ? 'member' : 'guest'}: ${scenario} uses approved three-line notice at eight sizes, legacy text absent`);
+            }
+            liveDisplay = {mode:'youtube',live_ended:false};
+            send({type:'live_display_changed',data:liveDisplay});
+            await p.locator('[data-player-phase=playing]').waitFor();
+            assert.equal(await p.locator('[data-live-notice]').count(), 0, 'resume removes the interruption notice without a button');
+            liveDisplay = {...liveDisplay,live_ended:true,live_ended_text:legacyStoppedText};
+            send({type:'live_display_changed',data:liveDisplay});
+            await p.locator('[data-live-notice][data-live-interruption-notice]').waitFor();
+            assert.equal(await p.locator('[data-live-player]').count(), 0, 'live server stop immediately replaces the player');
+            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: server resume autoplays and a subsequent server stop shows the shared notice`);
+            const announcement = {title:{my:'ဝန်ဆောင်မှု ကြေညာချက်',ch:'服务公告'},message:{my:'စမ်းသပ်ကြေညာချက်\nမကြာမီ ပြန်လာပါမည်။',ch:'测试公告\n稍后恢复。'},reopening_at_mmt:'12:00'};
+            liveDisplay = {mode:'custom',live_ended:true,live_ended_text:legacyStoppedText,announcement};
+            await p.reload({waitUntil:'domcontentloaded'});
+            const custom = p.locator('[data-live-notice]');
+            await custom.waitFor();
+            assert((await custom.innerText()).includes(announcement.title[language]));
+            assert((await custom.innerText()).includes(announcement.message[language]));
+            assert((await custom.innerText()).includes('12:00'));
+            assert.equal(await p.locator('[data-live-interruption-notice]').count(), 0, 'custom announcement retains its admin-authored content');
+            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: custom announcement retains title, message and reopening time`);
+
           }
           assert.deepEqual(errors, []);
           assert(writes.every(x => x === '/api/user/change-language'), 'all requests are fulfilled locally; no financial/chat action is issued');

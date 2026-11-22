@@ -1,12 +1,13 @@
 import {FaBullhorn,FaClock} from 'react-icons/fa';
 import { pickText, currentLang } from "../utils/api";
 import type { LiveDisplay } from "../utils/api";
+import LiveInterruptionNotice from "./liveInterruptionNotice";
 
 type Translate = (key: string) => string;
 
 // Shown INSIDE the video player area (never in the Game Status bar), so a blank/error player is never visible.
 //  - mode "custom"  -> admin announcement card (title, message, optional reopening time)
-//  - live ended     -> "live stopped" text; independent from Game Status
+//  - live ended     -> shared interruption notice; independent from Game Status
 export const PlayerNotice = ({ liveDisplay, t }: { liveDisplay: LiveDisplay | null | undefined; t: Translate }) => {
   const lang = currentLang();
   const custom = liveDisplay?.mode === "custom" && liveDisplay.announcement;
@@ -31,12 +32,9 @@ export const PlayerNotice = ({ liveDisplay, t }: { liveDisplay: LiveDisplay | nu
     );
   }
 
-  const text = pickText(liveDisplay?.live_ended_text, lang) || t("live_stopped_text");
   return (
-    <div data-live-notice className="absolute inset-0 z-[5] overflow-y-auto px-5 text-center" style={{ background: "linear-gradient(160deg,#0d0518 0%,#080612 45%,#04040b 100%)" }}>
-      <div className="min-h-full flex items-center justify-center py-4"><p className="text-white/85 font-bold leading-relaxed whitespace-pre-line" style={{ fontSize: "0.875rem", maxWidth: 320 }}>
-        {text}
-      </p></div>
+    <div data-live-notice data-live-interruption-notice role="status" className="live-player-cover absolute inset-0 z-[5] flex h-full w-full flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-5 text-center text-white">
+      <LiveInterruptionNotice t={t} ended={!!liveDisplay?.live_ended}/>
     </div>
   );
 };
