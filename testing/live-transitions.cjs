@@ -175,6 +175,10 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             await hidden(label);
             await p.locator('[data-game-paused]').waitFor();
             assert.equal(await p.getByRole('heading',{name:translations[language].pause_title,exact:true}).count(),1,label);
+            const action=p.locator('[data-place-bet]');
+            assert.equal(await action.getAttribute('data-bet-state'),'paused','the action describes current betting availability, not the cancelled round');
+            assert.equal(await action.innerText(),translations[language].system_paused);
+            assert.equal(await action.isDisabled(),true,'waiting for staff cannot enable a bet');
             assert.equal(await p.locator('[data-live-player], [data-player-cover]').count(),0,'the stopped game does not reveal/reconnect Live while staff have not started another round');
           };
           const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); assert.equal(await p.locator('[data-game-paused]').count(),0,'staff starting a new round clears the waiting screen'); };

@@ -1,15 +1,16 @@
-import {FaCoins,FaLock,FaRegClock,FaMoon,FaBan,FaFlagCheckered,FaSpinner,FaHandPointer,FaPen,FaExclamationCircle,FaWallet} from 'react-icons/fa';
+import {FaCoins,FaLock,FaRegClock,FaMoon,FaFlagCheckered,FaSpinner,FaHandPointer,FaPen,FaExclamationCircle,FaWallet} from 'react-icons/fa';
 import {MIN_BET,MAX_BET} from '../utils/betLimits';
 
 type Props={disabled:boolean;placing?:boolean;systemOpen:boolean;canBet:boolean;roundState?:string;restricted?:boolean;selected:number;amountText:string;total:number;balance?:number;editing:boolean;t:(key:string)=>string;onClick:()=>void};
 
 export default function BetActionButton(p:Props){
  const amount=Number(p.amountText);
+ // The notice/history describes a cancelled round; the action explains why
+ // betting is unavailable while the game waits for staff to start another.
  const state=p.placing?'placing'
   :p.roundState==='closed_for_today'?'night'
-  :p.roundState==='cancelled_refund'?'cancelled'
   :p.roundState==='results_announced'?'result'
-  :p.roundState==='game_paused'||!p.systemOpen?'paused'
+  :p.roundState==='game_paused'||p.roundState==='cancelled_refund'||!p.systemOpen?'paused'
   :!p.canBet?'closed'
   :p.restricted?'restricted'
   :!p.amountText?'amount'
@@ -18,7 +19,7 @@ export default function BetActionButton(p:Props){
   :!p.selected?'select'
   :p.editing?'editing':'ready';
  const view={
-  placing:{key:'betting',Icon:FaSpinner},night:{key:'closed_for_today',Icon:FaMoon},cancelled:{key:'round_cancelled',Icon:FaBan},result:{key:'results_announced',Icon:FaFlagCheckered},
+  placing:{key:'betting',Icon:FaSpinner},night:{key:'closed_for_today',Icon:FaMoon},result:{key:'results_announced',Icon:FaFlagCheckered},
   paused:{key:'system_paused',Icon:FaLock},closed:{key:'betting_closed',Icon:FaRegClock},restricted:{key:'need_recharge',Icon:FaExclamationCircle},
   amount:{key:'bet_action_enter_amount',Icon:FaPen},invalid:{key:'bet_action_check_amount',Icon:FaExclamationCircle},balance:{key:'insufficient_balance',Icon:FaWallet},select:{key:'select_animals',Icon:FaHandPointer},
   editing:{key:'bet',Icon:FaPen},ready:{key:'bet',Icon:FaCoins},
