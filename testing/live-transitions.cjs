@@ -63,16 +63,17 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           await c.route('**/*', async r => {
             const req = r.request(), u = new URL(req.url());
             if (u.hostname === 'www.youtube.com') return r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;background:#173326;color:white">Live transition fixture<script>
-              let state=-1,notLive=false,allowPlay=${!holdPlayback};
+              let state=-1,notLive=false,allowPlay=${!holdPlayback},position=998,duration=1000;window.commands=[];
               const videoId=new URL(location.href).pathname.split('/embed/')[1];
               const emit=x=>parent.postMessage(JSON.stringify(x),'${origin}');
-              const info=()=>emit({event:'infoDelivery',info:{playerState:state,videoData:{video_id:videoId,isLive:!notLive}}});
+              const info=()=>emit({event:'infoDelivery',info:{playerState:state,currentTime:position,duration,videoData:{video_id:videoId,isLive:!notLive}}});
               addEventListener('message',e=>{let d;try{d=JSON.parse(e.data)}catch{return}
                 if(d.event==='listening')emit({event:'onReady'});
                 if(d.event==='command'&&d.func==='playVideo'&&allowPlay){state=1;info()}
+                if(d.event==='command'){window.commands.push(d);if(d.func==='seekTo'){position=d.args[0];info()}}
               });
               setInterval(info,200);window.notLiveForTest=()=>{notLive=true;state=1;info()};
-              window.controlForTest=data=>{if('allowPlay'in data)allowPlay=data.allowPlay;if('state'in data)state=data.state;info()};
+              window.controlForTest=data=>{if('allowPlay'in data)allowPlay=data.allowPlay;if('state'in data)state=data.state;if('position'in data)position=data.position;info()};
               window.staleForTest=state=>emit({event:'infoDelivery',info:{playerState:state??0,videoData:{video_id:'OLDVIDEO00A',isLive:false}}});
             </script></body>` });
             if (u.origin !== origin) return r.abort();
@@ -182,6 +183,23 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             assert.equal(await p.locator('[data-live-player], [data-player-cover]').count(),0,'the stopped game does not reveal/reconnect Live while staff have not started another round');
           };
           const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); assert.equal(await p.locator('[data-game-paused]').count(),0,'staff starting a new round clears the waiting screen'); };
+
+          if(process.env.LIVE_TRANSITIONS_SCENARIO==='sync'){
+            await p.evaluate(()=>window.__sameLiveFrame=document.querySelector('[data-live-player]'));
+            await control({position:970,state:1});
+            const child=await childFor();await child.waitForFunction(()=>window.commands.some(c=>c.func==='seekTo'&&c.args[0]===998&&c.args[1]===true));
+            assert.equal(await child.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),1,'playing telemetry catches up once');
+            Object.assign(drawing,{status:'closed',draw_started_at:new Date().toISOString(),result_publish_at:new Date(Date.now()+10000).toISOString(),betting_state:{type:'betting_closed',can_bet:false,results:[]}});
+            update();await advance(9900);
+            assert.equal(await p.locator('[data-round-results]').count(),0,'private queued result never covers the draw');
+            assert.equal(await p.locator('[data-player-phase=playing]').count(),1,'Live continues during publication margin');
+            Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
+            update();await p.locator('[data-round-results]').waitFor();await advance(10100);
+            assert.equal(await p.locator('[data-round-results]').count(),0);
+            assert.equal(await p.evaluate(()=>window.__sameLiveFrame===document.querySelector('[data-live-player]')),true,'result overlay never reconnects/remounts the playing Live');
+            await p.locator('[data-player-phase=playing]').waitFor();assert.deepEqual(errors,[]);
+            console.log(`PASS ${language} ${member?'member':'guest'}: catch-up, uninterrupted Live through queued result, full result window, same iframe afterward`);continue;
+          }
 
           const checkNoticeLayout = async scenario => {
             const indicator=p.locator('[data-live-interruption-notice] [data-live-waiting-indicator]');

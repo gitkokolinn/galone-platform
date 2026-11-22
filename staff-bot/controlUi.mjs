@@ -14,13 +14,13 @@ export async function handleResultUi({text,callback,c,chat,user,isAdmin,state,ap
  if(text!=='ရလဒ်ထည့်မည်'&&!match)return false;
  state.resultDrafts??={};
  if(text==='ရလဒ်ထည့်မည်'){
-  const{drawing}=await api('/snapshot');if(!drawing||drawing.status!=='closed'||drawing.resultOne!=='none'||drawing.game_paused)throw Error('လောင်းကြေးပိတ်ပြီး ရလဒ်မထည့်ရသေးတဲ့ ပွဲမှာသာ ရလဒ်ရွေးနိုင်ပါတယ်။');
+  const{drawing}=await api('/snapshot');if(!drawing||drawing.status!=='closed'||drawing.resultOne!=='none'||drawing.result_publish_at||drawing.game_paused)throw Error('လောင်းကြေးပိတ်ပြီး ရလဒ်မထည့်ရသေးတဲ့ ပွဲမှာသာ ရလဒ်ရွေးနိုင်ပါတယ်။');
   const draft={drawingId:drawing.id,animals:[],createdAt:Date.now()};const view=draftView(draft);const message=await send(chat,view.text,view.reply_markup);draft.messageId=message.message_id;state.resultDrafts[user]=draft;await save();return true;
  }
  const[,action,id,index]=match,draft=state.resultDrafts[user];
  if(!draft||String(draft.drawingId)!==id||draft.messageId!==callback.message?.message_id||!draft.createdAt||Date.now()-draft.createdAt>600000)throw Error('ဒီရွေးချယ်မှုက သင့်အတွက် မဟုတ်ပါ သို့မဟုတ် သက်တမ်းကုန်ပါပြီ။ “ရလဒ်ထည့်မည်” ကို ပြန်နှိပ်ပေးပါ။');
  if(action==='cancel'){delete state.resultDrafts[user];await save();await tg('editMessageText',{chat_id:chat,message_id:draft.messageId,text:'ရလဒ်ရွေးချယ်မှုကို ရပ်လိုက်ပါပြီ။ ပွဲကို ပယ်ဖျက်ထားခြင်း မဟုတ်ပါ။'});return true;}
- const{drawing}=await api('/snapshot');if(drawing?.id!==draft.drawingId||drawing.status!=='closed'||drawing.resultOne!=='none'||drawing.game_paused)throw Error('ဒီပွဲကို ထိန်းချုပ်ပြီးဖြစ်ပါပြီ။ လက်ရှိပွဲအခြေအနေကို ပြန်စစ်ပေးပါ။');
+ const{drawing}=await api('/snapshot');if(drawing?.id!==draft.drawingId||drawing.status!=='closed'||drawing.resultOne!=='none'||drawing.result_publish_at||drawing.game_paused)throw Error('ဒီပွဲကို ထိန်းချုပ်ပြီးဖြစ်ပါပြီ။ လက်ရှိပွဲအခြေအနေကို ပြန်စစ်ပေးပါ။');
  if((action==='reset'&&draft.animals.length===0)||(action==='pick'&&draft.animals.length>=3))return true;
  if(action==='reset')draft.animals=[];
  if(action==='undo')draft.animals.pop();

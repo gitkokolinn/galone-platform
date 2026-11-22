@@ -9,7 +9,7 @@ const write = (file, content) => { const p = path.join(root, file); if (!existsS
 // Preserve existing secrets. Never print them or fetch credentials from another system.
 if (!existsSync(path.join(root, '.env')) && !existsSync(path.join(root, 'api/.env'))) {
   write('.env', `DB_PASSWORD=${dbPassword}\nDB_ROOT_PASSWORD=${secret()}\n`);
-  write('api/.env', `GALONE_TESTING=true\nDB_HOST=127.0.0.1\nDB_PORT=33306\nDB_USER=galone_test\nDB_NAME=galone_test\nDB_PASSWORD=${dbPassword}\nADMIN_TOKEN=${secret()}\nJWT_SECRET=${secret()}\nADMIN_JWT_SECRET=${secret()}\nPORT=4000\nYT_AUTOSTART=off\nCASHBACK_SCHEDULER=off\n`);
+  write('api/.env', `GALONE_TESTING=true\nDB_HOST=127.0.0.1\nDB_PORT=33306\nDB_USER=galone_test\nDB_NAME=galone_test\nDB_PASSWORD=${dbPassword}\nADMIN_TOKEN=${secret()}\nJWT_SECRET=${secret()}\nADMIN_JWT_SECRET=${secret()}\nPORT=4000\nYT_AUTOSTART=off\nCASHBACK_SCHEDULER=off\nLIVE_RESULT_DELAY_SECONDS=0\n`);
 } else if (!existsSync(path.join(root, '.env')) || !existsSync(path.join(root, 'api/.env'))) {
   throw new Error('Only one environment file exists. Restore the matching pair rather than replacing secrets.');
 }
