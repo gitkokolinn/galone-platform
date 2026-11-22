@@ -423,11 +423,44 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
 .wallet-recipient .wallet-recipient-row > div > span[dir="ltr"] {
   font-size: 17px;
 }
-.game-ended {
+.game-paused {
   display: flex;
   align-items: safe center;
   justify-content: center;
   padding: 12px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 0%, #785b2224, transparent 65%), linear-gradient(160deg, #100c18, #080612 65%, #060510);
+}
+.game-paused-card {
+  width: 100%;
+  max-width: 340px;
+  min-width: 0;
+  padding: 18px 16px;
+  border: 1px solid #cfac5138;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 0%, #d6b65612, transparent 65%), #0e0c16e6;
+  box-shadow: inset 0 1px 0 #f6df9812, 0 12px 30px #0003;
+}
+.game-paused h2 {
+  margin-top: 8px;
+  color: #f1d78f;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.8;
+}
+.game-paused p {
+  margin-top: 7px;
+  color: #d5d0df;
+  font-size: 12px;
+  line-height: 1.9;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+.game-ended {
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  padding: 8px;
   background: radial-gradient(ellipse at 25% 0%, #233354 0%, transparent 65%), linear-gradient(165deg, #111c37, #070d1e 75%);
 }
 .game-ended::before {
@@ -466,7 +499,7 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
   width: 100%;
   max-width: 340px;
   text-align: left;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid #b1c8f02c;
   border-radius: 16px;
   background: linear-gradient(145deg, #1b2b47d9, #0d172ddf);
@@ -479,10 +512,12 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
   gap: 10px;
 }
 .game-ended-icon {
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   border: 1px solid #e7d49c40;
   background: radial-gradient(circle at 40% 30%, #e7cf8c20, #52658b14);
@@ -490,7 +525,36 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
   box-shadow: 0 0 20px #b7caff14, inset 0 1px 0 #fff2cd0d;
   color: #f6dfa5;
 }
-.game-ended-icon svg { width: 21px; height: 21px; transform: rotate(-12deg); }
+.game-ended-icon::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #efda9630, transparent 70%);
+  opacity: .5;
+}
+.game-ended-sparkle {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  background: #f4e5b7;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: .7;
+}
+.game-ended-sparkle-small { top: auto; right: auto; bottom: 2px; left: -5px; width: 5px; height: 5px; }
+@keyframes game-ended-moon-drift { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes game-ended-moon-glow { 0%,100% { opacity: .35; transform: scale(.9); } 50% { opacity: .8; transform: scale(1.12); } }
+@keyframes game-ended-sparkle { 0%,100% { opacity: .35; transform: scale(.75); } 50% { opacity: 1; transform: scale(1.1); } }
+@media (prefers-reduced-motion: no-preference) {
+  .game-ended-icon { animation: game-ended-moon-drift 4.5s ease-in-out infinite; }
+  .game-ended-icon::before { animation: game-ended-moon-glow 4.5s ease-in-out infinite; }
+  .game-ended-sparkle { animation: game-ended-sparkle 3s ease-in-out infinite; }
+  .game-ended-sparkle-small { animation-delay: 1s; }
+}
+.game-ended-icon svg { width: 19px; height: 19px; transform: rotate(-12deg); }
 .game-ended h2 {
   font-size: 15px;
   font-weight: 750;
@@ -565,29 +629,41 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
     padding: 8px;
   }
   .game-ended-card {
-    padding: 10px;
+    padding: 8px;
   }
   .game-ended h2 {
     font-size: 13px;
+    line-height: 1.7;
   }
   .game-ended-icon {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
   }
+  .game-ended-icon svg { width: 15px; height: 15px; }
   .game-ended p {
     font-size: 11px;
+    line-height: 1.7;
     margin-top: 5px;
   }
   .game-ended-hours {
-    padding: 5px 8px;
+    padding: 3px 7px;
     margin-top: 6px;
   }
+  .game-ended-hours span { font-size: 9px; line-height: 1.6; }
   .game-ended-hours strong {
-    font-size: 14px;
+    font-size: 13px;
+    line-height: 1.7;
   }
   .game-ended .game-ended-thanks {
+    font-size: 9.5px;
+    line-height: 1.6;
     margin-top: 5px;
   }
+  .game-paused { padding: 8px; }
+  .game-paused-card { padding: 12px 14px; }
+  .game-paused h2 { font-size: 13px; line-height: 1.7; }
+  .game-paused p { font-size: 11px; line-height: 1.85; }
+  .game-paused .live-waiting-dots { height: 20px; }
 }
 
 .payment-dialog-actions.single-action > button {
