@@ -463,6 +463,10 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
   .refund-reason { grid-column: 1/-1; font-size: 11px; line-height: 1.7; }
   .refund-confirmation { grid-column: 1/-1; padding: 4px 7px; font-size: 11px; line-height: 1.7; }
 }
+.refund-notice[data-refund-reason-type=an_sao]{border-color:#dab29942;background:radial-gradient(ellipse at 50% 0%,#ba889321,transparent 70%),linear-gradient(145deg,#30242b,#17151b)}
+.refund-notice[data-refund-reason-type=an_sao] .refund-mark{border-color:#dbb9a545;background:#e1ae8910;border-radius:13px;color:#efd0b7}
+.tilted-dice-mark{position:relative;display:block;width:28px;height:24px;flex-shrink:0}.tilted-dice-mark svg{position:absolute;width:18px;height:18px;filter:drop-shadow(0 2px 2px #0006)}.tilted-dice-mark svg:first-child{left:0;top:0;transform:rotate(-18deg)}.tilted-dice-mark svg:last-child{right:0;bottom:0;transform:rotate(14deg);color:#ccaa90}
+@container(max-height:220px){.tilted-dice-mark{width:20px;height:18px}.refund-mark .tilted-dice-mark svg{width:13px;height:13px}}
 .game-paused {
   display: flex;
   align-items: safe center;
