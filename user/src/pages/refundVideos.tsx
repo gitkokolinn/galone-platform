@@ -1,3 +1,4 @@
+import {requestSignal} from '../utils/requestDeadline';
 import {uploadedReplayUrl} from '../utils/replayMedia';
 import {useEffect,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
@@ -11,7 +12,7 @@ export default function RefundVideos(){
   const controller=new AbortController();let running=false,needsRefresh=true;
   setBusy(true);setError(false);
   const load=async(initial=false)=>{if(running)return;running=true;
-   try{const response=await fetch(`${TEST_API_BASE}/drawing/refund-videos?limit=30${id?'&drawing_id='+id:''}`,{signal:controller.signal});if(!response.ok)throw Error('replay');const data=await response.json();if(!controller.signal.aborted){setRows(data.videos??[]);setError(false);needsRefresh=(data.videos??[]).some((row:Replay)=>!row.web_link);}}
+   try{const response=await fetch(`${TEST_API_BASE}/drawing/refund-videos?limit=30${id?'&drawing_id='+id:''}`,{signal:requestSignal(controller.signal)});if(!response.ok)throw Error('replay');const data=await response.json();if(!controller.signal.aborted){setRows(data.videos??[]);setError(false);needsRefresh=(data.videos??[]).some((row:Replay)=>!row.web_link);}}
    catch{if(initial&&!controller.signal.aborted)setError(true)}
    finally{running=false;if(!controller.signal.aborted)setBusy(false)}
   };

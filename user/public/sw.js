@@ -1,31 +1,18 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(clients.claim()));
-self.addEventListener('push', (event) => {
-  let data = {};
-  try {
-    data = event.data ? event.data.json() : {};
-  } catch (err) {
-    // Payload wasn't valid JSON (e.g. DevTools test button sends plain text)
-    data = {
-      title: 'Notification',
-      body: event.data ? event.data.text() : 'New message received'
-    };
-  }
-
-  const title = data.title || 'ဂလုံးဂလုံး';
-  const options = {
-    body: data.body || 'New message received',
-    icon: data.icon || '/brand-myanmar.webp',
-    badge: data.badge || '/favicon.png',
-    tag: data.data?.notification_id ? `notice-${data.data.notification_id}` : undefined,
-    data: data.data || {},
-    vibrate: data.vibrate || [200, 100, 200],
-  };
-
-  event.waitUntil(
-    self.registration.showNotification(title, options)
-  );
+const localeCache='galone-push-locale-v1';
+self.addEventListener('message',event=>{
+  if(event.data?.type==='galone:push-language'&&['my','ch'].includes(event.data.language))event.waitUntil(caches.open(localeCache).then(cache=>cache.put('/__push_locale',new Response(event.data.language))));
 });
+self.addEventListener('push',event=>event.waitUntil((async()=>{
+  let data={};
+  try{data=event.data?.json()||{};if(typeof data!=='object'||Array.isArray(data))data={}}catch{data={body:event.data?.text()||''}}
+  const cached=await (await caches.open(localeCache)).match('/__push_locale');
+  const language=data.language||data.data?.language||(cached?await cached.text():'my');
+  const title=data.title||(language==='ch'?'咕隆咕隆':'ဂလုံးဂလုံး');
+  const body=data.body||(language==='ch'?'您收到一条新通知，请打开查看。':'အသိပေးချက်အသစ် ရောက်ရှိနေပါတယ်။ ဝင်ကြည့်နိုင်ပါပြီ။');
+  await self.registration.showNotification(title,{body,icon:data.icon||'/brand-myanmar.webp',badge:data.badge||'/favicon.png',tag:data.tag||(data.data?.notification_id?`notice-${data.data.notification_id}`:undefined),data:data.data||{},vibrate:data.vibrate||[200,100,200]});
+})()));
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

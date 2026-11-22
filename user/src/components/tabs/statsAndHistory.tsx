@@ -17,12 +17,12 @@ import { TEST_API_BASE } from "../../config";
 // // }
 
 // // const ANIMALS: Animal[] = [
-// //   { id: 1, name: "Tiger", image: "tiger.png" },
-// //   { id: 2, name: "Elephant", image: "elephant.png" },
-// //   { id: 3, name: "Fish", image: "fish.png" },
-// //   { id: 4, name: "Tortoise", image: "tortoise.png" },
-// //   { id: 5, name: "Chicken", image: "chicken.png" },
-// //   { id: 6, name: "Shrimp", image: "shrimp.png" },
+// //   { id: 1, name: "Tiger", image: "tiger.webp" },
+// //   { id: 2, name: "Elephant", image: "elephant.webp" },
+// //   { id: 3, name: "Fish", image: "fish.webp" },
+// //   { id: 4, name: "Tortoise", image: "tortoise.webp" },
+// //   { id: 5, name: "Chicken", image: "chicken.webp" },
+// //   { id: 6, name: "Shrimp", image: "shrimp.webp" },
 // // // // ];
 
 // // interface EnhancedHistoryItem {
@@ -310,12 +310,12 @@ import { TEST_API_BASE } from "../../config";
 // }
 
 // const ANIMALS: Animal[] = [
-//   { id: 1, name: "Tiger", image: "tiger.png" },
-//   { id: 2, name: "Elephant", image: "elephant.png" },
-//   { id: 3, name: "Fish", image: "fish.png" },
-//   { id: 4, name: "Tortoise", image: "tortoise.png" },
-//   { id: 5, name: "Chicken", image: "chicken.png" },
-//   { id: 6, name: "Shrimp", image: "shrimp.png" },
+//   { id: 1, name: "Tiger", image: "tiger.webp" },
+//   { id: 2, name: "Elephant", image: "elephant.webp" },
+//   { id: 3, name: "Fish", image: "fish.webp" },
+//   { id: 4, name: "Tortoise", image: "tortoise.webp" },
+//   { id: 5, name: "Chicken", image: "chicken.webp" },
+//   { id: 6, name: "Shrimp", image: "shrimp.webp" },
 // // ];
 
 // interface EnhancedHistoryItem {
@@ -632,12 +632,12 @@ interface Animal {
 }
 
 const ANIMALS: Animal[] = [
-  { id: 1, name: "Tiger", image: "tiger.png" },
-  { id: 2, name: "Elephant", image: "elephant.png" },
-  { id: 3, name: "Fish", image: "fish.png" },
-  { id: 4, name: "Tortoise", image: "tortoise.png" },
-  { id: 5, name: "Chicken", image: "chicken.png" },
-  { id: 6, name: "Shrimp", image: "shrimp.png" },
+  { id: 1, name: "Tiger", image: "tiger.webp" },
+  { id: 2, name: "Elephant", image: "elephant.webp" },
+  { id: 3, name: "Fish", image: "fish.webp" },
+  { id: 4, name: "Tortoise", image: "tortoise.webp" },
+  { id: 5, name: "Chicken", image: "chicken.webp" },
+  { id: 6, name: "Shrimp", image: "shrimp.webp" },
 ];
 
 interface EnhancedHistoryItem {

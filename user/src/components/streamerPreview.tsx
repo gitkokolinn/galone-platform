@@ -36,18 +36,18 @@ import { TEST_SERVER_ORIGIN } from "../config";
 
 
 // const animalImages: Record<string, string> = {
-//   Tiger:    "tiger.png",
-//   Elephant: "elephant.png",
-//   Fish:     "fish.png",
-//   Tortoise: "tortoise.png",
-//   Chicken:  "chicken.png",
-//   Shrimp:   "shrimp.png",
-//   "ကျား":   "tiger.png",
-//   "ဆင်":    "elephant.png",
-//   "ငါး":    "fish.png",
-//   "လိပ်":   "tortoise.png",
-//   "ကြက်":   "chicken.png",
-//   "ပုဇွန်": "shrimp.png",
+//   Tiger:    "tiger.webp",
+//   Elephant: "elephant.webp",
+//   Fish:     "fish.webp",
+//   Tortoise: "tortoise.webp",
+//   Chicken:  "chicken.webp",
+//   Shrimp:   "shrimp.webp",
+//   "ကျား":   "tiger.webp",
+//   "ဆင်":    "elephant.webp",
+//   "ငါး":    "fish.webp",
+//   "လိပ်":   "tortoise.webp",
+//   "ကြက်":   "chicken.webp",
+//   "ပုဇွန်": "shrimp.webp",
 // };
 
 // const animalNamesChinese: Record<string, string> = {
@@ -1509,18 +1509,18 @@ const t = (key: string): string => {
 
 
 const animalImages: Record<string, string> = {
-  Tiger:    "tiger.png",
-  Elephant: "elephant.png",
-  Fish:     "fish.png",
-  Tortoise: "tortoise.png",
-  Chicken:  "chicken.png",
-  Shrimp:   "shrimp.png",
-  "ကျား":   "tiger.png",
-  "ဆင်":    "elephant.png",
-  "ငါး":    "fish.png",
-  "လိပ်":   "tortoise.png",
-  "ကြက်":   "chicken.png",
-  "ပုဇွန်": "shrimp.png",
+  Tiger:    "tiger.webp",
+  Elephant: "elephant.webp",
+  Fish:     "fish.webp",
+  Tortoise: "tortoise.webp",
+  Chicken:  "chicken.webp",
+  Shrimp:   "shrimp.webp",
+  "ကျား":   "tiger.webp",
+  "ဆင်":    "elephant.webp",
+  "ငါး":    "fish.webp",
+  "လိပ်":   "tortoise.webp",
+  "ကြက်":   "chicken.webp",
+  "ပုဇွန်": "shrimp.webp",
 };
 
 

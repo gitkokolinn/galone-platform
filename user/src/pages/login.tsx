@@ -1,3 +1,5 @@
+import {requestSignal} from '../utils/requestDeadline';
+import {loginDestination} from '../utils/loginDestination';
 import {pendingReferral} from '../utils/referralCode';
 import {useSupportContact} from '../hooks/useSupportContact';
 import { readableError } from '../i18n';
@@ -30,7 +32,7 @@ const LoginPage = () => {
   const support=useSupportContact();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const destination=searchParams.get("next")==="customer-service"?"/customer-service":"/";
+  const destination=loginDestination(searchParams.get("next"));
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -110,6 +112,7 @@ const LoginPage = () => {
       // UPDATED: Send language with login request
       const response = await fetch(`${BASE_URL}/api/auth/login`, {
         method: "POST",
+        signal: requestSignal(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone: formData.identifier,
@@ -179,7 +182,9 @@ const LoginPage = () => {
 
   // Get invite code from URL params to preserve when navigating to register
   const inviteCode = pendingReferral(searchParams);
-  const registerLink = inviteCode ? `/register?ref=${encodeURIComponent(inviteCode)}` : "/register";
+  const registerParams = new URLSearchParams({next:destination});
+  if(inviteCode)registerParams.set("ref",inviteCode);
+  const registerLink = `/register?${registerParams}`;
 
   return (
     <div className="legacy-auth h-screen bg-[#0a0a0a] text-white flex flex-col overflow-hidden">

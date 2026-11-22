@@ -1,3 +1,5 @@
+import {enqueueUserPush} from './pushDelivery.js';
+import {tBoth,pickText} from '../plugins/translations.js';
 import {financeHold} from './financeWalletPolicy.js'
 'use strict'
 // Core deposit / withdraw logic. EVERY money movement goes through here, whether it was triggered
@@ -158,6 +160,8 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
       upgraded = u2.affectedRows === 1 // a retry can never notify twice
     }
 
+    const texts=tBoth(bonus.granted?'notif_deposit_completed_with_bonus':'notif_deposit_completed',{amount:amount.toLocaleString('en-US'),bonus:Number(bonus.amount||0).toLocaleString('en-US')});
+    await enqueueUserPush(conn,req.user_id,`deposit:${id}`,{title:getTranslation(user.language||'my','push_title'),body:pickText(texts,user.language||'my'),language:user.language||'my',icon:'/brand-myanmar.webp',data:{type:'recharge',request_id:id,url:'/recharge'}});
     await audit(conn, 'deposit', id, 'completed', actor, { amount, bonus: bonus.amount, vip: newLevel })
     await conn.commit()
 
@@ -184,7 +188,7 @@ async function afterDepositCompleted(fastify, r) {
   fastify.broadcastToUser(userId, { type: 'recharge_approved', data: { id, amount, status: 'completed' } })
   fastify.broadcastToUser(userId, { type: 'vip_update', data: { level: r.vip.level, lifetime_deposit: r.vip.lifetime_deposit } })
 
-  await notifyUser(fastify, userId, r.bonus.granted?'notif_deposit_completed_with_bonus':'notif_deposit_completed', { amount: amount.toLocaleString('en-US'), bonus: Number(r.bonus.amount||0).toLocaleString('en-US') }, { type: 'recharge', push: true, data: { request_id: id } })
+  await notifyUser(fastify, userId, r.bonus.granted?'notif_deposit_completed_with_bonus':'notif_deposit_completed', { amount: amount.toLocaleString('en-US'), bonus: Number(r.bonus.amount||0).toLocaleString('en-US') }, { type: 'recharge', push: false, data: { request_id: id } })
   if (r.bonus.granted) {
     fastify.broadcastToUser(userId, { type: 'bonus_update', data: { auto_credited: true, amount: r.bonus.amount } })
   }

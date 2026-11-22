@@ -52,6 +52,7 @@ jobs:
       TEST_LIVE_STAFF_PASSWORD: DisposableLivePassword2026
       YT_AUTOSTART: 'off'
       CASHBACK_SCHEDULER: 'off'
+      USER_AUTOMATION: 'off'
       DRAW_TIMEOUT_POLICY: not_started
       # Legacy lifecycle fixtures assert immediate settlement. The dedicated
       # delayed-result acceptance tests explicitly exercise a nonzero margin.
@@ -75,7 +76,7 @@ jobs:
       - name: Check compressed asset delivery and session cache boundaries
         run: node --test testing/static-serving.test.mjs
       - name: Check notification links and recipient isolation
-        run: node --test testing/notification-delivery.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs
+        run: node --test testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs
       - name: Build all five interfaces
         run: npm run build
       - name: Initialize disposable database and start API

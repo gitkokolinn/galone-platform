@@ -1219,6 +1219,11 @@ const useGameInternal = () => {
       case 'unclaimed_bonuses':
         setUnclaimedBonusCount(message.count ?? 0);
         break;
+      case 'bonus_received':
+        void refreshBonuses();
+        void refreshPrivateNotifications();
+        void refreshBalance();
+        break;
       case 'new_bonus': {
         if (!receiveOnce('bonus',message.bonus_id)) break;
         const newBonus: Bonus = {

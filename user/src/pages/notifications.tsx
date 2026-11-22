@@ -124,7 +124,7 @@ const PrivateNotifCard = ({item,t,lang,onMarkSeen,busy,onOpen,expanded,game}: {i
     ch: {commission_withdraw:translate("commission_withdraw","ch"),withdraw:"提现更新",recharge:"充值更新",bet:"投注更新",bonus:"奖励通知",win:"中奖结果",reminder:"提现条件提醒"},
     my: {commission_withdraw:"မိတ်ဆက်ခ ထုတ်ယူမှု",withdraw:"ငွေထုတ်အခြေအနေ",recharge:"ငွေသွင်းအခြေအနေ",bet:"လောင်းကြေးအခြေအနေ",bonus:"ဆုကြေးအကြောင်းကြားချက်",win:"ဆုပေါက်ရလဒ်",reminder:"ငွေထုတ်သတ်မှတ်ချက်"},
   };
-  return <NoticeRow kind="private" id={item.id} title={titles[lang][type]||t("notification")} message={lang==="ch"?item.message:(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="reminder"} category={type} hasDetails={hasPaymentDetails} action={type==="reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}>
+  return <NoticeRow kind="private" id={item.id} title={titles[lang][type]||t("notification")} message={lang==="ch"?item.message:(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="deposit_reminder"} category={type} hasDetails={hasPaymentDetails} action={type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}>
     {hasPaymentDetails&&<PaymentActivity game={game} kind={type} t={t}/>}
   </NoticeRow>;
 };
@@ -141,7 +141,7 @@ const BonusCard = ({bonus,isClaiming,onClaim,t,lang}: {bonus:Bonus;isClaiming:bo
 
 const SysNotifCard = ({item,onMarkSeen,t,lang,busy,expanded,onOpen}: {item:SystemNotification;onMarkSeen:(id:number)=>void;t:(key:string)=>string;lang:Language;busy:boolean;expanded:boolean;onOpen:()=>void}) => {
   const type=item.notification_type||"info";
-  return <NoticeRow kind="system" id={item.id} title={item.title} message={item.message} icon={systemIcons[type]||<FaInfoCircle/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="warning"||type==="reminder"} category={type} action={type==="reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}/>;
+  return <NoticeRow kind="system" id={item.id} title={item.title} message={item.message} icon={systemIcons[type]||<FaInfoCircle/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="warning"||type==="deposit_reminder"} category={type} action={type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}/>;
 };
 
 const PaymentActivity=({game,kind,t}:{game:ReturnType<typeof useGame>;kind:string;t:(key:string)=>string})=>{

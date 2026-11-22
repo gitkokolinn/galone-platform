@@ -1279,5 +1279,19 @@
   "game_ended_hours": "常规开放时间 · 缅甸时间",
   "notification_read_more": "阅读全文",
   "notification_read_less": "收起",
-  "game_ended_time_range": "中午12:00至午夜12:00"
+  "game_ended_time_range": "中午12:00至午夜12:00",
+  "page_loading_title": "正在打开页面…",
+  "page_loading_help": "请稍候。",
+  "page_loading_slow": "连接较慢，请检查网络后重试。",
+  "page_error_title": "暂时无法打开页面",
+  "page_error_help": "连接可能已中断。请重试或返回首页。",
+  "page_missing_title": "找不到此页面",
+  "page_missing_help": "链接可能有误或已更改。",
+  "page_retry": "重试",
+  "page_home": "返回首页",
+  "page_back": "返回上一页",
+  "support_uploading": "正在上传文件",
+  "support_upload_wait": "文件已上传，正在确认接收…",
+  "support_upload_cancel": "停止发送",
+  "support_upload_cancelled": "已停止发送。请先查看消息记录，再重新发送。"
 }

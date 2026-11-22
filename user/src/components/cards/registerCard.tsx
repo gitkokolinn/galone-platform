@@ -1,3 +1,4 @@
+import {requestSignal} from '../../utils/requestDeadline';
 import {pendingReferral,rememberReferral,clearReferral} from '../../utils/referralCode';
 import ReferralCodeInput from '../referralCodeInput';
 import {normalizeUsername,usernameProblem,passwordEnough} from '../../utils/accountInput';
@@ -103,6 +104,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
     try {
       const res = await fetch(`${BASE_URL}/api/auth/register`, {
         method: "POST",
+        signal: requestSignal(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: normalizeUsername(formData.username),
