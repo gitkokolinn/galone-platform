@@ -8,7 +8,6 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 // const WS_URL = TEST_WS_BASE;
 
 // export interface Drawing {
-  server_time?: string;
 //   id: number;
 //   status: string;
 //   resultOne: string;
@@ -379,6 +378,7 @@ const API_BASE_URL_PORT = TEST_API_BASE;
 const WS_URL = TEST_WS_BASE;
 
 export interface Drawing {
+  server_time?: string;
   tilted_video?: import('../utils/replayMedia').TiltedEvidence | null;
   cancel_reason?: 'manual' | 'an_sao' | 'timeout' | null;
   game_paused?: boolean;

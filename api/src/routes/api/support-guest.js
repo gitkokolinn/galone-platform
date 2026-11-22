@@ -10,7 +10,7 @@ export default async function guestSupportRoutes(app){
  const limit=chatRateLimiter(app),options={path:'/api/support/guest',httpOnly:true,sameSite:'strict',secure:runtimeInfo().real_money,maxAge:YEAR};
  const owner=guest=>'guest:'+guest.id;
  async function identity(req){const token=req.cookies?.[COOKIE];if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return null;const[[guest]]=await app.mysql.query('SELECT id,language FROM support_guests WHERE session_hash=? AND expires_at>UTC_TIMESTAMP(3)',[hash(token)]);return guest?{id:Number(guest.id),language:guest.language}:null}
- app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store');if(!['GET','HEAD'].includes(req.method))supportOrigin(req);if(req.url.split('?')[0]==='/api/support/guest/session')return;const guest=await identity(req);if(!guest)return reply.code(401).send({code:'guest_support_required',detail:'စာမျက်နှာကို ပြန်ဖွင့်ပေးပါ။'});req.supportGuest=guest});
+ app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store');if(!['GET','HEAD'].includes(req.method)||req.headers.upgrade==='websocket')supportOrigin(req);if(req.url.split('?')[0]==='/api/support/guest/session')return;const guest=await identity(req);if(!guest)return reply.code(401).send({code:'guest_support_required',detail:'စာမျက်နှာကို ပြန်ဖွင့်ပေးပါ။'});req.supportGuest=guest});
  app.post('/session',{bodyLimit:1024},async(req,reply)=>{
   let guest=await identity(req),token;
   const language=req.body?.language==='ch'?'ch':'my',expires=new Date(Date.now()+YEAR*1000);
@@ -24,4 +24,13 @@ export default async function guestSupportRoutes(app){
  app.post('/chat/read',async req=>{const c=await conversationForGuest(app.mysql,req.supportGuest.id);return c?readChat(app,c,'user',req.body?.last_id):{ok:true}});
  app.post('/chat/attachments',{bodyLimit:CHAT_FILE_LIMIT+16384},async req=>{limit('guest-upload:'+req.ip,10);const upload=await receiveChatFile(req,owner(req.supportGuest));try{return await sendChat(app,{guestId:req.supportGuest.id,...upload})}finally{await discardUnreferencedFile(app.mysql,upload.attachment)}});
  app.get('/chat/attachments/:id',async(req,reply)=>downloadChatFile(app,req,reply,{guestId:req.supportGuest.id}));
+ app.get('/events',{websocket:true},(socket,req)=>{
+  const guest=req.supportGuest;
+  if([...app.supportGuestSockets].filter(s=>s.guestId===guest.id).length>=3){socket.close(4429,'too many connections');return}
+  socket.guestId=guest.id;socket.lastSeen=Date.now();socket.on('pong',()=>{socket.lastSeen=Date.now()});app.supportGuestSockets.add(socket);socket.send(JSON.stringify({type:'ready'}));
+  socket.on('message',raw=>{if(raw.length>512)socket.close(1009,'message too large')});socket.on('error',()=>{});
+  const timer=setInterval(async()=>{try{const valid=await identity(req);if(!valid||Date.now()-socket.lastSeen>65000)socket.close(4401,'session expired');else if(socket.readyState===1)socket.ping()}catch{socket.close(1011,'unavailable')}},30000);timer.unref();
+  socket.on('close',()=>{clearInterval(timer);app.supportGuestSockets.delete(socket)});
+ });
+
 }

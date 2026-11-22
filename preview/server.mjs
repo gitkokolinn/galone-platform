@@ -91,7 +91,7 @@ const server = http.createServer(async (req,res) => {
 });
 server.on('upgrade',(req,socket,head) => {
   let path; try { path=pathname(req); } catch { socket.destroy(); return; }
-  if ((!/^\/ws\/(guest|\d+)$/.test(path) && path !== '/api/support-staff/events' && !(adminEnabled && path === '/ws/admin')) || blocked(path)) { socket.destroy(); return; }
+  if ((!/^\/ws\/(guest|\d+)$/.test(path) && path !== '/api/support-staff/events' && path !== '/api/support/guest/events' && !(adminEnabled && path === '/ws/admin')) || blocked(path)) { socket.destroy(); return; }
   const origin=req.headers.origin;
   if (origin && ![`https://${req.headers.host}`,`http://${req.headers.host}`].includes(origin)) { socket.destroy(); return; }
   const upstream=net.connect(apiPort,'127.0.0.1',() => {

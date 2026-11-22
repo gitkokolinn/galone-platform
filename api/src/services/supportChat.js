@@ -16,14 +16,15 @@ export async function ensureSupportSchema(db){
 }
 export function initSupportEvents(app){
  if(app.hasDecorator('supportSockets'))return;
- app.decorate('supportSockets',new Set());
+ app.decorate('supportSockets',new Set());app.decorate('supportGuestSockets',new Set());
  app.decorate('supportChanged',async function(userId,conversationId){
   try{if(userId!=null)this.broadcastToUser?.(String(userId),{type:'support_chat_updated',conversation_id:conversationId});
+  if(userId==null&&this.supportGuestSockets?.size){const[[c]]=await this.mysql.query('SELECT guest_id FROM support_conversations WHERE id=?',[conversationId]);for(const socket of this.supportGuestSockets)if(socket.readyState===1&&socket.guestId===Number(c?.guest_id))socket.send(JSON.stringify({type:'chat_changed',conversation_id:conversationId}));}
   const[active]=await this.mysql.query("SELECT id,session_version FROM staff_accounts WHERE role='support_staff' AND is_active=1");const valid=new Map(active.map(a=>[Number(a.id),Number(a.session_version)]));
   for(const s of this.supportSockets){if(s.readyState!==1)continue;if(valid.get(s.staffId)!==s.version||s.expires<Date.now()){s.close(4401,'session expired');continue}try{s.send(JSON.stringify({type:'chat_changed',conversation_id:conversationId}))}catch{}}
   }catch{this.log.warn('Support chat invalidation delayed; saved messages remain available.')}
  });
- app.addHook('onClose',async()=>{for(const s of app.supportSockets)s.close(1001,'server stopping');app.supportSockets.clear()});
+ app.addHook('onClose',async()=>{for(const s of app.supportSockets)s.close(1001,'server stopping');app.supportSockets.clear();for(const socket of app.supportGuestSockets||[])socket.close(1001,'server stopping');app.supportGuestSockets?.clear()});
 }
 export const onlineSupport=app=>new Set([...app.supportSockets].filter(s=>s.readyState===1&&s.expires>Date.now()).map(s=>s.staffId)).size>0;
 export function chatRateLimiter(app){const map=new Map(),timer=setInterval(()=>{for(const[k,v]of map)if(v.until<Date.now())map.delete(k)},60000);timer.unref();app.addHook('onClose',async()=>clearInterval(timer));return(key,max=30)=>{let v=map.get(key);if(!v||v.until<Date.now()){v={n:0,until:Date.now()+60000};map.set(key,v)}if(++v.n>max)chatFail('စာပို့သည့်အကြိမ် များနေပါသည်။ ခဏနားပြီး ပြန်ပို့ပါ။',429)}}
