@@ -12,9 +12,9 @@ export function usernameIssue(value){
  if(/[<>\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069\u200b\ufeff]/u.test(name)||!/[\p{L}\p{N}\p{P}\p{S}]/u.test(name))return 'invalid';
  return null;
 }
-export function limitUsername(value){
+export function limitUsername(value,maximum=MAX_USERNAME_LENGTH){
  let result='',points=0;
- for(const part of segments(value.normalize('NFC')).slice(0,MAX_USERNAME_LENGTH)){
+ for(const part of segments(value.normalize('NFC')).slice(0,Math.max(0,Math.min(MAX_USERNAME_LENGTH,maximum)))){
   points+=Array.from(part).length;if(points>100)break;result+=part;
  }
  return result;

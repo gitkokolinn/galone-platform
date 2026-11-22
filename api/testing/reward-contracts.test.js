@@ -4,7 +4,7 @@ import {getPool} from '../src/lib/db.js';import {approveDeposit} from '../src/se
 const base='http://127.0.0.1:4000';
 test('VIP thresholds, first daily deposit credit, cashback exclusions and concurrent claims preserve exact balances',{timeout:60000},async()=>{
  assert.equal((await(await fetch(base+'/health')).json()).real_money,false);const db=getPool(),stamp=Date.now(),quiet=()=>{},app={mysql:db,log:{error:quiet,info:quiet,warn:quiet},broadcastToUser:quiet,broadcastToAll:quiet,broadcastToAdmins:quiet,broadcastPublicNotification:quiet,emitAdminTx:async()=>{},sendPrivateNotification:async()=>{}};
- const make=async n=>{const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'reward'+String(stamp).slice(-5)+n,phone:'097'+stamp+n,password:'RewardAudit2026',language:'my'})});assert.equal(r.status,200);return r.json()};
+ const make=async n=>{const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'rw'+String(stamp).slice(-6)+String(n).slice(0,4),phone:'097'+stamp+(typeof n==='number'?n:9),password:'RewardAudit2026',language:'my'})});assert.equal(r.status,200);return r.json()};
  try{
   for(const [level,prior,amount,bonus]of[[1,0,10000,300],[2,290000,10000,500],[3,1490000,10000,600],[4,6990000,10000,800],[5,29990000,10000,1000]]){
    const u=await make(level);await db.query('UPDATE users SET lifetime_deposit=?,vip_level=1 WHERE user_id=?',[prior,u.user_id]);

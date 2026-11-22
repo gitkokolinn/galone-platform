@@ -48,5 +48,12 @@ test('short multilingual signup names, native phone digits, Unicode passwords an
    const legacy='LegacyAccount'+stamp+index;await db.query('UPDATE users SET username=? WHERE user_id=?',[legacy,user.user_id]);assert.equal((await call('/auth/login',{phone:legacy,password,language})).user_id,user.user_id);
    await call('/auth/login',{phone,password:password+'一',language},401);
   }
+  const telegramNames=[];
+  for(let n=0;n<2;n++){
+   const token='credential-tg-'+stamp+'-'+n;await db.query("INSERT INTO telegram_login_tokens(login_token,status,expires_at) VALUES(?,'pending',?)",[token,new Date(Date.now()+60000)]);
+   const telegram=await call('/auth/telegram/confirm',{login_token:token,telegram_id:'8'+stamp+n,telegram_username:'fixture',telegram_name:'ကိ'.repeat(13)});
+   assert(usernameLength(telegram.username)<=12);telegramNames.push(telegram.username);
+  }
+  assert.notEqual(telegramNames[0],telegramNames[1],'collision suffixes also obey the name limit');
  }finally{await db.end()}
 });
