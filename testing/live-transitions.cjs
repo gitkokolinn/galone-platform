@@ -160,6 +160,17 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); };
 
           const checkNoticeLayout = async scenario => {
+            const indicator=p.locator('[data-live-interruption-notice] [data-live-waiting-indicator]');
+            assert.equal(await indicator.locator('span').count(),3,'waiting uses three dots');
+            assert.equal(await p.locator('[data-live-interruption-notice] svg').count(),0,'the pause icon is removed');
+            assert.equal(await indicator.getAttribute('aria-hidden'),'true','decorative motion is not announced repeatedly');
+            assert(await indicator.evaluate(e=>e.getAnimations({subtree:true}).length===0),'reduced motion keeps waiting dots still');
+            await p.emulateMedia({reducedMotion:'no-preference'});
+            await p.waitForFunction(()=>document.querySelector('[data-live-waiting-indicator]')?.getAnimations({subtree:true}).filter(a=>a.playState==='running').length===3);
+            assert.equal(await p.locator('.live-waiting-heading').evaluate(e=>e.getAnimations().filter(a=>a.playState==='running').length),1,'heading gently pulses');
+            const delays=await indicator.locator('span').evaluateAll(nodes=>nodes.map(e=>getComputedStyle(e).animationDelay));
+            assert.equal(new Set(delays).size,3,'dots move in sequence');
+            await p.emulateMedia({reducedMotion:'reduce'});
             for (const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
               await p.setViewportSize({width,height});
               await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
