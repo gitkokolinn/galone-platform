@@ -164,6 +164,14 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               await p.setViewportSize({width,height});
               await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
               await p.evaluate(() => document.fonts.ready);
+              await p.waitForFunction(()=>{
+                const cover=document.querySelector('[data-live-interruption-notice]');
+                if(!cover)return false;
+                return cover.scrollHeight<=cover.clientHeight+1&&[...cover.querySelectorAll('[data-live-message-line]')].every(e=>{
+                  const s=getComputedStyle(e);
+                  return e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().height<=parseFloat(s.lineHeight)+1;
+                });
+              });
               const lines = await p.locator('[data-live-interruption-notice] [data-live-message-line]').evaluateAll(nodes => nodes.map(e => {const r=e.getBoundingClientRect(),s=getComputedStyle(e);return{text:e.textContent,width:r.width,height:r.height,lineHeight:parseFloat(s.lineHeight),fontSize:parseFloat(s.fontSize),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,nowrap:s.whiteSpace==='nowrap'}}));
               assert(lines.every(line=>line.nowrap&&line.height<=line.lineHeight+1&&line.scrollWidth<=line.clientWidth+1&&line.fontSize>=11), `complete single lines at ${width}x${height}: `+JSON.stringify(lines));
               assert(await p.locator('[data-live-interruption-notice]').evaluate(e=>e.scrollHeight<=e.clientHeight+1), `notice fits the visible Live height at ${width}x${height}`);
