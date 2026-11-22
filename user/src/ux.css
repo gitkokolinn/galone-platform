@@ -79,6 +79,7 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 [data-live-player-container]{padding-left:var(--live-rail-space,0px)}
 .live-player-cover{justify-content:safe center;padding-inline:clamp(16px,20%,72px)}
 .live-player-cover:is([data-player-cover],[data-live-interruption-notice]){padding-inline:12px;padding-inline:clamp(12px,4cqi,24px)}
+.live-player-cover[data-live-loading-state]{padding-inline:12px}
 .live-notice-copy{width:100%;max-width:36rem;text-align:center}
 .live-notice-icon{display:grid;place-items:center;font-size:28px;line-height:1}
 [data-live-message-line]{display:block;max-width:100%;white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:1.9}
