@@ -155,6 +155,8 @@ const base = 'http://127.0.0.1:5173';
     await p.waitForFunction(n => window.__loaded > n, beforeRetry);
     await emit({ event: 'onStateChange', info: 0 });
     await p.locator('[data-player-phase=ended]').waitFor();
+    assert.equal(await p.locator('[data-live-loading-state=checking] [role=status]').innerText(),'正在检查直播状态…','ended confirmation uses the same loading UI without the legacy ended paragraph or YouTube fallback');
+    assert.equal(await cover.locator('a,button').count(),0);
     await p.clock.runFor(3100);
     await p.locator('[data-live-auto-stopped=ended]').waitFor();
     assert.equal(await frame.count(), 0, 'a genuinely ended stream is never automatically restarted');

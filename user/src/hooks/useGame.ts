@@ -541,13 +541,9 @@ const useGameInternal = () => {
     betting_status: "open",
     recharge_kpay_phone_1: "",
     recharge_wave_phone_1: "",
-    video: "https://youtu.be/s33Iad7t86Y",
-    // Start from the last known status (cached) and default to "pause" so the curtain
-    // shows immediately on reload; the iframe only mounts once the server says "resume".
-    video_status: (() => {
-      try { return localStorage.getItem("video_status") === "resume" ? "resume" : "pause"; }
-      catch { return "pause"; }
-    })() as "pause" | "resume"
+    // No example video or cached pause: wait for the current server settings.
+    video: "",
+    video_status: "resume"
   });
   // ── Deposit/Withdraw/VIP update: server-driven state ──
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
