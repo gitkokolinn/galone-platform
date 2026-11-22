@@ -98,7 +98,7 @@ function App() {
       sendPlayer('command','addEventListener',[name]);
   }, [sendPlayer]);
   const startPlayer = useCallback(() => {
-    if (playerState.current === 1 || document.visibilityState !== 'visible' ||
+    if ([0,1].includes(playerState.current) || document.visibilityState !== 'visible' ||
         navigator.onLine === false || Date.now()-lastPlay.current<1000) return;
     lastPlay.current=Date.now();
     sendPlayer('command','mute');sendPlayer('command','playVideo');
@@ -440,9 +440,9 @@ function App() {
     void playSound("reminder");
   }, [reminder?.key, sound, connected, busy, playSound]);
   useEffect(() => {
-    if (drawing && (drawing.resultOne !== "none" || drawing.game_paused))
+    if (drawing && (drawing.resultOne !== "none" || drawing.game_paused || drawing.result_publish_at))
       audio.current?.pause();
-  }, [drawing?.id, drawing?.resultOne, drawing?.game_paused]);
+  }, [drawing?.id, drawing?.resultOne, drawing?.game_paused,drawing?.result_publish_at]);
   const announce = (text, error = false) => {
     const at = Date.now(),
       signature = String(error) + text;

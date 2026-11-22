@@ -70,6 +70,10 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',ended_at:new Date().toISOString()});
     await p.locator('[data-result-pending]').waitFor({state:'detached'});
     assert.equal(await p.evaluate(()=>window.__frame===document.querySelector('iframe')),true);
+    await frame.evaluate(()=>window.probe({state:0}));await p.waitForTimeout(100);
+    const plays=await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length);
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(100);
+    assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length),plays,'foreground recovery cannot restart an ended broadcast');
     assert.deepEqual(errors,[]);assert.deepEqual(writes,[],'all actions and balances remain untouched');
     console.log('PASS staff: missed onReady handshake, automatic muted start, live-edge catch-up, late-load safety, responsive publication countdown, no duplicate controls, same playing iframe');
   }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
