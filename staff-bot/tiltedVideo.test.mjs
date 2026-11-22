@@ -36,3 +36,10 @@ test('simulation-only verification, trusted file path and actual download limits
   await assert.rejects(()=>f.run(extra));assert.equal(uploads,0);
  }
 });
+
+test('pending tilted reports accept immediate video and accurately acknowledge its delayed public display',async()=>{
+ const f=fixture();f.drawing.cancel_reason=null;f.drawing.ended_at=null;f.drawing.result_pending_reason='an_sao';f.drawing.result_received_at=new Date(100000).toISOString();
+ await f.run({upload:async(id,bytes,user)=>{f.calls.push({id,size:bytes.length,user});return {ok:true,evidence:{status:'queued'}}}});
+ assert(f.calls.some(call=>call.id===12));assert(f.sent[0].text.includes('အလိုအလျောက် ပြပေးပါမယ်။'));assert(!f.sent[0].text.includes('ဗီဒီယိုပြနေပါတယ်။'));
+ const normal=fixture();normal.drawing.cancel_reason=null;normal.drawing.result_pending_reason=null;await normal.run();assert.equal(normal.calls.length,0);
+});

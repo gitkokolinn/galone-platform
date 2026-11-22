@@ -25,6 +25,29 @@ test('tilted simulator waits for clip, publishes seekable media once, and advanc
  const headers={'x-staff-key':process.env.STAFF_API_KEY,'x-staff-actor':'111','content-type':'video/mp4'};const owned=[];
  try{
   const old=await fetchDrawing(db);if(old?.resultOne==='none')await settleRound(app,old.id,{reason:'manual'});
+  // Staff can capture/upload during the public Live margin. Queueing must
+  // survive a delayed publication tick without consuming any clip runtime.
+  const priorDelay=process.env.LIVE_RESULT_DELAY_SECONDS;process.env.LIVE_RESULT_DELAY_SECONDS='10';
+  try{
+   const early=await createRound(app,{restart:true});owned.push(early);const reported=new Date();
+   await settleRound(app,early,{reason:'an_sao',now:reported});
+   assert.equal((await fetchDrawing(db)).tilted_video,null);
+   const privateRound=await fetchDrawing(db,{staff:true});assert.equal(privateRound.tilted_video.status,'waiting');assert.equal(privateRound.result_pending_reason,'an_sao');
+   assert.equal((await app.inject({url:'/staff/snapshot',headers})).json().drawing.tilted_video.status,'waiting');
+   messages.length=0;
+   const earlyUpload=await app.inject({method:'POST',url:`/staff/replay-video/${early}`,headers,payload:bytes});assert.equal(earlyUpload.statusCode,200,earlyUpload.body);
+   const queued=earlyUpload.json().evidence;assert.equal(queued.status,'queued');assert.equal(queued.published_at,null);assert.equal(queued.show_until_at,null);
+   assert.equal((await fetchDrawing(db)).tilted_video,null);const[[privateLink]]=await db.query('SELECT web_link FROM drawing WHERE id=?',[early]);assert.equal(privateLink.web_link,null);
+   assert.equal((await app.inject(queued.url)).statusCode,404,'unpublished media is private even when its URL is known');
+   assert(!messages.some(message=>message.type==='tilted_video_ready'));
+   const earlyDuplicate=await app.inject({method:'POST',url:`/staff/replay-video/${early}`,headers,payload:bytes});assert.equal(earlyDuplicate.json().duplicate,true);assert.equal(earlyDuplicate.json().evidence.status,'queued');
+   await lifecycleTick(app,{now:new Date(+reported+9999)});assert.equal((await fetchDrawing(db)).tilted_video,null);await assert.rejects(()=>createRound(app,{restart:true}));
+   const released=new Date(+reported+17000);await lifecycleTick(app,{now:released});
+   const published=(await fetchDrawing(db)).tilted_video;assert.equal(published.status,'showing');assert.equal(published.published_at,released.toISOString());assert.equal(new Date(published.show_until_at).getTime(),+released+5000);
+   assert.equal((await app.inject(queued.url)).statusCode,200);assert.equal((await fetchDrawing(db)).id,early);
+   await lifecycleTick(app,{now:new Date(+released+4999)});assert.equal((await fetchDrawing(db)).id,early);await assert.rejects(()=>createRound(app,{restart:true}));
+   await lifecycleTick(app,{now:new Date(+released+5000)});const afterEarly=await fetchDrawing(db);owned.push(afterEarly.id);assert.equal(afterEarly.id,early+1);await settleRound(app,afterEarly.id,{reason:'manual'});
+  }finally{if(priorDelay===undefined)delete process.env.LIVE_RESULT_DELAY_SECONDS;else process.env.LIVE_RESULT_DELAY_SECONDS=priorDelay;}
   const id=await createRound(app,{restart:true});owned.push(id);await settleRound(app,id,{reason:'an_sao'});
   assert.equal((await fetchDrawing(db)).tilted_video.status,'waiting');
   for(const restart of[true,false])await assert.rejects(()=>createRound(app,{restart}),e=>e.statusCode===409);

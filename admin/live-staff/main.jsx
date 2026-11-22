@@ -468,6 +468,7 @@ function App() {
       }
       announce(response?.pending ? response.reason==='an_sao'?t.tiltedSaved:t.resultSaved : t.success);
       await refresh();
+      if(path === "/round/cancel" && body.reason === "an_sao")setAux("evidence");
     } catch (error) {
       announce(error.message, true);
       await refresh();
@@ -826,7 +827,7 @@ function App() {
                       onClick={() => setAux("evidence")}
                     >
                       <Upload size={20} />
-                      {evidence.status === "waiting" ? t.upload : t.showing}
+                      {evidence.status === "waiting" ? t.upload : evidence.status === "queued" ? t.videoSaved : t.showing}
                     </button>
                   )}
                 </div>
@@ -850,7 +851,7 @@ function App() {
                     {pendingEvidence
                       ? evidence.status === "waiting"
                         ? t.waitingHelp
-                        : t.showingHelp
+                        : evidence.status === "queued" ? t.videoQueuedHelp : t.showingHelp
                       : state === "open"
                         ? t.closeHelp
                         : state === "closed"
@@ -1055,10 +1056,10 @@ function App() {
             <section className="panel evidence">
               <h2>
                 <Video size={21} />
-                {evidence.status === "waiting" ? t.waiting : t.showing}
+                {evidence.status === "waiting" ? t.waiting : evidence.status === "queued" ? t.videoSaved : t.showing}
               </h2>
               <p className="help">
-                {evidence.status === "waiting" ? t.waitingHelp : t.showingHelp}
+                {evidence.status === "waiting" ? t.waitingHelp : evidence.status === "queued" ? t.videoQueuedHelp : t.showingHelp}
               </p>
               {evidence.status === "waiting" ? (
                 <>
@@ -1114,6 +1115,8 @@ function App() {
                     </progress>
                   )}
                 </>
+              ) : evidence.status === "queued" ? (
+                <p className="evidence-timer" data-video-queued role="status">{publishSeconds} {t.seconds}</p>
               ) : (
                 <>
                   <video

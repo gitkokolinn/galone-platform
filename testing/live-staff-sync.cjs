@@ -21,7 +21,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
         fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
       });await new Promise(resolve=>server.listen(4262,'127.0.0.1',resolve));
     }
-    browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
+    browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
     const c=await browser.newContext({viewport:{width:1024,height:900},serviceWorkers:'block',ignoreHTTPSErrors:!local});
     const errors=[],writes=[];
     const drawing={id:910900,status:'closed',operation:'continue',resultOne:'none',resultTwo:'none',resultThree:'none',draw_started_at:new Date().toISOString(),closed_at:new Date().toISOString(),betting_state:{type:'betting_closed',can_bet:false},game_paused:false};
@@ -43,6 +43,17 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
         if(r.request().method()!=='GET')writes.push(u.pathname);
         if(u.pathname==='/api/live-staff/session')return r.fulfill({json:{staff:{id:1,name:'Fixture Staff',username:'fixture_staff'},csrf:'fixture-only'}});
         if(u.pathname==='/api/live-staff/state')return r.fulfill({json:state()});
+        if(u.pathname==='/api/live-staff/round/cancel'){
+          assert.equal(r.request().postDataJSON().reason,'an_sao');
+          Object.assign(drawing,{result_pending_reason:'an_sao',result_publish_at:new Date(Date.now()+10000).toISOString(),tilted_video:{status:'waiting',url:null}});
+          return r.fulfill({json:{pending:true,reason:'an_sao'}});
+        }
+        if(/^\/api\/live-staff\/replay(?:-recording)?\//.test(u.pathname)){
+          drawing.tilted_video={status:drawing.result_publish_at?'queued':'showing',url:'/api/drawing/replay-media/'+ 'a'.repeat(64)+'.mp4',duration_ms:2000,published_at:drawing.result_publish_at?null:new Date().toISOString(),show_until_at:drawing.result_publish_at?null:new Date(Date.now()+5000).toISOString()};
+          return r.fulfill({json:{ok:true,evidence:drawing.tilted_video}});
+        }
+        if(u.pathname.startsWith('/api/drawing/replay-media/'))return r.fulfill({contentType:'video/mp4',body:fs.readFileSync(path.resolve(__dirname,'../api/testing/fixtures/tilted-sample.mp4'))});
+
         return r.fulfill({json:{ok:true}});
       }
       return r.continue();
@@ -67,18 +78,38 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     }
     fs.mkdirSync(path.join(__dirname,'../testing-results'),{recursive:true});
     await p.screenshot({path:path.join(__dirname,'../testing-results/live-staff-result-pending.png')});
-    drawing.result_pending_reason='an_sao';
-    await p.getByText('အံစောင်းဖြစ်ကြောင်း လက်ခံသိမ်းဆည်းထားပါပြီ။',{exact:true}).first().waitFor();
-    assert((await p.locator('[data-result-pending]').innerText()).includes('အချိန်ပြည့်မှ လောင်းကြေးပြန်အမ်းပေးပါမယ်။'));
-    Object.assign(drawing,{result_pending_reason:null,result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',ended_at:new Date().toISOString()});
+    drawing.result_publish_at=null;await p.locator('[data-result-pending]').waitFor({state:'detached'});
+    await p.getByRole('button',{name:'အံစောင်းဖြစ်သည်',exact:true}).click();
+    await p.getByRole('button',{name:'အတည်ပြုမည်',exact:true}).click();
+    await p.locator('.aux-dialog[open] .camera-open').waitFor();
+    assert(Date.parse(drawing.result_publish_at)>Date.now(),'the recorder opens during the viewer margin');
+    await p.locator('.camera-open').click();await p.locator('.camera-start').click();await p.locator('.recording-status').waitFor();
+    assert(Date.parse(drawing.result_publish_at)>Date.now(),'staff starts recording before the ten-second deadline');
+    await p.evaluate(()=>window.__camera=document.querySelector('.camera-preview'));
+    Object.assign(drawing,{result_pending_reason:null,result_publish_at:null,cancel_reason:'an_sao',resultOne:'refund',resultTwo:'refund',resultThree:'refund',ended_at:new Date().toISOString()});
     await p.locator('[data-result-pending]').waitFor({state:'detached'});
+    assert(await p.locator('.recording-status').isVisible());
+    assert(await p.evaluate(()=>window.__camera===document.querySelector('.camera-preview')&&window.__camera.srcObject?.active),'publication must not interrupt a recording');
+    await p.locator('.camera-stop').click();await p.getByRole('button',{name:'ရိုက်ထားသော ဗီဒီယိုကို ပို့မည်',exact:true}).click();
+    await p.locator('.panel.evidence > video').waitFor();assert.equal(await p.locator('[data-operation-notice="error"]').count(),0);
+    // A short upload finishing during the Live margin is acknowledged as saved,
+    // with no premature video request; publication then reveals its preview.
+    Object.assign(drawing,{id:drawing.id+1,resultOne:'none',resultTwo:'none',resultThree:'none',cancel_reason:null,result_publish_at:new Date(Date.now()+10000).toISOString(),result_pending_reason:'an_sao',tilted_video:{status:'waiting',url:null}});
+    await p.locator('.camera-open').waitFor();await p.locator('.camera-fallback summary').click();
+    await p.locator('.camera-fallback input[type=file]').setInputFiles(path.resolve(__dirname,'../api/testing/fixtures/tilted-sample.mp4'));
+    await p.locator('.aux-footer button').click();await p.getByRole('button',{name:'အတည်ပြုမည်',exact:true}).click();
+    await p.locator('[data-video-queued]').waitFor();assert(Date.parse(drawing.result_publish_at)>Date.now());
+    assert.equal(await p.locator('.panel.evidence > video').count(),0);assert.equal(await p.locator('[data-operation-notice="error"]').count(),0);
+    Object.assign(drawing,{result_publish_at:null,result_pending_reason:null,cancel_reason:'an_sao',resultOne:'refund',resultTwo:'refund',resultThree:'refund',tilted_video:{...drawing.tilted_video,status:'showing',published_at:new Date().toISOString(),show_until_at:new Date(Date.now()+5000).toISOString()}});
+    await p.locator('[data-video-queued]').waitFor({state:'detached'});await p.locator('.panel.evidence > video').waitFor();
+    await p.locator('.aux-heading button').click();
     assert.equal(await p.evaluate(()=>window.__frame===document.querySelector('iframe')),true);
     await frame.evaluate(()=>window.probe({state:0}));await p.waitForTimeout(100);
     const plays=await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length);
     await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(100);
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length),plays,'foreground recovery cannot restart an ended broadcast');
     assert.deepEqual(errors,[]);
-    assert(writes.every(path=>path==='/api/live-staff/live-auto-pause'),'only the mocked ended-stream safety observation may be posted; no round or balance actions');
-    console.log('PASS staff: missed onReady handshake, automatic muted start, live-edge catch-up, late-load safety, responsive publication countdown, no duplicate controls, same playing iframe');
+    assert(writes.every(path=>path==='/api/live-staff/live-auto-pause'||path==='/api/live-staff/round/cancel'||/^\/api\/live-staff\/replay(?:-recording)?\//.test(path)),'all staff actions must stay inside the isolated round/video fixtures');
+    console.log('PASS staff: missed onReady handshake, automatic muted start, live-edge catch-up, late-load safety, responsive publication countdown, immediate camera start, uninterrupted recording at publication, queued upload and private preview, same playing iframe');
   }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1});

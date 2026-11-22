@@ -1,5 +1,5 @@
 import {ensureLiveAutoPauseSchema} from './liveAutoPause.js';
-import {ensureTiltedVideoSchema,assertTestingReplay} from './tiltedVideo.js';
+import {ensureTiltedVideoSchema,assertTestingReplay,REPLAY_START_BUFFER_MS} from './tiltedVideo.js';
 import {livePayload} from './announcements.js';
 import {fetchDrawing, revokeCommission} from '../plugins/helpers.js';
 import {setDrawWait, clearWaitState} from '../plugins/broadcast-helpers.js';
@@ -14,7 +14,7 @@ export const STAFF_ROUND_TEXTS={
  betting_closed:id=>`🔒 ပွဲစဉ် #${id} — လောင်းကြေးပိတ်ပါပြီ။\n🎲 အဆင်သင့်ဖြစ်ရင် “အလုံးစဆွဲမည်” ကို နှိပ်ပေးပါ။\n⏱️ 3 မိနစ်အတွင်း မစဆွဲရသေးရင် ပွဲပယ်ဖျက်ပြီး လောင်းကြေးများ ပြန်အမ်းပါမယ်။`,
  drawing_started:id=>`🎲 ပွဲစဉ် #${id} — အလုံးစဆွဲနေပါပြီ။\nအလုံးသုံးလုံး ပြည့်ရင် “ရလဒ်ထည့်မည်” ကို နှိပ်ပြီး ရလဒ်ရွေးပေးပါ။`,
  result_pending:(id,seconds)=>`📺 ပွဲစဉ် #${id} — ရလဒ်ကို လက်ခံသိမ်းဆည်းထားပါပြီ။\nကစားသူများ အလုံးဆွဲတာ ကြည့်နိုင်ရန် Live ကို ${seconds} စက္ကန့် ဆက်ပြပေးပြီးမှ ရလဒ်ကြေညာပါမယ်။ ရလဒ်ထပ်ပို့ရန် မလိုပါ။`,
- tilted_pending:(id,seconds)=>`📺 ပွဲစဉ် #${id} — အံစောင်းဖြစ်ကြောင်း လက်ခံသိမ်းဆည်းထားပါပြီ။\nကစားသူများ အံစောင်းဖြစ်တာ ကြည့်နိုင်ရန် Live ကို ${seconds} စက္ကန့် ဆက်ပြပေးပြီးမှ ပယ်ဖျက်ကြောင်း ကြေညာကာ လောင်းကြေးပြန်အမ်းပါမယ်။ ထပ်ပို့ရန် မလိုပါ။`,
+ tilted_pending:(id,seconds)=>`📺 ပွဲစဉ် #${id} — အံစောင်းဖြစ်ကြောင်း လက်ခံသိမ်းဆည်းထားပါပြီ။\nကစားသူများ အံစောင်းဖြစ်တာ ကြည့်နိုင်ရန် Live ကို ${seconds} စက္ကန့် ဆက်ပြပေးပြီးမှ ပယ်ဖျက်ကြောင်း ကြေညာကာ လောင်းကြေးပြန်အမ်းပါမယ်။ အခုကတည်းက အံစောင်းဗီဒီယို ရိုက်ပို့နိုင်ပါပြီ။\n🎬 အံစောင်းဗီဒီယို ပွဲစဉ် #${id}\nဒီစာကို Reply လုပ်ပြီး ဗီဒီယိုပို့ပေးပါ။`,
  result:(id,results)=>`✅ ပွဲစဉ် #${id} — ရလဒ်ထွက်ပါပြီ။\n${results.map(a=>`${animalEmoji[a]||''} ${a}`).join('  |  ')}\n⏱️ ကစားသူများဘက်မှာ ရလဒ်ကို 10 စက္ကန့် ပြပေးနေပါတယ်။`,
  an_sao:id=>`⚠️ ပွဲစဉ် #${id} — အံစောင်းကြောင့် ပယ်ဖျက်ပါပြီ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n🎬 အံစောင်းဗီဒီယို ပွဲစဉ် #${id}\nဒီစာကို Reply လုပ်ပြီး အံစောင်းဖြစ်ချိန် ဗီဒီယိုကို ပို့ပေးပါ။ MP4 / 20 MB / 5 မိနစ်အတွင်း ဖြစ်ရပါမယ်။\n⏳ ဗီဒီယိုမတင်ရသေးမချင်း နောက်ပွဲ မစပါ။ User ဘက်မှာ ဗီဒီယိုပြပြီးမှ နောက်ပွဲစပါမယ်။`,
  timeout:id=>`⏸️ ပွဲစဉ် #${id} — အလိုအလျောက်ပယ်ဖျက်ပါပြီ။\n⏱️ လောင်းကြေးပိတ်ပြီး 3 မိနစ်အတွင်း အလုံးမစဆွဲရသေးလို့ပါ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n📺 Live နဲ့ လောင်းကြေးကို ခဏရပ်ထားပါတယ်။\n▶️ ပြန်ကစားဖို့ “ပြန်လည်စတင်” ကို နှိပ်ပေးပါ။`,
@@ -119,7 +119,10 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
     const publishAt=new Date(now.getTime()+seconds*1000);
     // A tilted report can arrive while betting is open. Close immediately,
     // keeping the outcome/refund private until viewers have seen the Live.
-    if(reason==='an_sao')await conn.query("UPDATE drawing SET status='closed',closed_at=COALESCE(closed_at,?) WHERE id=?",[now,id]);
+    if(reason==='an_sao'){
+     await conn.query("UPDATE drawing SET status='closed',closed_at=COALESCE(closed_at,?) WHERE id=?",[now,id]);
+     await conn.query("INSERT INTO tilted_video_evidence(drawing_id,status) VALUES(?,'waiting')",[id]);
+    }
     // The typed envelope also makes an older deployment fail closed rather
     // than accidentally interpret a queued tilted refund as a normal loss.
     const payload=reason?{kind:'tilted_refund',results:['refund','refund','refund']}:results;
@@ -143,7 +146,14 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
   }
   await conn.query("UPDATE drawing SET status='closed',resultOne=?,resultTwo=?,resultThree=?,cancel_reason=?,refund_type=?,operation=?,ended_at=? WHERE id=?",[...values,reason,reason==='manual'?'cancelled':reason,reason==='timeout'?'long_refund':'continue',now,id]);
   if(releaseQueued)await conn.query('DELETE FROM pending_round_results WHERE drawing_id=?',[id]);
-  if(reason==='an_sao'){assertTestingReplay();await conn.query("INSERT INTO tilted_video_evidence(drawing_id,status) VALUES(?,'waiting')",[id]);}
+  if(reason==='an_sao'){
+   assertTestingReplay();
+   await conn.query("INSERT IGNORE INTO tilted_video_evidence(drawing_id,status) VALUES(?,'waiting')",[id]);
+   // Early uploads stay private. Start their full playback window only when
+   // the ten-second Live margin actually publishes, including after a restart.
+   await conn.query("UPDATE tilted_video_evidence SET status='showing',published_at=?,show_until_at=TIMESTAMPADD(MICROSECOND,(duration_ms+?)*1000,?) WHERE drawing_id=? AND status='queued'",[now,REPLAY_START_BUFFER_MS,now,id]);
+   await conn.query("UPDATE drawing d JOIN tilted_video_evidence e ON e.drawing_id=d.id SET d.web_link=CONCAT('/api/drawing/replay-media/',e.file_name) WHERE d.id=? AND e.file_name IS NOT NULL",[id]);
+  }
   if(!reason)await event(conn,'result',id,values);
   if(reason){await event(conn,reason,id);if(reason==='timeout'){
    const[[settings]]=await conn.query('SELECT video_status FROM settings WHERE id=1 FOR UPDATE');
