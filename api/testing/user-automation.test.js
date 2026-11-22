@@ -58,6 +58,8 @@ test('offline agent rewards, award pushes and per-device delivery survive retrie
   const approved=await approveDeposit(app,{id:g.insertId,actor:'local automation test'});assert(approved.bonus.granted);
   const depositRows=(await deliveries(owner)).filter(row=>row.event_key==='deposit:'+g.insertId);assert.equal(depositRows.length,3);const data=typeof depositRows[0].payload==='string'?JSON.parse(depositRows[0].payload):depositRows[0].payload;assert(data.body.includes(String(approved.bonus.amount)));assert(data.body.includes('10,000'));
   await approveDeposit(app,{id:g.insertId,actor:'local repeat'});assert.equal((await deliveries(owner)).filter(row=>row.event_key==='deposit:'+g.insertId).length,3);
+  await enqueueUserPush(db,owner.user_id,'ttl-bound:'+stamp,{title:'test',body:'bounded',data:{type:'ttl_test'}},{expiresAt:new Date(Date.now()+5000)});let ttlChecked=0;
+  await deliverPendingPush(app,{send:async(subscription,payload,options)=>{assert(options.TTL<=86400);if(JSON.parse(payload).data?.type==='ttl_test'){assert(options.TTL<=5);ttlChecked++}}});assert.equal(ttlChecked,3,'push provider expiry follows the event deadline on every device');
  }finally{
   if(ids.length){await db.query('DELETE FROM push_delivery WHERE user_id IN (?)',[ids]);await db.query('DELETE FROM push_subscriptions WHERE user_id IN (?)',[ids]);}
   await db.query("DELETE FROM reward_push_events WHERE event_key='daily-opening:2026-11-24'");
