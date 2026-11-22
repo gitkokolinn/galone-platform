@@ -1,4 +1,5 @@
 const {chromium}=require('playwright');
+const assertBetDockPinned=require('./assert-bet-dock.cjs');
 const fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'..'),out=process.env.GUEST_OUT||'/tmp/galone-guest-browser',base=process.env.GUEST_BASE||'http://127.0.0.1:4201';
 const labels={my:require(root+'/user/src/locales/my.json'),ch:require(root+'/user/src/locales/ch.json')};
@@ -87,7 +88,9 @@ fs.mkdirSync(out,{recursive:true});
    const h=await setup(member,language),p=h.p,home=base+(member?'/':'/preview');await p.goto(home,{waitUntil:'domcontentloaded'});await p.locator('[data-result-tone="refund"]').first().waitFor();
    const read=()=>p.evaluate(()=>JSON.parse(sessionStorage.getItem('galone:round-notice-deadlines:v1')||'[]').find(r=>r[0]===991000)?.[1]);let deadline;for(let i=0;i<20&&!(deadline=await read());i++)await p.waitForTimeout(20);assert(Number.isFinite(deadline));
    await p.goto(base+(member?'/profile':'/preview/how-to-play-preview'),{waitUntil:'domcontentloaded'});await p.goto(home,{waitUntil:'domcontentloaded'});assert((await read())<=deadline,'a remount may shorten but never extend the original deadline');await p.waitForTimeout(Math.max(0,deadline-Date.now()+100));await p.locator('[data-game-paused]').waitFor();assert.equal(await p.locator('[data-result-tone="refund"]').count(),0);
-   await p.reload({waitUntil:'domcontentloaded'});await p.locator('[data-game-paused]').waitFor();assert.equal(await p.locator('[data-result-tone="refund"]').count(),0);assert((await read())<=deadline,'a remount may shorten but never extend the original deadline');assert.equal(h.errors.length,0);await h.close();console.log('PASS '+language+' '+(member?'member':'guest')+': cancellation deadline survives leaving, return and reload');
+   for(const[width,height]of[[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){await p.setViewportSize({width,height});await p.waitForTimeout(100);await assertBetDockPinned(p,language+' '+(member?'member':'guest')+' after auto cancellation '+width+'x'+height);assert.equal(await p.locator('[data-place-bet]').getAttribute('data-bet-state'),'paused');assert.equal(await p.locator('[data-place-bet]').isDisabled(),true)}
+   await p.setViewportSize({width:390,height:844});await p.screenshot({path:path.join(out,'auto-cancel-dock-'+language+'-'+(member?'member':'guest')+'.png')});
+   await p.reload({waitUntil:'domcontentloaded'});await p.locator('[data-game-paused]').waitFor();await assertBetDockPinned(p,'reload after expired auto cancellation');assert.equal(await p.locator('[data-result-tone="refund"]').count(),0);assert((await read())<=deadline,'a remount may shorten but never extend the original deadline');assert.equal(h.errors.length,0);await h.close();console.log('PASS '+language+' '+(member?'member':'guest')+': cancellation deadline survives navigation/reload; paused action stays pinned without scrolling at eight sizes');
   }
   for(const language of ['my','ch']){
    Object.assign(drawing,{id:991100,status:'closed',operation:'continue',resultOne:'refund',resultTwo:'refund',resultThree:'refund',cancel_reason:'an_sao',game_paused:false,tilted_video:{status:'waiting',url:null,duration_ms:null,published_at:null,show_until_at:null},ended_at:now(),betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']}});
