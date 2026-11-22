@@ -1,3 +1,4 @@
+import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
 import {ensurePaymentSubmissions} from './services/paymentSubmissions.js';
 import {runtimeHealth} from '../../preview/health-state.mjs';
@@ -184,6 +185,7 @@ await fastify.register(liveStaffRoutes, {prefix: '/api/live-staff'})
 await fastify.register(financeStaffRoutes, {prefix: '/api/finance-staff'})
 initSupportEvents(fastify)
 await fastify.register(supportRoutes, {prefix:'/api/support'})
+await fastify.register(guestSupportRoutes, {prefix:'/api/support/guest'})
 await fastify.register(supportStaffRoutes, {prefix:'/api/support-staff'})
 
 // Legacy bot broadcast routes are deliberately not registered for local testing.

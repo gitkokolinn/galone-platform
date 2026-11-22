@@ -1294,5 +1294,7 @@
   "support_upload_wait": "文件已上传，正在确认接收…",
   "support_upload_cancel": "停止发送",
   "support_upload_cancelled": "已停止发送。请先查看消息记录，再重新发送。",
-  "username_hint": "支持缅文、中文等，1–12 个可见字符"
+  "username_hint": "支持缅文、中文等，1–12 个可见字符",
+  "support_guest_label": "访客",
+  "support_guest_help": "无需注册，可在这里留言咨询客服。"
 }

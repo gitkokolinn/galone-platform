@@ -1957,7 +1957,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       setShowCancelled(false);
       return;
     }
-    const remaining = noticeDeadline(currentDrawing.id) - Date.now();
+    const remaining = noticeDeadline(currentDrawing.id,currentDrawing.ended_at,currentDrawing.server_time) - Date.now();
     setShowCancelled(remaining > 0);
     if (remaining > 0) {
       cancelledTimerRef.current = setTimeout(() => setShowCancelled(false), remaining);
@@ -1965,7 +1965,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     return () => {
       if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
     };
-  }, [drawingStatus, showResults, currentDrawing?.id, noticeDeadline]);
+  }, [drawingStatus, showResults, currentDrawing?.id, currentDrawing?.ended_at, currentDrawing?.server_time, noticeDeadline]);
 
   useEffect(() => () => {
     if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
@@ -1982,7 +1982,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     if (!valid || !isNew) return;
 
     processedDrawingIdRef.current = currentDrawing!.id;
-    const deadline = noticeDeadline(currentDrawing!.id);
+    const deadline = noticeDeadline(currentDrawing!.id,currentDrawing!.ended_at,currentDrawing!.server_time);
     const remaining = deadline - Date.now();
     if (remaining <= 0) return;
 
@@ -2085,7 +2085,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
 
   const cancelledRound = drawingStatus === "cancelled_refund";
-  const waitingAfterCancellation = cancelledRound && !!currentDrawing?.id && noticeDeadline.hasExpired(currentDrawing.id);
+  const waitingAfterCancellation = cancelledRound && !!currentDrawing?.id && noticeDeadline.hasExpired(currentDrawing.id,currentDrawing.ended_at,currentDrawing.server_time);
   const explicitlyPaused = currentDrawing?.game_paused || drawingStatus === "game_paused";
   if ((waitingAfterCancellation || (explicitlyPaused && !cancelledRound)) && !showResults && !showCancelled) return <PausedScreen />;
   if (showClosed) return <EndedScreen t={t} />;
