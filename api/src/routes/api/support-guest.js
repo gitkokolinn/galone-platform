@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
 import {runtimeInfo} from '../../services/runtime.js';
 import {supportOrigin} from '../../services/supportAuth.js';
-import {ensureSupportSchema,conversationForGuest,chatHistory,sendChat,readChat,chatRateLimiter,onlineSupport,chatFail} from '../../services/supportChat.js';
+import {ensureSupportSchema,initSupportEvents,conversationForGuest,chatHistory,sendChat,readChat,chatRateLimiter,onlineSupport,chatFail} from '../../services/supportChat.js';
 import {CHAT_FILE_LIMIT,receiveChatFile,discardUnreferencedFile,downloadChatFile} from '../../services/supportFiles.js';
 const COOKIE='galone_support_guest',YEAR=365*24*60*60;
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 export default async function guestSupportRoutes(app){
- await ensureSupportSchema(app.mysql);
+ await ensureSupportSchema(app.mysql);initSupportEvents(app);
  const limit=chatRateLimiter(app),options={path:'/api/support/guest',httpOnly:true,sameSite:'strict',secure:runtimeInfo().real_money,maxAge:YEAR};
  const owner=guest=>'guest:'+guest.id;
  async function identity(req){const token=req.cookies?.[COOKIE];if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return null;const[[guest]]=await app.mysql.query('SELECT id,language FROM support_guests WHERE session_hash=? AND expires_at>UTC_TIMESTAMP(3)',[hash(token)]);return guest?{id:Number(guest.id),language:guest.language}:null}
