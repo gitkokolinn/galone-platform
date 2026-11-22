@@ -1,4 +1,4 @@
-import {FaHourglassHalf,FaBan,FaCheckCircle} from 'react-icons/fa';
+import {FaHourglassHalf,FaBan,FaCheckCircle,FaDiceThree,FaDiceFive} from 'react-icons/fa';
 import { useElapsedSeconds, formatElapsed } from "../hooks/useDrawWait";
 import type { DrawWaitState } from "../hooks/useDrawWait";
 
@@ -36,13 +36,14 @@ export const DrawWaitFlag = ({ state, t }: { state: DrawWaitState; t: Translate 
   );
 };
 
-// Shown when a round was cancelled and every bet is already refunded. Deliberately short:
-// no refund video, no extra explanation text.
+export const TiltedDiceMark = () => <span className="tilted-dice-mark" aria-hidden="true"><FaDiceThree/><FaDiceFive/></span>;
+
+// Shown after settlement: the green confirmation refers to completed refunds.
 export const RefundNotice = ({ t, variant = "full", reason }: { t: Translate; variant?: "full" | "compact"; reason?: string | null }) => {
   const compact = variant === "compact";
   return (
-    <div data-refund-notice data-refund-variant={compact?"compact":"full"} className="refund-notice">
-      <span aria-hidden="true" className="refund-mark"><FaBan/></span>
+    <div data-refund-notice data-refund-reason-type={reason||"manual"} data-refund-variant={compact?"compact":"full"} className="refund-notice">
+      <span aria-hidden="true" className="refund-mark">{reason==="an_sao"?<TiltedDiceMark/>:<FaBan/>}</span>
       <p data-refund-title className="refund-title">
         {t(reason === "an_sao" ? "an_sao_cancel_title" : reason === "timeout" ? "auto_cancel_title" : "manual_cancel_title")}
       </p>

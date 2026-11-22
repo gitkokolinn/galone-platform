@@ -13,7 +13,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
   const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'], ...(!local && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}) });
   try {
     for (const language of ['my', 'ch'].filter(x => !process.env.LIVE_TRANSITIONS_LANGUAGE || x === process.env.LIVE_TRANSITIONS_LANGUAGE)) {
-      for (const member of [true, false].filter(x => !process.env.LIVE_TRANSITIONS_MODE || (x ? 'member' : 'guest') === process.env.LIVE_TRANSITIONS_MODE)) {
+      for (const member of [true, false].filter(x => (!process.env.LIVE_TRANSITIONS_MODE || (x ? 'member' : 'guest') === process.env.LIVE_TRANSITIONS_MODE) && (process.env.LIVE_TRANSITIONS_SCENARIO!=='outcome'||x))) {
         const c = await browser.newContext({ ignoreHTTPSErrors: !local, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
         try {
           const sockets = [], errors = [], writes = [];
@@ -23,6 +23,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           let drawingId = process.env.LIVE_TRANSITIONS_SCENARIO==='status'?174:91000000;
           const fresh = () => ({ id: ++drawingId, status: 'active', operation: 'continue', resultOne: 'none', resultTwo: 'none', resultThree: 'none', game_paused: false, created_at: new Date().toISOString(), betting_deadline_at: new Date(Date.now() + 300000).toISOString(), betting_state: { type: 'betting_open', can_bet: true, results: [] } });
           let drawing = fresh();
+          let personalFixture = null;
           const user = { user_id: '1', username: 'notice_fixture', phone: '09123456789', balance: 10000, commission_balance: 0, verified_recharge_amount: 5000, is_frozen: false, vip_level: 1, lifetime_deposit: 5000, language };
           const settings = { video: 'https://www.youtube.com/embed/UXPLAYER01A', video_status: 'resume', betting_status: 'open' };
           let liveDisplay = { mode: 'youtube', live_ended: false };
@@ -42,7 +43,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             if (p === '/api/draw-wait') return { drawing_id: drawing.id, elapsed_sec: 0 };
             if (p.startsWith('/api/withdraw/eligibility/')) return { canWithdraw: true, minRechargeHistoryMet: true, hasUnsettledBet: false, paymentOpen: true, turnover: { required: 5000, done: 5000, remaining: 0, met: true } };
             if (p.startsWith('/api/vip/')) return { level: 1, lifetime_deposit: 5000, benefits: { daily_first_deposit_bonus_pct: 3, loss_cashback_pct: 2 }, next_level: null, levels: [{ level: 1, min_deposit: 0, daily_first_deposit_bonus_pct: 3, loss_cashback_pct: 2 }] };
-            if (p.startsWith('/api/drawing/results-with-status/')) return { drawing_id: drawing.id, user_id: '1', total_won: 0, has_won: false, bets: { one_number: [], two_number: [] } };
+            if (p.startsWith('/api/drawing/results-with-status/')) return personalFixture || { drawing_id: drawing.id, user_id: '1', total_won: 0, has_won: false, bets: { one_number: [], two_number: [] } };
             return empty;
           };
           await c.addInitScript(({ origin, language, member }) => { if (location.origin !== origin) return; localStorage.setItem('language', language); localStorage.setItem('video_status',language==='my'?'resume':'pause'); if (member) localStorage.setItem('token', 'fixture-only-no-real-account'); }, { origin, language, member });
@@ -75,6 +76,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               window.staleForTest=state=>emit({event:'infoDelivery',info:{playerState:state??0,videoData:{video_id:'OLDVIDEO00A',isLive:false}}});
             </script></body>` });
             if (u.origin !== origin) return r.abort();
+            if (/^\/api\/drawing\/replay-media\/[a-f0-9]{64}\.mp4$/.test(u.pathname)) return r.fulfill({contentType:'video/mp4',body:fs.readFileSync(require('node:path').join(__dirname,'../api/testing/fixtures/tilted-sample.mp4'))});
             if (u.pathname.startsWith('/api/')) {
               if (['/api/settings','/api/live-display'].includes(u.pathname)) await settingsGate;
               if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method())) writes.push(u.pathname);
@@ -252,7 +254,66 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             console.log(`PASS ${language} ${member?'member':'guest'}: larger single-line status/time across eight sizes, long round IDs/100-minute wait, manual/tilted/timeout refund cards and separate timeout reason; all APIs/WS mocked`);
           }
 
-          if (!['nonlive','status'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
+          if (process.env.LIVE_TRANSITIONS_SCENARIO==='outcome') {
+            await p.clock.pauseAt(new Date());
+            Object.assign(drawing,{status:'closed',resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});update();
+            const bets=()=>({one_number:[{bet_id:901,animal:'ကျား',amount:500,won:true,win_amount:1000},{bet_id:902,animal:'ကြက်',amount:700,won:false,win_amount:0}],two_number:[{bet_id:903,animal1:'ဆင်',animal2:'ငါး',amount:600,won:true,win_amount:1800},{bet_id:904,animal1:'ကြက်',animal2:'ပုဇွန်',amount:400,won:false,win_amount:0}]});
+            for(const [outcome,payout,expected] of [['won',2800,'+600'],['lost',1000,'-1,200'],['even',2800,'0'],['not-played',0,null]]) {
+              personalFixture={drawing_id:drawing.id,user_id:'1',username:'fixture',balance:10000,has_won:payout>0,total_won:payout,bets:outcome==='not-played'?{one_number:[],two_number:[]}:bets()};
+              if(outcome==='lost'){personalFixture.bets.two_number[0].won=false;personalFixture.bets.two_number[0].win_amount=0;}
+              if(outcome==='even')personalFixture.bets.one_number[1].amount=1300;
+              send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});
+              await p.locator(`[data-personal-outcome="${outcome}"]`).waitFor();
+              if(expected!==null){assert((await p.locator('[data-round-net]').innerText()).startsWith(expected));assert((await p.locator('[data-round-stake]').innerText()).includes(outcome==='even'?'2,800':'2,200'));assert((await p.locator('[data-round-payout]').innerText()).includes(payout.toLocaleString('en-US')));}
+              else assert.equal(await p.locator('[data-round-net]').count(),0,'spectators have no loss amount');
+              for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
+                await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);
+                const geometry=await p.locator('[data-round-results]').evaluate(e=>{const b=e.getBoundingClientRect(),f=e.querySelector('footer').getBoundingClientRect();return {width:b.width,height:f.y-b.y,panelHeight:b.height,footerBottom:f.bottom-b.y,items:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x-b.x,y:r.y-b.y,width:r.width,height:r.height,text:n.textContent}})}});
+                assert(geometry.footerBottom<=geometry.panelHeight+1,JSON.stringify({reason:'countdown remains inside result panel',width,height,geometry}));
+                for(const item of geometry.items)assert(item.x>=-1&&item.y>=-1&&item.x+item.width<=geometry.width+1&&item.y+item.height<=geometry.height+1,JSON.stringify({outcome,width,height,geometry,item}));
+                assert(!/[၀-၉]/.test(await p.locator('[data-round-results]').innerText()),'result numbers stay English');
+                if(width===390&&height===844)await p.locator('[data-round-results]').screenshot({path:`testing-results/result-${outcome}-${language}.png`});
+              }
+            }
+            console.log(`PASS ${language} member: won, partial loss, break-even and spectator outcomes, exact stake/payout/net, all three animals and winning rows visible at eight sizes; APIs/WS mocked`);
+          }
+
+          if (process.env.LIVE_TRANSITIONS_SCENARIO==='replay') {
+            Object.assign(drawing,{status:'closed',cancel_reason:'an_sao',game_paused:true,resultOne:'refund',resultTwo:'refund',resultThree:'refund',betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']},tilted_video:{status:'waiting',url:null,duration_ms:null,published_at:null,show_until_at:null}});
+            update();
+            const replay=p.locator('[data-tilted-replay]');await replay.waitFor();
+            assert.equal(await replay.locator('[data-refund-title]').innerText(),translations[language].an_sao_cancel_title);
+            assert.equal(await replay.locator('[data-refund-body]').innerText(),translations[language].cancel_refund_body);
+            assert.equal(await replay.locator('.tilted-dice-mark svg').count(),2);
+            assert.equal(await p.locator('[data-live-player]').count(),0);
+            assert.equal(await p.locator('[data-bet-dock]:visible').count(),0,'disabled betting dock cannot cover the replay');
+            await p.emulateMedia({reducedMotion:'no-preference'});
+            assert.equal(await replay.locator('[data-replay-waiting-dots]').evaluate(e=>e.getAnimations({subtree:true}).filter(a=>a.playState==='running').length),3);
+            await p.emulateMedia({reducedMotion:'reduce'});
+            assert.deepEqual(await replay.evaluate(e=>e.getAnimations({subtree:true}).filter(a=>a.playState==='running').map(a=>a.animationName)),[]);
+            for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
+              await p.setViewportSize({width,height});await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);
+              const layout=await replay.evaluate(e=>{const b=e.getBoundingClientRect(),box=e.querySelector('[data-replay-waiting]');return {width:b.width,height:b.height,scroll:box.scrollHeight,client:box.clientHeight,items:[...e.querySelectorAll('[data-refund-title],[data-refund-body],.tilted-replay-progress,.tilted-replay-note')].map(n=>{const r=n.getBoundingClientRect();return {text:n.textContent,x:r.x-b.x,y:r.y-b.y,width:r.width,height:r.height,scroll:n.scrollWidth,client:n.clientWidth}})}});
+              assert(layout.scroll<=layout.client+1,JSON.stringify({reason:'complete waiting card without scrolling',width,height,layout}));
+              for(const item of layout.items)assert(item.x>=-1&&item.y>=-1&&item.x+item.width<=layout.width+1&&item.y+item.height<=layout.height+1&&item.scroll<=item.client+1,JSON.stringify({width,height,item,layout}));
+              if(width===390&&height===844)await replay.screenshot({path:`testing-results/tilted-waiting-${language}-${member?'member':'guest'}.png`});
+            }
+            await advance(11000);assert.equal(await replay.getAttribute('data-replay-phase'),'waiting','replay waiting persists beyond the cancellation notice');
+            const mediaUrl='/api/drawing/replay-media/'+'a'.repeat(64)+'.mp4';
+            drawing.tilted_video={status:'showing',url:mediaUrl,duration_ms:120000,published_at:new Date().toISOString(),show_until_at:new Date(Date.now()+120000).toISOString()};update();
+            const video=replay.locator('[data-tilted-video]');await video.waitFor();
+            await video.evaluate(v=>{if(v.readyState>=1)return;return new Promise((resolve,reject)=>{v.addEventListener('loadedmetadata',resolve,{once:true});v.addEventListener('error',()=>reject(Error('fixture clip failed')),{once:true})})});
+            assert(await video.evaluate(v=>v.controls&&v.muted&&v.playsInline));
+            assert((await video.getAttribute('src')).endsWith(mediaUrl));
+            for(const size of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:390,height:420},{width:1440,height:900}]){await p.setViewportSize(size);await p.waitForTimeout(80);assert(await video.evaluate(v=>{const b=v.getBoundingClientRect(),p=v.closest('[data-tilted-replay]').getBoundingClientRect();return b.height>=40&&b.y>=p.y&&b.bottom<=p.bottom&&b.width<=p.width}),'video fits the available replay pane');}
+            await p.setViewportSize({width:390,height:844});await replay.screenshot({path:`testing-results/tilted-video-${language}-${member?'member':'guest'}.png`});
+            await video.evaluate(v=>v.dispatchEvent(new Event('error')));
+            const retry=replay.getByRole('button',{name:translations[language].retry,exact:true});await retry.waitFor();assert((await retry.boundingBox()).height>=44);await retry.click();await video.waitFor();
+            await next();assert.equal(await replay.count(),0,'staff starting a new round removes the replay');
+            console.log(`PASS ${language} ${member?'member':'guest'}: tilted refund confirmation, readable waiting card at eight sizes, motion preferences, actual clip playback controls, media retry and next-round transition; APIs/WS mocked`);
+          }
+
+          if (!['nonlive','status','replay','outcome'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
             cancel();
             await p.locator('[data-result-tone=refund]').waitFor();
             assert.equal((await p.locator('.round-result-footer > span').innerText()).replace(/\d+/g,'{seconds}'),translations[language].round_refund_countdown,'refund countdown closes the notice rather than promising Live resumes');
@@ -329,7 +390,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
 
           }
 
-          if (!['cancel','status'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
+          if (!['cancel','status','replay','outcome'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
             await next();
             const child = await (await p.locator('[data-live-player]').elementHandle()).contentFrame();
             await child.evaluate(() => window.notLiveForTest());
