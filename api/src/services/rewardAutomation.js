@@ -43,6 +43,7 @@ export async function queueRewardPushes(app){
    const[claim]=await conn.query('INSERT IGNORE INTO reward_push_events(event_key) VALUES(?)',[key]);
    if(claim.affectedRows)await enqueueUserPush(conn,row.user_id,key,rewardPayload(row,row.kind));
    await conn.commit();
+   if(claim.affectedRows&&row.kind==='bonus')app.broadcastToUser?.(row.user_id,{type:'bonus_received',data:{bonus_id:row.id}});
   }catch(error){await conn.rollback();throw error}finally{conn.release()}
  }
  return rows.length+cashbacks.length;

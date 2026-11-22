@@ -13,8 +13,11 @@ const bets={drawing_id:drawing.id,bets:{one:[],two:[]},total_bets:0};
 const empty={history:[],rounds:[],notifications:[],bonuses:[],pending_withdrawals:[],pending_recharges:[],pending_commission_withdrawals:[],unread_count:0,unclaimed_count:0,count:0,one_bets:[],two_bets:[],videos:[]};
 const report={baseline:'bc906097bdf0acf398dff485e7f5f36d91cea1bd',mode:'read-only; every API/WS intercepted; no production actions',routes:[],reproductions:[],unhandledApi:new Set()};
 
-const assert=require('node:assert/strict');fs.mkdirSync(out,{recursive:true});
-(async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const assert=require('node:assert/strict');
+const local=['127.0.0.1','localhost'].includes(new URL(base).hostname);
+assert(local||(process.env.RECOVERY_HOSTED==='1'&&base==='https://galonegalone.com'),'Hosted recovery checks require explicit opt-in and mock all APIs');
+fs.mkdirSync(out,{recursive:true});
+(async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
  async function setup(member=true,language='my',fault={}){
   const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',ignoreHTTPSErrors:true,reducedMotion:'reduce',isMobile:true,hasTouch:true});
   const errors=[],requests=[],release=[];let codeRequests=0;
