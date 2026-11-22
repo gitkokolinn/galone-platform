@@ -1235,6 +1235,7 @@
   "round_even": "ဒီပွဲ အရှုံးအမြတ်မရှိပါ",
   "round_net_result": "ဒီပွဲ အရှုံးအမြတ်",
   "round_next_countdown": "ဆက်ကြည့်မည် · {seconds} စက္ကန့်",
+  "round_refund_countdown": "အသိပေးစာ ပိတ်ရန် · {seconds} စက္ကန့်",
   "round_winning_count": "အနိုင်ရလောင်းကြေး {count} ခု",
   "wallet_deposit_form": "ငွေလွှဲအချက်အလက်",
   "wallet_payout_form": "လက်ခံမည့်အကောင့်",

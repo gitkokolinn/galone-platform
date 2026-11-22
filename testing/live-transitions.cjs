@@ -157,7 +157,13 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           };
           const shown = '[data-result-tone=refund], [data-live-presentation=refund]';
           const hidden = async label => assert.equal(await p.locator(shown).count(), 0, label);
-          const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); };
+          const pausedAfterCancellation = async label => {
+            await hidden(label);
+            await p.locator('[data-game-paused]').waitFor();
+            assert.equal(await p.getByRole('heading',{name:translations[language].pause_title,exact:true}).count(),1,label);
+            assert.equal(await p.locator('[data-live-player], [data-player-cover]').count(),0,'the stopped game does not reveal/reconnect Live while staff have not started another round');
+          };
+          const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); assert.equal(await p.locator('[data-game-paused]').count(),0,'staff starting a new round clears the waiting screen'); };
 
           const checkNoticeLayout = async scenario => {
             const indicator=p.locator('[data-live-interruption-notice] [data-live-waiting-indicator]');
@@ -196,12 +202,15 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           if (process.env.LIVE_TRANSITIONS_SCENARIO !== 'nonlive') {
             cancel();
             await p.locator('[data-result-tone=refund]').waitFor();
+            assert.equal((await p.locator('.round-result-footer > span').innerText()).replace(/\d+/g,'{seconds}'),translations[language].round_refund_countdown,'refund countdown closes the notice rather than promising Live resumes');
             await advance(9000);
             assert.equal(await p.locator('[data-result-tone=refund]').count(), 1, 'notice remains during its ten-second window');
             await advance(1100);
-            await hidden('refund must disappear after ten seconds without another cancellation overlay');
+            await pausedAfterCancellation('refund finishes at ten seconds, then the game waits for staff');
             update(); await advance(2000);
-            await hidden('duplicate cancellation payload does not reopen the notice');
+            await pausedAfterCancellation('duplicate cancellation payload keeps the waiting screen');
+            await p.clock.fastForward(30000); await p.clock.resume(); await p.waitForTimeout(30);
+            await pausedAfterCancellation('waiting persists while staff have not started the next round');
 
             await next(); cancel(false);
             await p.locator('[data-live-presentation=refund]').waitFor();
@@ -209,17 +218,41 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             await p.locator('[data-result-tone=refund]').waitFor();
             assert((await p.locator('.round-result-footer').innerText()).match(/[67]/), 'late refund payload uses the remaining time, not a fresh ten seconds');
             await advance(7100);
-            await hidden('status and delayed result have one total ten-second window');
+            await pausedAfterCancellation('status and delayed result share ten seconds before waiting');
 
             await next(); cancel(false);
             await p.locator('[data-live-presentation=refund]').waitFor();
-            await advance(10100); await hidden('status-only cancellation expires');
+            await advance(10100); await pausedAfterCancellation('status-only cancellation expires into the waiting screen');
             cancel(); await advance(500);
-            await hidden('result arriving after expiration cannot replay the cancelled round');
+            await pausedAfterCancellation('late results cannot replay or remove the waiting screen');
             drawing = fresh(); cancel(false);
             await p.locator('[data-live-presentation=refund]').waitFor();
-            await advance(10100); await hidden('another round still gets its own ten-second notice');
-            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: ten-second cancellation, delayed/duplicate payloads, no replay, next round`);
+            await advance(10100); await pausedAfterCancellation('another cancelled round gets its own notice, then waits');
+            await next(); drawing.game_paused=true; cancel(false);
+            await p.locator('[data-live-presentation=refund]').waitFor();
+            assert.equal(await p.locator('[data-game-paused]').count(),0,'an explicit pause cannot hide the cancellation notice early');
+            await advance(10100);
+            await pausedAfterCancellation('explicit pause follows the full cancellation window');
+            drawing.game_paused=false;
+            drawing.betting_state={type:'game_paused',can_bet:false,results:[]};
+            update(); await advance(500);
+            await pausedAfterCancellation('the explicit paused status works even without the optional flag');
+
+            await next(); cancel();
+            await p.locator('[data-result-tone=refund]').waitFor();
+            await advance(2000); await next();
+            await hidden('starting the next round early clears the old cancellation');
+            await advance(11000);
+            assert.equal(await p.locator('[data-game-paused]').count(),0,'old cancellation timers cannot pause a new active round');
+
+            await next();
+            Object.assign(drawing,{status:'closed',resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
+            update(); await p.locator('[data-round-results]').waitFor();
+            await advance(10100);
+            assert.equal(await p.locator('[data-game-paused]').count(),0,'ordinary results retain their existing behavior');
+            await p.locator('[data-player-phase=playing]').waitFor();
+            assert.equal(await p.locator('[data-player-phase=playing]').count(),1,'ordinary results can reconnect Live after their existing display window');
+            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: ten-second cancellation → waiting until staff start; delayed/duplicate/late results, explicit pause, early staff restart, next-round isolation and ordinary results`);
 
           }
 
@@ -285,4 +318,4 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
       }
     }
   } finally { await browser.close(); }
-})().catch(e => { console.error(String(e.message).split('\n').slice(0, 5).join('\n')); process.exitCode = 1; });
+})().catch(e => { console.error(String(e.stack||e.message).split('\n').slice(0, 8).join('\n')); process.exitCode = 1; });
