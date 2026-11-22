@@ -158,7 +158,7 @@ const BettingTab = ({
         : amount > MAX_BET
         ? `${t("max_bet")} ${MAX_BET.toLocaleString('en-US')} ${t("currency_short")}`
         : isThreeBet && totalAmount > (user?.balance || 0)
-        ? `${t("total_bet_prefix")} ${totalAmount.toLocaleString('en-US')} ${translate("currency_short")} ${t("exceeds_balance")}`
+        ? t("insufficient_balance")
         : !isThreeBet && amount > (user?.balance || 0)
         ? t("insufficient_balance")
         : null

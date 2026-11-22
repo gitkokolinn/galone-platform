@@ -1,39 +1,44 @@
-import {useLayoutEffect,useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
+import {useLayoutEffect,useRef} from 'react';
 import SelectionNotice from './selectionNotice';
 
-type Position={top:number;left:number;width:number};
-// Focused amount errors follow the visible viewport, including keyboards that
-// resize only visualViewport or pan the page without resizing the layout.
+// Keep validation in normal flow. Make room for the focused input and its
+// message together instead of placing a floating warning over typed values.
 export default function AmountFeedback({message,inputId}:{message:string;inputId:string}){
- const [position,setPosition]=useState<Position|null>(null),frame=useRef(0);
+ const ref=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{
-  const input=document.getElementById(inputId),viewportTarget=window.visualViewport;
-  const measure=()=>{
-   cancelAnimationFrame(frame.current);
-   frame.current=requestAnimationFrame(()=>{
-    if(document.activeElement!==input||!input){setPosition(null);return;}
-    const viewport=window.visualViewport,visibleTop=viewport?.offsetTop??0,visibleLeft=viewport?.offsetLeft??0;
-    const height=viewport?.height??innerHeight,width=viewport?.width??innerWidth;
-    const bounds=input.getBoundingClientRect(),cardWidth=Math.min(340,width-24);
-    const left=Math.max(visibleLeft+12,Math.min(bounds.x+bounds.width/2-cardWidth/2,visibleLeft+width-cardWidth-12));
-    const top=Math.max(visibleTop+8,Math.min(bounds.top-68,visibleTop+height-68));
-    setPosition(previous=>previous&&previous.top===top&&previous.left===left&&previous.width===cardWidth?previous:{top,left,width:cardWidth});
-   });
+  const input=document.getElementById(inputId),viewport=window.visualViewport;
+  let frame=0,disposed=false;
+  const reveal=()=>{
+   cancelAnimationFrame(frame);
+   // ViewportEffects updates the app height on the first frame. Measure
+   // after that layout, so scrolling is not undone by the keyboard resize.
+   frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{
+    if(!input||document.activeElement!==input||!ref.current)return;
+    input.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    const v=window.visualViewport;let top=(v?.offsetTop??0)+8;
+    let bottom=(v?.offsetTop??0)+(v?.height??innerHeight)-8;
+    for(let parent=input.parentElement;parent;parent=parent.parentElement){
+     if(!/(auto|scroll|hidden)/.test(getComputedStyle(parent).overflowY))continue;
+     const clip=parent.getBoundingClientRect();if(clip.top<bottom&&clip.bottom>top){top=Math.max(top,clip.top+4);bottom=Math.min(bottom,clip.bottom-4)}
+    }
+    const dock=document.querySelector('[data-bet-dock]')?.getBoundingClientRect();
+    if(dock&&dock.height>0&&dock.bottom<=bottom+12&&dock.top>top)bottom=Math.min(bottom,dock.top-8);
+    const box=input.getBoundingClientRect(),note=ref.current.getBoundingClientRect();
+    const end=note.bottom-box.top<=bottom-top?Math.max(box.bottom,note.bottom):box.bottom;
+    let delta=end>bottom?end-bottom:box.top<top?box.top-top:0;
+    for(let parent=input.parentElement;parent&&Math.abs(delta)>1;parent=parent.parentElement){
+     if(!/(auto|scroll)/.test(getComputedStyle(parent).overflowY))continue;
+     const before=parent.scrollTop;parent.scrollTop+=delta;delta-=parent.scrollTop-before;
+    }
+    if(Math.abs(delta)>1)window.scrollBy(0,delta);
+   })});
   };
-  measure();
-  document.addEventListener('focusin',measure);document.addEventListener('focusout',measure);
-  window.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);
-  viewportTarget?.addEventListener('resize',measure);viewportTarget?.addEventListener('scroll',measure);
-  return()=>{
-   cancelAnimationFrame(frame.current);
-   document.removeEventListener('focusin',measure);document.removeEventListener('focusout',measure);
-   window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);
-   viewportTarget?.removeEventListener('resize',measure);viewportTarget?.removeEventListener('scroll',measure);
-  };
+  const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(reveal);
+  for(const node of [input,ref.current,input?.closest('[data-game-layout],[data-preview-layout]')??input?.closest('main')])if(node)observer?.observe(node);
+  void document.fonts.ready.then(()=>{if(!disposed)reveal()});document.fonts.addEventListener('loadingdone',reveal);
+  reveal();document.addEventListener('focusin',reveal);window.addEventListener('resize',reveal);
+  viewport?.addEventListener('resize',reveal);viewport?.addEventListener('scroll',reveal);
+  return()=>{disposed=true;observer?.disconnect();document.fonts.removeEventListener('loadingdone',reveal);cancelAnimationFrame(frame);document.removeEventListener('focusin',reveal);window.removeEventListener('resize',reveal);viewport?.removeEventListener('resize',reveal);viewport?.removeEventListener('scroll',reveal)};
  },[inputId,message]);
- const content=<div id={`${inputId}-feedback`} data-amount-error data-amount-feedback-floating={position?true:undefined} className={position?'amount-feedback-floating fixed z-[100000001]':''} style={position??undefined}>
-  <SelectionNotice message={message} choices={[]} error/>
- </div>;
- return position?createPortal(content,document.body):content;
+ return <div ref={ref} id={`${inputId}-feedback`} data-amount-error><SelectionNotice message={message} choices={[]} error/></div>;
 }

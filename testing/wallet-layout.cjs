@@ -6,29 +6,8 @@ const base = process.env.WALLET_BASE || "http://127.0.0.1:4201",
   local = ["localhost", "127.0.0.1"].includes(new URL(base).hostname);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 (async () => {
-  let user;
-  if (process.env.WALLET_SESSION)
-    user = JSON.parse(fs.readFileSync(process.env.WALLET_SESSION, "utf8"));
-  else {
-    assert(local, "Hosted checks need an existing session");
-    assert.equal(
-      (await (await fetch(base + "/health")).json()).real_money,
-      false,
-    );
-    const suffix = String(Date.now()).slice(-9),
-      r = await fetch(base + "/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: "wallet" + suffix,
-          phone: "097" + suffix,
-          password: "WalletUI#2026",
-          language: "my",
-        }),
-      });
-    assert.equal(r.status, 200);
-    user = await r.json();
-  }
+  assert(local||(process.env.WALLET_HOSTED==='1'&&origin==='https://galonegalone.com'),'Hosted wallet checks require explicit opt-in and mocked APIs');
+  const user=process.env.WALLET_SESSION?JSON.parse(fs.readFileSync(process.env.WALLET_SESSION,'utf8')):{user_id:'1',username:'wallet_fixture',phone:'09123456789',token:'fixture-only-no-real-account',vip_level:1};
   const browser = await chromium.launch({
     executablePath: "/usr/bin/chromium",
     args: ["--no-sandbox"],
@@ -44,7 +23,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const t = require("../user/src/locales/" + language + ".json"),
         errors = [],
         unexpected = [],
-        writes = [];
+        writes = [], sockets = [];
       let closed = false,
         closedDay = false,
         recipientFailed = false,
@@ -94,7 +73,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         },
         { origin, language, token: user.token },
       );
-      await c.routeWebSocket("**/ws/**", (ws) => ws.onMessage(() => {}));
+      await c.routeWebSocket("**/ws/**", (ws) => {sockets.push(ws);ws.onMessage(() => {})});
       await c.route("**/*", async (route) => {
         const req = route.request(),
           u = new URL(req.url()),
@@ -227,54 +206,34 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           unexpected.push(p);
           return route.abort();
         }
-        if (p.startsWith("/api/init/")) {
-          const response = await route.fetch(),
-            data = await response.json();
-          return route.fulfill({
-            response,
-            json: {
-              ...data,
-              ...(closedDay ? { drawing: endedDrawing } : {}),
-              user: {
-                ...data.user,
-                balance,
-                commission_balance: commissionBalance,
-                is_frozen: false,
-                verified_recharge_amount: 10000,
-                language,
-              },
-              pending_recharges: deposit.filter((x) => x.status === "pending"),
-              recharge_history: deposit,
-              pending_withdrawals: withdraw.filter(
-                (x) => x.status === "pending",
-              ),
-              withdraw_history: withdraw,
-              pending_commission_withdrawals: commission.filter(
-                (x) => x.status === "pending",
-              ),
-              commission_withdraw_history: commission,
-            },
-          });
-        }
-        if (p === `/api/user/${user.user_id}`) {
-          const response = await route.fetch(),
-            data = await response.json();
-          return route.fulfill({
-            response,
-            json: {
-              ...data,
-              balance,
-              commission_balance: commissionBalance,
-              verified_recharge_amount: 10000,
-            },
-          });
-        }
-        return route.continue();
+        const fixtureUser={...user,balance,commission_balance:commissionBalance,is_frozen:false,verified_recharge_amount:10000,language};
+        if(p==='/api/auth/me'||p===`/api/user/${user.user_id}`||p.startsWith('/api/user/profile/'))return json(fixtureUser);
+        const settings={video:'',video_status:'pause',betting_status:'open'};
+        const drawing=closedDay?endedDrawing:{id:200,status:'active',operation:'continue',resultOne:'none',resultTwo:'none',resultThree:'none',game_paused:false,betting_deadline_at:new Date(Date.now()+300000).toISOString(),betting_state:{type:'betting_open',can_bet:true,results:[]}};
+        const empty={history:[],rounds:[],notifications:[],bonuses:[],pending_recharges:[],pending_withdrawals:[],pending_commission_withdrawals:[],unread_count:0,unclaimed_count:0,count:0,one_bets:[],two_bets:[],videos:[]};
+        if(p.startsWith('/api/init/'))return json({...empty,user:fixtureUser,settings,drawing,recent_bets:empty,drawing_history:[],current_bets:{drawing_id:drawing.id,bets:{one:[],two:[]},total_bets:0},pending_recharges:deposit.filter(x=>x.status==='pending'),recharge_history:deposit,pending_withdrawals:withdraw.filter(x=>x.status==='pending'),withdraw_history:withdraw,pending_commission_withdrawals:commission.filter(x=>x.status==='pending'),commission_withdraw_history:commission,private_notifications:[],unread_notification_count:0,public_notifications:[],unclaimed_bonus_count:0,system_notifications:[],system_notifications_unread_count:0});
+        if(p==='/api/settings')return json(settings);
+        if(p==='/api/drawing/current')return json(drawing);
+        if(p==='/api/live-display')return json({mode:'youtube',live_ended:closedDay,video_status:'pause'});
+        if(p==='/api/time')return json({remaining_sec:180});
+        return json(empty);
+
       });
       const p = await c.newPage();
       p.setDefaultTimeout(12000);
       p.on("pageerror", (e) => errors.push(e.message));
       const submit = () => p.locator(".wallet-submit button");
+      const emit=type=>{for(const ws of sockets)try{ws.send(JSON.stringify({type}))}catch{}};
+      const expectPending=async()=>{const card=p.locator('[data-wallet-pending]');await card.waitFor();assert.equal(await p.locator('.wallet-form-card form').count(),0,'pending replaces the form');assert.equal(await submit().count(),0);assert((await card.innerText()).includes(t.wallet_pending_chat));assert.equal(await card.locator('a[href="/customer-service"]').count(),1);};
+      const expectBlocked=async()=>{await p.locator('.wallet-form-card>[data-wallet-withdraw-state]').waitFor();assert.equal(await p.locator('#withdraw-form').count(),0,'blocker replaces the payout form');assert.equal(await submit().count(),0);};
+      async function keyboardFields(prefix){
+        await p.setViewportSize({width:390,height:420});
+        for(const id of [prefix+'-accountHolderName',prefix+'-phoneNumber',prefix+'-transactionId',prefix+'-amount']){
+          const field=p.locator('#'+id);if(!await field.count())continue;const value=await field.inputValue();await field.focus();await field.scrollIntoViewIfNeeded();await pause(100);
+          const visible=await field.evaluate(e=>{const b=e.getBoundingClientRect();return b.y>=0&&b.bottom<=innerHeight&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===e});assert(visible,'typed wallet field remains visible: '+id);assert.equal(await field.inputValue(),value);assert.equal(await submit().evaluate(e=>getComputedStyle(e.parentElement).position),'static');
+        }
+        await p.setViewportSize({width:390,height:844});
+      }
       async function reviewFitsWithoutScroll(kind) {
         for (const size of [
           { width: 320, height: 568 },
@@ -401,16 +360,17 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         "validation reminder is visible near the top",
       );
       assert.equal(writes.length, 0);
-      await fillDeposit();
+      await fillDeposit();await keyboardFields('recharge');
       await p.setViewportSize({ width: 390, height: 420 });
       await p.locator("#recharge-amount").focus();
       await p.locator("#recharge-amount").scrollIntoViewIfNeeded();
       await pause(80);
       const amountBox = await p.locator("#recharge-amount").boundingBox(),
         submitBox = await submit().boundingBox();
+      assert.equal(await submit().evaluate(e=>getComputedStyle(e.parentElement).position),'static');
       assert(
         amountBox.y >= 0 && amountBox.y + amountBox.height <= submitBox.y + 1,
-        "amount stays above the sticky action in a short keyboard viewport",
+        "the non-sticky action never overlaps the amount in a short keyboard viewport",
       );
       await p.setViewportSize({ width: 390, height: 844 });
       await p.locator("#recharge-amount").fill("4000");
@@ -502,7 +462,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.equal(writes.length, 1);
       assert.equal(writes[0].body.transaction_number, "00001");
       assert.equal(writes[0].body.recipient_token, "fixture-wave");
-      assert(await submit().isDisabled());
+      await expectPending();
       const receipt = p.locator("[data-payment-receipt]");
       await receipt.waitFor();
       assert((await receipt.innerText()).includes(t.wallet_received_pending));
@@ -528,17 +488,20 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         .getByRole("button", { name: t.close, exact: true })
         .click();
       await p.reload();
-      await p.locator("#wallet-latest-request").waitFor();
-      assert(await submit().isDisabled());
+      await expectPending();
+      await p.setViewportSize({width:320,height:568});assert(await p.locator('[data-wallet-pending]').evaluate(e=>e.scrollWidth<=e.clientWidth+1));await p.setViewportSize({width:390,height:844});await p.screenshot({path:`testing-results/wallet-pending-${language}.png`});
+      deposit[0].status='completed';emit('recharge_approved');await p.locator('#recharge-form').waitFor();assert.equal(await p.locator('[data-wallet-pending]').count(),0,'completion automatically restores the form');assert.equal(await p.locator('#wallet-latest-request').count(),0,'completed request is shown in history only');
+      deposit=[{...deposit[0],id:799,status:'pending'},...deposit];await p.reload();await expectPending();
       deposit[0].status = "cancelled";
       deposit[0].cancel_reason = {
         my: "အကောင့် ပြန်စစ်ပါ။",
         ch: "请核对账户。",
       };
-      await p.reload();
-      await p.locator("#wallet-latest-request .text-red-200").first().waitFor();
+      emit('recharge_rejected');await p.locator('#recharge-form').waitFor();assert.equal(await p.locator('#wallet-latest-request').count(),0,'rejection automatically restores the form');
       await p.locator("[data-wallet-history]>summary").click();
-      await p.locator(".wallet-history-list summary").click();
+      const historyTime=p.locator('.wallet-history-list summary time').first();await historyTime.waitFor();assert((await historyTime.innerText()).includes('00:00'),'Myanmar time is visible without opening request details');
+      await p.screenshot({path:`testing-results/wallet-history-time-${language}.png`});
+      await p.locator(".wallet-history-list summary").first().click();
       assert(
         (await p.locator("[data-wallet-history]").innerText()).includes(
           "2026/11/21",
@@ -553,7 +516,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await geometry("withdraw");
       await p.locator("#withdraw-accountHolderName").fill("Fixture Receiver");
       await p.locator("#withdraw-phoneNumber").fill("09900000003");
-      await p.locator("#withdraw-amount").fill("5000");
+      await p.locator("#withdraw-amount").fill("5000");await keyboardFields('withdraw');
       await submit().click();
       await review.waitFor();
       assert.equal(writes.length, 1);
@@ -564,7 +527,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await p.locator("#wallet-latest-request").waitFor();
       assert.equal(writes.length, 2);
       assert.equal(writes[1].body.amount, 5000);
-      assert(await submit().isDisabled());
+      await expectPending();
+      await p.locator('[data-payment-receipt] footer').getByRole('button',{name:t.close,exact:true}).click();withdraw[0].status='completed';emit('withdraw_approved');await p.locator('#withdraw-form').waitFor();assert.equal(await p.locator('[data-wallet-pending]').count(),0,'withdrawal completion restores an eligible form');
       withdraw = [];
       await p.goto(base + "/withdraw");
       await p
@@ -575,7 +539,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         .fill("Commission Receiver");
       await p.locator("#withdraw-phoneNumber").fill("09900000004");
       assert.equal(await p.locator("#withdraw-amount").count(), 0);
-      await geometry("commission");
+      await geometry("commission");await keyboardFields('withdraw');
       await submit().click();
       await review.waitFor();
       assert((await review.innerText()).includes("25,000"));
@@ -586,7 +550,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await p.locator("#wallet-latest-request").waitFor();
       assert.equal(writes.length, 3);
       assert.equal(writes[2].body.amount, commissionBalance);
-      assert(await submit().isDisabled());
+      await expectPending();
       commission = [];
       commissionBalance = 3000;
       const freshInit = p.waitForResponse((response) =>
@@ -602,7 +566,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         .locator("[data-wallet-withdraw-state] li")
         .filter({ hasText: t.wallet_block_commission_min })
         .waitFor();
-      assert(await submit().isDisabled());
+      await expectBlocked();
       commissionBalance = 25000;
       balance = 3000;
       await p.goto(base + "/withdraw");
@@ -610,11 +574,11 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         .locator("[data-wallet-withdraw-state] li")
         .filter({ hasText: t.wallet_block_balance_min })
         .waitFor();
-      assert(await submit().isDisabled());
+      await expectBlocked();
       balance = 120000;
       blocked = true;
       await p.goto(base + "/withdraw");
-      await p.locator("[data-wallet-conditions]").waitFor();
+      await expectBlocked();
       await p.locator("[data-wallet-withdraw-state=blocked] ul").waitFor();
       const reasons = p.locator("[data-wallet-withdraw-state=blocked] li");
       assert.equal(await reasons.count(), 3);
@@ -625,17 +589,11 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await p.screenshot({
         path: `/tmp/galone-withdraw-blockers-${language}.png`,
       });
-      assert(await submit().isDisabled());
-      await p.locator("[data-wallet-conditions] summary").click();
-      assert(
-        (await p.locator("[data-wallet-conditions]").innerText()).includes(
-          "5,000",
-        ),
-      );
+      await expectBlocked();
       eligibilityFailed = true;
       await p.reload();
       await p.getByText(t.wallet_eligibility_failed, { exact: true }).waitFor();
-      assert(await submit().isDisabled());
+      await expectBlocked();
       eligibilityFailed = false;
       blocked = false;
       recipientFailed = true;
@@ -707,7 +665,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert(await submit().isDisabled());
       await p.goto(base + "/withdraw");
       await p.locator("[data-payment-closed-notice]").waitFor();
-      assert(await submit().isDisabled());
+      await expectBlocked();
       closedDay = true;
       await p.route("**/api/drawing/current", (route) =>
         route.fulfill({
@@ -761,7 +719,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.deepEqual(unexpected, []);
       assert.deepEqual(errors, []);
       console.log(
-        `PASS ${language}: 24 responsive wallet layouts; English digits in Myanmar browser locale; native/fullwidth input, last-five transaction zeroes, method/recipient switch, copy, validation, review/edit, single confirmation, pending/reload, rejection history, commission full amount, eligibility/error, recipient retry/expiry and closed-service guards, clear blocker list, visible validation, grouped review, persistent central receipt, submission failure/uncertainty, recipient name and concise end-of-day screen. All payment mutations mocked.`,
+        `PASS ${language}: 24 responsive wallet layouts; English digits in Myanmar browser locale; native/fullwidth input, last-five transaction zeroes, method/recipient switch, copy, validation, review/edit, single confirmation, pending replacement/reload, automatic completion/rejection form restoration, visible Myanmar history timestamps, commission full amount, eligibility/error, recipient retry/expiry and closed-service guards, clear blocker list, visible validation, grouped review, persistent central receipt, submission failure/uncertainty, recipient name and concise end-of-day screen. All payment mutations mocked.`,
       );
       await c.unrouteAll({ behavior: "wait" });
       await c.close();

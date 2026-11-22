@@ -331,9 +331,7 @@
   margin-top: 6px;
 }
 .wallet-submit {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
+  position: static;
   margin-top: 2px;
   padding: 8px 0 0;
   background: linear-gradient(transparent, #131810 20%);
@@ -548,29 +546,6 @@
   font-size: 11px;
   color: #a9b29b;
 }
-.wallet-page #wallet-latest-request {
-  padding: 10px 12px;
-  border-radius: 12px;
-}
-.wallet-page #wallet-latest-request h2 {
-  font-size: 11px;
-}
-.wallet-page #wallet-latest-request > p {
-  font-size: 16px;
-  margin-top: 6px;
-  margin-bottom: 0;
-}
-.wallet-page #wallet-latest-request > p span {
-  font-size: 11px;
-}
-.wallet-page #wallet-latest-request > p.text-amber-200 {
-  font-size: 11px;
-  margin-top: 6px;
-}
-.wallet-page #wallet-latest-request details summary {
-  min-height: 32px;
-  font-size: 10px;
-}
 .wallet-page [data-payment-closed-notice] {
   padding: 10px;
   gap: 8px;
@@ -670,3 +645,12 @@
 .wallet-input input {
   scroll-margin-block: 72px;
 }
+
+/* The active request or withdrawal blocker takes the place of the form. */
+.wallet-layout:has([data-wallet-pending]),.wallet-layout:has(>.wallet-form-card>[data-wallet-withdraw-state]){grid-template-columns:minmax(0,1fr)}
+.wallet-form-card:has(>[data-wallet-withdraw-state]){padding:0;border:0;background:none}
+.wallet-history-list summary time{display:block;margin-top:3px;color:#b2baae;font-size:10px;font-weight:400;line-height:1.8;font-variant-numeric:tabular-nums}
+.wallet-pending{scroll-margin-top:80px;outline:none;font-size:12px;line-height:1.9;color:#e4e6d7}
+.wallet-pending>header{display:flex;align-items:center;gap:10px;margin-bottom:12px}.wallet-pending-icon{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border:1px solid #d4af3740;border-radius:11px;background:#d4af3710;color:#e4cb82}.wallet-pending-icon svg{width:16px;height:16px}.wallet-pending h2{color:#ebd293;font-size:14px;font-weight:700}.wallet-pending header p{color:#c3c7b6;font-size:11px}
+.wallet-pending-amount{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:9px 11px;background:#ffffff04;border:1px solid #ffffff0c;border-radius:10px}.wallet-pending-amount strong{font-size:20px;font-variant-numeric:tabular-nums;color:#f2e4bf}.wallet-pending-amount span{font-size:11px;color:#b8c0ad}.wallet-pending>time{display:block;margin:5px 0 12px;font-size:11px;color:#b3bda9;font-variant-numeric:tabular-nums}.wallet-pending-chat{margin-top:7px;color:#bfc8b5}
+.wallet-pending-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.wallet-pending-actions :is(button,a){display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:7px 10px;border:1px solid #d4af3745;border-radius:10px;color:#e9cd83;font-size:11px;font-weight:650;text-align:center}.wallet-pending-actions svg{width:12px;height:12px;flex-shrink:0}.wallet-pending-actions button:disabled{opacity:.6}.wallet-pending details{margin-top:7px;font-size:11px;color:#b5beac}.wallet-pending summary{min-height:36px;display:flex;align-items:center;cursor:pointer;color:#d6c08b}.wallet-pending details p{overflow-wrap:anywhere}

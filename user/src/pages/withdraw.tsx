@@ -678,6 +678,30 @@ const WithdrawPage = () => {
   const isSubmitDisabled =
     isFormDisabled || isEligibilityBlocked || paymentClosed || isBalanceTooLow;
 
+  const showBlocked = !!((activeTab === "balance" && (eligibilityError || !eligibility.canWithdraw)) || paymentClosed || isBalanceTooLow);
+  const withdrawalStatus = (<WithdrawStatus
+              data={activeTab === "balance" ? eligibility : undefined}
+              checking={activeTab === "balance" && eligibilityLoading}
+              failed={activeTab === "balance" && eligibilityError}
+              closed={paymentClosed}
+              pending={isPending}
+              commission={activeTab === "commission"}
+              balance={Number(
+                activeTab === "balance"
+                  ? (game.user?.balance ?? 0)
+                  : (game.user?.commission_balance ?? 0),
+              )}
+              available={Number(
+                activeTab === "balance"
+                  ? (eligibility.withdrawableAmount ?? 0)
+                  : (game.user?.commission_balance ?? 0),
+              )}
+              held={eligibility.heldAmount ?? game.user?.withdraw_hold ?? 0}
+              onRefresh={() => void fetchEligibility()}
+              t={t}
+              language={language}
+            />);
+
   const RequirementRow = ({
     met,
     label,
@@ -798,13 +822,6 @@ const WithdrawPage = () => {
             {t("commission_withdraw")}
           </button>
         </div>
-        {latestRequest && (
-          <PaymentRequestStatus
-            request={latestRequest}
-            t={t}
-            onRefresh={refreshRequests}
-          />
-        )}
         {submissionError && (
           <div role="alert" className="wallet-alert error">
             {submissionError}
@@ -814,29 +831,8 @@ const WithdrawPage = () => {
           </div>
         )}
         <div className="wallet-layout">
-          <div className="wallet-side">
-            <WithdrawStatus
-              data={activeTab === "balance" ? eligibility : undefined}
-              checking={activeTab === "balance" && eligibilityLoading}
-              failed={activeTab === "balance" && eligibilityError}
-              closed={paymentClosed}
-              pending={isPending}
-              commission={activeTab === "commission"}
-              balance={Number(
-                activeTab === "balance"
-                  ? (game.user?.balance ?? 0)
-                  : (game.user?.commission_balance ?? 0),
-              )}
-              available={Number(
-                activeTab === "balance"
-                  ? (eligibility.withdrawableAmount ?? 0)
-                  : (game.user?.commission_balance ?? 0),
-              )}
-              held={eligibility.heldAmount ?? game.user?.withdraw_hold ?? 0}
-              onRefresh={() => void fetchEligibility()}
-              t={t}
-              language={language}
-            />
+          {!isPending&&!showBlocked&&<div className="wallet-side">
+            {withdrawalStatus}
             <WalletMethods
               method={method}
               onChange={setMethod}
@@ -902,8 +898,9 @@ const WithdrawPage = () => {
                 </div>
               </details>
             )}
-          </div>
+          </div>}
           <div className="wallet-form-card">
+            {isPending&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:showBlocked?withdrawalStatus:<>
             <h2>{t("wallet_payout_form")}</h2>
             <form
               id="withdraw-form"
@@ -1027,6 +1024,7 @@ const WithdrawPage = () => {
                 </button>
               </div>
             </form>
+            </>}
           </div>
         </div>
         <details className="wallet-disclosure" data-wallet-help>
