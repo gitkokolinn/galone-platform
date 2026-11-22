@@ -7,13 +7,14 @@ per 15 seconds. This corrects accumulated player drift; it does not measure or
 remove the encoder/YouTube camera-to-viewer delay. Use YouTube Studio's **Ultra
 low latency** broadcast setting and a stable encoder connection for that part.
 
-While YouTube is resumed, normal result submission is saved in a durable private
-queue. `LIVE_RESULT_DELAY_SECONDS` defaults to **10** (0–120 allowed). During
+Normal result submission during resumed YouTube playback, and every tilted
+report, are saved in a durable private queue. `LIVE_RESULT_DELAY_SECONDS` defaults to **10** (0–120 allowed). During
 this viewing margin, users keep watching Live, betting stays closed, results
 remain private, and balances are not settled. Staff see the server countdown;
 duplicate submissions/cancellations are rejected. Publication settles exactly
 once, then the existing ten-second result display finishes before auto-next.
-Restarts resume the stored deadline. Cancellations/refunds remain immediate.
+Restarts resume the stored deadline. Tilted reports close betting immediately and publish/refund after the same margin.
+Manual and timeout cancellations/refunds remain immediate.
 The margin cannot guarantee alignment on a stalled viewer or a broadcast whose
 upstream latency exceeds it; measure the actual broadcast before reducing it.
 Disposable legacy API fixtures use `LIVE_RESULT_DELAY_SECONDS=0`; nonzero

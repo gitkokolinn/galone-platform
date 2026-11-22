@@ -14,6 +14,7 @@ export const STAFF_ROUND_TEXTS={
  betting_closed:id=>`🔒 ပွဲစဉ် #${id} — လောင်းကြေးပိတ်ပါပြီ။\n🎲 အဆင်သင့်ဖြစ်ရင် “အလုံးစဆွဲမည်” ကို နှိပ်ပေးပါ။\n⏱️ 3 မိနစ်အတွင်း မစဆွဲရသေးရင် ပွဲပယ်ဖျက်ပြီး လောင်းကြေးများ ပြန်အမ်းပါမယ်။`,
  drawing_started:id=>`🎲 ပွဲစဉ် #${id} — အလုံးစဆွဲနေပါပြီ။\nအလုံးသုံးလုံး ပြည့်ရင် “ရလဒ်ထည့်မည်” ကို နှိပ်ပြီး ရလဒ်ရွေးပေးပါ။`,
  result_pending:(id,seconds)=>`📺 ပွဲစဉ် #${id} — ရလဒ်ကို လက်ခံသိမ်းဆည်းထားပါပြီ။\nကစားသူများ အလုံးဆွဲတာ ကြည့်နိုင်ရန် Live ကို ${seconds} စက္ကန့် ဆက်ပြပေးပြီးမှ ရလဒ်ကြေညာပါမယ်။ ရလဒ်ထပ်ပို့ရန် မလိုပါ။`,
+ tilted_pending:(id,seconds)=>`📺 ပွဲစဉ် #${id} — အံစောင်းဖြစ်ကြောင်း လက်ခံသိမ်းဆည်းထားပါပြီ။\nကစားသူများ အံစောင်းဖြစ်တာ ကြည့်နိုင်ရန် Live ကို ${seconds} စက္ကန့် ဆက်ပြပေးပြီးမှ ပယ်ဖျက်ကြောင်း ကြေညာကာ လောင်းကြေးပြန်အမ်းပါမယ်။ ထပ်ပို့ရန် မလိုပါ။`,
  result:(id,results)=>`✅ ပွဲစဉ် #${id} — ရလဒ်ထွက်ပါပြီ။\n${results.map(a=>`${animalEmoji[a]||''} ${a}`).join('  |  ')}\n⏱️ ကစားသူများဘက်မှာ ရလဒ်ကို 10 စက္ကန့် ပြပေးနေပါတယ်။`,
  an_sao:id=>`⚠️ ပွဲစဉ် #${id} — အံစောင်းကြောင့် ပယ်ဖျက်ပါပြီ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n🎬 အံစောင်းဗီဒီယို ပွဲစဉ် #${id}\nဒီစာကို Reply လုပ်ပြီး အံစောင်းဖြစ်ချိန် ဗီဒီယိုကို ပို့ပေးပါ။ MP4 / 20 MB / 5 မိနစ်အတွင်း ဖြစ်ရပါမယ်။\n⏳ ဗီဒီယိုမတင်ရသေးမချင်း နောက်ပွဲ မစပါ။ User ဘက်မှာ ဗီဒီယိုပြပြီးမှ နောက်ပွဲစပါမယ်။`,
  timeout:id=>`⏸️ ပွဲစဉ် #${id} — အလိုအလျောက်ပယ်ဖျက်ပါပြီ။\n⏱️ လောင်းကြေးပိတ်ပြီး 3 မိနစ်အတွင်း အလုံးမစဆွဲရသေးလို့ပါ။\n💰 လောင်းကြေးများ ပြန်အမ်းပြီးပါပြီ။\n📺 Live နဲ့ လောင်းကြေးကို ခဏရပ်ထားပါတယ်။\n▶️ ပြန်ကစားဖို့ “ပြန်လည်စတင်” ကို နှိပ်ပေးပါ။`,
@@ -28,7 +29,9 @@ export async function ensureRoundLifecycleSchema(db){
  await db.query(`CREATE TABLE IF NOT EXISTS staff_round_events(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,kind VARCHAR(30) NOT NULL,drawing_id BIGINT UNSIGNED NULL,message TEXT NOT NULL,action_label VARCHAR(100) NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB`);
  // Results remain private and unsettled until their persisted publication time.
  // A process restart must not lose an accepted result or shorten the Live window.
- await db.query(`CREATE TABLE IF NOT EXISTS pending_round_results(drawing_id BIGINT UNSIGNED PRIMARY KEY,results_json JSON NOT NULL,actor VARCHAR(100) NULL,publish_at DATETIME(3) NOT NULL,created_at DATETIME(3) NOT NULL,KEY(publish_at)) ENGINE=InnoDB`);
+ await db.query(`CREATE TABLE IF NOT EXISTS pending_round_results(drawing_id BIGINT UNSIGNED PRIMARY KEY,results_json JSON NOT NULL,reason VARCHAR(30) NULL,actor VARCHAR(100) NULL,publish_at DATETIME(3) NOT NULL,created_at DATETIME(3) NOT NULL,KEY(publish_at)) ENGINE=InnoDB`);
+ const[pendingColumns]=await db.query("SHOW COLUMNS FROM pending_round_results LIKE 'reason'");
+ if(!pendingColumns.length)await db.query('ALTER TABLE pending_round_results ADD COLUMN reason VARCHAR(30) NULL');
  const [columns]=await db.query('SHOW COLUMNS FROM drawing');const names=new Set(columns.map(c=>c.Field));
  if(columns.find(column=>column.Field==='ended_at')?.Type !== 'datetime(3)')await db.query('ALTER TABLE drawing MODIFY ended_at DATETIME(3) NULL');
  for(const[name,type]of [['betting_deadline_at','DATETIME(3) NULL'],['closed_at','DATETIME(3) NULL'],['draw_started_at','DATETIME(3) NULL'],['cancel_reason','VARCHAR(30) NULL']])if(!names.has(name))await db.query(`ALTER TABLE drawing ADD COLUMN ${name} ${type}`);
@@ -98,25 +101,32 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
   const[[pending]]=await conn.query('SELECT * FROM pending_round_results WHERE drawing_id=? FOR UPDATE',[id]);
   if(releaseQueued){
    if(!pending||now<new Date(pending.publish_at)||d?.resultOne!=='none')return {skipped:true};
-   results=typeof pending.results_json==='string'?JSON.parse(pending.results_json):pending.results_json;actor=pending.actor;
+   const payload=typeof pending.results_json==='string'?JSON.parse(pending.results_json):pending.results_json;
+   results=Array.isArray(payload)?payload:payload.results;actor=pending.actor;reason=pending.reason??null;
   }else if(pending){
    if(reason==='timeout')return {skipped:true};
-   fail('ရလဒ်ကို လက်ခံသိမ်းဆည်းထားပြီးပါပြီ။ Live ကြည့်ချိန်ပြည့်လျှင် အလိုအလျောက် ကြေညာပေးပါမယ်။');
+   fail('ဒီပွဲအတွက် တောင်းဆိုချက်ကို လက်ခံသိမ်းဆည်းထားပြီးပါပြီ။ Live ကြည့်ချိန်ပြည့်လျှင် အလိုအလျောက် ကြေညာပေးပါမယ်။');
   }
   if(!d||d.resultOne!=='none'||(!reason&&d.status!=='closed'))fail('လောင်းကြေးကို အရင်ပိတ်ပေးပါ။ ပြီးဆုံးပြီးသောပွဲကို ရလဒ်ထပ်ပေးခြင်း / ပယ်ဖျက်ခြင်း မလုပ်နိုင်ပါ။');
   if(reason==='timeout'){
    const eligible=d.status==='closed'&&d.closed_at&&now.getTime()-new Date(d.closed_at).getTime()>=DRAW_TIMEOUT_SECONDS*1000;
    if(!eligible||!['missing_result','not_started'].includes(timeoutPolicy)||(timeoutPolicy==='not_started'&&d.draw_started_at))return {skipped:true};
   }
-  if(!reason&&!releaseQueued){
+  if((!reason||reason==='an_sao')&&!releaseQueued){
    const seconds=liveResultDelaySeconds();
    const[[settings]]=await conn.query('SELECT video,video_status FROM settings WHERE id=1');
-   if(seconds>0&&settings?.video&&settings.video_status==='resume'){
+   if(seconds>0&&(reason==='an_sao'||(settings?.video&&settings.video_status==='resume'))){
     const publishAt=new Date(now.getTime()+seconds*1000);
-    await conn.query('INSERT INTO pending_round_results(drawing_id,results_json,actor,publish_at,created_at) VALUES(?,?,?,?,?)',[id,JSON.stringify(results),actor,publishAt,now]);
-    await event(conn,'result_pending',id,seconds);
-    await conn.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES (?,'result_queued','drawing',?,?)",[Number(actor)||null,String(id),JSON.stringify({publish_at:publishAt})]);
-    return {pending:true,publish_at:publishAt.toISOString()};
+    // A tilted report can arrive while betting is open. Close immediately,
+    // keeping the outcome/refund private until viewers have seen the Live.
+    if(reason==='an_sao')await conn.query("UPDATE drawing SET status='closed',closed_at=COALESCE(closed_at,?) WHERE id=?",[now,id]);
+    // The typed envelope also makes an older deployment fail closed rather
+    // than accidentally interpret a queued tilted refund as a normal loss.
+    const payload=reason?{kind:'tilted_refund',results:['refund','refund','refund']}:results;
+    await conn.query('INSERT INTO pending_round_results(drawing_id,results_json,reason,actor,publish_at,created_at) VALUES(?,?,?,?,?,?)',[id,JSON.stringify(payload),reason,actor,publishAt,now]);
+    await event(conn,reason==='an_sao'?'tilted_pending':'result_pending',id,seconds);
+    await conn.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES (?,'result_queued','drawing',?,?)",[Number(actor)||null,String(id),JSON.stringify({reason,publish_at:publishAt})]);
+    return {pending:true,reason,publish_at:publishAt.toISOString()};
    }
   }
   const values=reason?['refund','refund','refund']:results;

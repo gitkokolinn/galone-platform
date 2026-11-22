@@ -207,7 +207,7 @@ export default async function liveStaffRoutes(app) {
       "SELECT video,video_status FROM settings WHERE id=1",
     );
     return {
-      drawing: await fetchDrawing(app.mysql),
+      drawing: await fetchDrawing(app.mysql,{staff:true}),
       live: { ...live, ...(await liveGuardView(app.mysql, live?.video || "")) },
       events: incremental ? events : events.reverse(),
       cursor: incremental ? (events.at(-1)?.id ?? after) : cursor.id,
@@ -268,7 +268,7 @@ export default async function liveStaffRoutes(app) {
       else if (action === "cancel") {
         if (!["an_sao", "manual"].includes(body.reason))
           fail("ပယ်ဖျက်ရသည့်အကြောင်းကို ရွေးပေးပါ။");
-        await settleRound(app, id, { reason: body.reason, actor });
+        return {ok:true,...await settleRound(app, id, { reason: body.reason, actor })};
       } else fail("Unknown action.");
       return { ok: true };
     }),

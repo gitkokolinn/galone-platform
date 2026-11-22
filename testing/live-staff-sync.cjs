@@ -67,7 +67,10 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     }
     fs.mkdirSync(path.join(__dirname,'../testing-results'),{recursive:true});
     await p.screenshot({path:path.join(__dirname,'../testing-results/live-staff-result-pending.png')});
-    Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',ended_at:new Date().toISOString()});
+    drawing.result_pending_reason='an_sao';
+    await p.getByText('အံစောင်းဖြစ်ကြောင်း လက်ခံသိမ်းဆည်းထားပါပြီ။',{exact:true}).first().waitFor();
+    assert((await p.locator('[data-result-pending]').innerText()).includes('အချိန်ပြည့်မှ လောင်းကြေးပြန်အမ်းပေးပါမယ်။'));
+    Object.assign(drawing,{result_pending_reason:null,result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',ended_at:new Date().toISOString()});
     await p.locator('[data-result-pending]').waitFor({state:'detached'});
     assert.equal(await p.evaluate(()=>window.__frame===document.querySelector('iframe')),true);
     await frame.evaluate(()=>window.probe({state:0}));await p.waitForTimeout(100);
