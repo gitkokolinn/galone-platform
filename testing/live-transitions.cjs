@@ -88,6 +88,17 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           p.setDefaultTimeout(15000);
           p.on('pageerror', e => errors.push(e.message));
           await p.goto(base + (member ? '/' : '/preview'), { waitUntil: 'domcontentloaded' });
+          if(process.env.LIVE_TRANSITIONS_SCENARIO==='keyboard'){
+            releaseSettings();const input=p.locator(member?'#bet-amount':'#guest-bet-amount');await input.fill('100');await p.evaluate(()=>document.fonts.ready);
+            await p.evaluate(()=>{window.__nativeViewport=window.visualViewport;const v=Object.assign(new EventTarget(),{height:330,width:390,offsetTop:130,offsetLeft:0});Object.defineProperty(window,'visualViewport',{configurable:true,value:v});window.dispatchEvent(new Event('resize'))});
+            for(const [height,offsetTop,value] of [[330,130,'100'],[330,130,'100001'],[280,190,'100'],[300,0,'100']]){
+              await input.fill(value);await input.focus();await p.evaluate(({height,offsetTop})=>{Object.assign(window.visualViewport,{height,offsetTop});window.visualViewport.dispatchEvent(new Event('scroll'));window.dispatchEvent(new Event('resize'))},{height,offsetTop});await p.waitForTimeout(160);
+              try{await p.waitForFunction(({id,height,offsetTop})=>{const e=document.getElementById(id),n=document.querySelector('[data-amount-error]');if(!e||!n)return false;const b=e.getBoundingClientRect(),r=n.getBoundingClientRect();return b.top>=offsetTop+4&&b.bottom<=offsetTop+height-4&&b.bottom<=r.top+1&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===e},{id:member?'bet-amount':'guest-bet-amount',height,offsetTop},{timeout:3000})}catch{/* The assertion below reports complete geometry if the layout never settles. */}
+              const layout=await input.evaluate(e=>{const b=e.getBoundingClientRect(),note=document.querySelector('[data-amount-error]').getBoundingClientRect();return {active:document.activeElement?.id,input:b.toJSON(),note:note.toJSON(),app:document.documentElement.style.getPropertyValue('--app-viewport-height'),hit:document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.id,parents:(()=>{const rows=[];for(let p=e.parentElement;p;p=p.parentElement)if(/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY))rows.push({tag:p.tagName,cls:p.className,box:p.getBoundingClientRect().toJSON(),scroll:p.scrollTop,max:p.scrollHeight-p.clientHeight});return rows})()}});
+              assert(layout.input.y>=offsetTop+4&&layout.input.bottom<=offsetTop+height-4&&layout.hit===(member?'bet-amount':'guest-bet-amount')&&layout.input.bottom<=layout.note.y+1,JSON.stringify({height,offsetTop,value,layout}));assert.equal(await input.inputValue(),value);
+            }
+            await p.screenshot({path:`testing-results/keyboard-amount-${language}-${member?'member':'guest'}.png`});assert.deepEqual(errors,[]);console.log(`PASS ${language} ${member?'member':'guest'}: typed amount stays visible and reachable with overlay keyboard and viewport panning; inline warnings never overlap input`);continue;
+          }
           const coverLayout = async state => {
             const cover = p.locator(`[data-player-cover][data-live-loading-state=${state}]`);
             await cover.waitFor();

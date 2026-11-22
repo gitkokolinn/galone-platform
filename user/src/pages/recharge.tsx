@@ -624,15 +624,8 @@ const RechargePage = () => {
         }
       />
       <div className="wallet-body">
-        <PaymentSteps t={t} />
+        {!hasPendingRecharge&&<PaymentSteps t={t} />}
         <PaymentClosedNotice status={game.paymentStatus} />
-        {latestRequest && (
-          <PaymentRequestStatus
-            request={latestRequest}
-            t={t}
-            onRefresh={refreshRequests}
-          />
-        )}
         {submissionError && (
           <div role="alert" className="wallet-alert error">
             {submissionError}
@@ -642,7 +635,7 @@ const RechargePage = () => {
           </div>
         )}
         <div className="wallet-layout">
-          <div className="wallet-side">
+          {!hasPendingRecharge&&<div className="wallet-side">
             <WalletMethods
               method={method}
               onChange={setMethod}
@@ -703,8 +696,9 @@ const RechargePage = () => {
             <p className="wallet-note">
               <strong>{t("wallet_minimum")}</strong>
             </p>
-          </div>
+          </div>}
           <div className="wallet-form-card">
+            {hasPendingRecharge&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:<>
             <h2>{t("wallet_deposit_form")}</h2>
             <form
               id="recharge-form"
@@ -900,6 +894,7 @@ const RechargePage = () => {
                 </button>
               </div>
             </form>
+            </>}
           </div>
         </div>
         <details className="wallet-disclosure" data-wallet-help>

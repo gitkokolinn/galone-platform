@@ -163,6 +163,7 @@ export function WalletHistory({
                       #{row.id} ·{" "}
                       {row.method === "kpay" ? "KBZ Pay" : "WavePay"}
                     </small>
+                    {row.created_at&&<time dateTime={row.created_at}>{formatDate(row.created_at,'datetime')}</time>}
                   </div>
                   <span
                     className={`wallet-status ${normalizeStatus(row.status)}`}
@@ -185,14 +186,6 @@ export function WalletHistory({
                       <dd>{row.transaction_number}</dd>
                     </div>
                   )}
-                  <div>
-                    <dt>{t("time")}</dt>
-                    <dd>
-                      {row.created_at
-                        ? formatDate(row.created_at)
-                        : t("no_record")}
-                    </dd>
-                  </div>
                   {Boolean(row.reason || row.cancel_reason) && (
                     <div>
                       <dt>{t("reason_label")}</dt>

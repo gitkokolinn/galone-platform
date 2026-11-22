@@ -170,29 +170,30 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const baseline=await amountShape();
   for(const value of ['100','999999999999','20000','1000']){await p.locator('#bet-amount').fill(value);const actual=await amountShape();assert.deepEqual(actual,baseline,JSON.stringify({reason:'amount geometry',value,baseline,actual}));}
   await p.locator('#bet-amount').fill('100');
-  await p.locator('[data-amount-feedback-floating] [role=alert]').waitFor();
+  await p.locator('[data-amount-error] [role=alert]').waitFor();
   assert.equal(await p.locator('[data-place-bet]').isDisabled(),true);
   // A keyboard may change visualViewport without changing the layout viewport.
   await p.evaluate(()=>{
    window.__nativeViewport=window.visualViewport;
    const v=Object.assign(new EventTarget(),{height:330,width:390,offsetTop:130,offsetLeft:0});
-   Object.defineProperty(window,'visualViewport',{configurable:true,value:v});
+   Object.defineProperty(window,'visualViewport',{configurable:true,value:v});window.dispatchEvent(new Event('resize'));
   });
   for(const value of ['20000','999999999999','100']){
-   await p.locator('#bet-amount').fill(value);await pause(80);
-   const warning=await p.locator('[data-amount-feedback-floating]').boundingBox();
-   assert(warning.y>=138&&warning.y+warning.height<=460,'typing errors stay above the overlay keyboard');
+   await p.locator('#bet-amount').fill(value);await p.locator('#bet-amount').focus();await pause(120);
+   const warning=await p.locator('[data-amount-error]').boundingBox();
+   const field=await p.locator('#bet-amount').boundingBox();assert(field.y>=138&&field.y+field.height<=460,'typed amount stays visible above the keyboard: '+JSON.stringify({field,warning,viewport:await p.evaluate(()=>({height:innerHeight,app:document.documentElement.style.getPropertyValue('--app-viewport-height')}))}));assert(field.y+field.height<=warning.y+1,'warning never covers the typed amount');
    assert.equal(await p.locator('#bet-amount').getAttribute('aria-invalid'),'true');
    assert.equal(await p.locator('#bet-amount').getAttribute('aria-describedby'),'bet-amount-feedback');
   }
-  await p.evaluate(()=>{Object.assign(window.visualViewport,{height:280,offsetTop:190});window.visualViewport.dispatchEvent(new Event('scroll'))});await pause(80);
-  const pannedWarning=await p.locator('[data-amount-feedback-floating]').boundingBox();
-  assert(pannedWarning.y>=198&&pannedWarning.y+pannedWarning.height<=470,'viewport panning keeps the error visible');
+  await p.locator('#bet-amount').focus();
+  await p.evaluate(()=>{Object.assign(window.visualViewport,{height:280,offsetTop:190});window.visualViewport.dispatchEvent(new Event('scroll'));window.dispatchEvent(new Event('resize'))});await pause(80);
+  const pannedWarning=await p.locator('[data-amount-error]').boundingBox();
+  const pannedInput=await p.locator('#bet-amount').boundingBox();assert(pannedInput.y>=197&&pannedInput.y+pannedInput.height<=471,'viewport panning keeps the typed amount visible: '+JSON.stringify({pannedInput,pannedWarning,active:await p.evaluate(()=>document.activeElement?.id)}));assert(pannedInput.y+pannedInput.height<=pannedWarning.y+1,'panned error remains below the input');
   await p.screenshot({path:`/tmp/galone-keyboard-feedback-${language}.png`});
-  await p.evaluate(()=>Object.defineProperty(window,'visualViewport',{configurable:true,value:window.__nativeViewport}));
+  await p.evaluate(()=>{Object.defineProperty(window,'visualViewport',{configurable:true,value:window.__nativeViewport});window.dispatchEvent(new Event('resize'))});
   await p.locator('#bet-amount').fill('1000');
   await p.locator('#bet-amount').blur();
-  await p.locator('[data-amount-feedback-floating]').waitFor({state:'detached'});
+  await p.locator('[data-amount-error]').waitFor({state:'detached'});
   const animals=language==='my'?['ကျား','ဆင်','ငါး','လိပ်']:['虎','象','鱼','龟'];
   for(const animal of animals.slice(0,3))await p.getByRole('button',{name:animal,exact:true}).click();
   assert((await p.locator('[data-place-bet]').innerText()).includes('3,000'),'three combinations use the total in the pinned action');
