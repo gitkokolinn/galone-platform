@@ -1,3 +1,4 @@
+import {createRoundNoticeClock} from "../utils/roundNoticeClock";
 import TiltedReplayPanel from "./tiltedReplayPanel";
 import LivePlayer from "./livePlayer";
 import LiveToolbar from "./liveToolbar";
@@ -1776,8 +1777,6 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   } | null>(null);
   const [bettingCountdown, setBettingCountdown] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showCurtain, setShowCurtain] = useState(false);
-  const [animateCurtain, setAnimateCurtain] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const[playerPlaying,setPlayerPlaying]=useState(false);
@@ -1789,6 +1788,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const resultsTimerRef       = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [noticeDeadline] = useState(createRoundNoticeClock);
   const processedDrawingIdRef = useRef<number | null>(null);
   const clearResultRef        = useRef(clearPersonalResult);
   const personalResultRef     = useRef(personalResult);
@@ -1915,21 +1915,6 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     }
   }, [streamUrl]);
 
-  // Pause -> close the curtain immediately. Resume -> remove it.
-  useEffect(() => {
-    if (isStreamPaused) {
-      setShowCurtain(true);
-      setAnimateCurtain(true);
-      const timer = setTimeout(() => {
-        setAnimateCurtain(false);
-      }, 800);
-      return () => clearTimeout(timer);
-    } else {
-      setShowCurtain(false);
-      setAnimateCurtain(false);
-    }
-  }, [isStreamPaused]);
-
   // On resume the iframe remounts, so show the loading overlay until it loads.
   useEffect(() => {
     if (prevPausedRef.current && !isStreamPaused) {
@@ -1968,17 +1953,20 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   }, [notifications]);
 
   useEffect(() => {
-    if (drawingStatus === "cancelled_refund" && !showResults) {
-      setShowCancelled(true);
-      if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
-      cancelledTimerRef.current = setTimeout(() => {
-        setShowCancelled(false);
-      }, 10000);
-    } else if (drawingStatus !== "cancelled_refund") {
+    if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
+    if (drawingStatus !== "cancelled_refund" || showResults || !currentDrawing?.id) {
       setShowCancelled(false);
-      if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
+      return;
     }
-  }, [drawingStatus, showResults]);
+    const remaining = noticeDeadline(currentDrawing.id) - Date.now();
+    setShowCancelled(remaining > 0);
+    if (remaining > 0) {
+      cancelledTimerRef.current = setTimeout(() => setShowCancelled(false), remaining);
+    }
+    return () => {
+      if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
+    };
+  }, [drawingStatus, showResults, currentDrawing?.id, noticeDeadline]);
 
   useEffect(() => () => {
     if (cancelledTimerRef.current) clearTimeout(cancelledTimerRef.current);
@@ -1995,6 +1983,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     if (!valid || !isNew) return;
 
     processedDrawingIdRef.current = currentDrawing!.id;
+    const deadline = noticeDeadline(currentDrawing!.id);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return;
 
     if (resultsTimerRef.current) clearTimeout(resultsTimerRef.current);
     if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
@@ -2014,10 +2005,10 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     setDrawingId(currentDrawing!.id);
     setShowResults(true);
     setShowCancelled(false);
-    setCountdown(10);
+    setCountdown(Math.ceil(remaining / 1000));
 
     countdownIntervalRef.current = setInterval(() => {
-      setCountdown((p) => (p <= 1 ? 0 : p - 1));
+      setCountdown(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
     }, 1000);
 
     resultsTimerRef.current = setTimeout(() => {
@@ -2030,8 +2021,8 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
         countdownIntervalRef.current = null;
       }
 
-    }, 10000);
-  }, [personalResult, drawingResults, currentDrawing?.id]);
+    }, remaining);
+  }, [personalResult, drawingResults, currentDrawing?.id, drawingStatus, noticeDeadline]);
 
   useEffect(() => {
     if (previousShowResultsRef.current === true && showResults === false && !showCancelled && streamUrl && !isStreamPaused && iframeRef.current) {
@@ -2119,114 +2110,6 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
 
         <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
-          {showCurtain && !isStreamPaused && (
-            <div className="absolute inset-0 z-50 overflow-hidden">
-              <div
-                className="absolute top-0 left-0 w-1/2 h-full"
-                style={{
-                  background: "linear-gradient(110deg, #1a0a2e 0%, #2d1b4e 30%, #1a0a2e 70%, #0d0518 100%)",
-                  animation: animateCurtain ? "curtainOpenLeft 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards" : "none",
-                  transform: animateCurtain ? "translateX(-100%)" : "translateX(0%)",
-                  boxShadow: "5px 0 25px rgba(0,0,0,0.5), inset -2px 0 5px rgba(255,215,0,0.15)",
-                }}
-              >
-                <div className="absolute inset-0" style={{ 
-                  background: "repeating-linear-gradient(90deg, transparent, transparent 25px, rgba(0,0,0,0.25) 25px, rgba(0,0,0,0.35) 28px)",
-                }} />
-                <div className="absolute right-0 top-0 bottom-0 w-px bg-gradient-to-b from-amber-500/60 via-amber-400/30 to-amber-500/60" />
-              </div>
-              
-              <div
-                className="absolute top-0 right-0 w-1/2 h-full"
-                style={{
-                  background: "linear-gradient(250deg, #1a0a2e 0%, #2d1b4e 30%, #1a0a2e 70%, #0d0518 100%)",
-                  animation: animateCurtain ? "curtainOpenRight 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards" : "none",
-                  transform: animateCurtain ? "translateX(100%)" : "translateX(0%)",
-                  boxShadow: "-5px 0 25px rgba(0,0,0,0.5), inset 2px 0 5px rgba(255,215,0,0.1)",
-                }}
-              >
-                <div className="absolute inset-0" style={{ 
-                  background: "repeating-linear-gradient(90deg, transparent, transparent 25px, rgba(0,0,0,0.25) 25px, rgba(0,0,0,0.35) 28px)",
-                }} />
-                <div className="absolute left-0 top-0 bottom-0 w-px bg-gradient-to-b from-amber-500/60 via-amber-400/30 to-amber-500/60" />
-              </div>
-
-              <div className="absolute top-0 left-0 right-0 h-3 bg-gradient-to-b from-[#d4af37] via-[#b8942e] to-[#8b6914]" />
-              <div className="absolute top-3 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-amber-500/60 to-transparent" />
-              
-              <div className="absolute top-0 left-[15%] w-2 h-4 rounded-full bg-gradient-to-b from-amber-400 to-amber-700 shadow-md" />
-              <div className="absolute top-0 left-[30%] w-2 h-4 rounded-full bg-gradient-to-b from-amber-400 to-amber-700 shadow-md" />
-              <div className="absolute top-0 left-[50%] w-2 h-4 rounded-full bg-gradient-to-b from-amber-400 to-amber-700 shadow-md" />
-              <div className="absolute top-0 left-[70%] w-2 h-4 rounded-full bg-gradient-to-b from-amber-400 to-amber-700 shadow-md" />
-              <div className="absolute top-0 left-[85%] w-2 h-4 rounded-full bg-gradient-to-b from-amber-400 to-amber-700 shadow-md" />
-
-              <div
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3"
-                style={{
-                  background: "radial-gradient(ellipse at center, #0f0a1a 0%, #050308 100%)",
-                  animation: "curtainReveal 0.5s ease-out 0.4s both",
-                }}
-              >
-                <div className="absolute inset-6 pointer-events-none">
-                  <div className="absolute top-0 left-0 w-12 h-12 border-t-2 border-l-2 border-amber-500/40 rounded-tl-lg" />
-                  <div className="absolute top-0 right-0 w-12 h-12 border-t-2 border-r-2 border-amber-500/40 rounded-tr-lg" />
-                  <div className="absolute bottom-0 left-0 w-12 h-12 border-b-2 border-l-2 border-amber-500/40 rounded-bl-lg" />
-                  <div className="absolute bottom-0 right-0 w-12 h-12 border-b-2 border-r-2 border-amber-500/40 rounded-br-lg" />
-                </div>
-
-                <div className="absolute top-0 left-1/4 w-32 h-32 rounded-full bg-amber-500/5 blur-3xl" />
-                <div className="absolute top-0 right-1/4 w-32 h-32 rounded-full bg-amber-500/5 blur-3xl" />
-
-                <div
-                  style={{
-                    fontSize: "2rem",
-                    filter: "drop-shadow(0 0 15px rgba(212,175,55,0.4))",
-                    animation: "closedFloat 4s ease-in-out infinite",
-                  }}
-                >
-                  🎭
-                </div>
-                
-                <div className="flex flex-col items-center gap-2 text-center">
-                  <p
-                    className="font-black tracking-widest"
-                    style={{
-                      fontSize: "0.8rem",
-                      background: "linear-gradient(135deg, #d4af37, #f5e6a3, #d4af37)",
-                      backgroundSize: "200% auto",
-                      WebkitBackgroundClip: "text",
-                      WebkitTextFillColor: "transparent",
-                      animation: "goldShimmer 2s linear infinite",
-                    }}
-                  >
-                    {t("stream_offline")}
-                  </p>
-                  <p                    className="text-amber-400/50 text-[0.55rem] tracking-wide"
-                    style={{ letterSpacing: "0.12em" }}
-                  >
-                    {t("please_wait")}
-                  </p>
-                </div>
-
-                <div className="flex gap-2 mt-1">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <div
-                      key={i}
-                      className="rounded-full bg-amber-500/40"
-                      style={{
-                        width: 3,
-                        height: 3,
-                        animation: `softPulse 1.5s ease-in-out ${i * 0.2}s infinite`,
-                      }}
-                    />
-                  ))}
-                </div>
-
-                <div className="absolute bottom-8 left-1/3 right-1/3 h-px bg-gradient-to-r from-transparent via-amber-500/40 to-transparent" />
-              </div>
-            </div>
-          )}
-
           <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
   {!isStreamPaused && streamUrl && (
 

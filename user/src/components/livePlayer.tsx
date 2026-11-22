@@ -48,7 +48,7 @@ export default function LivePlayer({
     src,
     src + ":" + reloadToken + ":" + reload,
   );
-  useEffect(()=>{onPlayingChange?.(phase==='playing'&&!safety.checking&&!safety.reason)},[phase,safety.checking,safety.reason,onPlayingChange]);
+  useLayoutEffect(()=>{onPlayingChange?.(phase==='playing'&&!safety.checking&&!safety.reason)},[phase,safety.checking,safety.reason,onPlayingChange]);
   const lastState = useRef<number | null>(null),
     ready = useRef(false),
     lastStart = useRef(0),
@@ -249,10 +249,13 @@ export default function LivePlayer({
     return coverHost?createPortal(stopped,coverHost):stopped;
   }
   const cover = (phase !== 'playing' || safety.checking) ? (
-        <div data-player-cover className="live-player-cover absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-4 py-3 text-center text-white">
-          {waiting || safety.checking ? <>
+        <div data-player-cover data-live-checking={safety.checking || undefined} className="live-player-cover absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-4 py-3 text-center text-white">
+          {safety.checking ? <>
             <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full border-2 border-[var(--gold)]/20 border-t-[var(--gold)] motion-safe:animate-spin"/>
-            <p role="status" className="text-sm font-semibold leading-relaxed text-[var(--gold)]">{t(safety.checking?'player_live_checking':phase==='buffering'?'player_buffering':'player_connecting')}</p>
+            <span role="status" className="sr-only">{t('player_live_checking')}</span>
+          </> : waiting ? <>
+            <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full border-2 border-[var(--gold)]/20 border-t-[var(--gold)] motion-safe:animate-spin"/>
+            <p role="status" className="text-sm font-semibold leading-relaxed text-[var(--gold)]">{t(phase==='buffering'?'player_buffering':'player_connecting')}</p>
           </> : <>
             <span aria-hidden="true" className="text-xl text-[var(--gold)]">{phase==='error'?<FaExclamationTriangle/>:<FaWifi/>}</span>
             <p role="status" className="text-sm leading-relaxed text-white/85">{t(phase==='error'?'player_error':'player_ended')}</p>
