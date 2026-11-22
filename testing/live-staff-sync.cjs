@@ -74,7 +74,8 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     const plays=await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length);
     await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForTimeout(100);
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length),plays,'foreground recovery cannot restart an ended broadcast');
-    assert.deepEqual(errors,[]);assert.deepEqual(writes,[],'all actions and balances remain untouched');
+    assert.deepEqual(errors,[]);
+    assert(writes.every(path=>path==='/api/live-staff/live-auto-pause'),'only the mocked ended-stream safety observation may be posted; no round or balance actions');
     console.log('PASS staff: missed onReady handshake, automatic muted start, live-edge catch-up, late-load safety, responsive publication countdown, no duplicate controls, same playing iframe');
   }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1});
