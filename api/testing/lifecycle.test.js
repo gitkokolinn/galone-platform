@@ -88,6 +88,28 @@ test('PDF round lifecycle acceptance',async t=>{
    const fresh=await one('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');assert.equal(fresh.id,id+1);await settleRound(app,fresh.id,{reason:'manual'});
   }finally{if(prior===undefined)delete process.env.LIVE_RESULT_DELAY_SECONDS;else process.env.LIVE_RESULT_DELAY_SECONDS=prior;}
  });
+ await t.test('tilted reports close betting immediately, then publish/refund once after the Live viewing margin',async()=>{
+  const prior=process.env.LIVE_RESULT_DELAY_SECONDS;process.env.LIVE_RESULT_DELAY_SECONDS='10';
+  try{
+   for(const closed of [false,true]){
+    const id=await next(),before=await balance();await bet(id);if(closed)await closeRound(app,id);
+    await db.query("UPDATE settings SET video_status='resume' WHERE id=1");const submitted=new Date();messages.length=0;
+    const pending=await settleRound(app,id,{reason:'an_sao',actor:'live-staff:123',now:submitted});assert.equal(pending.pending,true);assert.equal(pending.reason,'an_sao');
+    const d=await row(id);assert.equal(d.status,'closed');assert.equal(d.resultOne,'none');assert.equal(d.cancel_reason,null);assert.equal(await balance(),before-500);
+    const publicRound=await api('/drawing/current');assert.equal(publicRound.result_pending_reason,undefined);assert.equal(publicRound.tilted_video,null);assert.equal(publicRound.betting_state.can_bet,false);
+    await api('/bet/one',{user_id:user.user_id,play_id:id,animal:'ကျား',amount:500},400);
+    await assert.rejects(()=>settleRound(app,id,{reason:'manual'}),e=>e.statusCode===409);
+    await assert.rejects(()=>settleRound(app,id,{reason:'an_sao'}),e=>e.statusCode===409);
+    await lifecycleTick(app,{now:new Date(+submitted+9999)});assert.equal((await row(id)).resultOne,'none');assert.equal(await balance(),before-500);assert.ok(!messages.some(m=>m.type==='drawing_cancelled'));
+    await Promise.all(Array.from({length:3},()=>lifecycleTick({...app},{now:new Date(+submitted+10000)})));
+    assert.equal((await row(id)).cancel_reason,'an_sao');assert.equal(await balance(),before);assert.equal((await one('SELECT status FROM tilted_video_evidence WHERE drawing_id=?',[id])).status,'waiting');
+    assert.equal(messages.filter(m=>m.type==='drawing_cancelled'&&m.drawing_id===id).length,1);assert.ok(!messages.some(m=>m.type==='results_announced'));
+    assert.equal((await one("SELECT COUNT(*) n FROM staff_round_events WHERE drawing_id=? AND kind='an_sao'",[id])).n,1);
+    await lifecycleTick(app,{now:new Date(+submitted+60000)});await assert.rejects(()=>next(),e=>e.statusCode===409);
+    await db.query('DELETE FROM tilted_video_evidence WHERE drawing_id=?',[id]);
+   }
+  }finally{if(prior===undefined)delete process.env.LIVE_RESULT_DELAY_SECONDS;else process.env.LIVE_RESULT_DELAY_SECONDS=prior;}
+ });
  await t.test('server closes at the stored deadline and persists one staff notice even without the bot',async()=>{
   const id=await next();const d=await row(id);await lifecycleTick(app,{now:new Date(d.betting_deadline_at.getTime()-1)});assert.equal((await row(id)).status,'active');
   await lifecycleTick(app,{now:d.betting_deadline_at});assert.equal((await row(id)).status,'closed');

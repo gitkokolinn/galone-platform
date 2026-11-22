@@ -184,7 +184,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           };
           const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); assert.equal(await p.locator('[data-game-paused]').count(),0,'staff starting a new round clears the waiting screen'); };
 
-          if(process.env.LIVE_TRANSITIONS_SCENARIO==='sync'){
+          if(['sync','tiltedsync'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)){
             await p.evaluate(()=>window.__sameLiveFrame=document.querySelector('[data-live-player]'));
             await control({position:970,state:1});
             const child=await childFor();await child.waitForFunction(()=>window.commands.some(c=>c.func==='seekTo'&&c.args[0]===998&&c.args[1]===true));
@@ -193,6 +193,13 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             update();await advance(9900);
             assert.equal(await p.locator('[data-round-results]').count(),0,'private queued result never covers the draw');
             assert.equal(await p.locator('[data-player-phase=playing]').count(),1,'Live continues during publication margin');
+            if(process.env.LIVE_TRANSITIONS_SCENARIO==='tiltedsync'){
+              assert.equal(await p.locator('[data-tilted-replay],[data-result-tone=refund]').count(),0,'no tilted notice or replay before the viewing margin');
+              Object.assign(drawing,{result_publish_at:null,cancel_reason:'an_sao',resultOne:'refund',resultTwo:'refund',resultThree:'refund',betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']},tilted_video:{status:'waiting',url:null,duration_ms:null,published_at:null,show_until_at:null}});
+              update();await p.locator('[data-tilted-replay]').waitFor();
+              assert.equal(await p.locator('[data-refund-title]').innerText(),translations[language].an_sao_cancel_title);
+              assert.deepEqual(errors,[]);console.log(`PASS ${language} ${member?'member':'guest'}: Live remains visible for the ten-second tilted margin, then refund/replay-waiting appears`);continue;
+            }
             Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
             update();await p.locator('[data-round-results]').waitFor();await advance(10100);
             assert.equal(await p.locator('[data-round-results]').count(),0);
@@ -345,7 +352,29 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
                 if(width===390&&height===844)await p.locator('[data-round-results]').screenshot({path:`testing-results/result-${outcome}-${language}.png`});
               }
             }
+            const geometry=[];
+            const compact=async(label)=>{
+              for(const [width,height]of [[320,568],[360,640],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){
+                await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);
+                const layout=await p.locator('[data-round-results]').evaluate(e=>{
+                  const panel=e.getBoundingClientRect(),area=e.querySelector('.round-result-content').getBoundingClientRect(),stack=e.querySelector('.round-result-stack'),scale=Number(stack.style.getPropertyValue('--result-fit')||1);
+                  return {panel:panel.toJSON(),area:area.toJSON(),scale,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>({box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
+                });
+                assert(layout.panel.y>=-1&&layout.panel.bottom<=height+1,JSON.stringify({label,width,height,layout}));
+                assert.equal(layout.overflow,'hidden');assert(layout.netSize>=12,JSON.stringify({label,width,height,layout}));
+                for(const row of layout.rows)assert(row.box.y>=layout.area.y-1&&row.box.bottom<=layout.area.bottom+1&&row.box.x>=layout.panel.x-1&&row.box.right<=layout.panel.right+1,JSON.stringify({label,width,height,layout,row}));
+                geometry.push({label,width,height,...layout});
+                if((width===320&&height===568)||(width===390&&height===844))await p.screenshot({path:`testing-results/result-compact-${label}-${width}-${language}.png`});
+              }
+            };
+            personalFixture={drawing_id:drawing.id,user_id:'1',has_won:true,total_won:19800,bets:{one_number:['ကျား','ဆင်','ငါး'].map((animal,i)=>({bet_id:100+i,animal,amount:500+i*100,won:true,win_amount:(500+i*100)*2})),two_number:[['ကျား','ဆင်'],['ကျား','ငါး'],['ဆင်','ငါး']].map(([animal1,animal2],i)=>({bet_id:200+i,animal1,animal2,amount:800+i*100,won:true,win_amount:(800+i*100)*6}))}};
+            send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});await p.locator('[data-personal-outcome=won]').waitFor();assert.equal(await p.locator('[data-winning-bet]').count(),6);await compact('six-choices');
+            personalFixture={drawing_id:drawing.id,user_id:'1',has_won:true,total_won:16*1999999999.5,bets:{one_number:Array.from({length:16},(_,i)=>({bet_id:300+i,animal:'ကျား',amount:999999999.75,won:true,win_amount:1999999999.5})),two_number:[]}};
+            send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});await p.locator('[data-winning-count="16"]').waitFor();assert.equal(await p.locator('[data-winning-bet]').count(),1);
+            assert((await p.locator('[data-round-stake]').innerText()).includes('15,999,999,996'));assert((await p.locator('[data-winning-bet]').innerText()).includes('31,999,999,992'));await compact('repeated');
+            fs.writeFileSync(`testing-results/result-compact-geometry-${language}.json`,JSON.stringify(geometry,null,2));
             console.log(`PASS ${language} member: won, partial loss, break-even and spectator outcomes, exact stake/payout/net, all three animals and winning rows visible at eight sizes; APIs/WS mocked`);
+            console.log(`PASS ${language} member: six winning choices and repeated large bets fit the visible viewport without scrolling; full totals retained`);
           }
 
           if (process.env.LIVE_TRANSITIONS_SCENARIO==='replay') {

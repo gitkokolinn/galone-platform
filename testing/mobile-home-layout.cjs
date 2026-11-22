@@ -293,10 +293,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   personal.bets={one_number:Array.from({length:16},(_,i)=>({bet_id:1001+i,animal:'ကျား',amount:999999999.75,won:true,win_amount:1999999999.5,multiplier:2})),two_number:[]};
   sendPersonal();await p.locator('[data-personal-outcome=won]').waitFor();
   const winningList=p.locator('[data-winning-bets]');
-  assert(await winningList.evaluate(el=>el.scrollHeight>el.clientHeight),'large winning list scrolls within its own space');
+  assert.equal(await winningList.locator('[data-winning-bet]').count(),1,'repeated choices fit into one row with their full summed amounts');
+  assert.equal(await winningList.locator('[data-winning-bet]').getAttribute('data-winning-count'),'16');
   const beforeSummary=await p.locator('[data-personal-outcome]').boundingBox();
-  await winningList.evaluate(el=>el.scrollTop=el.scrollHeight);
-  assert.deepEqual(await p.locator('[data-personal-outcome]').boundingBox(),beforeSummary,'scrolling winning bets keeps the main amounts visible');
+  assert((await winningList.innerText()).includes('31,999,999,992'),'the whole payout is retained in the compact winning row');
+  assert.deepEqual(await p.locator('[data-personal-outcome]').boundingBox(),beforeSummary);
   for(const money of await p.locator('.round-winning-money').all())assert(await money.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'large winning amounts remain in their own column');
   await p.screenshot({path:`/tmp/galone-large-result-${language}.png`});
   personal.bets={one_number:[],two_number:[]};sendPersonal();await p.locator('[data-personal-outcome=not-played]').waitFor();
@@ -355,7 +356,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await resume();
   await p.screenshot({path:`/tmp/galone-home-closed-${language}.png`});
   assert.deepEqual(writes,[],'no financial writes');assert.deepEqual(errors,[]);
-  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, compact placement/cancellation receipts, automatic activity closure for results/refunds/game-pause/Live notices and own cancellations, full-width complete won/lost/spectator outcomes at eight sizes and independently scrollable large winning lists, keyboard overlay/panning errors, single-row toolbar and activities, contained large history money, no financial writes`);
+  console.log(`PASS ${language}: portrait Live, unsqueezed open/closed status and timer, icon activity, inline selection, pinned action while scrolling, confirmation, eight viewport sizes, landscape, short keyboard viewport, tab cleanup and notification drawer, compact auto-updating feed, centered portrait, wide loading cover, animated wait indicator, stable warnings, single-line tabs and no duplicate balances, compact placement/cancellation receipts, automatic activity closure for results/refunds/game-pause/Live notices and own cancellations, full-width complete won/lost/spectator outcomes at eight sizes and compact grouped repeated winning bets without scrolling, keyboard overlay/panning errors, single-row toolbar and activities, contained large history money, no financial writes`);
   await c.unrouteAll({behavior:'wait'});await c.close();
  }
  }finally{await browser.close()}

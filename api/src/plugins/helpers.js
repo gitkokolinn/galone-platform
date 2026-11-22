@@ -72,9 +72,9 @@ export function getBettingState(status, resultOne, resultTwo, resultThree, opera
   return { type: 'unknown', message: '正在检查游戏状态...', can_bet: false, icon: '❓' }
 }
 
-async function fetchDrawing(conn) {
+async function fetchDrawing(conn, {staff=false} = {}) {
   const [rows] = await conn.query(`
-    SELECT d.*, q.publish_at AS result_publish_at, c.mode AS game_mode, c.close_requested,e.status AS evidence_status,e.file_name AS evidence_file_name,e.duration_ms AS evidence_duration_ms,e.published_at AS evidence_published_at,e.show_until_at AS evidence_show_until_at FROM drawing d LEFT JOIN game_control c ON c.id=1 LEFT JOIN tilted_video_evidence e ON e.drawing_id=d.id LEFT JOIN pending_round_results q ON q.drawing_id=d.id ORDER BY d.id DESC LIMIT 1
+    SELECT d.*, q.publish_at AS result_publish_at, q.reason AS result_pending_reason, c.mode AS game_mode, c.close_requested,e.status AS evidence_status,e.file_name AS evidence_file_name,e.duration_ms AS evidence_duration_ms,e.published_at AS evidence_published_at,e.show_until_at AS evidence_show_until_at FROM drawing d LEFT JOIN game_control c ON c.id=1 LEFT JOIN tilted_video_evidence e ON e.drawing_id=d.id LEFT JOIN pending_round_results q ON q.drawing_id=d.id ORDER BY d.id DESC LIMIT 1
   `)
   if (!rows.length) return null
   const r = rows[0]
@@ -93,6 +93,7 @@ async function fetchDrawing(conn) {
     draw_started_at: r.draw_started_at ? r.draw_started_at.toISOString() : null,
     ended_at: r.ended_at ? r.ended_at.toISOString() : null,
     result_publish_at: r.result_publish_at ? r.result_publish_at.toISOString() : null,
+    ...(staff?{result_pending_reason:r.result_pending_reason??null}:{}),
     tilted_video: r.evidence_status?evidenceView({status:r.evidence_status,file_name:r.evidence_file_name,duration_ms:r.evidence_duration_ms,published_at:r.evidence_published_at,show_until_at:r.evidence_show_until_at}):null,
     game_paused: r.game_mode === 'paused',
     closing_requested: Boolean(r.close_requested),

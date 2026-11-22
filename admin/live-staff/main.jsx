@@ -352,6 +352,7 @@ function App() {
     pendingEvidence = evidence && evidence.status !== "complete",
     canUse = !!session && !!data && connected && !busy;
   const pendingResult=!!drawing?.result_publish_at;
+  const pendingTilted=pendingResult&&drawing?.result_pending_reason==='an_sao';
   const publishSeconds=Math.max(0,Math.ceil((Date.parse(drawing?.result_publish_at||'')-now-offset.current)/1000))||0;
   const state = pendingResult ? 'publishing' : unfinished
     ? drawing.status === "active"
@@ -465,7 +466,7 @@ function App() {
         completedLocally.current = Number(body.drawing_id);
         audio.current?.pause();
       }
-      announce(response?.pending ? t.resultSaved : t.success);
+      announce(response?.pending ? response.reason==='an_sao'?t.tiltedSaved:t.resultSaved : t.success);
       await refresh();
     } catch (error) {
       announce(error.message, true);
@@ -688,7 +689,7 @@ function App() {
               </div>
               <h2>
                 <span className="status-dot" />
-                {drawing.game_paused ? t.modePaused : t[state]}
+                {drawing.game_paused ? t.modePaused : pendingTilted?t.tiltedSaved:t[state]}
               </h2>
               {state === "open" && (
                 <time>
@@ -768,7 +769,7 @@ function App() {
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">
                   {pendingResult && <div className="auto-next" data-result-pending role="status">
-                    <Radio size={18}/><span>{t.resultSaved}<br/>{t.resultPublishIn} <strong>{publishSeconds}</strong> {t.seconds}<small className="result-pending-help">{t.resultViewingHelp}</small></span>
+                    <Radio size={18}/><span>{pendingTilted?t.tiltedSaved:t.resultSaved}<br/>{pendingTilted?t.tiltedPublishIn:t.resultPublishIn} <strong>{publishSeconds}</strong> {t.seconds}<small className="result-pending-help">{pendingTilted?t.tiltedViewingHelp:t.resultViewingHelp}</small></span>
                   </div>}
                   {autoNext && (
                     <div className="auto-next" role="status">
