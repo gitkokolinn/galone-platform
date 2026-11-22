@@ -1,4 +1,4 @@
-import {FaHourglassHalf} from 'react-icons/fa';
+import {FaHourglassHalf,FaBan,FaCheckCircle} from 'react-icons/fa';
 import { useElapsedSeconds, formatElapsed } from "../hooks/useDrawWait";
 import type { DrawWaitState } from "../hooks/useDrawWait";
 
@@ -41,18 +41,14 @@ export const DrawWaitFlag = ({ state, t }: { state: DrawWaitState; t: Translate 
 export const RefundNotice = ({ t, variant = "full", reason }: { t: Translate; variant?: "full" | "compact"; reason?: string | null }) => {
   const compact = variant === "compact";
   return (
-    <div data-refund-notice className="flex flex-col items-center gap-1 text-center px-2">
-      <p
-        data-refund-title className="text-amber-400 font-bold"
-        style={{ fontSize: compact ? "0.625rem" : "0.8125rem", lineHeight: 1.9 }}
-      >
+    <div data-refund-notice data-refund-variant={compact?"compact":"full"} className="refund-notice">
+      <span aria-hidden="true" className="refund-mark"><FaBan/></span>
+      <p data-refund-title className="refund-title">
         {t(reason === "an_sao" ? "an_sao_cancel_title" : reason === "timeout" ? "auto_cancel_title" : "manual_cancel_title")}
       </p>
-      <p
-        data-refund-body className="text-amber-200 font-medium whitespace-pre-line"
-        style={{ fontSize: compact ? "0.625rem" : "0.75rem", lineHeight: 1.9 }}
-      >
-        {t(reason === "timeout" ? "auto_cancel_body" : "cancel_refund_body")}
+      {reason==="timeout"&&<p data-refund-reason className="refund-reason">{t("auto_cancel_reason")}</p>}
+      <p data-refund-body className="refund-confirmation">
+        <FaCheckCircle aria-hidden="true"/><span>{t("cancel_refund_body")}</span>
       </p>
     </div>
   );

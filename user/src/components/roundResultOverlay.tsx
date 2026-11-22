@@ -12,8 +12,8 @@ export default function RoundResultOverlay({results,roundNumber,countdown,t,imag
  const winning=bets.filter(bet=>bet.won),totalStake=bets.reduce((sum,bet)=>sum+Number(bet.amount),0),payout=Number(personal?.total_won??0),net=payout-totalStake,played=bets.length>0;
  const outcome=played?(net>0?'won':net<0?'lost':'even'):'not-played',OutcomeIcon=outcome==='won'?FaTrophy:outcome==='lost'?FaRegMoon:FaMinus;
  const money=(n:number)=>`${n.toLocaleString('en-US')} ${t('currency_short')}`;
- return <section data-round-results="main" data-result-tone={refunded?'refund':outcome} role="status" aria-label={t('drawing_results_title')} className="round-result">
-  <header className="round-result-header"><span>{t('round')} #{roundNumber}</span><span>{t('drawing_results_title')}</span></header>
+ return <section data-round-results="main" data-result-tone={refunded?'refund':outcome} role="status" aria-label={t(refunded?'history_round_cancelled':'drawing_results_title')} className="round-result">
+  <header className="round-result-header"><span>{t('round')} #{roundNumber}</span><span>{t(refunded?'history_round_cancelled':'drawing_results_title')}</span></header>
   <div className="round-result-content">
    {refunded?<RefundNotice reason={reason} t={t}/>:<>
     {personal?<div data-personal-outcome={outcome} className="round-outcome">

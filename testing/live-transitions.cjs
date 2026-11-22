@@ -19,7 +19,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           let releaseSettings;
           const settingsGate = new Promise(resolve => { releaseSettings = resolve; });
           let holdPlayback = true;
-          let drawingId = 91000000;
+          let drawingId = process.env.LIVE_TRANSITIONS_SCENARIO==='status'?174:91000000;
           const fresh = () => ({ id: ++drawingId, status: 'active', operation: 'continue', resultOne: 'none', resultTwo: 'none', resultThree: 'none', game_paused: false, created_at: new Date().toISOString(), betting_deadline_at: new Date(Date.now() + 300000).toISOString(), betting_state: { type: 'betting_open', can_bet: true, results: [] } });
           let drawing = fresh();
           const user = { user_id: '1', username: 'notice_fixture', phone: '09123456789', balance: 10000, commission_balance: 0, verified_recharge_amount: 5000, is_frozen: false, vip_level: 1, lifetime_deposit: 5000, language };
@@ -146,7 +146,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           console.log(`PASS ${language} ${member ? 'member' : 'guest'}: slow settings, no cached/example stream, initial connection, buffering, refresh, new stream and stale video messages; one opaque full-width loading cover at eight sizes`);
           const checkPaints=async()=>assert.deepEqual(await p.evaluate(()=>window.livePaintIssues),[],'no legacy loading/ended text or stale LIVE badge is painted');
           await checkPaints();
-          await p.clock.install();
+          if(process.env.LIVE_TRANSITIONS_SCENARIO!=='status')await p.clock.install();
           const advance = async ms => { await p.clock.runFor(ms); await p.clock.resume(); await p.waitForTimeout(30); };
           const send = event => { for (const ws of sockets) ws.send(JSON.stringify(event)); };
           const update = () => send({ type: 'drawing_update', data: drawing });
@@ -199,7 +199,59 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             }
           };
 
-          if (process.env.LIVE_TRANSITIONS_SCENARIO !== 'nonlive') {
+          if(process.env.LIVE_TRANSITIONS_SCENARIO==='status'){
+            const sizes=[[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]];
+            const toolbarLayout=async(label,minimum=11)=>{
+              for(const [width,height]of sizes){
+                await p.setViewportSize({width,height});await p.waitForTimeout(180);await p.evaluate(()=>document.fonts.ready);
+                await p.waitForFunction(()=>{const line=document.querySelector('[data-live-toolbar-line]'),box=line?.parentElement;return line&&box&&line.scrollWidth<=box.clientWidth+1&&box.scrollWidth<=box.clientWidth+1});
+                const metrics=await p.locator('[data-live-toolbar]').evaluate(e=>{
+                  const line=e.querySelector('[data-live-toolbar-line]'),status=e.querySelector('[data-live-status]'),caption=e.querySelector('[data-live-caption]'),timer=e.querySelector('[data-live-countdown],[data-draw-wait-time]');
+                  const s=getComputedStyle(status),r=line.getBoundingClientRect();
+                  return {barHeight:e.getBoundingClientRect().height,font:parseFloat(s.fontSize),timerFont:timer?parseFloat(getComputedStyle(timer).fontSize):null,lineHeight:r.height,maxLine:parseFloat(s.lineHeight)+5,lineWidth:line.scrollWidth,available:line.parentElement.clientWidth,captionWidth:caption.clientWidth,captionScroll:caption.scrollWidth,nowrap:getComputedStyle(line).whiteSpace};
+                });
+                assert.equal(metrics.barHeight,40,'status bar reserves a stable readable height');
+                assert(metrics.font>=minimum&&metrics.nowrap==='nowrap'&&metrics.lineHeight<=metrics.maxLine&&metrics.lineWidth<=metrics.available+1&&metrics.captionScroll<=metrics.captionWidth+1,`${label} one complete readable line at ${width}x${height}: ${JSON.stringify(metrics)}`);
+                if(metrics.timerFont!==null)assert(metrics.timerFont>=minimum*1.1,'time is more prominent than status text');
+                if(width===390&&height===844)await p.locator('[data-live-toolbar]').screenshot({path:`testing-results/round-status-${label}-${language}-${member?'member':'guest'}.png`});
+              }
+            };
+            await toolbarLayout('betting');
+            Object.assign(drawing,{status:'closed',betting_state:{type:'betting_closed_no_results',can_bet:false,results:[]}});update();
+            for(const phase of ['waiting','drawing','delayed']){
+              send({type:'draw_wait',drawing_id:drawing.id,phase,elapsed_sec:phase==='delayed'?6059:125});
+              await p.locator('[data-draw-wait-time]').waitFor();
+              await toolbarLayout(phase);
+            }
+            drawingId=12345677;drawing=fresh();update();
+            await toolbarLayout('long-round',9);
+            Object.assign(drawing,{status:'closed',betting_state:{type:'betting_closed_no_results',can_bet:false,results:[]}});update();
+            send({type:'draw_wait',drawing_id:drawing.id,phase:'delayed',elapsed_sec:6059});
+            await toolbarLayout('long-round-delayed',9);
+            for(const reason of ['manual','an_sao','timeout']){
+              await next();
+              Object.assign(drawing,{status:'closed',cancel_reason:reason,resultOne:'refund',resultTwo:'refund',resultThree:'refund',betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']}});update();
+              const card=p.locator('[data-result-tone=refund] [data-refund-notice]');await card.waitFor();
+              assert.equal(await card.locator('[data-refund-title]').innerText(),translations[language][reason==='timeout'?'auto_cancel_title':reason==='an_sao'?'an_sao_cancel_title':'manual_cancel_title']);
+              assert.equal(await card.locator('[data-refund-body]').innerText(),translations[language].cancel_refund_body);
+              assert(!(await card.innerText()).includes('⚠'),'no warning emoji duplicated with the cancellation mark');
+              assert.equal(await card.locator('[data-refund-reason]').count(),reason==='timeout'?1:0);
+              if(reason==='timeout')assert.equal(await card.locator('[data-refund-reason]').innerText(),translations[language].auto_cancel_reason);
+              for(const [width,height]of sizes){
+                await p.setViewportSize({width,height});await p.waitForTimeout(150);
+                const geometry=await card.evaluate(e=>{const c=e.getBoundingClientRect(),area=e.closest('.round-result-content').getBoundingClientRect();return {height:c.height,area:area.height,width:e.clientWidth,scroll:e.scrollWidth,body:parseFloat(getComputedStyle(e.querySelector('[data-refund-body]')).fontSize)}});
+                assert(geometry.scroll<=geometry.width+1&&geometry.height<=geometry.area+1&&geometry.body>=11,`${reason} complete cancellation card at ${width}x${height}: ${JSON.stringify(geometry)}`);
+                if(width===390&&height===844)await p.locator('[data-round-results]').screenshot({path:`testing-results/refund-${reason}-${language}-${member?'member':'guest'}.png`});
+              }
+            }
+            await next();
+            Object.assign(drawing,{status:'closed',cancel_reason:'timeout',betting_state:{type:'cancelled_refund',can_bet:false,results:[]}});update();
+            await p.locator('[data-live-presentation=refund] [data-refund-reason]').waitFor();
+            assert.equal(await p.locator('[data-live-presentation=refund] [data-refund-body]').innerText(),translations[language].cancel_refund_body);
+            console.log(`PASS ${language} ${member?'member':'guest'}: larger single-line status/time across eight sizes, long round IDs/100-minute wait, manual/tilted/timeout refund cards and separate timeout reason; all APIs/WS mocked`);
+          }
+
+          if (!['nonlive','status'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
             cancel();
             await p.locator('[data-result-tone=refund]').waitFor();
             assert.equal((await p.locator('.round-result-footer > span').innerText()).replace(/\d+/g,'{seconds}'),translations[language].round_refund_countdown,'refund countdown closes the notice rather than promising Live resumes');
@@ -256,7 +308,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
 
           }
 
-          if (process.env.LIVE_TRANSITIONS_SCENARIO !== 'cancel') {
+          if (!['cancel','status'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
             await next();
             const child = await (await p.locator('[data-live-player]').elementHandle()).contentFrame();
             await child.evaluate(() => window.notLiveForTest());

@@ -23,6 +23,11 @@
 .round-winning-money{min-width:0;text-align:right;overflow-wrap:anywhere}.round-winning-money>span{display:block;font-size:9px;color:#a9aa98}.round-winning-money strong{display:block;font-weight:700;color:#9cdda6;overflow-wrap:anywhere}
 .round-result-footer{flex-shrink:0;padding-top:6px;font-size:9px;text-align:center;color:#a9aa96;line-height:1.8}.round-result-footer>div{height:2px;margin-top:4px;background:#ffffff0e;border-radius:4px;overflow:hidden}.round-result-footer>div>div{height:100%;background:#c1a85c;transition:width 1s linear}
 .round-result-pending{font-size:11px;color:#c5c0ac;text-align:center}
+.round-result[data-result-tone=refund]{background:radial-gradient(ellipse at top,#292018,#0c1010 75%)}
+.round-result[data-result-tone=refund] :is(.round-result-header,.round-result-footer){font-size:11px;line-height:1.8}
+@container(max-height:360px){.round-result[data-result-tone=refund] :is(.round-result-header,.round-result-footer){font-size:10px;line-height:1.6}}
+/* The toolbar already identifies the cancelled round in very short panes. */
+@container(max-height:150px){.round-result[data-result-tone=refund] .round-result-header{display:none}}
 @container (max-height:360px){
  .round-result{padding:5px 8px}.round-result-header{font-size:9px;padding-bottom:2px}.round-result-content{gap:4px;padding:2px 0}
  .round-outcome{padding:5px 7px;border-radius:10px}.round-outcome-heading{font-size:10px;gap:4px;line-height:16px}.round-outcome-icon{width:16px;height:16px;font-size:9px}.round-net{font-size:13px;line-height:18px}

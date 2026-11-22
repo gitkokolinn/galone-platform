@@ -58,9 +58,10 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 }
 
 /* Status spans the whole Live region, independently of the activity panel. */
-.live-toolbar{display:flex;gap:4px;height:36px;padding-block:0}
+.live-toolbar{display:flex;gap:4px;height:40px;padding-block:0}
 .activity-switch{min-width:32px}
 .live-toolbar-copy{flex:1 1 0;min-width:0;flex-direction:row}
+.live-toolbar-line{width:max-content;max-width:none;font-size:var(--live-toolbar-text-size,15px);line-height:1.8}
 .live-toolbar [data-live-status]{white-space:nowrap}
 .live-toolbar>a{width:32px}
 .live-toolbar svg{flex-shrink:0}
@@ -156,11 +157,13 @@ body:has([data-notification-drawer]) .notice-stack{display:none}
 .history-row>div:first-child span:last-child{font-size:10px;overflow-wrap:anywhere}
 [data-history-animal]{aspect-ratio:1;flex:1 1 0;height:auto;max-width:36px;min-width:0}
 
-.live-toolbar [data-live-round],.live-toolbar [data-live-status]{font-size:10px}
-.live-toolbar [data-live-countdown]{font-size:11px}
+.live-toolbar [data-live-round]{font-size:calc(var(--live-toolbar-text-size,15px)*.92)}
+.live-toolbar [data-live-status]{font-size:var(--live-toolbar-text-size,15px);line-height:1.8}
+.live-toolbar [data-live-countdown]{font-size:calc(var(--live-toolbar-text-size,15px)*1.12);line-height:1.6}
+.live-toolbar-timer{padding:1px 4px;border:1px solid #e8c96b2e;border-radius:5px;background:#e8c96b0c}
 .live-toolbar [data-live-caption]>div{gap:4px}
-.live-toolbar [data-live-caption] [role=status]{font-size:10px!important;line-height:18px;overflow:hidden}
-.live-toolbar [data-draw-wait-time]{font-size:10px!important;line-height:18px}
+.live-toolbar [data-live-caption] [role=status]{font-size:var(--live-toolbar-text-size,15px)!important;line-height:1.8}
+.live-toolbar [data-draw-wait-time]{font-size:calc(var(--live-toolbar-text-size,15px)*1.12)!important;line-height:1.6}
 
 /* Full names take priority over a forced single line. Ordinary entries stay compact. */
 .live-activity [data-feed-entry] .activity-line{display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:15px}
