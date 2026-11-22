@@ -229,19 +229,19 @@ export default function LivePlayer({
         role="status"
         className="live-player-cover absolute inset-0 z-40 flex h-full w-full flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-5 text-center text-white"
       >
-        <span aria-hidden="true" className="text-3xl">
+        <span aria-hidden="true" className="live-notice-icon">
           <FaPauseCircle/>
         </span>
-        <div className="max-w-xl space-y-1.5">
-          <p className="text-sm font-semibold leading-loose text-[var(--gold)]">
+        <div className="live-notice-copy">
+          <p data-live-message-line className="live-notice-heading font-semibold text-[var(--gold)]">
             {t(
               safety.reason === "ended"
                 ? "player_live_ended_stopped"
                 : "player_not_live_stopped",
             )}
           </p>
-          <p className="text-xs leading-loose text-white/70">
-            {t("player_live_restore_help")}
+          <p className="live-notice-help text-white/70">
+            {t("player_live_restore_help").split("\n").map((line, index) => <span key={index} data-live-message-line>{line}</span>)}
           </p>
         </div>
       </div>
@@ -252,10 +252,10 @@ export default function LivePlayer({
         <div data-player-cover data-live-checking={safety.checking || undefined} className="live-player-cover absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-4 py-3 text-center text-white">
           {safety.checking ? <>
             <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full border-2 border-[var(--gold)]/20 border-t-[var(--gold)] motion-safe:animate-spin"/>
-            <span role="status" className="sr-only">{t('player_live_checking')}</span>
+            <p role="status" data-live-message-line data-live-loading-message className="text-[var(--gold)]">{t('player_live_checking')}</p>
           </> : waiting ? <>
             <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full border-2 border-[var(--gold)]/20 border-t-[var(--gold)] motion-safe:animate-spin"/>
-            <p role="status" className="text-sm font-semibold leading-relaxed text-[var(--gold)]">{t(phase==='buffering'?'player_buffering':'player_connecting')}</p>
+            <p role="status" data-live-message-line data-live-loading-message className="text-[var(--gold)]">{t(phase==='buffering'?'player_buffering':'player_connecting')}</p>
           </> : <>
             <span aria-hidden="true" className="text-xl text-[var(--gold)]">{phase==='error'?<FaExclamationTriangle/>:<FaWifi/>}</span>
             <p role="status" className="text-sm leading-relaxed text-white/85">{t(phase==='error'?'player_error':'player_ended')}</p>
