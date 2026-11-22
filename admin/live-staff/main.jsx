@@ -851,7 +851,7 @@ function App() {
                     {pendingEvidence
                       ? evidence.status === "waiting"
                         ? t.waitingHelp
-                        : t.showingHelp
+                        : evidence.status === "queued" ? t.videoQueuedHelp : t.showingHelp
                       : state === "open"
                         ? t.closeHelp
                         : state === "closed"
@@ -1116,7 +1116,7 @@ function App() {
                   )}
                 </>
               ) : evidence.status === "queued" ? (
-                <p className="help" data-video-queued role="status">{t.videoQueuedHelp}</p>
+                <p className="evidence-timer" data-video-queued role="status">{publishSeconds} {t.seconds}</p>
               ) : (
                 <>
                   <video
