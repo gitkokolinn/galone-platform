@@ -1,0 +1,76 @@
+// Production assets with completely isolated API/media fixtures; no real staff actions.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const http=require('node:http');
+const base=process.env.LIVE_SYNC_BASE||'http://127.0.0.1:4262';
+const origin=new URL(base).origin,local=new URL(base).hostname==='127.0.0.1';
+assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalone.com'));
+(async()=>{
+  let server,browser;
+  try{
+    if(local){
+      const root=path.resolve(__dirname,'../admin/dist-live-staff');
+      server=http.createServer((req,res)=>{
+        if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end();}
+        const pathname=new URL(req.url,base).pathname;
+        let file=path.resolve(root,'.'+pathname.replace(/^\/live-staff/,''));
+        if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())file=path.join(root,'index.html');
+        res.setHeader('content-type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream');
+        fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+      });await new Promise(resolve=>server.listen(4262,'127.0.0.1',resolve));
+    }
+    browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
+    const c=await browser.newContext({viewport:{width:1024,height:900},serviceWorkers:'block',ignoreHTTPSErrors:!local});
+    const errors=[],writes=[];
+    const drawing={id:910900,status:'closed',operation:'continue',resultOne:'none',resultTwo:'none',resultThree:'none',draw_started_at:new Date().toISOString(),closed_at:new Date().toISOString(),betting_state:{type:'betting_closed',can_bet:false},game_paused:false};
+    const state=()=>({drawing,live:{video:'https://www.youtube.com/embed/UXPLAYER01A',video_status:'resume',revision:1},events:[],cursor:1,server_time:new Date().toISOString()});
+    await c.routeWebSocket('**/ws/**',ws=>ws.close());
+    await c.route('**/*',async r=>{
+      const u=new URL(r.request().url());
+      if(u.hostname==='www.youtube.com')return r.fulfill({contentType:'text/html',body:`<script>
+        let state=-1,listens=0,position=970;window.commands=[];
+        const emit=()=>parent.postMessage(JSON.stringify({event:'initialDelivery',info:{playerState:state,currentTime:position,duration:1000,videoData:{video_id:'UXPLAYER01A',isLive:true}}}),'${origin}');
+        addEventListener('message',e=>{let d;try{d=JSON.parse(e.data)}catch{return}
+          if(d.event==='listening'&&++listens>=3)emit();
+          if(d.event==='command'){window.commands.push(d);if(d.func==='playVideo'&&listens>=3){state=1;emit()}if(d.func==='seekTo'){position=d.args[0];emit()}}
+        });
+        window.probe=data=>{if('position'in data)position=data.position;if('state'in data)state=data.state;emit()};
+        </script>`});
+      if(u.origin!==origin)return r.abort();
+      if(u.pathname.startsWith('/api/')){
+        if(r.request().method()!=='GET')writes.push(u.pathname);
+        if(u.pathname==='/api/live-staff/session')return r.fulfill({json:{staff:{id:1,name:'Fixture Staff',username:'fixture_staff'},csrf:'fixture-only'}});
+        if(u.pathname==='/api/live-staff/state')return r.fulfill({json:state()});
+        return r.fulfill({json:{ok:true}});
+      }
+      return r.continue();
+    });
+    const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
+    await p.goto(base+'/live-staff/',{waitUntil:'domcontentloaded'});
+    const frame=await(await p.locator('iframe[src*="youtube.com/embed"]').elementHandle()).contentFrame();
+    try{await frame.waitForFunction(()=>window.commands?.some(c=>c.func==='seekTo'&&c.args[0]===998&&c.args[1]===true),null,{timeout:12000});}
+    catch(error){console.error({errors,commands:await frame.evaluate(()=>window.commands),body:(await p.locator('body').innerText()).slice(0,800)});throw error;}
+    assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),1);
+    await p.evaluate(()=>window.__frame=document.querySelector('iframe'));
+    // A late load cannot turn confirmed playback back into a false loading warning.
+    await p.locator('iframe').dispatchEvent('load');await p.waitForTimeout(200);
+    assert.equal(await p.locator('[data-live-staff-stopped]').count(),0);
+    drawing.result_publish_at=new Date(Date.now()+30000).toISOString();
+    await p.locator('[data-result-pending]').waitFor();
+    assert.equal(await p.getByRole('button',{name:'ရလဒ်ထည့်မည်',exact:true}).count(),0,'do not allow a second result while awaiting publication');
+    assert.equal(await p.getByRole('button',{name:/အံစောင်း/}).count(),0,'a saved result cannot be cancelled from stale controls');
+    for(const [width,height]of[[390,844],[768,1024],[1024,900]]){
+      await p.setViewportSize({width,height});await p.evaluate(()=>document.fonts.ready);
+      assert(await p.locator('[data-result-pending]').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    }
+    fs.mkdirSync(path.join(__dirname,'../testing-results'),{recursive:true});
+    await p.screenshot({path:path.join(__dirname,'../testing-results/live-staff-result-pending.png')});
+    Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',ended_at:new Date().toISOString()});
+    await p.locator('[data-result-pending]').waitFor({state:'detached'});
+    assert.equal(await p.evaluate(()=>window.__frame===document.querySelector('iframe')),true);
+    assert.deepEqual(errors,[]);assert.deepEqual(writes,[],'all actions and balances remain untouched');
+    console.log('PASS staff: missed onReady handshake, automatic muted start, live-edge catch-up, late-load safety, responsive publication countdown, no duplicate controls, same playing iframe');
+  }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1});

@@ -264,7 +264,7 @@ export default async function liveStaffRoutes(app) {
       else if (action === "finish")
         await requestDayClose(app, { expectedDrawingId: id });
       else if (action === "result")
-        await settleRound(app, id, { results: body.results, actor });
+        return {ok:true,...await settleRound(app, id, { results: body.results, actor })};
       else if (action === "cancel") {
         if (!["an_sao", "manual"].includes(body.reason))
           fail("ပယ်ဖျက်ရသည့်အကြောင်းကို ရွေးပေးပါ။");

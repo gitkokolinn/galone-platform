@@ -4,6 +4,7 @@ export function roundReminder(drawing, now) {
     !drawing ||
     drawing.status !== "closed" ||
     drawing.resultOne !== "none" ||
+    drawing.result_publish_at ||
     drawing.game_paused ||
     drawing.operation === "break"
   )

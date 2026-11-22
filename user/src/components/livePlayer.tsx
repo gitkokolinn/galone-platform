@@ -7,6 +7,7 @@ import LiveInterruptionNotice from "./liveInterruptionNotice";
 import LiveLoadingNotice from "./liveLoadingNotice";
 import { translate, useLanguage } from "../i18n";
 import { liveEmbedUrl, livePlayerOrigin } from "../utils/liveEmbed";
+import { createLiveEdgeSync } from "../../../shared/livePlayback.js";
 type Phase =
   | "connecting"
   | "buffering"
@@ -106,6 +107,7 @@ export default function LivePlayer({
     setPhase(embedSrc?"connecting":"error");
     clearReveal();
     if(!embedSrc)return;
+    const liveEdge = createLiveEdgeSync();
     const onMessage = (event: MessageEvent) => {
       const frame = iframeRef.current;
       if (
@@ -148,6 +150,10 @@ export default function LivePlayer({
           : ["infoDelivery", "initialDelivery"].includes(data.event)
             ? data.info?.playerState
             : undefined;
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        const seek = liveEdge.observe(typeof data.info === 'object' ? data.info : {playerState: state});
+        if (seek !== null) send('command', 'seekTo', [seek, true]);
+      }
       if (typeof state !== "number" || state === lastState.current) return;
       // Some embeds deliver their initial state after the one-shot onReady
       // event. That state must also complete the handshake and start playback.

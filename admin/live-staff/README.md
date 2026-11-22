@@ -1,5 +1,24 @@
 # Live Staff testing portal
 
+Live playback uses the same confirmed-live catch-up policy as the user player.
+If valid YouTube telemetry places a playing live video more than six seconds
+behind its media edge, it seeks to two seconds behind that edge, at most once
+per 15 seconds. This corrects accumulated player drift; it does not measure or
+remove the encoder/YouTube camera-to-viewer delay. Use YouTube Studio's **Ultra
+low latency** broadcast setting and a stable encoder connection for that part.
+
+While YouTube is resumed, normal result submission is saved in a durable private
+queue. `LIVE_RESULT_DELAY_SECONDS` defaults to **30** (0–120 allowed). During
+this viewing margin, users keep watching Live, betting stays closed, results
+remain private, and balances are not settled. Staff see the server countdown;
+duplicate submissions/cancellations are rejected. Publication settles exactly
+once, then the existing ten-second result display finishes before auto-next.
+Restarts resume the stored deadline. Cancellations/refunds remain immediate.
+The margin cannot guarantee alignment on a stalled viewer or a broadcast whose
+upstream latency exceeds it; measure the actual broadcast before reducing it.
+Disposable legacy API fixtures use `LIVE_RESULT_DELAY_SECONDS=0`; nonzero
+queue/concurrency/privacy/boundary cases are covered in `lifecycle.test.js`.
+
 This is a separate Vite entry point, not the owner/financial admin shell. It uses the canonical
 round lifecycle, stream and tilted-video services shared by the dedicated testing Telegram bot.
 Finance Staff and Main Admin dashboards are not implemented here.

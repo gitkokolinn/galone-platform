@@ -32,6 +32,7 @@ import { liveWarning, broadcastReport } from "./liveHealth.js";
 import { words } from "./messages.js";
 import CameraRecorder from "./CameraRecorder.jsx";
 import ResultPicker, { animals } from "./ResultPicker.jsx";
+import {createLiveEdgeSync} from '../../shared/livePlayback.js';
 const API = import.meta.env.DEV
   ? "http://127.0.0.1:4000/api/live-staff"
   : "/api/live-staff";
@@ -82,6 +83,26 @@ function App() {
     lastVideoMessage = useRef(0),
     videoStarted = useRef(Date.now()),
     videoStateSince = useRef(Date.now());
+  const playerReady = useRef(false), playerState = useRef(null), lastPlay = useRef(0);
+  const sendPlayer = useCallback((event, func, args = []) => {
+    const el = frame.current;
+    if (!el) return;
+    const origin = new URL(el.src).origin;
+    if (!['https://www.youtube.com','https://www.youtube-nocookie.com'].includes(origin)) return;
+    el.contentWindow?.postMessage(JSON.stringify(event === 'command'
+      ? {event, func, args} : {event, id:'galone-staff',channel:'widget'}), origin);
+  }, []);
+  const listenPlayer = useCallback(() => {
+    sendPlayer('listening');
+    for (const name of ['onReady','onStateChange','onError','onAutoplayBlocked'])
+      sendPlayer('command','addEventListener',[name]);
+  }, [sendPlayer]);
+  const startPlayer = useCallback(() => {
+    if (playerState.current === 1 || document.visibilityState !== 'visible' ||
+        navigator.onLine === false || Date.now()-lastPlay.current<1000) return;
+    lastPlay.current=Date.now();
+    sendPlayer('command','mute');sendPlayer('command','playVideo');
+  }, [sendPlayer]);
   const request = useCallback(async (path, { method = "GET", body, signal } = {}) => {
     const response = await fetch(API + path, {
       method,
@@ -207,6 +228,7 @@ function App() {
     lastVideoMessage.current = 0;
     videoStarted.current = Date.now();
     videoStateSince.current = Date.now();
+    playerReady.current=false;playerState.current=null;lastPlay.current=0;
   }, [data?.live?.video, data?.live?.revision, reload]);
   useEffect(() => {
     if (!file) {
@@ -224,6 +246,7 @@ function App() {
     } else dialog.current?.close();
   }, [confirmation]);
   useEffect(() => {
+    const liveEdge = createLiveEdgeSync();
     const onMessage = (event) => {
       if (
         ![
@@ -243,6 +266,7 @@ function App() {
       const reportedVideo = value?.info?.videoData?.video_id;
       const currentVideo = frame.current?.src.split('/embed/')[1]?.split('?')[0];
       if (reportedVideo && reportedVideo !== currentVideo) return;
+      if (!value || typeof value !== 'object') return;
       lastVideoMessage.current = Date.now();
       if (value?.info?.muted === false || value?.event === "onReady") {
         for (const [func, args] of [
@@ -258,6 +282,7 @@ function App() {
       if (report) setBroadcast(report);
       if (value?.event === "onAutoplayBlocked") setVideoState("blocked");
       if (value?.event === "onReady") {
+        playerReady.current=true;
         for (const func of ["mute", "playVideo"])
           frame.current?.contentWindow?.postMessage(
             JSON.stringify({ event: "command", func, args: [] }),
@@ -273,16 +298,24 @@ function App() {
             event.origin,
           );
       }
-      const playerState =
+      const reportedState =
         ["infoDelivery", "initialDelivery"].includes(value?.event)
           ? value.info?.playerState
           : value?.event === "onStateChange"
             ? value.info
             : undefined;
-      if (playerState !== undefined) {
+      if(document.visibilityState==='visible' && navigator.onLine!==false){
+        const seek=liveEdge.observe(typeof value.info==='object'?value.info:{playerState:reportedState});
+        if(seek!==null)sendPlayer('command','seekTo',[seek,true]);
+      }
+      if (reportedState !== undefined) {
+        playerReady.current=true;
+        playerState.current=reportedState;
+        // Initial telemetry can arrive without the one-shot onReady event.
+        if([-1,2,5].includes(reportedState))startPlayer();
         const nextState =
           { 1: "playing", 2: "stopped", 3: "buffering", 0: "ended" }[
-            playerState
+            reportedState
           ] || "unknown";
         setVideoState((previous) => {
           if (previous !== nextState) videoStateSince.current = Date.now();
@@ -292,8 +325,17 @@ function App() {
       if (value?.event === "onError") setVideoState("playerError");
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
+    listenPlayer();
+    const handshake=setInterval(()=>{
+      if(!playerReady.current)listenPlayer();
+    },500);
+    const nudge=setInterval(()=>{
+      if([-1,2,5,null].includes(playerState.current))startPlayer();
+    },1500);
+    const resume=()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false){listenPlayer();startPlayer();}};
+    window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);
+    return () => {clearInterval(handshake);clearInterval(nudge);window.removeEventListener('message',onMessage);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};
+  }, [data?.live?.video,data?.live?.revision,reload,listenPlayer,sendPlayer,startPlayer]);
   useAutoLivePause({
     live: data?.live,
     state: videoState,
@@ -309,7 +351,9 @@ function App() {
     evidence = drawing?.tilted_video,
     pendingEvidence = evidence && evidence.status !== "complete",
     canUse = !!session && !!data && connected && !busy;
-  const state = unfinished
+  const pendingResult=!!drawing?.result_publish_at;
+  const publishSeconds=Math.max(0,Math.ceil((Date.parse(drawing?.result_publish_at||'')-now-offset.current)/1000))||0;
+  const state = pendingResult ? 'publishing' : unfinished
     ? drawing.status === "active"
       ? "open"
       : drawing.draw_started_at
@@ -414,14 +458,14 @@ function App() {
     setBusy(true);
     setNotice(null);
     try {
-      await request(path, { method: "POST", body });
+      const response=await request(path, { method: "POST", body });
       if (path === "/round/draw")
         startedLocally.current = Number(body.drawing_id);
       if (path === "/round/result" || path === "/round/cancel") {
         completedLocally.current = Number(body.drawing_id);
         audio.current?.pause();
       }
-      announce(t.success);
+      announce(response?.pending ? t.resultSaved : t.success);
       await refresh();
     } catch (error) {
       announce(error.message, true);
@@ -674,14 +718,8 @@ function App() {
                         allow="autoplay; encrypted-media; fullscreen"
                         referrerPolicy="strict-origin-when-cross-origin"
                         onLoad={() => {
-                          setVideoState("unknown");
-                          frame.current?.contentWindow?.postMessage(
-                            JSON.stringify({
-                              event: "listening",
-                              id: "galone-staff",
-                            }),
-                            new URL(videoURL).origin,
-                          );
+                          // A late iframe load must not reset confirmed playback.
+                          listenPlayer();startPlayer();
                         }}
                       />
                     ) : null}
@@ -729,6 +767,9 @@ function App() {
               <section className="panel operations">
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">
+                  {pendingResult && <div className="auto-next" data-result-pending role="status">
+                    <Radio size={18}/><span>{t.resultSaved}<br/>{t.resultPublishIn} <strong>{publishSeconds}</strong> {t.seconds}<small className="result-pending-help">{t.resultViewingHelp}</small></span>
+                  </div>}
                   {autoNext && (
                     <div className="auto-next" role="status">
                       <RefreshCw size={18} />
@@ -758,6 +799,7 @@ function App() {
                     </button>
                   )}
                   {unfinished &&
+                    !pendingResult &&
                     drawing.status === "closed" &&
                     !drawing.draw_started_at && (
                       <button
@@ -787,7 +829,7 @@ function App() {
                     </button>
                   )}
                 </div>
-                {unfinished && drawing.draw_started_at ? (
+                {unfinished && !pendingResult && drawing.draw_started_at ? (
                   <ResultPicker
                     {...{
                       t:
@@ -816,7 +858,7 @@ function App() {
                   </p>
                 )}
                 <div className="bottom-actions">
-                  {unfinished && (
+                  {unfinished && !pendingResult && (
                     <div className="secondary-actions">
                       <button
                         className="warning"

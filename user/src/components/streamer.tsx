@@ -271,8 +271,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   const personalResultRef     = useRef(personalResult);
 //   const bettingIntervalRef    = useRef<ReturnType<typeof setInterval> | null>(null);
 //   const lastNotificationCountRef = useRef<number>(0);
-//   const previousShowResultsRef = useRef(showResults);
-//   const prevPausedRef         = useRef(isStreamPaused);
+// //   const prevPausedRef         = useRef(isStreamPaused);
 //   const BASE_URL = TEST_SERVER_ORIGIN;
 
 //   const displayCount = onlineUsersCount;
@@ -1797,7 +1796,6 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   useEffect(() => {
     if (showResults || showCancelled) containerRef.current?.scrollIntoView({block: "start", behavior: "auto"});
   }, [showResults, showCancelled]);
-  const previousShowResultsRef = useRef(showResults);
   const prevPausedRef         = useRef(isStreamPaused);
   const BASE_URL = TEST_SERVER_ORIGIN;
 
@@ -2025,21 +2023,9 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     }, remaining);
   }, [personalResult, drawingResults, currentDrawing?.id, drawingStatus, noticeDeadline]);
 
-  useEffect(() => {
-    if (previousShowResultsRef.current === true && showResults === false && !showCancelled && streamUrl && !isStreamPaused && iframeRef.current) {
-      if (RELOAD_STREAM_AFTER_RESULTS) {
-        setVideoReady(false);
-        setIsLoading(true);
-        setPlayerReloadToken(value=>value+1);
-      } else {
-        iframeRef.current.contentWindow?.postMessage(
-          JSON.stringify({ event: "command", func: "playVideo", args: [] }),
-          "*"
-        );
-      }
-    }
-    previousShowResultsRef.current = showResults;
-  }, [showResults, showCancelled, streamUrl, isStreamPaused]);
+  // Keep the same playing iframe through the result overlay. Remounting on
+  // every round adds connection delay and can move the viewer behind Live.
+
 
 
 
@@ -2168,6 +2154,5 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 };
 
 
-const RELOAD_STREAM_AFTER_RESULTS = true;
 
 export default Streamer;
