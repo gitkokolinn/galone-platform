@@ -25,7 +25,7 @@ test('invalid/stale telemetry and paused/ended video cannot cause a Live seek',(
   assert.equal(sync.observe({...live,currentTime:1}),98);
 });
 test('result viewing margin is bounded and missing-result reminders stop after acceptance',()=>{
-  for(const value of [undefined,'','invalid','-1','121','1.5'])assert.equal(liveResultDelaySeconds({LIVE_RESULT_DELAY_SECONDS:value}),30);
+  for(const value of [undefined,'','invalid','-1','121','1.5'])assert.equal(liveResultDelaySeconds({LIVE_RESULT_DELAY_SECONDS:value}),10);
   for(const value of ['0','15','30','120'])assert.equal(liveResultDelaySeconds({LIVE_RESULT_DELAY_SECONDS:value}),Number(value));
   const drawing={id:1,status:'closed',resultOne:'none',draw_started_at:new Date(0).toISOString()};
   assert.equal(roundReminder({...drawing,result_publish_at:new Date(90000).toISOString()},60000),null);

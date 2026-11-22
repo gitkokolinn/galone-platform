@@ -57,7 +57,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     // A late load cannot turn confirmed playback back into a false loading warning.
     await p.locator('iframe').dispatchEvent('load');await p.waitForTimeout(200);
     assert.equal(await p.locator('[data-live-staff-stopped]').count(),0);
-    drawing.result_publish_at=new Date(Date.now()+30000).toISOString();
+    drawing.result_publish_at=new Date(Date.now()+10000).toISOString();
     await p.locator('[data-result-pending]').waitFor();
     assert.equal(await p.getByRole('button',{name:'ရလဒ်ထည့်မည်',exact:true}).count(),0,'do not allow a second result while awaiting publication');
     assert.equal(await p.getByRole('button',{name:/အံစောင်း/}).count(),0,'a saved result cannot be cancelled from stale controls');

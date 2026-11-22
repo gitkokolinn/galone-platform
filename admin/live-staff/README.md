@@ -8,7 +8,7 @@ remove the encoder/YouTube camera-to-viewer delay. Use YouTube Studio's **Ultra
 low latency** broadcast setting and a stable encoder connection for that part.
 
 While YouTube is resumed, normal result submission is saved in a durable private
-queue. `LIVE_RESULT_DELAY_SECONDS` defaults to **30** (0–120 allowed). During
+queue. `LIVE_RESULT_DELAY_SECONDS` defaults to **10** (0–120 allowed). During
 this viewing margin, users keep watching Live, betting stays closed, results
 remain private, and balances are not settled. Staff see the server countdown;
 duplicate submissions/cancellations are rejected. Publication settles exactly

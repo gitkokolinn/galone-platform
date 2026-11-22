@@ -149,7 +149,7 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
  clearWaitState();
  for(const userId of new Set(affected)){const[[user]]=await fastify.mysql.query('SELECT balance FROM users WHERE user_id=?',[userId]);fastify.broadcastToUser(userId,{type:'balance_update',data:{balance:Number(user.balance)}});}
  await broadcastRound(fastify,reason?'drawing_cancelled':'results_announced',{results:outcome.results,reason,game_paused:reason==='timeout',next_round_auto_start:outcome.next_round_auto_start});
- if(!reason){const {broadcastResultsWithStatus}=await import('../controllers/broadcast/drawing.js');await broadcastResultsWithStatus({server:fastify,body:{drawing_id:Number(id),resultOne:results[0],resultTwo:results[1],resultThree:results[2]}},{code(){return this},send(){}});}
+ if(!reason){const {broadcastResultsWithStatus}=await import('../controllers/broadcast/drawing.js');await broadcastResultsWithStatus({server:fastify,body:{drawing_id:Number(id),resultOne:results[0],resultTwo:results[1],resultThree:results[2]}},{code(){return this},send(){}},{announce:false});}
  return outcome;
 }
 export async function requestDayClose(fastify,{expectedDrawingId}={}){

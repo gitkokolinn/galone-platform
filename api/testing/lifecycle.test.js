@@ -51,14 +51,14 @@ test('PDF round lifecycle acceptance',async t=>{
   await db.query("UPDATE game_control SET mode='running' WHERE id=1");
  });
  await t.test('Live result stays private until publication, cannot be replaced/timed out, and day close waits',async()=>{
-  const prior=process.env.LIVE_RESULT_DELAY_SECONDS;process.env.LIVE_RESULT_DELAY_SECONDS='30';
+  const prior=process.env.LIVE_RESULT_DELAY_SECONDS;process.env.LIVE_RESULT_DELAY_SECONDS='10';
   try{
    const id=await next(),before=await balance();await bet(id);await closeRound(app,id);
    await db.query("UPDATE settings SET video_status='resume' WHERE id=1");
-   const submitted=new Date();await db.query('UPDATE drawing SET closed_at=? WHERE id=?',[new Date(+submitted-160000),id]);
+   const submitted=new Date();await db.query('UPDATE drawing SET closed_at=? WHERE id=?',[new Date(+submitted-175000),id]);
    messages.length=0;
    const queued=await settleRound(app,id,{results:['ကျား','ဆင်','ငါး'],now:submitted,actor:'live-staff:fixture'});
-   assert.equal(queued.pending,true);assert.equal(Date.parse(queued.publish_at),+submitted+30000);
+   assert.equal(queued.pending,true);assert.equal(Date.parse(queued.publish_at),+submitted+10000);
    assert.equal((await row(id)).resultOne,'none');assert.equal((await row(id)).ended_at,null);assert.equal(await balance(),before-500);
    assert.equal((await one('SELECT COUNT(*) n FROM pending_round_results WHERE drawing_id=?',[id])).n,1);
    const publicRound=await api('/drawing/current');assert.equal(publicRound.resultOne,'none');assert.equal(publicRound.result_publish_at,queued.publish_at);assert.equal(publicRound.betting_state.can_bet,false);assert.equal(publicRound.results_json,undefined);
@@ -66,25 +66,25 @@ test('PDF round lifecycle acceptance',async t=>{
    await assert.rejects(()=>settleRound(app,id,{results:['ငါး','ငါး','ငါး']}),e=>e.statusCode===409);
    await assert.rejects(()=>settleRound(app,id,{reason:'manual'}),e=>e.statusCode===409);
    await assert.rejects(()=>next(),e=>e.statusCode===409);
-   await requestDayClose(app);await lifecycleTick(app,{now:new Date(+submitted+29999),timeoutPolicy:'missing_result'});
+   await requestDayClose(app);await lifecycleTick(app,{now:new Date(+submitted+9999),timeoutPolicy:'missing_result'});
    assert.equal((await row(id)).resultOne,'none');assert.equal(await balance(),before-500);assert.equal((await state()).mode,'closing');
-   await Promise.all(Array.from({length:3},()=>lifecycleTick({...app},{now:new Date(+submitted+30000),timeoutPolicy:'missing_result'})));
-   assert.equal((await row(id)).resultOne,'ကျား');assert.equal((await row(id)).ended_at.getTime(),+submitted+30000);assert.equal(await balance(),before+500);
+   await Promise.all(Array.from({length:3},()=>lifecycleTick({...app},{now:new Date(+submitted+10000),timeoutPolicy:'missing_result'})));
+   assert.equal((await row(id)).resultOne,'ကျား');assert.equal((await row(id)).ended_at.getTime(),+submitted+10000);assert.equal(await balance(),before+500);
    assert.equal((await one('SELECT COUNT(*) n FROM pending_round_results WHERE drawing_id=?',[id])).n,0);
    assert.equal(messages.filter(m=>m.type==='results_announced'&&m.drawing_id===id).length,1);
    assert.equal((await one("SELECT COUNT(*) n FROM staff_round_events WHERE drawing_id=? AND kind='result'",[id])).n,1);
-   await lifecycleTick(app,{now:new Date(+submitted+39999)});assert.equal((await state()).mode,'closing');
-   await lifecycleTick(app,{now:new Date(+submitted+40000)});assert.equal((await state()).mode,'closed');
+   await lifecycleTick(app,{now:new Date(+submitted+19999)});assert.equal((await state()).mode,'closing');
+   await lifecycleTick(app,{now:new Date(+submitted+20000)});assert.equal((await state()).mode,'closed');
   }finally{if(prior===undefined)delete process.env.LIVE_RESULT_DELAY_SECONDS;else process.env.LIVE_RESULT_DELAY_SECONDS=prior;}
  });
  await t.test('queued normal result gives the full result window before exactly one next round',async()=>{
-  const prior=process.env.LIVE_RESULT_DELAY_SECONDS;process.env.LIVE_RESULT_DELAY_SECONDS='30';
+  const prior=process.env.LIVE_RESULT_DELAY_SECONDS;process.env.LIVE_RESULT_DELAY_SECONDS='10';
   try{
    const id=await next();await closeRound(app,id);await startDraw(app,id);await db.query("UPDATE settings SET video_status='resume' WHERE id=1");const submitted=new Date();
    await settleRound(app,id,{results:['ငါး','ငါး','ငါး'],now:submitted});
-   await lifecycleTick(app,{now:new Date(+submitted+30000)});
-   await lifecycleTick(app,{now:new Date(+submitted+39999)});assert.equal((await one('SELECT MAX(id) id FROM drawing')).id,id);
-   await Promise.all(Array.from({length:3},()=>lifecycleTick({...app},{now:new Date(+submitted+40000)})));
+   await lifecycleTick(app,{now:new Date(+submitted+10000)});
+   await lifecycleTick(app,{now:new Date(+submitted+19999)});assert.equal((await one('SELECT MAX(id) id FROM drawing')).id,id);
+   await Promise.all(Array.from({length:3},()=>lifecycleTick({...app},{now:new Date(+submitted+20000)})));
    const fresh=await one('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');assert.equal(fresh.id,id+1);await settleRound(app,fresh.id,{reason:'manual'});
   }finally{if(prior===undefined)delete process.env.LIVE_RESULT_DELAY_SECONDS;else process.env.LIVE_RESULT_DELAY_SECONDS=prior;}
  });

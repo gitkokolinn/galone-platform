@@ -189,8 +189,8 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             await control({position:970,state:1});
             const child=await childFor();await child.waitForFunction(()=>window.commands.some(c=>c.func==='seekTo'&&c.args[0]===998&&c.args[1]===true));
             assert.equal(await child.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),1,'playing telemetry catches up once');
-            Object.assign(drawing,{status:'closed',draw_started_at:new Date().toISOString(),result_publish_at:new Date(Date.now()+30000).toISOString(),betting_state:{type:'betting_closed',can_bet:false,results:[]}});
-            update();await advance(29900);
+            Object.assign(drawing,{status:'closed',draw_started_at:new Date().toISOString(),result_publish_at:new Date(Date.now()+10000).toISOString(),betting_state:{type:'betting_closed',can_bet:false,results:[]}});
+            update();await advance(9900);
             assert.equal(await p.locator('[data-round-results]').count(),0,'private queued result never covers the draw');
             assert.equal(await p.locator('[data-player-phase=playing]').count(),1,'Live continues during publication margin');
             Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});

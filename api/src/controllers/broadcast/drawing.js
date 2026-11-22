@@ -120,19 +120,19 @@ export async function broadcastBettingClosed(request, reply) {
   return { status: 'success', drawing_id, last_10_count: history.length }
 }
 
-export async function broadcastResultsWithStatus(request, reply) {
+export async function broadcastResultsWithStatus(request, reply, {announce = true} = {}) {
   const fastify = request.server
   const { drawing_id, resultOne, resultTwo, resultThree, message } = request.body
   const drawResults = [resultOne, resultTwo, resultThree]
 
   clearWaitState() // result delivered; frontend hides the banner on results_announced
-  fastify.broadcastToAll({
+  if (announce) fastify.broadcastToAll({
     type: 'results_announced',
     message: message || `✅ ပွဲစဉ် ${drawing_id} ရလဒ်များ: ${resultOne}, ${resultTwo}, ${resultThree}`,
     results: drawResults, drawing_id, timestamp: new Date().toISOString()
   })
   // before the "no users connected" early return below — the panel needs this either way
-  fastify.broadcastToAdmins('drawing_status', {
+  if (announce) fastify.broadcastToAdmins('drawing_status', {
     id: drawing_id, status: 'closed', resultOne, resultTwo, resultThree,
     betting_state: getBettingState('closed', resultOne, resultTwo, resultThree, 'continue')
   })
