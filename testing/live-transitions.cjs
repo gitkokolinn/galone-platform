@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const assertBetDockPinned=require('./assert-bet-dock.cjs');
 const fs = require('node:fs');
 const translations = {my:require('../user/src/locales/my.json'),ch:require('../user/src/locales/ch.json')};
 const base = process.env.LIVE_TRANSITIONS_BASE || 'http://127.0.0.1:4201';
@@ -316,7 +317,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             for(const name of (language==='my'?['ဆင်','ငါး']:['象','鱼']))await p.getByRole('button',{name,exact:true}).click();
             assert((await action.innerText()).includes('3,000'),'three selections show the actual total');
             for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){
-              await p.setViewportSize({width,height});await p.waitForTimeout(100);await action.scrollIntoViewIfNeeded();
+              await p.setViewportSize({width,height});await p.waitForTimeout(100);await assertBetDockPinned(p,language+' '+(member?'member':'guest')+' ready '+width+'x'+height);
               const fit=await action.evaluate(e=>{const b=e.getBoundingClientRect();return {width:b.width,height:b.height,scroll:e.scrollWidth,client:e.clientWidth,parts:[...e.querySelectorAll('.bet-action-label,.bet-action-total')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x-b.x,y:r.y-b.y,width:r.width,height:r.height,scroll:n.scrollWidth,client:n.clientWidth}})}});
               assert(fit.height<=58&&fit.scroll<=fit.client+1,JSON.stringify({width,height,fit}));for(const part of fit.parts)assert(part.x>=0&&part.y>=0&&part.x+part.width<=fit.width+1&&part.y+part.height<=fit.height+1&&part.scroll<=part.client+1,JSON.stringify({width,height,fit}));
             }
@@ -332,11 +333,11 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               await exit.click();await p.waitForFunction(()=>!document.fullscreenElement);await exit.waitFor({state:'detached'});await action.waitFor();
             }
             await p.setViewportSize({width:390,height:844});await p.screenshot({path:`testing-results/bet-action-ready-${language}-${member?'member':'guest'}.png`});
-            Object.assign(drawing,{status:'closed',betting_state:{type:'betting_closed_no_results',can_bet:false,results:[]}});update();await state('closed');
-            settings.betting_status='close';send({type:'betting_status_changed',betting_status:'close'});await state('paused');
+            Object.assign(drawing,{status:'closed',betting_state:{type:'betting_closed_no_results',can_bet:false,results:[]}});update();await state('closed');await assertBetDockPinned(p,'betting closed');
+            settings.betting_status='close';send({type:'betting_status_changed',betting_status:'close'});await state('paused');await assertBetDockPinned(p,'system paused');
             await p.screenshot({path:`testing-results/bet-action-paused-${language}-${member?'member':'guest'}.png`});
             settings.betting_status='open';send({type:'betting_status_changed',betting_status:'open'});await next();
-            console.log(`PASS ${language} ${member?'member':'guest'}: selection, amount editing, validation, balance, three-choice total and round/system closure states; menu hides/restores action, real fullscreen enter/exit in portrait/landscape, readable controls at eight sizes; APIs/WS mocked`);
+            console.log(`PASS ${language} ${member?'member':'guest'}: selection, amount editing, validation, balance, three-choice total and round/system closure states; menu hides/restores action, real fullscreen enter/exit in portrait/landscape, pinned controls without scrolling at eight sizes; APIs/WS mocked`);
           }
 
           if (process.env.LIVE_TRANSITIONS_SCENARIO==='outcome') {
