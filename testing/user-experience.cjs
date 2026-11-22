@@ -90,7 +90,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   return{page,c,model,errors,overflow,language,emit,close};
  }
  try{
-  // A real click must reach the player's own fallback controls. All YouTube
+  // Autoplay recovery never requires a start click. All YouTube
   // documents below are fulfilled locally, including their trusted messages.
   for(const member of [false,true]){
    console.log('TEST Live mode:',member?'member':'guest');const h=await context(member),{page:p,model,emit}=h;
@@ -100,18 +100,18 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    for(const size of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
     await p.setViewportSize(size);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await h.overflow('live '+JSON.stringify(size));
     const viewport=await surface.boundingBox(),box=await shell.boundingBox(),cover=await p.locator('[data-player-cover]').boundingBox(),body=await p.locator('[data-live-body]').boundingBox();
-    assert(viewport&&box&&cover);assert(Math.abs(box.width/box.height-9/16)<0.01&&box.width<=viewport.width+1&&box.height<=viewport.height+1,'complete portrait player fits the surface');assert(Math.abs(cover.width-body.width)<2&&Math.abs(cover.height-body.height)<2,'cover fills the complete Live area');assert((await p.locator('.game-live-region').first().boundingBox()).height>=199,'compact Live retains a usable viewport');assert.equal(await p.locator('[data-live-player]').isVisible(),false);assert(parseFloat(await p.locator('[data-player-cover] p').first().evaluate(e=>getComputedStyle(e).fontSize))>=14);
+    assert(viewport&&box&&cover);assert(Math.abs(box.width/box.height-9/16)<0.01&&box.width<=viewport.width+1&&box.height<=viewport.height+1,'complete portrait player fits the surface');assert(Math.abs(cover.width-body.width)<2&&Math.abs(cover.height-body.height)<2,'cover fills the complete Live area');assert((await p.locator('.game-live-region').first().boundingBox()).height>=199,'compact Live retains a usable viewport');assert.equal(await p.locator('[data-live-player]').isVisible(),true,'opaque cover hides a browser-visible embed');assert(parseFloat(await p.locator('[data-player-cover] p').first().evaluate(e=>getComputedStyle(e).fontSize))>=14);
    }
    await p.setViewportSize({width:390,height:844});
    await p.evaluate(()=>dispatchEvent(new MessageEvent('message',{origin:'https://www.youtube.com',source:window,data:JSON.stringify({event:'onStateChange',info:1})})));
    assert.notEqual(await shell.getAttribute('data-player-phase'),'playing','spoofed source cannot reveal a video');
-   await emit({event:'onAutoplayBlocked'});await p.locator('[data-player-phase=blocked]').waitFor();await emit({allowPlay:true});await p.getByRole('button',{name:my.player_start,exact:true}).click();await p.locator('[data-player-phase=playing]').waitFor();await p.locator('[data-live-player]').waitFor({state:'visible'});
-   await emit({allowPlay:false});await pause(400);await emit({event:'onStateChange',info:3});await p.waitForFunction(()=>document.querySelector('[data-player-phase=buffering]')&&getComputedStyle(document.querySelector('[data-live-player]')).visibility==='hidden');await emit({event:'onStateChange',info:1});await p.locator('[data-player-phase=playing]').waitFor();
-   const old=await p.locator('[data-live-player]').elementHandle(),loads=model.frameLoads;await p.getByRole('button',{name:my.refresh_video,exact:true}).click();await p.locator('[data-player-cover]').waitFor();await p.waitForFunction(()=>!!document.querySelector('[data-live-player]'));assert.equal(await old.evaluate(e=>e.isConnected),false);assert.equal(await p.locator('[data-live-player]').isVisible(),false);await p.waitForTimeout(100);assert(model.frameLoads>loads);
+   await emit({event:'onAutoplayBlocked'});await emit({allowPlay:true});assert.equal(await p.getByRole('button',{name:my.player_start,exact:true}).count(),0);await p.locator('[data-player-phase=playing]').waitFor();await p.locator('[data-live-player]').waitFor({state:'visible'});
+   await emit({allowPlay:false});await pause(400);await emit({event:'onStateChange',info:3});await p.waitForFunction(()=>document.querySelector('[data-player-phase=buffering]')&&getComputedStyle(document.querySelector('[data-live-player]')).visibility==='visible'&&document.querySelector('[data-player-cover]'));await emit({event:'onStateChange',info:1});await p.locator('[data-player-phase=playing]').waitFor();
+   const old=await p.locator('[data-live-player]').elementHandle(),loads=model.frameLoads;await p.getByRole('button',{name:my.refresh_video,exact:true}).click();await p.locator('[data-player-cover]').waitFor();await p.waitForFunction(()=>!!document.querySelector('[data-live-player]'));assert.equal(await old.evaluate(e=>e.isConnected),false);assert.equal(await p.locator('[data-live-player]').isVisible(),true,'opaque cover hides a browser-visible embed');await p.waitForTimeout(100);assert(model.frameLoads>loads);
    await p.getByRole('button',{name:my.fullscreen,exact:true}).click();await p.waitForFunction(()=>!!document.fullscreenElement);await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const full=await p.locator('[data-live-body]').boundingBox(),overlay=await p.locator('[data-player-cover]').boundingBox();assert(Math.abs(full.width-overlay.width)<2&&Math.abs(full.height-overlay.height)<2,JSON.stringify({full,overlay}));await p.getByRole('button',{name:my.exit_fullscreen,exact:true}).click();await p.waitForFunction(()=>!document.fullscreenElement);
    await emit({allowPlay:true,event:'onStateChange',info:1});await p.locator('[data-player-phase=playing]').waitFor();
    await emit({nonLive:true});await p.locator('[data-live-auto-stopped=not_live]').waitFor();assert.equal(await p.locator('[data-live-player]').count(),0);
-   await h.close();result.push((member?'member':'guest')+' Live full cover, four sizes, real play click, buffering, refresh removes old frame, fullscreen and live-only stop');
+   await h.close();result.push((member?'member':'guest')+' Live full cover, four sizes, automatic playback, buffering, refresh removes old frame, fullscreen and live-only stop');
   }
   console.log('PASS Live viewport, refresh, controls and safety in guest/member modes');
   if(process.env.USER_UX_LIVE_ONLY==='true')return;
