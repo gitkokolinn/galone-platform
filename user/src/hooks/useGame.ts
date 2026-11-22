@@ -53,6 +53,7 @@ export interface AppSettings {
   video: string;
 }
 export interface Drawing {
+  server_time?: string;
   tilted_video?: import('../utils/replayMedia').TiltedEvidence | null;
   cancel_reason?: 'manual' | 'an_sao' | 'timeout' | null;
   game_paused?: boolean;

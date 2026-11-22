@@ -44,9 +44,9 @@ export async function receiveChatFile(req,expectedUserId){
 export const attachmentView=row=>({id:Number(row.id),name:row.original_name,mime:row.mime_type,bytes:Number(row.size_bytes)});
 export async function decorateChatFiles(db,messages){if(!messages.length)return messages;const [rows]=await db.query('SELECT id,message_id,original_name,mime_type,size_bytes FROM support_attachments WHERE message_id IN (?)',[messages.map(m=>m.id)]),files=new Map(rows.map(r=>[Number(r.message_id),attachmentView(r)]));return messages.map(m=>({...m,attachment:files.get(Number(m.id))||null}))}
 export async function discardUnreferencedFile(db,attachment){if(!attachment)return;try{const [[used]]=await db.query('SELECT id FROM support_attachments WHERE storage_key=?',[attachment.storage_key]);if(!used)await unlink(resolve(supportFileRoot(),attachment.storage_key)).catch(()=>{})}catch{/* Keep the file when commit outcome is uncertain; never remove a possibly committed attachment. */}}
-export async function downloadChatFile(app,req,reply,{userId}={}){
+export async function downloadChatFile(app,req,reply,{userId,guestId}={}){
  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)fail('ဖိုင် ရှာမတွေ့ပါ။',404);
- const [[file]]=await app.mysql.query(`SELECT a.* FROM support_attachments a JOIN support_conversations c ON c.id=a.conversation_id WHERE a.id=?${userId?' AND c.user_id=?':''}`,[id,...(userId?[userId]:[])]);
+ const [[file]]=await app.mysql.query(`SELECT a.* FROM support_attachments a JOIN support_conversations c ON c.id=a.conversation_id WHERE a.id=?${userId?' AND c.user_id=?':guestId?' AND c.guest_id=?':''}`,[id,...(userId?[userId]:guestId?[guestId]:[])]);
  if(!file||!/^[a-f0-9-]{36}$/.test(file.storage_key))fail('ဖိုင် ရှာမတွေ့ပါ။',404);
  const path=resolve(supportFileRoot(),file.storage_key);try{await stat(path)}catch{fail('ဖိုင်ကို လောလောဆယ် ဖတ်၍မရပါ။',404)}
  reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Security-Policy',"sandbox; default-src 'none'").header('Content-Disposition',`attachment; filename="attachment${extname(file.original_name).replace(/[^.a-z0-9]/gi,'')}"; filename*=UTF-8''${encodeURIComponent(file.original_name)}`).type(file.mime_type);return reply.send(createReadStream(path));

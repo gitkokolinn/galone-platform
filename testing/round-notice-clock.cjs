@@ -51,3 +51,20 @@ test('reading expiry does not start a notice or carry an old cancellation into a
   assert.equal(deadline(52), 25000);
   assert.equal(deadline(51), 15000);
 });
+
+function memory(){const data=new Map();return{getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,value)}}
+test('leaving, remounting and reloading retain the same cancellation deadline',()=>{
+ let now=1000;const storage=memory(),first=createRoundNoticeClock(()=>now,storage);assert.equal(first(61),11000);
+ now=4000;const reentered=createRoundNoticeClock(()=>now,storage);assert.equal(reentered(61),11000);
+ now=12000;const reload=createRoundNoticeClock(()=>now,storage);assert(reload.hasExpired(61));assert.equal(reload(61),11000);
+});
+test('a fresh browser entering an old auto-cancelled round skips the already expired presentation',()=>{
+ let now=500000;const clock=createRoundNoticeClock(()=>now,null);
+ assert(clock.hasExpired(71,100000,112000),'server clock avoids client timezone/clock differences');
+ assert(clock(71,100000,112000)<=now);assert(!clock.hasExpired(72));
+});
+test('authoritative settlement timing shortens a fallback window and late snapshots never extend it',()=>{
+ let now=1000;const clock=createRoundNoticeClock(()=>now,memory());assert.equal(clock(81),11000);
+ now=4000;assert.equal(clock(81,10000,15000),9000);now=5000;assert.equal(clock(81,10000,15000),9000);
+ now=9000;assert(clock.hasExpired(81,10000,20000));
+});

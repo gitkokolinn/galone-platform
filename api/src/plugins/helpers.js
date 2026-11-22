@@ -91,6 +91,7 @@ async function fetchDrawing(conn, {staff=false} = {}) {
     refund_type: r.refund_type,
     closed_at: r.closed_at ? r.closed_at.toISOString() : null,
     draw_started_at: r.draw_started_at ? r.draw_started_at.toISOString() : null,
+    server_time: new Date().toISOString(),
     ended_at: r.ended_at ? r.ended_at.toISOString() : null,
     result_publish_at: r.result_publish_at ? r.result_publish_at.toISOString() : null,
     ...(staff?{result_pending_reason:r.result_pending_reason??null,result_received_at:r.result_received_at?new Date(r.result_received_at).toISOString():null}:{}),

@@ -8,6 +8,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 // const WS_URL = TEST_WS_BASE;
 
 // export interface Drawing {
+  server_time?: string;
 //   id: number;
 //   status: string;
 //   resultOne: string;

@@ -24,7 +24,7 @@ const App=lazy(loadLobby);
 function hasSavedSession(){try{return Boolean(localStorage.getItem('token'))}catch{return false}}
 function SessionLayout(){
   const location=useLocation();
-  return hasSavedSession()?<Commoner/>:<Navigate to={location.pathname==='/'?'/preview':loginUrl(location)} replace/>;
+  return hasSavedSession()?<Commoner/>:<Navigate to={location.pathname==='/'?'/preview':location.pathname==='/customer-service'?'/preview/customer-service-preview':loginUrl(location)} replace/>;
 }
 // Public preview has no dependent chunk waterfall. Saved sessions warm the
 // protected code in parallel; Commoner still validates them with the server.
