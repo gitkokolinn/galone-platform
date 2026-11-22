@@ -6,7 +6,7 @@ const base=process.env.AGENT_TEST_API||'http://127.0.0.1:4000';
 const request=async(path,body,token)=>{const r=await fetch(base+'/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return{status:r.status,data:await r.json()}};
 test('points codes: registration, lowercase, legacy links, ownership, duplicate/self prevention and preserved attribution',async()=>{
  const health=await(await fetch(base+'/health')).json();assert.equal(health.real_money,false);assert.equal(health.mode,'local-testing');const db=getPool();const suffix=String(Date.now()).slice(-9);let index=0;
- const register=(code,extra={})=>{index++;return request('/auth/register',{username:'agent'+suffix+index,phone:'097'+suffix+index,password:'AgentTest#2026',language:'my',...(code===undefined?{}:{inviteCode:code}),...extra})};
+ const register=(code,extra={})=>{index++;return request('/auth/register',{username:'agent'+String(suffix).slice(-5)+index,phone:'097'+suffix+index,password:'AgentTest#2026',language:'my',...(code===undefined?{}:{inviteCode:code}),...extra})};
  try{
   const a=await register();assert.equal(a.status,200);const b=await register();assert.equal(b.status,200);
   const own=await request('/agent/code/'+a.data.user_id,null,a.data.token);assert.equal(own.status,200);assert.match(own.data.code,/^AG[0-9]{3,}$/);const code=own.data.code;

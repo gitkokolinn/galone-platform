@@ -8,11 +8,11 @@
   "username_placeholder": "请输入喜欢的用户名",
   "username_error_empty": "请输入用户名",
   "username_error_length": "请输入用户名。",
-  "username_error_max": "用户名最多 100 个字符。",
+  "username_error_max": "用户名最多 12 个可见字符。",
   "username_error_invalid": "用户名支持各种语言，请使用可见文字，不要换行。",
   "phone": "手机号",
   "phone_placeholder": "09xxxxxxxxx 或 +95xxxxxxxxx",
-  "phone_example": "例如: 09123456789 或 +959123456789",
+  "phone_example": "支持缅文数字、中文数字及全角数字。",
   "phone_error_empty": "请输入手机号码",
   "phone_error_invalid": "请输入有效的手机号码",
   "password": "密码",
@@ -730,7 +730,7 @@
   "live_stopped_text": "直播暂时中断，工作人员正在处理，请稍后再试。",
   "currency_short": "缅币",
   "register": "注册账号",
-  "ui_password_hint": "密码至少需要 6 个字符。",
+  "ui_password_hint": "支持缅文、中文等，至少 6 个字符。登录时请使用相同的密码。",
   "ui_identifier": "用户名或手机号",
   "ui_account_menu": "账户菜单",
   "ui_navigation": "导航菜单",
@@ -1293,5 +1293,6 @@
   "support_uploading": "正在上传文件",
   "support_upload_wait": "文件已上传，正在确认接收…",
   "support_upload_cancel": "停止发送",
-  "support_upload_cancelled": "已停止发送。请先查看消息记录，再重新发送。"
+  "support_upload_cancelled": "已停止发送。请先查看消息记录，再重新发送。",
+  "username_hint": "支持缅文、中文等，1–12 个可见字符"
 }

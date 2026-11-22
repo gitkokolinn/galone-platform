@@ -71,7 +71,7 @@ test(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: "noise" + stamp + n,
+          username: "noise" + String(stamp).slice(-6) + n,
           phone: "096" + stamp + (n === "a" ? "1" : "2"),
           password: "NoiseTest#2026",
           language: "my",

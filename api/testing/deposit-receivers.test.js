@@ -37,7 +37,7 @@ test('owner config rotates receiver numbers, rejects conflicts, preserves an iss
   const dated=await call('/admin/deposit-receivers/schedules',{method:'POST',body:{account_id:b.id,kind:'dated',starts_at:'2027-02-03T06:00:00Z',ends_at:'2027-02-03T07:00:00Z'}});scheduleIds.push(dated.id);
   assert.equal((await resolveDepositReceiver(db,'wave',{now:new Date('2027-02-03T06:30:00Z')})).id,b.id);
   for(const id of scheduleIds)await call('/admin/deposit-receivers/schedules/'+id,{method:'PATCH',body:{is_active:false}});
-  const user=await call('/auth/register',{method:'POST',auth:null,body:{username:'လက်ခံ'+stamp,phone:'097'+stamp.slice(-8),password:'123456',language:'my'}});
+  const user=await call('/auth/register',{method:'POST',auth:null,body:{username:'လက်ခံ'+String(stamp).slice(-6),phone:'097'+stamp.slice(-8),password:'123456',language:'my'}});
   await call('/admin/deposit-receivers',{auth:user.token,status:401});
   const recipient=await call('/recharge/recipient?method=wave',{auth:user.token});assert.equal(recipient.id,a.id);
   await call('/admin/deposit-receivers/accounts/'+b.id,{method:'PATCH',body:{is_default:true}});assert.equal((await resolveDepositReceiver(db,'wave')).id,b.id);

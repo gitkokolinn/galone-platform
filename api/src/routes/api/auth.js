@@ -1,3 +1,4 @@
+import {normalizePhoneInput,validPhoneInput} from '../../services/accountIdentity.js';
 import { login, register, logout, getMe, changePassword, telegramInit, telegramConfirm, telegramPoll, telegramExchange} from "../../controllers/api/auth.js"
 import {getTranslation} from '../../plugins/translations.js'
 import {normalizeUsername,validUsername,validUserPassword} from '../../services/userCredentials.js';
@@ -14,7 +15,7 @@ export default async function authRoutes(fastify, opts) {
       return reply.code(400).send({detail:getTranslation(language,'auth_input_invalid')});
     }
     b.phone=b.phone.trim().normalize('NFC');
-    if(request.url.split('?')[0].endsWith('/register')){b.username=normalizeUsername(b.username);if(b.phone.length>50)return reply.code(400).send({detail:getTranslation(language,'auth_input_invalid')});}
+    if(request.url.split('?')[0].endsWith('/register')){b.username=normalizeUsername(b.username);b.phone=normalizePhoneInput(b.phone);if(!validPhoneInput(b.phone))return reply.code(400).send({detail:getTranslation(language,'phone_input_invalid')});}
     if(request.url.split('?')[0].endsWith('/register') && !validUsername(b.username)) {
       return reply.code(400).send({detail:getTranslation(language,'username_input_invalid')});
     }

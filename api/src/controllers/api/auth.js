@@ -1,3 +1,4 @@
+import {normalizePhoneInput,validPhoneInput,telegramUsernameCandidate} from '../../services/accountIdentity.js';
 import {agentCodesEnabled,ensureAgentCode,resolveInviter,normalizeAgentCode} from '../../services/agentCodes.js';
 'use strict'
 import jwt from 'jsonwebtoken'
@@ -27,8 +28,8 @@ export async function login(request, reply) {
   const { phone, password, rememberMe = false, language = 'ch' } = request.body
 
   const [rows] = await fastify.mysql.query(
-    `SELECT user_id, username, password, balance, language, auth_version FROM users WHERE phone = ? OR username = ?`,
-    [phone, phone]
+    `SELECT user_id, username, password, balance, language, auth_version FROM users WHERE username = ? OR phone IN (?,?) ORDER BY (username=?) DESC,(phone=?) DESC LIMIT 1`,
+    [phone,phone,validPhoneInput(phone)?normalizePhoneInput(phone):phone,phone,phone]
   )
   const user = rows[0]
   if (!user) {
@@ -256,13 +257,12 @@ export async function telegramConfirm(request, reply) {
       username = userRows[0].username
     } else {
       isNewUser = true
-      let baseName = (telegram_name || '').replace(/\s/g, '_') || `tg_${telegram_id}`
-      baseName = baseName.slice(0, 20)
+      const baseName=telegramUsernameCandidate(telegram_name,telegram_id);
       let candidate = baseName, suffix = 1
       while (true) {
         const [existing] = await conn.query('SELECT user_id FROM users WHERE username = ?', [candidate])
         if (!existing.length) break
-        candidate = `${baseName}${suffix}`; suffix++
+        candidate = telegramUsernameCandidate(baseName,telegram_id,suffix); suffix++
       }
       username = candidate
 

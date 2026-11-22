@@ -8,7 +8,7 @@ test('agent program: verified eligibility, 43-player progress, exact milestones,
  const health=await(await fetch(base+'/health')).json();assert.equal(health.real_money,false);
  const db=getPool(),stamp=String(Date.now()),password='AgentGuide#2026';
  try{
-  const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'guide'+stamp,phone:'095'+stamp,password,language:'my'})});assert.equal(r.status,200);const owner=await r.json();
+  const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'guide'+String(stamp).slice(-7),phone:'095'+stamp,password,language:'my'})});assert.equal(r.status,200);const owner=await r.json();
   const [draw]=await db.query("INSERT INTO drawing(status,resultOne,resultTwo,resultThree) VALUES('closed','tiger','fish','chicken')");
   let n=0;async function player({inviter=owner.user_id,deposit=10000,depositStatus='completed',bet='false'}={}){n++;const phone='094'+stamp+n;const [u]=await db.query("INSERT INTO users(username,phone,password,inviter_id) VALUES(?,?,?,?)",['vp'+stamp+n,phone,'not-used-for-login',inviter]);if(deposit)await db.query("INSERT INTO recharge_requests(user_id,amount,method,acc_name,acc_number,transaction_number,status) VALUES(?,?,'test','local','local',?,?)",[u.insertId,deposit,'guide'+stamp+n,depositStatus]);if(bet)await db.query('INSERT INTO requestone(user_id,play_id,resultOne,amount,status) VALUES(?,?,?,500,?)',[u.insertId,draw.insertId,'tiger',bet]);return u.insertId}
   let direct;for(let i=0;i<43;i++)direct=await player();

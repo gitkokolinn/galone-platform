@@ -13,7 +13,7 @@ test('push status checks this browser endpoint and keeps recipient isolation',as
  };
 
  try{
-  async function register(index){const response=await fetch('http://127.0.0.1:4000/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'push'+suffix+index,phone:'098'+suffix+index,password:'PushStatus#2026',language:'my'})});assert.equal(response.status,200);return response.json()}
+  async function register(index){const response=await fetch('http://127.0.0.1:4000/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'push'+String(suffix).slice(-7)+index,phone:'098'+suffix+index,password:'PushStatus#2026',language:'my'})});assert.equal(response.status,200);return response.json()}
   user=await register('1');const other=await register('2');
   // Push HTTP routes stay disabled in the disposable app. Check the real
   // production handler against the disposable DB without enabling delivery.

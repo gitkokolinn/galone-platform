@@ -25,7 +25,7 @@ test('local account, wallet, game and live-update flow',{timeout:60000},async t=
   const admin=await post('/admin/auth/login',{email:'owner@example.test',password:'TestAdmin#2026'});
   const a=admin.token;
   const suffix=String(Date.now()).slice(-10);
-  const user=await post('/auth/register',{username:'test_'+suffix,phone:'09'+suffix,password:'TestFlow#2026',language:'my'});
+  const user=await post('/auth/register',{username:'test_'+String(suffix).slice(-7),phone:'09'+suffix,password:'TestFlow#2026',language:'my'});
   const u=user.token,id=user.user_id;
   await t.test('login and full bootstrap',async()=>{
     const login=await post('/auth/login',{phone:'09'+suffix,password:'TestFlow#2026'});

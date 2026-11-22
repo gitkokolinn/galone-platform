@@ -2,7 +2,7 @@ import {loginDestination} from '../utils/loginDestination';
 import {requestSignal} from '../utils/requestDeadline';
 import {pendingReferral,rememberReferral,clearReferral} from '../utils/referralCode';
 import ReferralCodeInput from '../components/referralCodeInput';
-import {normalizeUsername,usernameProblem,passwordEnough} from '../utils/accountInput';
+import {normalizeUsername,usernameProblem,passwordEnough,usernameLength,limitUsername,MAX_USERNAME_LENGTH,normalizePhoneInput,validPhoneInput} from '../utils/accountInput';
 import {readableError,useLanguage,translate} from '../i18n';
 import {TEST_SERVER_ORIGIN} from '../config';
 import {useEffect,useState} from 'react';
@@ -43,7 +43,7 @@ const RegisterPage=()=>{
     if (!formData.phone.trim()) {
       newErrors.phone = t("phone_error_empty");
       isValid = false;
-    } else if (formData.phone.trim().length < 6) {
+    } else if (!validPhoneInput(formData.phone)) {
       newErrors.phone = t("phone_error_invalid");
       isValid = false;
     }
@@ -80,7 +80,7 @@ const RegisterPage=()=>{
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: normalizeUsername(formData.username),
-          phone: formData.phone,
+          phone: normalizePhoneInput(formData.phone),
           password: formData.password,
           inviteCode: inviteCodeFromUrl || undefined,
           language: language, // Send selected language to backend
@@ -105,7 +105,9 @@ const RegisterPage=()=>{
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    const composing=(e.nativeEvent as InputEvent).isComposing;
+    const value=composing?e.target.value:name==='username'?limitUsername(e.target.value):name==='phone'?normalizePhoneInput(e.target.value):e.target.value;
     setFormData((p) => ({ ...p, [name]: value }));
     if (errors[name as keyof typeof errors]) {
       setErrors((p) => ({ ...p, [name]: "" }));
@@ -207,7 +209,8 @@ const RegisterPage=()=>{
                   </label>
                   <input
                     type="text"
-                    name="username" aria-label={translate("username")}
+                    name="username" aria-label={translate("username")} aria-describedby="registration-name-hint"
+                    onCompositionEnd={e=>{const value=limitUsername(e.currentTarget.value);setFormData(p=>({...p,username:value}))}}
                     value={formData.username}
                     onChange={handleChange}
                     className={`w-full bg-black/50 border ${
@@ -216,6 +219,7 @@ const RegisterPage=()=>{
                     placeholder={t("username_placeholder")}
                     
                   />
+                  <div className="account-name-hint" id="registration-name-hint"><span>{t('username_hint')}</span><span data-username-count>{usernameLength(formData.username)}/{MAX_USERNAME_LENGTH}</span></div>
                   {errors.username && (
                     <p className="text-red-500 text-xs mt-1">{errors.username}</p>
                   )}
@@ -228,6 +232,8 @@ const RegisterPage=()=>{
                   <input
                     type="tel"
                     name="phone" aria-label={translate("phone")}
+                    onCompositionEnd={e=>{const value=normalizePhoneInput(e.currentTarget.value);setFormData(p=>({...p,phone:value}))}}
+                    inputMode="tel" autoComplete="tel"
                     value={formData.phone}
                     onChange={handleChange}
                     className={`w-full bg-black/50 border ${
@@ -250,7 +256,7 @@ const RegisterPage=()=>{
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
-                      name="password" aria-label={translate("password")}
+                      name="password" aria-label={translate("password")} autoCapitalize="none" autoCorrect="off"
                       value={formData.password}
                       onChange={handleChange}
                       className={`w-full bg-black/50 border ${
@@ -283,7 +289,7 @@ const RegisterPage=()=>{
                   <div className="relative">
                     <input
                       type={showConfirmPassword ? "text" : "password"}
-                      name="confirmPassword" aria-label={translate("ui_repeat_password")}
+                      name="confirmPassword" aria-label={translate("ui_repeat_password")} autoCapitalize="none" autoCorrect="off"
                       value={formData.confirmPassword}
                       onChange={handleChange}
                       className={`w-full bg-black/50 border ${
