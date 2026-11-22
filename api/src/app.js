@@ -1,3 +1,5 @@
+import userAutomation from './plugins/user-automation.js';
+import {ensurePaymentSubmissions} from './services/paymentSubmissions.js';
 import {runtimeHealth} from '../../preview/health-state.mjs';
 import '../runtime/boot.js';
 import {runtimeInfo} from './services/runtime.js';
@@ -109,6 +111,7 @@ await fastify.register(cookie)
 await fastify.register(multipart)
 await fastify.register(envPlugin)
 await fastify.register(dbPlugin)
+await ensurePaymentSubmissions(fastify.mysql)
 await ensureNotificationReads(fastify.mysql)
 await ensureMainAdmin(fastify.mysql)
 await ensureAuthSessions(fastify.mysql)
@@ -127,6 +130,7 @@ await fastify.register(youtubeMonitorPlugin)
 await fastify.register(paymentServicePlugin)   // deposit/withdraw service hours + manual override
 await fastify.register(cashbackJobPlugin)      // daily loss cashback at 12:00 Myanmar time
 await fastify.register(remindersPlugin)        // deposit/withdraw staff reminders (3/5/10 min)
+await fastify.register(userAutomation)
 await fastify.register(announcementsPlugin)    // ticker + live-area scheduler
 // ── Register Public API Routes ──────────────────────────────────────────
 await fastify.register(async function apiGroup(fastify) {

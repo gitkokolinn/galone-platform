@@ -37,19 +37,19 @@ interface OutletContext {
 }
 
 const animalImageMap: Record<string, string> = {
-  "ကျား": "tiger.png",
-  "ဆင်": "elephant.png",
-  "ငါး": "fish.png",
-  "လိပ်": "tortoise.png",
-  "ကြက်": "chicken.png",
-  "ပုစွန်": "shrimp.png",
-  "ပုဇွန်": "shrimp.png",
-  Tiger: "tiger.png",
-  Elephant: "elephant.png",
-  Fish: "fish.png",
-  Tortoise: "tortoise.png",
-  Chicken: "chicken.png",
-  Shrimp: "shrimp.png",
+  "ကျား": "tiger.webp",
+  "ဆင်": "elephant.webp",
+  "ငါး": "fish.webp",
+  "လိပ်": "tortoise.webp",
+  "ကြက်": "chicken.webp",
+  "ပုစွန်": "shrimp.webp",
+  "ပုဇွန်": "shrimp.webp",
+  Tiger: "tiger.webp",
+  Elephant: "elephant.webp",
+  Fish: "fish.webp",
+  Tortoise: "tortoise.webp",
+  Chicken: "chicken.webp",
+  Shrimp: "shrimp.webp",
 };
 
 const animalNamesChinese: Record<string, string> = {
@@ -216,8 +216,8 @@ const MyBets = () => {
   const executeCancelOne = async (bet: OneBet) => {
     await axios.post(`${API_BASE_URL_PORT}/bet/clear`, {
       user_id: game?.user?.user_id,
-      play_id: currentPlayId, 
-      bet_type: "one", 
+      play_id: currentPlayId,
+      bet_type: "one",
       bet_id: bet.id,
     });
     await fetchBets();
@@ -226,17 +226,17 @@ const MyBets = () => {
   const executeCancelTwo = async (bet: TwoBet) => {
     await axios.post(`${API_BASE_URL_PORT}/bet/clear`, {
       user_id: game?.user?.user_id,
-      play_id: currentPlayId, 
-      bet_type: "two", 
+      play_id: currentPlayId,
+      bet_type: "two",
       bet_id: bet.id,
     });
     await fetchBets();
   };
 
   const executeClearAll = async () => {
-    await axios.post(`${API_BASE_URL_PORT}/bet/clear-all`, { 
+    await axios.post(`${API_BASE_URL_PORT}/bet/clear-all`, {
       user_id: game?.user?.user_id,
-      play_id: currentPlayId 
+      play_id: currentPlayId
     });
     await fetchBets();
   };
@@ -316,10 +316,10 @@ const MyBets = () => {
                 <div className="bg-black/40 rounded-lg p-4 mb-5 text-center border border-red-500/30">
                   <div className="flex items-center justify-center gap-3 mb-2">
                     <div className="w-16 h-16 rounded-lg overflow-hidden bg-zinc-900">
-                      <img loading="lazy" decoding="async" 
-                        src={`/${animalImageMap[confirmModal.bet.animal] || "tiger.png"}`} 
-                        alt="" 
-                        className="w-full h-full object-cover" 
+                      <img loading="lazy" decoding="async"
+                        src={`/${animalImageMap[confirmModal.bet.animal] || "tiger.webp"}`}
+                        alt=""
+                        className="w-full h-full object-cover"
                       />
                     </div>
                   </div>
@@ -337,10 +337,10 @@ const MyBets = () => {
                   <div className="flex items-center justify-center gap-2 mb-2">
                     {[confirmModal.bet.animal1, confirmModal.bet.animal2].map((animal, i) => (
                       <div key={i} className="w-14 h-14 rounded-lg overflow-hidden bg-zinc-900">
-                        <img loading="lazy" decoding="async" 
-                          src={`/${animalImageMap[animal] || "tiger.png"}`} 
-                          alt="" 
-                          className="w-full h-full object-cover" 
+                        <img loading="lazy" decoding="async"
+                          src={`/${animalImageMap[animal] || "tiger.webp"}`}
+                          alt=""
+                          className="w-full h-full object-cover"
                         />
                       </div>
                     ))}
@@ -414,7 +414,7 @@ const MyBets = () => {
                 <div key={bet.id} className="flex items-center justify-between px-4 py-3 border-b border-white/5 hover:bg-white/5">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg overflow-hidden bg-zinc-900">
-                      <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                     </div>
                     <div>
                       <div className="text-xs font-bold text-[var(--gold)]">{bet.amount.toLocaleString('en-US')} {translate("currency_short")}</div>
@@ -439,10 +439,10 @@ const MyBets = () => {
                   <div className="flex items-center gap-2">
                     <div className="flex -space-x-1">
                       <div className="w-10 h-10 rounded-lg overflow-hidden bg-zinc-900">
-                        <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal1] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal1] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                       </div>
                       <div className="w-10 h-10 rounded-lg overflow-hidden bg-zinc-900">
-                        <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal2] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal2] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                       </div>
                     </div>
                     <div>
@@ -490,11 +490,11 @@ const MyBets = () => {
                   ...round.bets.one.map(b => ({ ...b, type: "one" as const })),
                   ...round.bets.two.map(b => ({ ...b, type: "two" as const }))
                 ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-                
+
                 const results = [round.result_one, round.result_two, round.result_three].filter(r => r && r !== "none");
                 const cancelKind = cancellationKind(round.cancel_reason, null, results.includes("refund"));
                 const hasBets = allBets.length > 0;
-                
+
                 return (
                   <div key={round.drawing_id} className="border-b border-white/5">
                     <button onClick={() => toggleRound(round.drawing_id)} className="w-full px-4 py-3 flex items-center justify-between hover:bg-white/5">
@@ -532,7 +532,7 @@ const MyBets = () => {
                         {isOpen ? <FaChevronUp className="text-white/65 text-xs" /> : <FaChevronDown className="text-white/65 text-xs" />}
                       </div>
                     </button>
-                    
+
                     {isOpen && (
                       <div className="px-4 pb-3 space-y-3">
                         {results.length > 0 && (
@@ -542,7 +542,7 @@ const MyBets = () => {
                               {cancelKind ? <CancellationHistory kind={cancelKind} t={t} /> : results.map((animal, idx) => (
                                 <div key={idx} className="text-center">
                                   <div className="w-8 h-8 rounded-lg overflow-hidden bg-zinc-900">
-                                    <img loading="lazy" decoding="async" src={`/${animalImageMap[animal] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                                    <img loading="lazy" decoding="async" src={`/${animalImageMap[animal] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                                   </div>
                                   <div className="text-xs text-[var(--gold)] mt-0.5">{getAnimalName(animal)}</div>
                                 </div>
@@ -550,7 +550,7 @@ const MyBets = () => {
                             </div>
                           </div>
                         )}
-                        
+
                         {hasBets ? (
                           <>
                             <div className="grid grid-cols-2 gap-2">
@@ -563,7 +563,7 @@ const MyBets = () => {
                                 <div className="text-xs font-bold text-green-400">+{round.total_won_amount.toLocaleString('en-US')}</div>
                               </div>
                             </div>
-                            
+
                             <div className="space-y-1 max-h-[300px] overflow-y-auto">
                               {allBets.map((bet) => {
                                 const isWon = bet.status === "true";
@@ -574,15 +574,15 @@ const MyBets = () => {
                                       <div className="flex items-center gap-2">
                                         {bet.type === "one" ? (
                                           <div className="w-8 h-8 rounded overflow-hidden bg-zinc-900">
-                                            <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                                            <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                                           </div>
                                         ) : (
                                           <div className="flex -space-x-1">
                                             <div className="w-8 h-8 rounded overflow-hidden bg-zinc-900">
-                                              <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal1] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                                              <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal1] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                                             </div>
                                             <div className="w-8 h-8 rounded overflow-hidden bg-zinc-900">
-                                              <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal2] || "tiger.png"}`} alt="" className="w-full h-full object-cover" />
+                                              <img loading="lazy" decoding="async" src={`/${animalImageMap[bet.animal2] || "tiger.webp"}`} alt="" className="w-full h-full object-cover" />
                                             </div>
                                           </div>
                                         )}

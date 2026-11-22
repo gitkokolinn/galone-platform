@@ -49,3 +49,5 @@ body[data-support-keyboard=true] .support-compose-row>.support-keyboard-dismiss{
 .support-composer-meta{margin-top:6px;font-size:10px}
 .support-resolved{margin-left:0;max-width:90px}
 @media(max-width:600px){.user-support-shell{padding:0}.user-support-chat{border-radius:0}.support-chat-header{padding:10px 12px}.support-message-scroll{padding:10px 12px}}
+
+.support-upload{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0;color:#e1ce89;font-size:12px;line-height:1.7}.support-upload>div{flex-basis:100%}.support-upload progress{accent-color:#d9bd5b;flex:1;min-width:80px}.support-upload button{min-height:36px;padding:6px 10px;border:1px solid #8d7337;border-radius:8px}

@@ -6,6 +6,7 @@ export default function LanguageEffects() {
   useEffect(() => {
     document.documentElement.lang = language === 'ch' ? 'zh-CN' : 'my';
     document.title = translate('brand_name', language);
+    if('serviceWorker' in navigator)void navigator.serviceWorker.ready.then(registration=>registration.active?.postMessage({type:'galone:push-language',language}));
     const notice = document.querySelector('.testing-notice');
     if (notice) notice.textContent = translate('testing_notice', language);
   }, [language]);

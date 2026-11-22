@@ -1,3 +1,4 @@
+import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
 import {mmtDayBounds} from '../../lib/time.js'
 'use strict'
@@ -101,6 +102,7 @@ export async function createRechargeRequest(request, reply) {
     await conn.query('SELECT GET_LOCK(?, 10) AS got', [lockName])
     await conn.beginTransaction()
     await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    const prior=await previousSubmission(conn,request,'recharge');if(prior){await conn.commit();return prior}
 
     // Task 01: a Pending deposit (processing is still "pending") blocks a new one until it is Completed/Cancelled
     const [[pending]] = await conn.query(`SELECT id FROM recharge_requests WHERE user_id = ? AND status = 'pending' LIMIT 1`, [user_id])
@@ -124,6 +126,7 @@ export async function createRechargeRequest(request, reply) {
         duplicate ? 'cancelled' : 'pending',
         duplicate ? getTranslation('my', 'dup_txn_reason') : null,recipient?.id??null,recipient?.phone??null,recipient?.name??null])
     rechargeId = result.insertId
+    await rememberSubmission(conn,request,'recharge',{status:duplicate?'cancelled':'success',recharge_id:rechargeId,message:getTranslation(lang,duplicate?'dup_txn_reason':'recharge_success')});
     await conn.commit()
   } catch (err) {
     await conn.rollback().catch(() => {})

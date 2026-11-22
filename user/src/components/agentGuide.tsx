@@ -1,3 +1,4 @@
+import {requestSignal} from '../utils/requestDeadline';
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {FaHandshake,FaCoins,FaUsers,FaGift,FaCheckCircle,FaBullseye} from 'react-icons/fa';
@@ -22,9 +23,10 @@ function CommissionExamples({program,language}:{program:Program;language:AppLang
 }
 export function AgentProgress({language,userId}:{language:AppLanguage;userId?:number|string}){
  const [progress,setProgress]=useState<Progress|null>(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0),t=(key:string)=>translate(key,language);
- useEffect(()=>{if(!userId)return;const controller=new AbortController();setProgress(null);setFailed(false);
-  fetch(`${TEST_API_BASE}/agent/milestones/${userId}`,{method:'POST',signal:controller.signal,headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then((data:Progress)=>{if(!controller.signal.aborted)setProgress(data)}).catch(()=>{if(!controller.signal.aborted)setFailed(true)});
-  return()=>controller.abort();
+ useEffect(()=>{if(!userId)return;let active=true,running=false;const controller=new AbortController();setProgress(null);setFailed(false);
+  const refresh=async()=>{if(running||!active)return;running=true;try{const r=await fetch(`${TEST_API_BASE}/agent/milestones/${userId}`,{method:'POST',signal:requestSignal(controller.signal),headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}});if(!r.ok)throw Error();const data:Progress=await r.json();if(active){setProgress(data);setFailed(false)}}catch{if(active)setFailed(true)}finally{running=false}};
+  void refresh();const visible=()=>{if(document.visibilityState==='visible')void refresh()},timer=setInterval(visible,30000);document.addEventListener('visibilitychange',visible);
+  return()=>{active=false;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)};
  },[userId,retry]);
  if(failed)return <div role="alert" className="rounded-xl border border-amber-300/25 p-4 text-xs text-amber-100">{t('agent_load_error')}<button type="button" onClick={()=>setRetry(n=>n+1)} className="ml-2 min-h-11 px-3 underline">{t('refresh')}</button></div>;
  return progress?<AgentTargets program={progress.program} progress={progress} loading={false} member language={language}/>:<p role="status" className="p-4 text-xs text-white/60">{t('loading')}</p>;
@@ -33,7 +35,7 @@ export default function AgentGuide({language,hideTitle=false}:Props){
  const t=(key:string)=>translate(key,language),[program,setProgram]=useState<Program|null>(null),[failed,setFailed]=useState(false),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
  const wording=(key:string,values:Record<string,number>)=>Object.entries(values).reduce((text,[key,value])=>text.replaceAll('{'+key+'}',value.toLocaleString('en-US')),t(key));
  useEffect(()=>{const controller=new AbortController();setLoading(true);setFailed(false);
-  fetch(`${TEST_API_BASE}/agent/program`,{signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();const data:Program=await r.json();if(!Array.isArray(data.milestones))throw Error();if(!controller.signal.aborted)setProgram(data)}).catch(()=>{if(!controller.signal.aborted)setFailed(true)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});
+  fetch(`${TEST_API_BASE}/agent/program`,{signal:requestSignal(controller.signal)}).then(async r=>{if(!r.ok)throw Error();const data:Program=await r.json();if(!Array.isArray(data.milestones))throw Error();if(!controller.signal.aborted)setProgram(data)}).catch(()=>{if(!controller.signal.aborted)setFailed(true)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});
   return()=>controller.abort();
  },[retry]);
  const card='rounded-2xl border border-[var(--gold)]/25 bg-black/25 p-4';

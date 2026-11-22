@@ -1,3 +1,4 @@
+import {requestSignal} from '../utils/requestDeadline';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useOutletContext} from 'react-router-dom';
 import {FaCopy,FaCheck,FaUsers,FaCoins,FaLink,FaShareAlt} from 'react-icons/fa';
@@ -13,11 +14,11 @@ export default function AgentCenter(){
  const[profile,setProfile]=useState<FullProfile|null>(null),[network,setNetwork]=useState<Network|null>(null),[busy,setBusy]=useState(true),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0),[copied,setCopied]=useState(false),[copyFailed,setCopyFailed]=useState(false);
  const [shareFailed,setShareFailed]=useState(false);
  const input=useRef<HTMLInputElement>(null);const[agentCode,setAgentCode]=useState(''),[codeCopied,setCodeCopied]=useState(false),[codeFailed,setCodeFailed]=useState(false),[codeCopyFailed,setCodeCopyFailed]=useState(false);const codeInput=useRef<HTMLInputElement>(null);
- useEffect(()=>{if(!userId)return;let active=true;setAgentCode('');setCodeFailed(false);fetch(`${TEST_API_BASE}/agent/code/${userId}`,{headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(active)setAgentCode(d.code)}).catch(()=>{if(active)setCodeFailed(true)});return()=>{active=false}},[userId,retry]);
+ useEffect(()=>{if(!userId)return;let active=true;setAgentCode('');setCodeFailed(false);fetch(`${TEST_API_BASE}/agent/code/${userId}`,{signal:requestSignal(),headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(active)setAgentCode(d.code)}).catch(()=>{if(active)setCodeFailed(true)});return()=>{active=false}},[userId,retry]);
  useEffect(()=>{if(!codeCopied)return;const timer=setTimeout(()=>setCodeCopied(false),2500);return()=>clearTimeout(timer)},[codeCopied]);
  useEffect(()=>{if(!userId)return;const controller=new AbortController();let active=true;setBusy(true);setFailed(false);setProfile(null);setNetwork(null);
-  const profileTask=fetch(`${TEST_API_BASE}/user/profile/${userId}`,{signal:controller.signal,headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async response=>{if(!response.ok)throw Error('profile');const value:FullProfile=await response.json();if(active)setProfile(value)});
-  const networkTask=fetch(`${TEST_API_BASE}/agent/network/${userId}`,{signal:controller.signal,headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async response=>{if(!response.ok)throw Error('network');const data:Network=await response.json();if(!Array.isArray(data.direct_invites)||!Array.isArray(data.second_invites))throw Error('network');if(active)setNetwork(data)});
+  const profileTask=fetch(`${TEST_API_BASE}/user/profile/${userId}`,{signal:requestSignal(controller.signal),headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async response=>{if(!response.ok)throw Error('profile');const value:FullProfile=await response.json();if(active)setProfile(value)});
+  const networkTask=fetch(`${TEST_API_BASE}/agent/network/${userId}`,{signal:requestSignal(controller.signal),headers:{Authorization:`Bearer ${localStorage.getItem('token')||''}`}}).then(async response=>{if(!response.ok)throw Error('network');const data:Network=await response.json();if(!Array.isArray(data.direct_invites)||!Array.isArray(data.second_invites))throw Error('network');if(active)setNetwork(data)});
   void Promise.allSettled([profileTask,networkTask]).then(results=>{if(active){setFailed(results.some(result=>result.status==='rejected'));setBusy(false)}});
   return()=>{active=false;controller.abort()};
  },[userId,retry]);

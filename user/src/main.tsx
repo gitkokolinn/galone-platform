@@ -1,3 +1,5 @@
+import {PageBoundary,PageLoading,PageNotFound} from './components/pageRecovery';
+import {loginUrl} from './utils/loginDestination';
 import ViewportEffects from './components/ViewportEffects';
 import NotificationBridge from './components/notificationBridge';
 import {NoticeHost} from './components/noticePortal';
@@ -21,8 +23,8 @@ const Commoner=lazy(loadCommoner);
 const App=lazy(loadLobby);
 function hasSavedSession(){try{return Boolean(localStorage.getItem('token'))}catch{return false}}
 function SessionLayout(){
-  const {pathname}=useLocation();
-  return hasSavedSession()?<Commoner/>:<Navigate to={pathname==='/customer-service'?'/login?next=customer-service':'/preview'} replace/>;
+  const location=useLocation();
+  return hasSavedSession()?<Commoner/>:<Navigate to={location.pathname==='/'?'/preview':loginUrl(location)} replace/>;
 }
 // Public preview has no dependent chunk waterfall. Saved sessions warm the
 // protected code in parallel; Commoner still validates them with the server.
@@ -52,7 +54,7 @@ root.render(
       <NoticeHost/>
       <BrowserRouter>
         <NotificationBridge/>
-        <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#000' }} />}>
+        <PageBoundary><Suspense fallback={<PageLoading/>}>
           <Routes>
             <Route path="/" element={<SessionLayout />} >
               <Route index element={<App />} />
@@ -77,8 +79,9 @@ root.render(
               <Route path="how-to-play-preview" element={<HowToPlayPage />} />
               <Route path="refund-videos-preview" element={<RefundVideos />} />
             </Route>
+            <Route path="*" element={<PageNotFound/>}/>
           </Routes>
-        </Suspense>
+        </Suspense></PageBoundary>
       </BrowserRouter>
     </GameProvider>
   </Provider>

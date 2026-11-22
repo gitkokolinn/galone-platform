@@ -1,3 +1,5 @@
+import {loginDestination} from '../utils/loginDestination';
+import {requestSignal} from '../utils/requestDeadline';
 import {pendingReferral,rememberReferral,clearReferral} from '../utils/referralCode';
 import ReferralCodeInput from '../components/referralCodeInput';
 import {normalizeUsername,usernameProblem,passwordEnough} from '../utils/accountInput';
@@ -23,7 +25,7 @@ const RegisterPage=()=>{
   useEffect(() => {
     const check = async () => {
       const status = await game.checkAuth();
-      if (status) navigate("/");
+      if (status) navigate(loginDestination(searchParams.get("next")));
     };
     check();
   }, []);
@@ -74,6 +76,7 @@ const RegisterPage=()=>{
     try {
       const res = await fetch(`${BASE_URL}/api/auth/register`, {
         method: "POST",
+        signal: requestSignal(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: normalizeUsername(formData.username),
@@ -93,7 +96,7 @@ const RegisterPage=()=>{
       }));
       localStorage.setItem("token", data.token);
       clearReferral();
-      navigate("/");
+      navigate(loginDestination(searchParams.get("next")));
     } catch (err: any) {
       setErrors((p) => ({ ...p, general: readableError(err.message, t("general_error")) }));
     } finally {
@@ -109,7 +112,9 @@ const RegisterPage=()=>{
     }
   };
 
-  const loginLink = inviteCodeFromUrl ? `/login?ref=${encodeURIComponent(inviteCodeFromUrl)}` : "/login";
+  const loginParams=new URLSearchParams({next:loginDestination(searchParams.get("next"))});
+  if(inviteCodeFromUrl)loginParams.set("ref",inviteCodeFromUrl);
+  const loginLink=`/login?${loginParams}`;
 
   return (
     <div className="legacy-auth h-screen bg-[#0a0a0a] text-white flex flex-col overflow-hidden">

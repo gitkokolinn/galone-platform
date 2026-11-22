@@ -52,6 +52,7 @@ jobs:
       TEST_LIVE_STAFF_PASSWORD: DisposableLivePassword2026
       YT_AUTOSTART: 'off'
       CASHBACK_SCHEDULER: 'off'
+      USER_AUTOMATION: 'off'
       DRAW_TIMEOUT_POLICY: not_started
       # Legacy lifecycle fixtures assert immediate settlement. The dedicated
       # delayed-result acceptance tests explicitly exercise a nonzero margin.

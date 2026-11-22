@@ -1,3 +1,5 @@
+import {PageLoading} from './pageRecovery';
+import {loginUrl} from '../utils/loginDestination';
 import { useLanguage, translate } from '../i18n';
 import { useEffect, useState, useRef, Suspense } from "react";
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
@@ -99,7 +101,7 @@ const Commoner = () => {
       
       if (!status) {
         timeoutId = window.setTimeout(() => {
-          navigate(location.pathname==="/customer-service"?"/login?next=customer-service":"/preview");
+          navigate(location.pathname==="/"?"/preview":loginUrl(location));
         }, 100);
       }
     };
@@ -261,7 +263,7 @@ const Commoner = () => {
             game={game}
           />
           {location.pathname !== "/" && <BackHome/>}
-          <Suspense fallback={<div className="flex-1" />}>
+          <Suspense fallback={<PageLoading/>}>
           <main id="main-content" key={location.pathname} className="route-fade flex-1 min-h-0 flex flex-col" tabIndex={-1}>
           <Outlet context={{
             game,

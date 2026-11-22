@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {useLanguage,translate,animalLabel,formatMoney} from '../i18n';
-const ANIMALS=[{name:'ကျား',image:'tiger.png'},{name:'ဆင်',image:'elephant.png'},{name:'ငါး',image:'fish.png'},{name:'လိပ်',image:'tortoise.png'},{name:'ကြက်',image:'chicken.png'},{name:'ပုဇွန်',image:'shrimp.png'}];
+const ANIMALS=[{name:'ကျား',image:'tiger.webp'},{name:'ဆင်',image:'elephant.webp'},{name:'ငါး',image:'fish.webp'},{name:'လိပ်',image:'tortoise.webp'},{name:'ကြက်',image:'chicken.webp'},{name:'ပုဇွန်',image:'shrimp.webp'}];
 type Mode=1|2|3;
 export default function HowToPlayPage(){
  const[language]=useLanguage(),[mode,setMode]=useState<Mode>(1),[amount,setAmount]=useState(500);

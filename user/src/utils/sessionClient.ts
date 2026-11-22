@@ -1,4 +1,5 @@
 import axios from 'axios';
+import {identifyPayment,acknowledgePayment} from './paymentSubmission';
 import type {AxiosRequestConfig} from 'axios';
 import {TEST_API_BASE} from '../config';
 
@@ -36,9 +37,11 @@ export function confirmUserSession(token: string): Promise<boolean | null> {
 }
 
 axios.defaults.withCredentials = true;
-axios.interceptors.request.use(config => {
+axios.defaults.timeout = 12000;
+axios.interceptors.request.use(async config => {
   if (isPlayerApi(config)) {
     config.headers['Accept-Language'] = language();
+    await identifyPayment(config,origin.pathname);
     const token = localStorage.getItem('token');
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
@@ -46,6 +49,7 @@ axios.interceptors.request.use(config => {
 });
 axios.interceptors.response.use(response => {
   if (isPlayerApi(response.config)) {
+    if(response.status>=200&&response.status<300)acknowledgePayment(response.config);
     const current = localStorage.getItem('token');
     if (current && String(response.config.headers?.Authorization) === `Bearer ${current}`) {
       acceptRenewal(current,response.headers['x-session-token']);

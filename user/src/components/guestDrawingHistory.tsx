@@ -4,7 +4,7 @@ import {animalLabel,formatDate,translate} from '../i18n';
 import type {AppLanguage} from '../i18n';
 import CancellationHistory,{cancellationKind,ReplayLink} from './cancellationHistory';
 type Round={id:number;resultOne:string;resultTwo:string;resultThree:string;created_at:string|null;cancel_reason?:string|null;label?:string|null;cancelled?:boolean};
-const images:Record<string,string>={'ကျား':'tiger.png','ဆင်':'elephant.png','ငါး':'fish.png','လိပ်':'tortoise.png','ကြက်':'chicken.png','ပုဇွန်':'shrimp.png'};
+const images:Record<string,string>={'ကျား':'tiger.webp','ဆင်':'elephant.webp','ငါး':'fish.webp','လိပ်':'tortoise.webp','ကြက်':'chicken.webp','ပုဇွန်':'shrimp.webp'};
 export default function GuestDrawingHistory({tick,language}:{tick:string;language:AppLanguage}){
  const[rows,setRows]=useState<Round[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(false),[retry,setRetry]=useState(0);const t=(key:string)=>translate(key,language);
  useEffect(()=>{const controller=new AbortController();setBusy(true);setError(false);void fetch(`${TEST_API_BASE}/drawing/history?limit=20`,{signal:controller.signal}).then(async r=>{if(!r.ok)throw Error('history');return r.json()}).then(d=>setRows(d.history??[])).catch(()=>{if(!controller.signal.aborted)setError(true)}).finally(()=>{if(!controller.signal.aborted)setBusy(false)});return()=>controller.abort()},[tick,retry]);

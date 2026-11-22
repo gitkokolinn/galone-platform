@@ -1,3 +1,4 @@
+import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
 import {commissionGate,commissionGateText} from '../../services/commissionGate.js'
 import {mmtDayBounds} from '../../lib/time.js'
@@ -47,6 +48,7 @@ export async function createWithdrawRequest(request, reply) {
   try {
     await conn.beginTransaction()
     const [[locked]] = await conn.query('SELECT balance, commisionBalance FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    const prior=await previousSubmission(conn,request,'withdraw');if(prior){await conn.commit();return prior}
     balanceBefore = Math.trunc(Number(locked.balance))
     commissionBalance = Math.trunc(Number(locked.commisionBalance))
 
@@ -69,6 +71,7 @@ export async function createWithdrawRequest(request, reply) {
     `, [user_id, amount, method, acc_name, acc_number])
     withdrawId = result.insertId
     await conn.query('UPDATE users SET balance = balance - ?, withdraw_hold = withdraw_hold + ? WHERE user_id = ?', [amount, amount, user_id])
+    await rememberSubmission(conn,request,'withdraw',{status:'success',request_status:'pending',withdraw_id:withdrawId,held_amount:amount,new_balance:balanceBefore-amount,message:getTranslation(lang,'withdraw_success',{amount:amount.toLocaleString('en-US')})});
     await conn.commit()
   } catch (err) {
     await conn.rollback().catch(() => {})
@@ -229,13 +232,14 @@ export async function createCommissionWithdrawRequest(request, reply) {
   try{
     await conn.beginTransaction();
     const[[locked]]=await conn.query('SELECT commisionBalance FROM users WHERE user_id=? FOR UPDATE',[user_id]);
+    const prior=await previousSubmission(conn,request,'commission');if(prior){await conn.commit();return prior}
     if(!locked){await conn.rollback();return reply.code(404).send({detail:getTranslation(lang,'user_not_found')})}
     commissionBalance=Number(locked.commisionBalance)||0;
     const gate=await commissionGate(fastify,conn,user_id);
     if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code,lang):getTranslation(lang,gate.code)})}
     if(commissionBalance<amountValue){await conn.rollback();return reply.code(400).send({detail:getTranslation(lang,'commission_insufficient')})}
     const[result]=await conn.query(`INSERT INTO commission_withdraw_requests(user_id,amount,method,acc_name,acc_number,status,created_at) VALUES(?,?,?,?,?,'pending',NOW())`,[user_id,amountValue,method,acc_name,acc_number]);
-    withdrawId=result.insertId;await conn.commit();
+    withdrawId=result.insertId;await rememberSubmission(conn,request,'commission',{status:'success',withdraw_id:withdrawId,new_commission_balance:commissionBalance,reserved_commission:amountValue,available_commission:commissionBalance-amountValue});await conn.commit();
   }catch(error){await conn.rollback();throw error}finally{conn.release()}
   // Existing requests debit only on approval. Report the real balance and reservation separately.
   const newCommissionBalance=commissionBalance;
