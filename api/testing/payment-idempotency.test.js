@@ -7,7 +7,7 @@ const base='http://127.0.0.1:4000';
 test('withdrawal confirmation retries reuse a committed request even after staff resolution, and changed details cannot reuse its identity',async()=>{
  const db=getPool(),stamp=Date.now();
  try{
-  const registered=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'idem'+stamp,phone:'091'+stamp,password:'Idempotency#2026',language:'my'})});assert.equal(registered.status,200);const user=await registered.json();
+  const registered=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'idem'+String(stamp).slice(-8),phone:'091'+stamp,password:'Idempotency#2026',language:'my'})});assert.equal(registered.status,200);const user=await registered.json();
   await db.query('UPDATE users SET balance=100000,commisionBalance=10000,turnover_required=0,turnover_done=0 WHERE user_id=?',[user.user_id]);
   await db.query("INSERT INTO recharge_requests(user_id,amount,method,acc_name,acc_number,transaction_number,status) VALUES(?,10000,'test','local','local',?,'completed')",[user.user_id,'idem-deposit-'+stamp]);
   const headers={Authorization:'Bearer '+user.token,'Content-Type':'application/json'};

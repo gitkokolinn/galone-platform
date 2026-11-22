@@ -19,7 +19,7 @@ test('guided Telegram wallet -> staff connector -> real local money ledger, with
  const callback=(type,id,action,mid=10)=>({data:`wallet:${action}:${type}:${id}`,message:{message_id:mid}});
  const reply=(type,value)=>run(type,{text:value,message:{reply_to_message:{message_id:sent.at(-1).message_id}}});
  try{
-  const suffix=Date.now().toString().slice(-9),u=await api('/auth/register',{username:'tgready_'+suffix,phone:'09'+suffix,password:'WalletTest#2026',language:'my'});
+  const suffix=Date.now().toString().slice(-9),u=await api('/auth/register',{username:'tgready_'+String(suffix).slice(-4),phone:'09'+suffix,password:'WalletTest#2026',language:'my'});
   const deposit=await api('/recharge',{user_id:u.user_id,amount:5000,method:'kpay',acc_name:'TEST ONLY',acc_number:'09000000000',transaction_number:'tg-ready-'+suffix},u.token),id=deposit.recharge_id;
   await staff(`/requests/deposit/${id}/posted`,{chat_id:groups.deposit,message_id:10});
   await run('deposit',{callback:callback('deposit',id,'review')});await reply('deposit','၅၀၀၀');

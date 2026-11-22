@@ -8,7 +8,7 @@ async function call(path,{body,token,status=200,language='my'}={}){
  const data=await response.json();assert.equal(response.status,status,path);return data;
 }
 test('account errors are localized; password policy matches login and changing it revokes old HTTP/socket sessions',async()=>{
- const stamp=String(Date.now()).slice(-10),body={username:'ready_'+stamp,phone:'09'+stamp,password:'Original#2026',language:'my'};
+ const stamp=String(Date.now()).slice(-10),body={username:'ready_'+String(stamp).slice(-6),phone:'09'+stamp,password:'Original#2026',language:'my'};
  const user=await call('/auth/register',{body});
  const duplicate=await call('/auth/register',{body:{...body,phone:'08'+stamp},status:400});assert.match(duplicate.detail,/[\u1000-\u109f]/);assert.ok(!duplicate.detail.includes('dudde'));
  for(const language of['my','ch']){const invalid=await call('/auth/register',{body:{...body,username:'\n',language},status:400,language});assert.match(invalid.detail,language==='my'?/[\u1000-\u109f]/:/[\u4e00-\u9fff]/);const missing=await call('/auth/me',{status:401,language});assert.match(missing.detail,language==='my'?/[\u1000-\u109f]/:/[\u4e00-\u9fff]/);}

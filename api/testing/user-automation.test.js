@@ -15,7 +15,7 @@ test('Myanmar noon window is exact, bounded and does not follow UTC noon',()=>{
 });
 test('offline agent rewards, award pushes and per-device delivery survive retries without duplicate credit or broadcast', {timeout:30000}, async()=>{
  const db=getPool(),stamp=Date.now(),ids=[],log={error(){},warn(){},info(){}},app={mysql:db,log,broadcastToUser(){},broadcastToAdmins(){},broadcastPublicNotification(){},emitAdminTx:async()=>{},sendPrivateNotification:async()=>{}};
- const register=async(n,language='my')=>{const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'automation'+stamp+n,phone:'093'+stamp+n,password:'Automation#2026',language})});assert.equal(r.status,200);const u=await r.json();ids.push(u.user_id);return u};
+ const register=async(n,language='my')=>{const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'auto'+String(stamp).slice(-7)+n,phone:'093'+stamp+n,password:'Automation#2026',language})});assert.equal(r.status,200);const u=await r.json();ids.push(u.user_id);return u};
  const subscribe=async(user,suffix)=>{const endpoint='https://fcm.googleapis.com/fcm/send/local-automation-'+stamp+suffix;await db.query('INSERT INTO push_subscriptions(user_id,endpoint,subscription_keys) VALUES(?,?,?)',[user.user_id,endpoint,JSON.stringify({p256dh:'test',auth:'test'})]);return endpoint};
  const deliveries=async(user)=>{const[rows]=await db.query('SELECT * FROM push_delivery WHERE user_id=? ORDER BY id',[user.user_id]);return rows};
  try{

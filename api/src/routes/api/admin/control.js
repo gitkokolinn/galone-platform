@@ -1,3 +1,4 @@
+import {normalizePhoneInput,validPhoneInput} from '../../../services/accountIdentity.js';
 import {runtimeInfo} from '../../../services/runtime.js';
 import {validUserPassword,hashUserPassword,normalizeUsername,validUsername} from '../../../services/userCredentials.js';
 import bcrypt from 'bcrypt';
@@ -26,11 +27,11 @@ export default async function control(app){
 
  app.patch('/admin/control/users/:id',{preHandler:guards},async req=>{
  const b=req.body||{},fields=[],values=[],id=req.params.id;if(!/^\d+$/.test(id)||typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>500)fail('အကြောင်းအရင်း ဖြည့်ပေးပါ။');
- if(b.username!==undefined){if(!validUsername(normalizeUsername(b.username)))fail('အမည် ပြန်စစ်ပါ။');fields.push('username=?');values.push(normalizeUsername(b.username))}
- if(b.phone!==undefined){if(typeof b.phone!=='string'||!/^0[0-9]{7,14}$/.test(b.phone))fail('ဖုန်းနံပါတ် ပြန်စစ်ပါ။');fields.push('phone=?');values.push(b.phone)}
+ if(b.username!==undefined){fields.push('username=?');values.push(normalizeUsername(b.username))}
+ if(b.phone!==undefined){if(typeof b.phone!=='string'||!validPhoneInput(b.phone))fail('ဖုန်းနံပါတ် ပြန်စစ်ပါ။');fields.push('phone=?');values.push(normalizePhoneInput(b.phone))}
  if(b.is_agent!==undefined){if(typeof b.is_agent!=='boolean')fail('Agent ခွင့် ပြန်စစ်ပါ။');fields.push('is_agent=?');values.push(b.is_agent?1:0)}
  if(b.password){if(!validUserPassword(b.password))fail('စကားဝှက် အနည်းဆုံး 6 လုံး ထည့်ပေးပါ။');fields.push('password=?');values.push(await hashUserPassword(b.password))}
- if(!fields.length)fail('ပြောင်းမည့်အချက် မရှိပါ။');const c=await app.mysql.getConnection();try{await c.beginTransaction();const[[u]]=await c.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[id]);if(!u)fail('ကစားသူ မတွေ့ပါ။',404);await c.query(`UPDATE users SET ${fields.join(',')},auth_version=auth_version+1 WHERE user_id=?`,[...values,id]);await audit(c,req,'user_account_updated','user',id,{reason:b.reason,fields:fields.map(f=>f.split('=')[0])});await c.commit();for(const socket of app.wsConnections.get(String(id))||[])socket.close(4401,'account changed');app.broadcastToAdmins('user_updated',{user_id:Number(id)});return{success:true}}catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')fail('ဒီဖုန်း / အမည်ကို သုံးထားပြီးပါပြီ။',409);throw e}finally{c.release()}
+ if(!fields.length)fail('ပြောင်းမည့်အချက် မရှိပါ။');const c=await app.mysql.getConnection();try{await c.beginTransaction();const[[u]]=await c.query('SELECT user_id,username FROM users WHERE user_id=? FOR UPDATE',[id]);if(!u)fail('ကစားသူ မတွေ့ပါ။',404);if(b.username!==undefined&&normalizeUsername(b.username)!==normalizeUsername(u.username)&&!validUsername(normalizeUsername(b.username)))fail('အမည်ကို စာလုံး 1–12 လုံးအတွင်း ရေးပေးပါ။');await c.query(`UPDATE users SET ${fields.join(',')},auth_version=auth_version+1 WHERE user_id=?`,[...values,id]);await audit(c,req,'user_account_updated','user',id,{reason:b.reason,fields:fields.map(f=>f.split('=')[0])});await c.commit();for(const socket of app.wsConnections.get(String(id))||[])socket.close(4401,'account changed');app.broadcastToAdmins('user_updated',{user_id:Number(id)});return{success:true}}catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')fail('ဒီဖုန်း / အမည်ကို သုံးထားပြီးပါပြီ။',409);throw e}finally{c.release()}
  });
  app.get('/admin/control/chats',{preHandler:guards},async()=>{const[data]=await app.mysql.query(`SELECT c.id,c.user_id,c.status,c.updated_at,u.username,s.name assigned_name,(SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.author_role='user' AND m.id>c.staff_read_id) unread FROM support_conversations c JOIN users u ON u.user_id=c.user_id LEFT JOIN staff_accounts s ON s.id=c.assigned_to ORDER BY c.updated_at DESC LIMIT 100`);return{data}});
  app.get('/admin/control/audit',{preHandler:guards},async req=>{const page=Math.max(1,Math.floor(Number(req.query.page)||1)),limit=30;

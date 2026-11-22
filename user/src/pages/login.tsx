@@ -333,7 +333,7 @@ const LoginPage = () => {
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
-                      name="password" aria-label={translate("password")}
+                      name="password" aria-label={translate("password")} autoCapitalize="none" autoCorrect="off"
                       value={formData.password}
                       onChange={handleChange}
                       className={`w-full bg-black/50 border ${

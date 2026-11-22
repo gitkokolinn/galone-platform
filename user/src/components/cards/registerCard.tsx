@@ -1,7 +1,7 @@
 import {requestSignal} from '../../utils/requestDeadline';
 import {pendingReferral,rememberReferral,clearReferral} from '../../utils/referralCode';
 import ReferralCodeInput from '../referralCodeInput';
-import {normalizeUsername,usernameProblem,passwordEnough} from '../../utils/accountInput';
+import {normalizeUsername,usernameProblem,passwordEnough,usernameLength,limitUsername,MAX_USERNAME_LENGTH,normalizePhoneInput,validPhoneInput} from '../../utils/accountInput';
 import { readableError } from '../../i18n';
 import { useLanguage, translate } from '../../i18n';
 import { TEST_SERVER_ORIGIN } from "../../config";
@@ -70,7 +70,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
     if (!formData.phone.trim()) {
       newErrors.phone = t("phone_error_empty");
       isValid = false;
-    } else if (formData.phone.trim().length < 6) {
+    } else if (!validPhoneInput(formData.phone)) {
       newErrors.phone = t("phone_error_invalid");
       isValid = false;
     }
@@ -108,7 +108,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: normalizeUsername(formData.username),
-          phone: formData.phone,
+          phone: normalizePhoneInput(formData.phone),
           password: formData.password,
           inviteCode: inviteCodeFromUrl || undefined,
           language: language,
@@ -143,8 +143,8 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name } = e.target;
-    const value = e.target.value;
-
+    const composing=(e.nativeEvent as InputEvent).isComposing;
+    const value=composing?e.target.value:name==='username'?limitUsername(e.target.value):name==='phone'?normalizePhoneInput(e.target.value):e.target.value;
     setFormData((p) => ({ ...p, [name]: value }));
     if (errors[name as keyof typeof errors]) {
       setErrors((p) => ({ ...p, [name]: "" }));
@@ -192,6 +192,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
           <input
             type="text"
             name="username" aria-label={translate("username")}
+                    onCompositionEnd={e=>{const value=limitUsername(e.currentTarget.value);setFormData(p=>({...p,username:value}))}}
             value={formData.username}
             onChange={handleChange}
             className={`w-full bg-black/50 border ${
@@ -200,7 +201,8 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
             placeholder={t("username_placeholder")}
             
           />
-          {errors.username && (
+          <div className="account-name-hint"><span>{t('username_hint')}</span><span data-username-count>{usernameLength(formData.username)}/{MAX_USERNAME_LENGTH}</span></div>
+                  {errors.username && (
             <p className="text-red-500 text-xs mt-1">{errors.username}</p>
           )}
         </div>
@@ -212,6 +214,8 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
           <input
             type="tel"
             name="phone" aria-label={translate("phone")}
+                    onCompositionEnd={e=>{const value=normalizePhoneInput(e.currentTarget.value);setFormData(p=>({...p,phone:value}))}}
+                    inputMode="tel" autoComplete="tel"
             value={formData.phone}
             onChange={handleChange}
             className={`w-full bg-black/50 border ${
@@ -232,7 +236,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
-              name="password" aria-label={translate("password")}
+              name="password" aria-label={translate("password")} autoCapitalize="none" autoCorrect="off"
               value={formData.password}
               onChange={handleChange}
               
@@ -269,7 +273,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
           <div className="relative">
             <input
               type={showConfirmPassword ? "text" : "password"}
-              name="confirmPassword" aria-label={translate("ui_repeat_password")}
+              name="confirmPassword" aria-label={translate("ui_repeat_password")} autoCapitalize="none" autoCorrect="off"
               value={formData.confirmPassword}
               onChange={handleChange}
               
