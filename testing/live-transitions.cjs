@@ -8,6 +8,7 @@ const local = ['127.0.0.1', 'localhost'].includes(new URL(base).hostname);
 assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'https://galonegalone.com'), 'Hosted checks require explicit opt-in and fully mocked API/WS');
 
 (async () => {
+  const {getBettingState} = await import('../api/src/plugins/helpers.js');
   fs.mkdirSync('testing-results', { recursive: true });
   const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'], ...(!local && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}) });
   try {
@@ -280,6 +281,26 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             drawing = fresh(); cancel(false);
             await p.locator('[data-live-presentation=refund]').waitFor();
             await advance(10100); await pausedAfterCancellation('another cancelled round gets its own notice, then waits');
+            await next();
+            // Use the real server projection: timeout both refunds and pauses
+            // Live before broadcasting the current drawing.
+            Object.assign(drawing,{status:'closed',operation:'long_refund',cancel_reason:'timeout',game_paused:true,resultOne:'refund',resultTwo:'refund',resultThree:'refund'});
+            drawing.betting_state=getBettingState(drawing.status,drawing.resultOne,drawing.resultTwo,drawing.resultThree,drawing.operation);
+            settings.video_status='pause';settings.betting_status='close';
+            send({type:'video_status',status:'pause'});
+            update();send({type:'drawing_cancelled',drawing_id:drawing.id,reason:'timeout',game_paused:true,results:['refund','refund','refund']});
+            await p.locator('[data-result-tone=refund]').waitFor();
+            assert.equal(await p.locator('[data-refund-title]').innerText(),translations[language].auto_cancel_title);
+            assert.equal(await p.locator('[data-refund-reason]').innerText(),translations[language].auto_cancel_reason);
+            assert.equal(await p.locator('[data-game-paused]').count(),0,'timeout shows cancellation before the paused waiting screen');
+            await advance(9000);
+            assert.equal(await p.locator('[data-result-tone=refund]').count(),1,'timeout cancellation remains visible for its full window');
+            await advance(1100);
+            await pausedAfterCancellation('timeout refund finishes at ten seconds, then waits for staff');
+            update();await advance(2000);
+            await pausedAfterCancellation('repeated timeout payload cannot replay the notice');
+            settings.video_status='resume';settings.betting_status='open';send({type:'video_status',status:'resume'});
+
             await next(); drawing.game_paused=true; cancel(false);
             await p.locator('[data-live-presentation=refund]').waitFor();
             assert.equal(await p.locator('[data-game-paused]').count(),0,'an explicit pause cannot hide the cancellation notice early');
@@ -304,7 +325,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             assert.equal(await p.locator('[data-game-paused]').count(),0,'ordinary results retain their existing behavior');
             await p.locator('[data-player-phase=playing]').waitFor();
             assert.equal(await p.locator('[data-player-phase=playing]').count(),1,'ordinary results can reconnect Live after their existing display window');
-            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: ten-second cancellation → waiting until staff start; delayed/duplicate/late results, explicit pause, early staff restart, next-round isolation and ordinary results`);
+            console.log(`PASS ${language} ${member ? 'member' : 'guest'}: ten-second cancellation → waiting until staff start; real server timeout projection with paused Live, delayed/duplicate/late results, explicit pause, early staff restart, next-round isolation and ordinary results`);
 
           }
 

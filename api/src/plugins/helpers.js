@@ -40,7 +40,15 @@ export function getBettingState(status, resultOne, resultTwo, resultThree, opera
     return { type: 'closed_for_today', message: '今日所有场次已结束，明天请早。', can_bet: false, icon: '🔴' }
   }
 
-  
+  // Timeout also pauses the game, but clients must show its completed refund
+  // notice first. Keep the settled outcome in the payload during that pause.
+  if (status === 'closed' && resultOne === 'refund' && resultTwo === 'refund' && resultThree === 'refund') {
+    return {
+      type: 'cancelled_refund', message: '本期取消，所有投注将退款。',
+      can_bet: false, icon: '⚠️', results: [resultOne, resultTwo, resultThree]
+    }
+  }
+
   if (operation === 'long_refund') {
     return { type: 'game_paused', message: '游戏暂时暂停', can_bet: false, icon: '⏸️' }
   }
@@ -54,12 +62,6 @@ export function getBettingState(status, resultOne, resultTwo, resultThree, opera
   }
 
   if (status === 'closed' && !allNone) {
-    if (resultOne === 'refund' && resultTwo === 'refund' && resultThree === 'refund') {
-      return {
-        type: 'cancelled_refund', message: '本期取消，所有投注将退款。',
-        can_bet: false, icon: '⚠️', results: [resultOne, resultTwo, resultThree]
-      }
-    }
     return {
       type: 'results_announced',
       message: `开奖结果：${translateAnimalToChinese(resultOne)}，${translateAnimalToChinese(resultTwo)}，${translateAnimalToChinese(resultThree)}`,
