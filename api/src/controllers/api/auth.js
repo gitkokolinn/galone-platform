@@ -1,4 +1,4 @@
-import {normalizePhoneInput,validPhoneInput,normalizeUsername,limitUsername,usernameIssue,MAX_USERNAME_LENGTH} from '../../services/accountIdentity.js';
+import {normalizePhoneInput,validPhoneInput,telegramUsernameCandidate} from '../../services/accountIdentity.js';
 import {agentCodesEnabled,ensureAgentCode,resolveInviter,normalizeAgentCode} from '../../services/agentCodes.js';
 'use strict'
 import jwt from 'jsonwebtoken'
@@ -257,13 +257,12 @@ export async function telegramConfirm(request, reply) {
       username = userRows[0].username
     } else {
       isNewUser = true
-      let baseName=limitUsername(normalizeUsername(telegram_name||'').replace(/\s/g,'_'));
-      if(usernameIssue(baseName))baseName=limitUsername(`tg_${telegram_id}`);
+      const baseName=telegramUsernameCandidate(telegram_name,telegram_id);
       let candidate = baseName, suffix = 1
       while (true) {
         const [existing] = await conn.query('SELECT user_id FROM users WHERE username = ?', [candidate])
         if (!existing.length) break
-        candidate = limitUsername(baseName,MAX_USERNAME_LENGTH-String(suffix).length)+suffix; suffix++
+        candidate = telegramUsernameCandidate(baseName,telegram_id,suffix); suffix++
       }
       username = candidate
 

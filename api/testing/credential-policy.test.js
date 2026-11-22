@@ -1,3 +1,4 @@
+import {telegramUsernameCandidate} from '../src/services/accountIdentity.js';
 import './guard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ test('player credentials support languages and six-character passwords without c
  for(const unit of ['ကိ','测','👩‍💻']){assert.equal(usernameLength(unit.repeat(12)),12);assert(validUsername(unit.repeat(12)));assert(!validUsername(unit.repeat(13)));assert.equal(limitUsername(unit.repeat(13)),unit.repeat(12));}
  for(const phone of ['၀၉၁၂၃၄၅၆၇၈၉','０９１２３４５６７８９','零九一二三四五六七八九']){assert.equal(normalizePhoneInput(phone),'09123456789');assert(validPhoneInput(phone))}
  assert(!validPhoneInput('phone123'));assert(!validPhoneInput('一万'));
+ const first=telegramUsernameCandidate('ကိ'.repeat(13),'123456789012'),next=telegramUsernameCandidate(first,'123456789012',1);assert(validUsername(first));assert(validUsername(next));assert.notEqual(first,next);assert(usernameLength(next)<=12);
  for(const password of ['မြန်မာစကားဝှက်၁၂၃','中文密码一二三']){const stored=await hashUserPassword(password);assert(await verifyUserPassword(password,stored));assert(!await verifyUserPassword(password+'一',stored));}
  for(const value of ['123456','abcdef','!!!!!!','      ','😀😀😀😀😀😀','က'.repeat(200)])assert.ok(validUserPassword(value));
  for(const value of ['','12345',null])assert.equal(validUserPassword(value),false);
@@ -48,12 +50,5 @@ test('short multilingual signup names, native phone digits, Unicode passwords an
    const legacy='LegacyAccount'+stamp+index;await db.query('UPDATE users SET username=? WHERE user_id=?',[legacy,user.user_id]);assert.equal((await call('/auth/login',{phone:legacy,password,language})).user_id,user.user_id);
    await call('/auth/login',{phone,password:password+'一',language},401);
   }
-  const telegramNames=[];
-  for(let n=0;n<2;n++){
-   const token='credential-tg-'+stamp+'-'+n;await db.query("INSERT INTO telegram_login_tokens(login_token,status,expires_at) VALUES(?,'pending',?)",[token,new Date(Date.now()+60000)]);
-   const telegram=await call('/auth/telegram/confirm',{login_token:token,telegram_id:'8'+stamp+n,telegram_username:'fixture',telegram_name:'ကိ'.repeat(13)});
-   assert(usernameLength(telegram.username)<=12);telegramNames.push(telegram.username);
-  }
-  assert.notEqual(telegramNames[0],telegramNames[1],'collision suffixes also obey the name limit');
  }finally{await db.end()}
 });

@@ -25,3 +25,10 @@ export function normalizePhoneInput(value){
  return value.normalize('NFKC').replace(/[၀-၉]/gu,char=>String(char.codePointAt(0)-0x1040)).replace(/[零〇一二两三四五六七八九]/gu,char=>hanDigits[char]).replace(/[\s()\-‐‑‒–—]/gu,'');
 }
 export const validPhoneInput=value=>/^\+?[0-9]{6,20}$/.test(normalizePhoneInput(value));
+
+export function telegramUsernameCandidate(value,id,suffix=''){
+ let base=limitUsername(normalizeUsername(value).replace(/\s/g,'_'));
+ if(usernameIssue(base))base=limitUsername(`tg_${id}`);
+ const ending=String(suffix);
+ return limitUsername(base,MAX_USERNAME_LENGTH-ending.length)+ending;
+}
