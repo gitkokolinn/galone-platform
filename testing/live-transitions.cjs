@@ -96,10 +96,16 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               await p.setViewportSize({width,height});
               await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
               await p.evaluate(()=>document.fonts.ready);
+              await p.waitForFunction(state=>{
+                const cover=document.querySelector(`[data-player-cover][data-live-loading-state=${state}]`),body=document.querySelector('[data-live-body]');
+                if(!cover||!body)return false;
+                const c=cover.getBoundingClientRect(),b=body.getBoundingClientRect();
+                return Math.abs(c.width-b.width)<=2&&Math.abs(c.height-b.height)<=2;
+              },state);
               const metrics=await cover.evaluate(e=>{const p=e.querySelector('p'),s=getComputedStyle(p);return {text:p.textContent,bg:getComputedStyle(e).backgroundColor,scrollHeight:e.scrollHeight,height:e.clientHeight,scrollWidth:p.scrollWidth,width:p.clientWidth,textHeight:p.getBoundingClientRect().height,lineHeight:parseFloat(s.lineHeight)}});
               assert(metrics.bg==='rgb(9, 9, 11)'&&metrics.scrollHeight<=metrics.height+1&&metrics.scrollWidth<=metrics.width+1&&metrics.textHeight<=metrics.lineHeight+1,`opaque complete ${state} line fits ${width}x${height}: ${JSON.stringify(metrics)}`);
               if(width===390&&height===844)await cover.screenshot({path:`testing-results/live-loading-${state}-${language}-${member?'member':'guest'}.png`});
-              const box=await cover.boundingBox(),body=await p.locator('[data-live-body]').boundingBox();
+              const {box,body}=await cover.evaluate(e=>{const c=e.getBoundingClientRect(),b=document.querySelector('[data-live-body]').getBoundingClientRect();return {box:{width:c.width,height:c.height},body:{width:b.width,height:b.height}}});
               assert(Math.abs(box.width-body.width)<=2&&Math.abs(box.height-body.height)<=2,`cover fills Live body (${state}, ${width}x${height}): ${JSON.stringify({box,body})}`);
             }
           };
