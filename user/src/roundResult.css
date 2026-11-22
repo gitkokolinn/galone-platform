@@ -107,3 +107,23 @@ body:has([data-live-presentation="result"],[data-live-presentation="refund"],[da
  :is([data-game-layout],[data-preview-layout]):has(>[data-live-region][data-live-presentation=result])>[data-live-region][data-live-presentation=result]:not(:fullscreen){flex:1 0 0%;height:100%;min-height:0;max-height:none}
  :is([data-game-layout],[data-preview-layout]):has(>[data-live-region][data-live-presentation=result])>:is([data-game-lobby],[data-preview-lobby]){display:none}
 }
+
+@container(max-height:360px){
+ .round-result:not([data-result-tone=refund]){padding:4px 7px}
+ .round-result:not([data-result-tone=refund]) .round-result-header{line-height:16px;padding-bottom:3px}
+ .round-result:not([data-result-tone=refund]) .round-result-content{padding:2px 0}
+ .round-result:not([data-result-tone=refund]) .round-result-stack{gap:3px}
+ .round-result:not([data-result-tone=refund]) .round-outcome{padding:3px 5px}
+ .round-result:not([data-result-tone=refund]) .round-outcome-heading{font-size:11px;line-height:16px;gap:4px}
+ .round-result:not([data-result-tone=refund]) .round-outcome-icon{width:16px;height:16px;font-size:9px;border-radius:5px}
+ .round-result:not([data-result-tone=refund]) .round-net{font-size:18px;line-height:23px}
+ .round-result:not([data-result-tone=refund]) .round-result-money{font-size:10px;line-height:15px;margin-top:2px}
+ .round-result:not([data-result-tone=refund]) .round-result-money>div{padding:0 3px}
+ .round-result:not([data-result-tone=refund]) .round-result-animals>div{max-width:30px;padding:2px}
+ .round-result:not([data-result-tone=refund]) [data-result-animals] img{max-width:24px}
+ .round-result:not([data-result-tone=refund]) .round-result-animals span{line-height:12px;margin:0}
+ .round-result:not([data-result-tone=refund]) .round-winning h3{line-height:15px;margin-bottom:1px}
+ .round-result:not([data-result-tone=refund]) .round-winning-row{padding:0 4px;margin-top:1px;gap:3px;line-height:15px}
+ .round-result:not([data-result-tone=refund]) .round-winning-thumbs img{width:14px;height:14px}
+ .round-result:not([data-result-tone=refund]) .round-result-footer{line-height:15px;padding-top:2px}
+}

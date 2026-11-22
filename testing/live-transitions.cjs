@@ -332,7 +332,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           }
 
           if (process.env.LIVE_TRANSITIONS_SCENARIO==='outcome') {
-            await p.clock.pauseAt(new Date());
+            await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+1000)));
             Object.assign(drawing,{status:'closed',resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});update();
             const bets=()=>({one_number:[{bet_id:901,animal:'ကျား',amount:500,won:true,win_amount:1000},{bet_id:902,animal:'ကြက်',amount:700,won:false,win_amount:0}],two_number:[{bet_id:903,animal1:'ဆင်',animal2:'ငါး',amount:600,won:true,win_amount:1800},{bet_id:904,animal1:'ကြက်',animal2:'ပုဇွန်',amount:400,won:false,win_amount:0}]});
             for(const [outcome,payout,expected] of [['won',2800,'+600'],['lost',1000,'-1,200'],['even',2800,'0'],['not-played',0,null]]) {
@@ -355,14 +355,15 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             const geometry=[];
             const compact=async(label)=>{
               for(const [width,height]of [[320,568],[360,640],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){
-                await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);
+                await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);await p.clock.runFor(80);
                 const layout=await p.locator('[data-round-results]').evaluate(e=>{
                   const panel=e.getBoundingClientRect(),area=e.querySelector('.round-result-content').getBoundingClientRect(),stack=e.querySelector('.round-result-stack'),scale=Number(stack.style.getPropertyValue('--result-fit')||1);
-                  return {panel:panel.toJSON(),area:area.toJSON(),scale,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>({box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
+                  return {panel:panel.toJSON(),area:area.toJSON(),scale,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>({isBet:n.hasAttribute('data-winning-bet'),box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
                 });
                 assert(layout.panel.y>=-1&&layout.panel.bottom<=height+1,JSON.stringify({label,width,height,layout}));
                 assert.equal(layout.overflow,'hidden');assert(layout.netSize>=12,JSON.stringify({label,width,height,layout}));
                 for(const row of layout.rows)assert(row.box.y>=layout.area.y-1&&row.box.bottom<=layout.area.bottom+1&&row.box.x>=layout.panel.x-1&&row.box.right<=layout.panel.right+1,JSON.stringify({label,width,height,layout,row}));
+                for(const row of layout.rows.filter(x=>x.isBet))assert(row.font>=8,JSON.stringify({label,width,height,layout,row}));
                 geometry.push({label,width,height,...layout});
                 if((width===320&&height===568)||(width===390&&height===844))await p.screenshot({path:`testing-results/result-compact-${label}-${width}-${language}.png`});
               }
