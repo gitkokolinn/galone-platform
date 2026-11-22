@@ -24,6 +24,8 @@ export const EndedScreen = ({
       <div className="game-ended-heading">
         <span className="game-ended-icon" aria-hidden="true">
           <FaMoon />
+          <span className="game-ended-sparkle" />
+          <span className="game-ended-sparkle game-ended-sparkle-small" />
         </span>
         <h2>{t("today_betting_closed")}</h2>
       </div>
@@ -41,17 +43,14 @@ export const PausedScreen = () => (
   <div
     role="status"
     data-game-paused="true"
-    className="game-live-region flex shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] items-center justify-center px-5 py-6 text-center"
-    style={{
-      background:
-        "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 100%)",
-    }}
+    className="game-live-region game-paused shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-y-auto relative isolate"
   >
-    <div className="max-w-sm space-y-3">
-      <h2 className="text-amber-300 font-bold text-sm">
+    <div className="game-paused-card">
+      <span aria-hidden="true" data-game-waiting-indicator className="live-waiting-dots"><span/><span/><span/></span>
+      <h2 className="live-waiting-heading">
         {translate("pause_title")}
       </h2>
-      <p className="text-white/90 text-xs leading-relaxed">
+      <p>
         {translate("pause_body")}
       </p>
     </div>
