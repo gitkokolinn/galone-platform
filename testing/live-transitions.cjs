@@ -201,7 +201,10 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               assert.deepEqual(errors,[]);console.log(`PASS ${language} ${member?'member':'guest'}: Live remains visible for the ten-second tilted margin, then refund/replay-waiting appears`);continue;
             }
             Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
-            update();await p.locator('[data-round-results]').waitFor();await advance(10100);
+            update();await p.locator('[data-round-results]').waitFor();await p.clock.runFor(120);
+            const resultBox=await p.locator('[data-round-results]').boundingBox();
+            assert(resultBox.y>=-1&&resultBox.y+resultBox.height<=p.viewportSize().height+1,'the result fits the visible member/guest viewport');
+            await advance(10100);
             assert.equal(await p.locator('[data-round-results]').count(),0);
             assert.equal(await p.evaluate(()=>window.__sameLiveFrame===document.querySelector('[data-live-player]')),true,'result overlay never reconnects/remounts the playing Live');
             await p.locator('[data-player-phase=playing]').waitFor();assert.deepEqual(errors,[]);
@@ -358,10 +361,10 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
                 await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);await p.clock.runFor(80);
                 const layout=await p.locator('[data-round-results]').evaluate(e=>{
                   const panel=e.getBoundingClientRect(),area=e.querySelector('.round-result-content').getBoundingClientRect(),stack=e.querySelector('.round-result-stack'),scale=Number(stack.style.getPropertyValue('--result-fit')||1);
-                  return {panel:panel.toJSON(),area:area.toJSON(),scale,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>({isBet:n.hasAttribute('data-winning-bet'),box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
+                  return {panel:panel.toJSON(),area:area.toJSON(),scale,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,detailSizes:[...e.querySelectorAll('.round-winning-money>span,.round-winning-money>strong')].map(n=>parseFloat(getComputedStyle(n).fontSize)*scale),netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>({isBet:n.hasAttribute('data-winning-bet'),box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
                 });
                 assert(layout.panel.y>=-1&&layout.panel.bottom<=height+1,JSON.stringify({label,width,height,layout}));
-                assert.equal(layout.overflow,'hidden');assert(layout.netSize>=12,JSON.stringify({label,width,height,layout}));
+                assert.equal(layout.overflow,'hidden');assert(layout.detailSizes.every(size=>size>=8),JSON.stringify({label,width,height,layout}));assert(layout.netSize>=12,JSON.stringify({label,width,height,layout}));
                 for(const row of layout.rows)assert(row.box.y>=layout.area.y-1&&row.box.bottom<=layout.area.bottom+1&&row.box.x>=layout.panel.x-1&&row.box.right<=layout.panel.right+1,JSON.stringify({label,width,height,layout,row}));
                 for(const row of layout.rows.filter(x=>x.isBet))assert(row.font>=8,JSON.stringify({label,width,height,layout,row}));
                 geometry.push({label,width,height,...layout});

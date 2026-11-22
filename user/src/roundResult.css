@@ -84,6 +84,7 @@ body:has([data-live-presentation="result"],[data-live-presentation="refund"],[da
 .round-result:not([data-result-tone=refund]) .round-winning h3{position:static;font-size:11px;line-height:1.6;margin-bottom:3px}
 .round-result:not([data-result-tone=refund]) .round-winning-row{padding:3px 7px;margin-top:3px;font-size:11px;line-height:1.6;gap:6px}
 .round-result:not([data-result-tone=refund]) .round-winning-thumbs img{width:20px;height:20px}
+.round-result:not([data-result-tone=refund]) .round-winning-money>span{font-size:10px}
 .round-result:not([data-result-tone=refund]) .round-result-footer{padding-top:4px;font-size:10px}
 @container(max-height:520px){
  .round-result:not([data-result-tone=refund]) .round-result-stack{gap:4px}
