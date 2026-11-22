@@ -2,7 +2,8 @@ import useLiveSafety from "../utils/useLiveSafety";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {createPortal} from 'react-dom';
 import type { RefObject } from "react";
-import { FaRedo, FaPauseCircle, FaWifi, FaExclamationTriangle } from "react-icons/fa";
+import { FaRedo, FaWifi, FaExclamationTriangle } from "react-icons/fa";
+import LiveInterruptionNotice from "./liveInterruptionNotice";
 import { translate, useLanguage } from "../i18n";
 import { liveEmbedUrl, livePlayerOrigin } from "../utils/liveEmbed";
 type Phase =
@@ -226,24 +227,11 @@ export default function LivePlayer({
     const stopped = (
       <div
         data-live-auto-stopped={safety.reason}
+        data-live-interruption-notice
         role="status"
         className="live-player-cover absolute inset-0 z-40 flex h-full w-full flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-5 text-center text-white"
       >
-        <span aria-hidden="true" className="live-notice-icon">
-          <FaPauseCircle/>
-        </span>
-        <div className="live-notice-copy">
-          <p data-live-message-line className="live-notice-heading font-semibold text-[var(--gold)]">
-            {t(
-              safety.reason === "ended"
-                ? "player_live_ended_stopped"
-                : "player_not_live_stopped",
-            )}
-          </p>
-          <p className="live-notice-help text-white/70">
-            {t("player_live_restore_help").split("\n").map((line, index) => <span key={index} data-live-message-line>{line}</span>)}
-          </p>
-        </div>
+        <LiveInterruptionNotice t={t} ended={safety.reason === "ended"}/>
       </div>
     );
     return coverHost?createPortal(stopped,coverHost):stopped;
