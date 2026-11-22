@@ -1,6 +1,7 @@
 import {createRoundNoticeClock} from "../utils/roundNoticeClock";
 import TiltedReplayPanel from "./tiltedReplayPanel";
 import LivePlayer from "./livePlayer";
+import LiveLoadingNotice from "./liveLoadingNotice";
 import LiveToolbar from "./liveToolbar";
 import RoundResultOverlay from "./roundResultOverlay";
 import { PausedScreen } from './endedScreen';
@@ -2115,6 +2116,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
               <LivePlayer key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
   )}
+  {!isStreamPaused && !streamUrl && <LiveLoadingNotice t={t} />}
   {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}
 </div>
 

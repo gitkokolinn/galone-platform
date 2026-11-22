@@ -16,6 +16,9 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
         const c = await browser.newContext({ ignoreHTTPSErrors: !local, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
         try {
           const sockets = [], errors = [], writes = [];
+          let releaseSettings;
+          const settingsGate = new Promise(resolve => { releaseSettings = resolve; });
+          let holdPlayback = true;
           let drawingId = 91000000;
           const fresh = () => ({ id: ++drawingId, status: 'active', operation: 'continue', resultOne: 'none', resultTwo: 'none', resultThree: 'none', game_paused: false, created_at: new Date().toISOString(), betting_deadline_at: new Date(Date.now() + 300000).toISOString(), betting_state: { type: 'betting_open', can_bet: true, results: [] } });
           let drawing = fresh();
@@ -41,22 +44,38 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             if (p.startsWith('/api/drawing/results-with-status/')) return { drawing_id: drawing.id, user_id: '1', total_won: 0, has_won: false, bets: { one_number: [], two_number: [] } };
             return empty;
           };
-          await c.addInitScript(({ origin, language, member }) => { if (location.origin !== origin) return; localStorage.setItem('language', language); if (member) localStorage.setItem('token', 'fixture-only-no-real-account'); }, { origin, language, member });
+          await c.addInitScript(({ origin, language, member }) => { if (location.origin !== origin) return; localStorage.setItem('language', language); localStorage.setItem('video_status',language==='my'?'resume':'pause'); if (member) localStorage.setItem('token', 'fixture-only-no-real-account'); }, { origin, language, member });
+          await c.addInitScript(() => {
+            if(window.top!==window)return;
+            window.livePaintIssues=[];
+            const sample=()=>{
+              const cover=document.querySelector('[data-player-cover]');
+              if(cover&&document.querySelector('[data-live-badges]'))window.livePaintIssues.push('stale LIVE badge above a loading cover');
+              const text=cover?.textContent||'';
+              if(['တိုက်ရိုက် ချိတ်ဆက်နေသည်…','တိုက်ရိုက် ပြန်ဖွင့်နေသည်…','တိုက်ရိုက်ထုတ်လွှင့်မှု ပြီးဆုံးသွားပါပြီ။','直播已结束。'].some(old=>text.includes(old)))window.livePaintIssues.push(text);
+              requestAnimationFrame(sample);
+            };
+            requestAnimationFrame(sample);
+          });
           await c.routeWebSocket('**/ws/**', ws => { sockets.push(ws); ws.onMessage(() => {}); });
           await c.route('**/*', async r => {
             const req = r.request(), u = new URL(req.url());
             if (u.hostname === 'www.youtube.com') return r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;background:#173326;color:white">Live transition fixture<script>
-              let playing=false,notLive=false;
+              let state=-1,notLive=false,allowPlay=${!holdPlayback};
+              const videoId=new URL(location.href).pathname.split('/embed/')[1];
               const emit=x=>parent.postMessage(JSON.stringify(x),'${origin}');
-              const info=()=>emit({event:'infoDelivery',info:{playerState:playing?1:-1,videoData:{isLive:!notLive}}});
+              const info=()=>emit({event:'infoDelivery',info:{playerState:state,videoData:{video_id:videoId,isLive:!notLive}}});
               addEventListener('message',e=>{let d;try{d=JSON.parse(e.data)}catch{return}
                 if(d.event==='listening')emit({event:'onReady'});
-                if(d.event==='command'&&d.func==='playVideo'){playing=true;info()}
+                if(d.event==='command'&&d.func==='playVideo'&&allowPlay){state=1;info()}
               });
-              setInterval(info,200);window.notLiveForTest=()=>{notLive=true;playing=true;info()};
+              setInterval(info,200);window.notLiveForTest=()=>{notLive=true;state=1;info()};
+              window.controlForTest=data=>{if('allowPlay'in data)allowPlay=data.allowPlay;if('state'in data)state=data.state;info()};
+              window.staleForTest=state=>emit({event:'infoDelivery',info:{playerState:state??0,videoData:{video_id:'OLDVIDEO00A',isLive:false}}});
             </script></body>` });
             if (u.origin !== origin) return r.abort();
             if (u.pathname.startsWith('/api/')) {
+              if (['/api/settings','/api/live-display'].includes(u.pathname)) await settingsGate;
               if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method())) writes.push(u.pathname);
               return r.fulfill({ json: !['GET', 'HEAD', 'OPTIONS'].includes(req.method()) ? { ok: true, success: true } : api(u.pathname) });
             }
@@ -66,7 +85,61 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           p.setDefaultTimeout(15000);
           p.on('pageerror', e => errors.push(e.message));
           await p.goto(base + (member ? '/' : '/preview'), { waitUntil: 'domcontentloaded' });
+          const coverLayout = async state => {
+            const cover = p.locator(`[data-player-cover][data-live-loading-state=${state}]`);
+            await cover.waitFor();
+            assert.equal(await p.locator('[data-player-cover]').count(),1,'only one loading cover');
+            assert.equal(await cover.locator('p').innerText(),translations[language][state==='checking'?'player_live_checking':`player_${state}`]);
+            assert.equal(await cover.locator('button,a').count(),0,'loading never requires a Start button or shows the legacy YouTube fallback');
+            assert.equal(await p.locator('[data-live-notice], [data-live-badges]').count(),0,'no stale paused notice or LIVE badge during loading');
+            for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){
+              await p.setViewportSize({width,height});
+              await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+              await p.evaluate(()=>document.fonts.ready);
+              const metrics=await cover.evaluate(e=>{const p=e.querySelector('p'),s=getComputedStyle(p);return {text:p.textContent,bg:getComputedStyle(e).backgroundColor,scrollHeight:e.scrollHeight,height:e.clientHeight,scrollWidth:p.scrollWidth,width:p.clientWidth,textHeight:p.getBoundingClientRect().height,lineHeight:parseFloat(s.lineHeight)}});
+              assert(metrics.bg==='rgb(9, 9, 11)'&&metrics.scrollHeight<=metrics.height+1&&metrics.scrollWidth<=metrics.width+1&&metrics.textHeight<=metrics.lineHeight+1,`opaque complete ${state} line fits ${width}x${height}: ${JSON.stringify(metrics)}`);
+              if(width===390&&height===844)await cover.screenshot({path:`testing-results/live-loading-${state}-${language}-${member?'member':'guest'}.png`});
+              const box=await cover.boundingBox(),body=await p.locator('[data-live-body]').boundingBox();
+              assert(Math.abs(box.width-body.width)<=2&&Math.abs(box.height-body.height)<=2,`cover fills Live body (${state}, ${width}x${height}): ${JSON.stringify({box,body})}`);
+            }
+          };
+          await coverLayout('connecting');
+          assert.equal(await p.locator('[data-live-player], [data-live-error]').count(),0,'pending settings cannot mount an old example video or show a false error');
+          releaseSettings();
+          await p.locator('[data-player-phase=connecting]').waitFor();
+          await coverLayout('connecting');
+          const childFor = async () => (await p.locator('[data-live-player]').elementHandle()).contentFrame();
+          const control = async value => (await childFor()).evaluate(value=>window.controlForTest(value),value);
+          const stale = await childFor();
+          await stale.evaluate(()=>{window.staleForTest(0);window.staleForTest(1)});
+          await p.waitForTimeout(400);
+          assert.equal(await p.locator('[data-player-phase=connecting]').count(),1,'mismatched video metadata cannot reveal an old video or replace loading with an old ended message');
+          holdPlayback=false;
+          await control({allowPlay:true,state:1});
           await p.locator('[data-player-phase=playing]').waitFor();
+          await control({allowPlay:false,state:3});
+          await coverLayout('buffering');
+          await control({allowPlay:true,state:1});
+          await p.locator('[data-player-phase=playing]').waitFor();
+          if(member)await p.locator('[data-activity-toggle]').click();
+          holdPlayback=true;
+          await p.getByRole('button',{name:translations[language].refresh_video,exact:true}).click();
+          await p.locator('[data-player-phase=connecting]').waitFor();
+          await coverLayout('connecting');
+          holdPlayback=false;
+          await control({allowPlay:true,state:1});
+          await p.locator('[data-player-phase=playing]').waitFor();
+          holdPlayback=true;
+          settings.video='https://www.youtube.com/embed/UXPLAYER02B';
+          for(const ws of sockets)ws.send(JSON.stringify({type:'stream_changed',video:settings.video}));
+          await p.locator('iframe[src*="UXPLAYER02B"]').waitFor();
+          await coverLayout('connecting');
+          holdPlayback=false;
+          await control({allowPlay:true,state:1});
+          await p.locator('[data-player-phase=playing]').waitFor();
+          console.log(`PASS ${language} ${member ? 'member' : 'guest'}: slow settings, no cached/example stream, initial connection, buffering, refresh, new stream and stale video messages; one opaque full-width loading cover at eight sizes`);
+          const checkPaints=async()=>assert.deepEqual(await p.evaluate(()=>window.livePaintIssues),[],'no legacy loading/ended text or stale LIVE badge is painted');
+          await checkPaints();
           await p.clock.install();
           const advance = async ms => { await p.clock.runFor(ms); await p.clock.resume(); await p.waitForTimeout(30); };
           const send = event => { for (const ws of sockets) ws.send(JSON.stringify(event)); };
@@ -146,6 +219,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             for (const scenario of ['server-pause', 'server-ended']) {
               settings.video_status = scenario === 'server-pause' ? 'pause' : 'resume';
               liveDisplay = {mode:'youtube',live_ended:scenario === 'server-ended',live_ended_text:legacyStoppedText};
+              await checkPaints();
               await p.reload({waitUntil:'domcontentloaded'});
               const notice = p.locator('[data-live-notice][data-live-interruption-notice]');
               await notice.waitFor();
@@ -166,6 +240,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             console.log(`PASS ${language} ${member ? 'member' : 'guest'}: server resume autoplays and a subsequent server stop shows the shared notice`);
             const announcement = {title:{my:'ဝန်ဆောင်မှု ကြေညာချက်',ch:'服务公告'},message:{my:'စမ်းသပ်ကြေညာချက်\nမကြာမီ ပြန်လာပါမည်။',ch:'测试公告\n稍后恢复。'},reopening_at_mmt:'12:00'};
             liveDisplay = {mode:'custom',live_ended:true,live_ended_text:legacyStoppedText,announcement};
+            await checkPaints();
             await p.reload({waitUntil:'domcontentloaded'});
             const custom = p.locator('[data-live-notice]');
             await custom.waitFor();
@@ -177,6 +252,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
 
           }
           assert.deepEqual(errors, []);
+          await checkPaints();
           assert(writes.every(x => x === '/api/user/change-language'), 'all requests are fulfilled locally; no financial/chat action is issued');
         } finally { await c.unrouteAll({ behavior: 'ignoreErrors' }); await c.close(); }
       }

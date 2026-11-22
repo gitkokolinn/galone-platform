@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
 import { livePlayerOrigin } from "./liveEmbed";
 export default function useLiveSafety(
@@ -8,7 +8,7 @@ export default function useLiveSafety(
 ) {
   const [reason, setReason] = useState<"ended" | "not_live" | null>(null),
     [checking, setChecking] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setReason(null);
     setChecking(false);
     let state: number | undefined,
