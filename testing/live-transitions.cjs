@@ -175,6 +175,8 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               await p.setViewportSize({width,height});
               await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
               await p.evaluate(() => document.fonts.ready);
+              // Mocked rAF can run before the browser has painted resized container units.
+              await p.waitForTimeout(150);
               await p.waitForFunction(()=>{
                 const cover=document.querySelector('[data-live-interruption-notice]');
                 if(!cover)return false;
