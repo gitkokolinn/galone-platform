@@ -1,4 +1,5 @@
 import AmountFeedback from '../amountFeedback';
+import BetActionButton from '../betActionButton';
 import {createPortal} from 'react-dom';
 import {openNotifications} from "../../utils/notificationNavigation";
 import BetNotice from '../betNotice';
@@ -92,7 +93,6 @@ const BettingTab = ({
     currentDrawing,
     user,
     canBet,
-    statusIcon,
     drawingResults,
     placeOneNumberBet,
     placeTwoNumberBet,
@@ -138,6 +138,7 @@ const BettingTab = ({
   const [showRechargeRestrictionModal, setShowRechargeRestrictionModal] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const [editingAmount,setEditingAmount]=useState(false)
 
   const selectedAnimalObjects = selectedAnimals
     .map((id) => ANIMALS.find((a) => a.id === id))
@@ -321,60 +322,6 @@ const BettingTab = ({
     isPlacing ||
     needsRechargeRestriction
 
-  const getBetButtonLabel = () => {
-    if (needsRechargeRestriction) {
-      return (
-        <>
-          <span>⚠️</span>
-          <span>{t("need_recharge")}</span>
-        </>
-      )
-    }
-    if (!bettingSystemOpen) {
-      return (
-        <>
-          <span>🔒</span>
-          <span>{t("system_paused")}</span>
-        </>
-      )
-    }
-    if (!canBet) {
-      return (
-        <>
-          <span>{statusIcon}</span>
-          <span>
-            {currentDrawing?.betting_state?.type === "closed_for_today"
-              ? t("closed_for_today")
-              : currentDrawing?.betting_state?.type === "results_announced"
-              ? t("results_announced")
-              : t("betting_closed")}
-          </span>
-        </>
-      )
-    }
-    if (isPlacing) {
-      return (
-        <>
-          <span>⏳</span>
-          <span>{t("betting")}</span>
-        </>
-      )
-    }
-    if (isThreeBet && amount >= MIN_BET) {
-      return (
-        <>
-          <span>{t("bet")} •</span>
-          <span className="font-mono">{totalAmount.toLocaleString('en-US')} {translate("currency_short")} ({t("three_combinations")})</span>
-        </>
-      )
-    }
-    return (
-      <>
-        <span>{t("bet")} •</span>
-        <span className="font-mono">{Number(betAmount || 0).toLocaleString('en-US')} {translate("currency_short")}</span>
-      </>
-    )
-  }
 
   return (
     <div data-betting-form className="betting-form flex flex-col relative">
@@ -649,6 +596,8 @@ const BettingTab = ({
               inputMode="numeric"
               value={betAmount}
               onChange={(e) => setBetAmount(e.target.value)}
+              onFocus={()=>setEditingAmount(true)}
+              onBlur={()=>setEditingAmount(false)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") { e.preventDefault(); dismissKeyboard() }
               }}
@@ -674,13 +623,7 @@ const BettingTab = ({
       {createPortal(
         <div data-bet-dock className="bet-action-dock">
 
-          <button type="button" data-place-bet onClick={handleOpenConfirm} disabled={isBetDisabled} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-xs font-black leading-relaxed ${
-            isBetDisabled
-              ? "bg-[var(--casino-green)] text-white/50 border-gray-600/50 cursor-not-allowed"
-              : "bg-gradient-to-b from-[var(--gold)] to-[var(--gold-dim)] text-[var(--casino-dark-red)] border-[var(--gold)]"
-          }`}>
-            {getBetButtonLabel()}
-          </button>
+          <BetActionButton disabled={isBetDisabled} placing={isPlacing} systemOpen={bettingSystemOpen} canBet={canBet} roundState={currentDrawing?.betting_state?.type} restricted={needsRechargeRestriction} selected={selectedAnimals.length} amountText={betAmount} total={totalAmount} balance={user?.balance||0} editing={editingAmount} t={t} onClick={handleOpenConfirm}/>
         </div>, document.body
       )}
 

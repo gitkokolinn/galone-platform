@@ -149,7 +149,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           console.log(`PASS ${language} ${member ? 'member' : 'guest'}: slow settings, no cached/example stream, initial connection, buffering, refresh, new stream and stale video messages; one opaque full-width loading cover at eight sizes`);
           const checkPaints=async()=>assert.deepEqual(await p.evaluate(()=>window.livePaintIssues),[],'no legacy loading/ended text or stale LIVE badge is painted');
           await checkPaints();
-          if(process.env.LIVE_TRANSITIONS_SCENARIO!=='status')await p.clock.install();
+          if(!['status','actions'].includes(process.env.LIVE_TRANSITIONS_SCENARIO))await p.clock.install();
           const advance = async ms => { await p.clock.runFor(ms); await p.clock.resume(); await p.waitForTimeout(30); };
           const send = event => { for (const ws of sockets) ws.send(JSON.stringify(event)); };
           const update = () => send({ type: 'drawing_update', data: drawing });
@@ -254,6 +254,43 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             console.log(`PASS ${language} ${member?'member':'guest'}: larger single-line status/time across eight sizes, long round IDs/100-minute wait, manual/tilted/timeout refund cards and separate timeout reason; all APIs/WS mocked`);
           }
 
+          if (process.env.LIVE_TRANSITIONS_SCENARIO==='actions') {
+            await p.setViewportSize({width:390,height:844});
+            const action=p.locator('[data-place-bet]'),input=p.locator(member?'#bet-amount':'#guest-bet-amount');
+            const state=async(name,disabled=true)=>{await p.locator(`[data-place-bet][data-bet-state="${name}"]`).waitFor({state:'attached'});assert.equal(await action.isDisabled(),disabled,name);assert.equal(await action.locator('svg').count(),1,'one decorative state icon');};
+            await state('select');
+            const animal=p.getByRole('button',{name:language==='my'?'ကျား':'虎',exact:true});
+            await animal.click();await state('ready',false);
+            await input.fill('');await state('amount');
+            for(const amount of ['499','100001','1.5']){await input.fill(amount);await state('invalid');}
+            if(member){await input.fill('20000');await state('balance');}
+            await input.fill('1000');await state('editing',false);assert((await action.innerText()).includes('1,000'));await input.blur();await state('ready',false);
+            for(const name of (language==='my'?['ဆင်','ငါး']:['象','鱼']))await p.getByRole('button',{name,exact:true}).click();
+            assert((await action.innerText()).includes('3,000'),'three selections show the actual total');
+            for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){
+              await p.setViewportSize({width,height});await p.waitForTimeout(100);await action.scrollIntoViewIfNeeded();
+              const fit=await action.evaluate(e=>{const b=e.getBoundingClientRect();return {width:b.width,height:b.height,scroll:e.scrollWidth,client:e.clientWidth,parts:[...e.querySelectorAll('.bet-action-label,.bet-action-total')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x-b.x,y:r.y-b.y,width:r.width,height:r.height,scroll:n.scrollWidth,client:n.clientWidth}})}});
+              assert(fit.height<=58&&fit.scroll<=fit.client+1,JSON.stringify({width,height,fit}));for(const part of fit.parts)assert(part.x>=0&&part.y>=0&&part.x+part.width<=fit.width+1&&part.y+part.height<=fit.height+1&&part.scroll<=part.client+1,JSON.stringify({width,height,fit}));
+            }
+            await p.setViewportSize({width:390,height:844});await p.evaluate(()=>{document.getElementById('main-content')?.scrollTo(0,0);window.scrollTo(0,0)});
+            const menu=p.locator(`button[aria-controls="${member?'account-navigation':'guest-navigation'}"]`);await menu.click();await p.locator('[data-navigation-menu][aria-hidden=false]').waitFor();assert.equal(await action.isVisible(),false,'menu hides the betting action');
+            await p.locator('[data-navigation-menu]').getByRole('button',{name:translations[language].close,exact:true}).click();await p.locator('[data-navigation-menu]').waitFor({state:'detached'});await action.waitFor();
+            for(const size of [{width:390,height:844},{width:844,height:390}]){
+              await p.setViewportSize(size);await p.getByRole('button',{name:translations[language].fullscreen,exact:true}).click();await p.waitForFunction(()=>!!document.fullscreenElement);
+              const exit=p.locator('[data-live-exit-fullscreen]');await exit.waitFor();
+              try{await p.waitForFunction(()=>{const e=document.querySelector('[data-live-exit-fullscreen]'),root=document.fullscreenElement;if(!e||!root)return false;const b=e.getBoundingClientRect(),f=root.getBoundingClientRect();return b.width>=44&&b.height>=44&&b.x>=f.x+f.width/2&&b.right<=f.right&&b.y>=f.y&&b.bottom<=f.y+f.height/2&&!!document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('[data-live-exit-fullscreen]')},{},{timeout:3000})}catch(error){await p.screenshot({path:'testing-results/fullscreen-exit-diagnostic.png'});console.log('Fullscreen exit geometry',await exit.evaluate(e=>{const b=e.getBoundingClientRect(),f=document.fullscreenElement.getBoundingClientRect();return {exit:b.toJSON(),root:f.toJSON(),hit:document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.outerHTML.slice(0,300)}}));throw error}
+              assert.equal(await exit.innerText(),translations[language].exit_fullscreen_short);assert.equal(await action.isVisible(),false);
+              if(size.width===390)await p.screenshot({path:`testing-results/fullscreen-exit-${language}-${member?'member':'guest'}.png`});
+              await exit.click();await p.waitForFunction(()=>!document.fullscreenElement);await exit.waitFor({state:'detached'});await action.waitFor();
+            }
+            await p.setViewportSize({width:390,height:844});await p.screenshot({path:`testing-results/bet-action-ready-${language}-${member?'member':'guest'}.png`});
+            Object.assign(drawing,{status:'closed',betting_state:{type:'betting_closed_no_results',can_bet:false,results:[]}});update();await state('closed');
+            settings.betting_status='close';send({type:'betting_status_changed',betting_status:'close'});await state('paused');
+            await p.screenshot({path:`testing-results/bet-action-paused-${language}-${member?'member':'guest'}.png`});
+            settings.betting_status='open';send({type:'betting_status_changed',betting_status:'open'});await next();
+            console.log(`PASS ${language} ${member?'member':'guest'}: selection, amount editing, validation, balance, three-choice total and round/system closure states; menu hides/restores action, real fullscreen enter/exit in portrait/landscape, readable controls at eight sizes; APIs/WS mocked`);
+          }
+
           if (process.env.LIVE_TRANSITIONS_SCENARIO==='outcome') {
             await p.clock.pauseAt(new Date());
             Object.assign(drawing,{status:'closed',resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});update();
@@ -313,7 +350,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             console.log(`PASS ${language} ${member?'member':'guest'}: tilted refund confirmation, readable waiting card at eight sizes, motion preferences, actual clip playback controls, media retry and next-round transition; APIs/WS mocked`);
           }
 
-          if (!['nonlive','status','replay','outcome'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
+          if (!['nonlive','status','replay','outcome','actions'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
             cancel();
             await p.locator('[data-result-tone=refund]').waitFor();
             assert.equal((await p.locator('.round-result-footer > span').innerText()).replace(/\d+/g,'{seconds}'),translations[language].round_refund_countdown,'refund countdown closes the notice rather than promising Live resumes');
@@ -390,7 +427,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
 
           }
 
-          if (!['cancel','status','replay','outcome'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
+          if (!['cancel','status','replay','outcome','actions'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)) {
             await next();
             const child = await (await p.locator('[data-live-player]').elementHandle()).contentFrame();
             await child.evaluate(() => window.notLiveForTest());

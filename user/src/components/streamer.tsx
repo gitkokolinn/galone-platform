@@ -2124,7 +2124,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 </div>
 
 
-          <LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!!streamUrl&&(!isLoading||playerPlaying)} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>
+          <LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!!streamUrl&&(!isLoading||playerPlaying)} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} exitLabel={t("exit_fullscreen_short")} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>
 
           {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
 
