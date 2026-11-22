@@ -23,7 +23,7 @@ export async function enqueueUserPush(db,userId,eventKey,payload,{expiresAt=new 
 export async function deliverPendingPush(app,{now=new Date(),send}={}){
  // Automated tests inject a transport; production never sends under GALONE_TESTING.
  if(!send&&(process.env.GALONE_TESTING==='true'||!process.env.VAPID_PUBLIC_KEY||!process.env.VAPID_PRIVATE_KEY))return {sent:0};
- send??=((subscription,payload)=>webpush.sendNotification(subscription,payload,{TTL:3600,timeout:8000}));
+ send??=((subscription,payload,options)=>webpush.sendNotification(subscription,payload,options));
  let sent=0;
  await app.mysql.query("UPDATE push_delivery SET state='expired' WHERE state IN ('pending','sending') AND expires_at<=?",[now]);
  const[rows]=await app.mysql.query("SELECT * FROM push_delivery WHERE ((state='pending' AND available_at<=?) OR (state='sending' AND available_at<=?)) AND expires_at>? ORDER BY id LIMIT 20",[now,now,now]);
@@ -35,7 +35,8 @@ export async function deliverPendingPush(app,{now=new Date(),send}={}){
    const[[active]]=await app.mysql.query('SELECT id FROM push_subscriptions WHERE user_id=? AND endpoint=? LIMIT 1',[row.user_id,row.endpoint]);
    if(!active){await app.mysql.query("UPDATE push_delivery SET state='cancelled' WHERE id=?",[row.id]);return}
    const payload=typeof row.payload==='string'?row.payload:JSON.stringify(row.payload),keys=typeof row.subscription_keys==='string'?JSON.parse(row.subscription_keys):row.subscription_keys;
-   await send({endpoint:row.endpoint,keys},payload);
+   const ttl=Math.max(0,Math.min(86400,Math.floor((new Date(row.expires_at).getTime()-now.getTime())/1000)));
+   await send({endpoint:row.endpoint,keys},payload,{TTL:ttl,timeout:8000});
    await app.mysql.query("UPDATE push_delivery SET state='sent',sent_at=?,last_error=NULL WHERE id=?",[now,row.id]);sent++;
    const data=JSON.parse(payload);
    await app.mysql.query("INSERT INTO push_notifications(user_id,title,body,notification_data,sent_at,status) VALUES(?,?,?,?,?,'sent')",[row.user_id,data.title,data.body,JSON.stringify(data.data||{}),now]).catch(()=>{});

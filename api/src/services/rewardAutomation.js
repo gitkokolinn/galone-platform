@@ -26,8 +26,8 @@ export async function syncQualifiedAgents(app){
 }
 export function dailyOpeningWindow(now){const minute=mmtMinuteOfDay(now);return minute>=720&&minute<730}
 function rewardPayload(row,kind){
- const ch=row.language==='ch',amount=Number(row.amount).toLocaleString('en-US'),claimed=row.status==='claimed';
- const body=kind==='cashback'?(ch?`昨日返现 ${amount} 缅元已可领取。请到通知中的奖金查看。`:`မနေ့က ကစားမှုအတွက် ပြန်အမ်းဆု ${amount} ကျပ် ရယူနိုင်ပါပြီ။ အသိပေးချက်ရှိ ဆုကြေးများတွင် ဝင်ကြည့်ပါ။`):claimed?(ch?`奖励 ${amount} 缅元已到账，可查看奖金记录。`:`ဆုကြေး ${amount} ကျပ်ကို သင့်လက်ကျန်ငွေထဲ ထည့်ပေးပြီးပါပြီ။ ဆုကြေးမှတ်တမ်းတွင် ကြည့်နိုင်ပါတယ်။`):(ch?`您有 ${amount} 缅元奖励可领取，请到奖金查看。`:`ဆုကြေး ${amount} ကျပ် ရယူနိုင်ပါပြီ။ အသိပေးချက်ရှိ ဆုကြေးများတွင် ဝင်ကြည့်ပါ။`);
+ const ch=row.language==='ch',amount=Number(row.amount).toLocaleString('en-US'),claimed=row.status==='claimed'||row.status==='credited';
+ const body=kind==='cashback'?(claimed?(ch?`游戏返现 ${amount} 缅元已到账，可查看返现记录。`:`ကစားမှုအတွက် ပြန်အမ်းဆု ${amount} ကျပ်ကို သင့်လက်ကျန်ငွေထဲ ထည့်ပေးပြီးပါပြီ။ ပြန်အမ်းဆုမှတ်တမ်းတွင် ကြည့်နိုင်ပါတယ်။`):(ch?`游戏返现 ${amount} 缅元已可领取。请到通知中的奖金查看。`:`ကစားမှုအတွက် ပြန်အမ်းဆု ${amount} ကျပ် ရယူနိုင်ပါပြီ။ အသိပေးချက်ရှိ ဆုကြေးများတွင် ဝင်ကြည့်ပါ။`)):claimed?(ch?`奖励 ${amount} 缅元已到账，可查看奖金记录。`:`ဆုကြေး ${amount} ကျပ်ကို သင့်လက်ကျန်ငွေထဲ ထည့်ပေးပြီးပါပြီ။ ဆုကြေးမှတ်တမ်းတွင် ကြည့်နိုင်ပါတယ်။`):(ch?`您有 ${amount} 缅元奖励可领取，请到奖金查看。`:`ဆုကြေး ${amount} ကျပ် ရယူနိုင်ပါပြီ။ အသိပေးချက်ရှိ ဆုကြေးများတွင် ဝင်ကြည့်ပါ။`);
  return {title:ch?'咕隆咕隆':'ဂလုံးဂလုံး',body,language:ch?'ch':'my',icon:'/brand-myanmar.webp',badge:'/favicon.png',data:{url:'/notifications?tab=bonus',type:kind,bonus_id:kind==='bonus'?row.id:undefined,cashback_id:kind==='cashback'?row.id:undefined}};
 }
 export async function queueRewardPushes(app){
@@ -35,7 +35,7 @@ export async function queueRewardPushes(app){
  WHERE b.id>(SELECT value FROM reward_automation_state WHERE name='bonus_floor') AND b.status IN ('pending','claimed') AND COALESCE(b.bonus_type,'admin')<>'daily_first_deposit'
  AND NOT EXISTS(SELECT 1 FROM reward_push_events e WHERE e.event_key=CONCAT('bonus:',b.id)) ORDER BY b.id LIMIT 100`);
  const[cashbacks]=await app.mysql.query(`SELECT c.id,c.user_id,c.cashback_amount amount,c.status,u.language,'cashback' kind FROM daily_cashback c JOIN users u ON u.user_id=c.user_id
- WHERE c.id>(SELECT value FROM reward_automation_state WHERE name='cashback_floor') AND c.status='pending'
+ WHERE c.id>(SELECT value FROM reward_automation_state WHERE name='cashback_floor') AND c.status IN ('pending','credited')
  AND NOT EXISTS(SELECT 1 FROM reward_push_events e WHERE e.event_key=CONCAT('cashback:',c.id)) ORDER BY c.id LIMIT 100`);
  for(const row of [...rows,...cashbacks]){
   const conn=await app.mysql.getConnection();
