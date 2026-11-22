@@ -191,7 +191,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
           </label>
           <input
             type="text"
-            name="username" aria-label={translate("username")}
+            name="username" aria-label={translate("username")} aria-describedby="registration-name-hint"
                     onCompositionEnd={e=>{const value=limitUsername(e.currentTarget.value);setFormData(p=>({...p,username:value}))}}
             value={formData.username}
             onChange={handleChange}
@@ -201,7 +201,7 @@ export default function RegisterCard({ onSwitchToLogin, onSuccess }: RegisterCar
             placeholder={t("username_placeholder")}
             
           />
-          <div className="account-name-hint"><span>{t('username_hint')}</span><span data-username-count>{usernameLength(formData.username)}/{MAX_USERNAME_LENGTH}</span></div>
+          <div className="account-name-hint" id="registration-name-hint"><span>{t('username_hint')}</span><span data-username-count>{usernameLength(formData.username)}/{MAX_USERNAME_LENGTH}</span></div>
                   {errors.username && (
             <p className="text-red-500 text-xs mt-1">{errors.username}</p>
           )}

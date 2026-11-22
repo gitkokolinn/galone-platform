@@ -13,7 +13,7 @@ const u=(await api('/auth/register',{method:'POST',body:{username:'fshared_'+Str
 const balance=async()=>Number((await db.query('SELECT balance FROM users WHERE user_id=?',[uid]))[0][0].balance);
 const account={user_id:uid,method:'kpay',acc_name:'TEST ONLY NO CASH',acc_number:'09000000000'};
 const deposit=(await api('/recharge',{method:'POST',token,body:{...account,amount:10000,transaction_number:'TEST-FINANCE-'+suffix}})).data.recharge_id;
-assert((await get('/requests/deposit?status=pending&q='+encodeURIComponent('fshared_'+suffix),staff)).data.some(r=>r.id===deposit));assert.equal(await balance(),0);
+assert((await get('/requests/deposit?status=pending&q='+encodeURIComponent(u.username),staff)).data.some(r=>r.id===deposit));assert.equal(await balance(),0);
 const d=await get('/requests/deposit/'+deposit,staff);assert.equal(d.request.transaction_number,'TEST-FINANCE-'+suffix);assert(!('tg_chat_id' in d.request));
 await api(`/finance-staff/requests/deposit/${deposit}/approve`,{method:'POST',staff,headers:{'X-Finance-CSRF':'wrong'},body:{review_token:d.review_token,amount:10000,bank_checked:true},status:403});
 await act(staff,'deposit',deposit,'approve',{amount:5000,bank_checked:true},409);await act(staff,'deposit',deposit,'hold',{reason:'Local test review hold'});await act(staff,'deposit',deposit,'approve',{amount:10000,bank_checked:true},409);await act(staff,'deposit',deposit,'release-hold',{reason:'Local test review complete'});
