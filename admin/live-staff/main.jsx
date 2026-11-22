@@ -548,7 +548,6 @@ function App() {
       setFile(null);
       announce(t.success);
       await refresh();
-      if(path === "/round/cancel" && body.reason === "an_sao")setAux("evidence");
     } catch (error) {
       announce(error.message, true);
     } finally {

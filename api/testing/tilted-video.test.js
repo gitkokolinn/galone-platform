@@ -37,7 +37,7 @@ test('tilted simulator waits for clip, publishes seekable media once, and advanc
    messages.length=0;
    const earlyUpload=await app.inject({method:'POST',url:`/staff/replay-video/${early}`,headers,payload:bytes});assert.equal(earlyUpload.statusCode,200,earlyUpload.body);
    const queued=earlyUpload.json().evidence;assert.equal(queued.status,'queued');assert.equal(queued.published_at,null);assert.equal(queued.show_until_at,null);
-   assert.equal((await fetchDrawing(db)).tilted_video,null);assert.equal((await fetchDrawing(db)).web_link,null);
+   assert.equal((await fetchDrawing(db)).tilted_video,null);const[[privateLink]]=await db.query('SELECT web_link FROM drawing WHERE id=?',[early]);assert.equal(privateLink.web_link,null);
    assert.equal((await app.inject(queued.url)).statusCode,404,'unpublished media is private even when its URL is known');
    assert(!messages.some(message=>message.type==='tilted_video_ready'));
    const earlyDuplicate=await app.inject({method:'POST',url:`/staff/replay-video/${early}`,headers,payload:bytes});assert.equal(earlyDuplicate.json().duplicate,true);assert.equal(earlyDuplicate.json().evidence.status,'queued');

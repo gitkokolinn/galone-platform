@@ -195,10 +195,15 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             assert.equal(await p.locator('[data-player-phase=playing]').count(),1,'Live continues during publication margin');
             if(process.env.LIVE_TRANSITIONS_SCENARIO==='tiltedsync'){
               assert.equal(await p.locator('[data-tilted-replay],[data-result-tone=refund]').count(),0,'no tilted notice or replay before the viewing margin');
-              Object.assign(drawing,{result_publish_at:null,cancel_reason:'an_sao',resultOne:'refund',resultTwo:'refund',resultThree:'refund',betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']},tilted_video:{status:'waiting',url:null,duration_ms:null,published_at:null,show_until_at:null}});
+              Object.assign(drawing,{result_publish_at:null,cancel_reason:'an_sao',resultOne:'refund',resultTwo:'refund',resultThree:'refund',betting_state:{type:'cancelled_refund',can_bet:false,results:['refund','refund','refund']},tilted_video:process.env.LIVE_TILTED_READY==='1'?{status:'showing',url:'/api/drawing/replay-media/'+'a'.repeat(64)+'.mp4',duration_ms:2000,published_at:new Date().toISOString(),show_until_at:new Date(Date.now()+5000).toISOString()}:{status:'waiting',url:null,duration_ms:null,published_at:null,show_until_at:null}});
               update();await p.locator('[data-tilted-replay]').waitFor();
-              assert.equal(await p.locator('[data-refund-title]').innerText(),translations[language].an_sao_cancel_title);
-              assert.deepEqual(errors,[]);console.log(`PASS ${language} ${member?'member':'guest'}: Live remains visible for the ten-second tilted margin, then refund/replay-waiting appears`);continue;
+              if(process.env.LIVE_TILTED_READY==='1'){
+                const video=p.locator('[data-tilted-video]');await video.waitFor();
+                await video.evaluate(v=>v.play());
+                assert(await video.evaluate(v=>v.readyState>=2&&!v.paused&&v.autoplay&&v.muted),'an early upload plays immediately when the viewer margin publishes');
+                assert.equal(await p.locator('[data-replay-waiting]').count(),0,'no additional waiting screen for a saved clip');
+              }else assert.equal(await p.locator('[data-refund-title]').innerText(),translations[language].an_sao_cancel_title);
+              assert.deepEqual(errors,[]);console.log(`PASS ${language} ${member?'member':'guest'}: Live remains visible for the ten-second tilted margin, then ${process.env.LIVE_TILTED_READY==='1'?'the saved evidence plays immediately':'refund/replay-waiting appears'}`);continue;
             }
             Object.assign(drawing,{result_publish_at:null,resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});
             update();await p.locator('[data-round-results]').waitFor();await p.clock.runFor(120);
