@@ -6,7 +6,7 @@ self.addEventListener('message',event=>{
 });
 self.addEventListener('push',event=>event.waitUntil((async()=>{
   let data={};
-  try{data=event.data?.json()||{}}catch{data={body:event.data?.text()||''}}
+  try{data=event.data?.json()||{};if(typeof data!=='object'||Array.isArray(data))data={}}catch{data={body:event.data?.text()||''}}
   const cached=await (await caches.open(localeCache)).match('/__push_locale');
   const language=data.language||data.data?.language||(cached?await cached.text():'my');
   const title=data.title||(language==='ch'?'咕隆咕隆':'ဂလုံးဂလုံး');

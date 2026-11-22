@@ -1,3 +1,4 @@
+import {requestSignal} from '../utils/requestDeadline';
 import {loginDestination} from '../utils/loginDestination';
 import {pendingReferral} from '../utils/referralCode';
 import {useSupportContact} from '../hooks/useSupportContact';
@@ -111,6 +112,7 @@ const LoginPage = () => {
       // UPDATED: Send language with login request
       const response = await fetch(`${BASE_URL}/api/auth/login`, {
         method: "POST",
+        signal: requestSignal(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone: formData.identifier,

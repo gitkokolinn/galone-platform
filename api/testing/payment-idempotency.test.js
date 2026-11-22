@@ -1,7 +1,8 @@
 import './guard.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {getPool} from '../src/lib/db.js';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHmac} from 'node:crypto';
+import jwt from 'jsonwebtoken';
 const base='http://127.0.0.1:4000';
 test('withdrawal confirmation retries reuse a committed request even after staff resolution, and changed details cannot reuse its identity',async()=>{
  const db=getPool(),stamp=Date.now();
@@ -22,6 +23,14 @@ test('withdrawal confirmation retries reuse a committed request even after staff
    const conflict=await send({...body,amount:body.amount+1000});assert.equal(conflict.status,409);
   }
   const[[account]]=await db.query('SELECT balance,withdraw_hold FROM users WHERE user_id=?',[user.user_id]);assert.equal(Number(account.balance),90000);assert.equal(Number(account.withdraw_hold),10000,'a repeated acknowledgement never reserves another amount');
+  const recipientToken=jwt.sign({id:null,method:'kpay',phone:'09123456789',name:'Local receiver',user_id:String(user.user_id)},createHmac('sha256',process.env.JWT_SECRET).update('galone:deposit-recipient:v1').digest('hex'),{algorithm:'HS256',audience:'deposit-recipient',issuer:'galone',expiresIn:'30m'});
+  const depositBody={user_id:user.user_id,amount:5000,method:'kpay',acc_name:'Local sender',acc_number:'09123456789',transaction_number:'idem-recharge-'+stamp,recipient_token:recipientToken,client_request_id:randomUUID()};
+  const deposit=async body=>{const r=await fetch(base+'/api/recharge',{method:'POST',headers,body:JSON.stringify(body)});return {status:r.status,body:await r.json()}};
+  const submitted=await Promise.all([deposit(depositBody),deposit(depositBody)]);assert(submitted.every(r=>r.status===200),JSON.stringify(submitted));assert.equal(submitted[0].body.recharge_id,submitted[1].body.recharge_id);
+  await db.query("UPDATE recharge_requests SET status='completed' WHERE id=?",[submitted[0].body.recharge_id]);
+  const acknowledged=await deposit({...depositBody,recipient_token:'expired-assignment'});assert.equal(acknowledged.status,200);assert.equal(acknowledged.body.recharge_id,submitted[0].body.recharge_id,'receipt survives recipient expiry');
+  const duplicate={...depositBody,client_request_id:randomUUID()};const cancelled=await deposit(duplicate);assert.equal(cancelled.status,409);const repeated=await deposit(duplicate);assert.equal(repeated.status,409);assert.equal(repeated.body.recharge_id,cancelled.body.recharge_id,'cancelled replay must never become an accepted receipt');
+  const[[deposits]]=await db.query('SELECT COUNT(*) n FROM recharge_requests WHERE user_id=? AND transaction_number=?',[user.user_id,depositBody.transaction_number]);assert.equal(Number(deposits.n),2,'one valid request and one explicitly rejected duplicate only');
   const bad=await fetch(base+'/api/withdraw',{method:'POST',headers,body:JSON.stringify({user_id:user.user_id,amount:10000,method:'kpay',acc_name:'local',acc_number:'09123456789',client_request_id:'invalid'})});assert.equal(bad.status,400);
  }finally{await db.end()}
 });

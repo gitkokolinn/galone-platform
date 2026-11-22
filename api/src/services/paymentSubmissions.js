@@ -9,7 +9,7 @@ function identity(request,kind){
  const id=request.body?.client_request_id;
  if(id===undefined)return null; // Older clients retain the existing pending/transaction-ID guards.
  if(typeof id!=='string'||!/^[a-zA-Z0-9-]{16,64}$/.test(id))throw Object.assign(Error('Invalid request identity'),{statusCode:400});
- const {client_request_id,...body}=request.body;
+ const {client_request_id,recipient_token,...body}=request.body;
  const fingerprint=createHash('sha256').update(JSON.stringify(body,Object.keys(body).sort())).digest('hex');
  return {userId:request.currentUser.user_id,kind,id,fingerprint};
 }

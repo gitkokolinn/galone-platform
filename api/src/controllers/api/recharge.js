@@ -44,6 +44,9 @@ export async function createRechargeRequest(request, reply) {
   const commissionBalance = Math.trunc(Number(user.commisionBalance))
   const lang = user.language || 'ch'
 
+  const acknowledged=await previousSubmission(fastify.mysql,request,'recharge');
+  if(acknowledged)return acknowledged.status==='cancelled'?reply.code(409).send(acknowledged):acknowledged;
+
   // Task 08: no NEW deposit while the payment service is closed (history stays readable)
   const payment = await fastify.paymentState()
   if (!payment.open) return reply.code(403).send({ detail: getTranslation(lang, 'payment_closed'), code: 'payment_closed' })
@@ -102,7 +105,7 @@ export async function createRechargeRequest(request, reply) {
     await conn.query('SELECT GET_LOCK(?, 10) AS got', [lockName])
     await conn.beginTransaction()
     await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [user_id])
-    const prior=await previousSubmission(conn,request,'recharge');if(prior){await conn.commit();return prior}
+    const prior=await previousSubmission(conn,request,'recharge');if(prior){await conn.commit();return prior.status==='cancelled'?reply.code(409).send(prior):prior}
 
     // Task 01: a Pending deposit (processing is still "pending") blocks a new one until it is Completed/Cancelled
     const [[pending]] = await conn.query(`SELECT id FROM recharge_requests WHERE user_id = ? AND status = 'pending' LIMIT 1`, [user_id])
@@ -126,7 +129,7 @@ export async function createRechargeRequest(request, reply) {
         duplicate ? 'cancelled' : 'pending',
         duplicate ? getTranslation('my', 'dup_txn_reason') : null,recipient?.id??null,recipient?.phone??null,recipient?.name??null])
     rechargeId = result.insertId
-    await rememberSubmission(conn,request,'recharge',{status:duplicate?'cancelled':'success',recharge_id:rechargeId,message:getTranslation(lang,duplicate?'dup_txn_reason':'recharge_success')});
+    await rememberSubmission(conn,request,'recharge',{status:duplicate?'cancelled':'success',request_status:duplicate?'cancelled':'pending',recharge_id:rechargeId,message:getTranslation(lang,duplicate?'dup_txn_reason':'recharge_success'),...(duplicate?{detail:getTranslation(lang,'dup_txn_reason'),code:'duplicate_transaction_id'}:{})});
     await conn.commit()
   } catch (err) {
     await conn.rollback().catch(() => {})

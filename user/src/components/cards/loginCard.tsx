@@ -1,3 +1,4 @@
+import {requestSignal} from '../../utils/requestDeadline';
 import { readableError } from '../../i18n';
 import { useLanguage, translate } from '../../i18n';
 import { TEST_SERVER_ORIGIN } from "../../config";
@@ -78,6 +79,7 @@ export default function LoginCard({ onSwitchToRegister, onSuccess }: LoginCardPr
     try {
       const response = await fetch(`${BASE_URL}/api/auth/login`, {
         method: "POST",
+        signal: requestSignal(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone: formData.identifier,

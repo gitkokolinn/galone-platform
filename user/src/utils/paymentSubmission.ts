@@ -6,7 +6,8 @@ export async function identifyPayment(config:InternalAxiosRequestConfig, apiPath
   if(!kinds.has(path)||!config.data||typeof config.data!=='object')return;
   const owner=String(config.data.user_id||'');
   if(!owner)return;
-  const content=JSON.stringify(config.data,Object.keys(config.data).sort());
+  const fields=Object.keys(config.data).filter(key=>key!=='recipient_token'&&key!=='client_request_id').sort();
+  const content=JSON.stringify(config.data,fields);
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content)))).map(n=>n.toString(16).padStart(2,'0')).join('');
   const storageKey='payment:submission:'+owner+':'+path;
   let requestId=crypto.randomUUID();
