@@ -34,3 +34,20 @@ test('another cancelled round receives its own window even if status never chang
   assert.equal(deadline(42), 12000);
   assert.equal(deadline(41), 10000);
 });
+
+
+test('reading expiry does not start a notice or carry an old cancellation into a new round', () => {
+  let now = 0;
+  const deadline = createRoundNoticeClock(() => now);
+  assert.equal(deadline.hasExpired(51), false);
+  now = 5000;
+  assert.equal(deadline.hasExpired(51), false);
+  assert.equal(deadline(51), 15000);
+  now = 14999;
+  assert.equal(deadline.hasExpired(51), false);
+  now = 15000;
+  assert.equal(deadline.hasExpired(51), true);
+  assert.equal(deadline.hasExpired(52), false);
+  assert.equal(deadline(52), 25000);
+  assert.equal(deadline(51), 15000);
+});

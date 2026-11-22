@@ -2098,7 +2098,10 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
 
 
-  if (currentDrawing?.game_paused && !showResults) return <PausedScreen />;
+  const cancelledRound = drawingStatus === "cancelled_refund";
+  const waitingAfterCancellation = cancelledRound && !!currentDrawing?.id && noticeDeadline.hasExpired(currentDrawing.id);
+  const explicitlyPaused = currentDrawing?.game_paused || drawingStatus === "game_paused";
+  if ((waitingAfterCancellation || (explicitlyPaused && !cancelledRound)) && !showResults && !showCancelled) return <PausedScreen />;
   if (showClosed) return <EndedScreen t={t} />;
 
   return (

@@ -30,6 +30,6 @@ export default function RoundResultOverlay({results,roundNumber,countdown,t,imag
     })}</section>}
    </>}
   </div>
-  <footer className="round-result-footer"><span>{t('round_next_countdown').replace('{seconds}',String(Math.max(0,countdown)))}</span><div><div style={{width:`${Math.min(100,Math.max(0,countdown)*10)}%`}}/></div></footer>
+  <footer className="round-result-footer"><span>{t(refunded?'round_refund_countdown':'round_next_countdown').replace('{seconds}',String(Math.max(0,countdown)))}</span><div><div style={{width:`${Math.min(100,Math.max(0,countdown)*10)}%`}}/></div></footer>
  </section>;
 }
