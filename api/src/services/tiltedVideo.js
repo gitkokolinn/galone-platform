@@ -71,14 +71,16 @@ export async function publishTiltedVideo(app,{drawingId,buffer,actor,now=new Dat
   await writeFile(temporary,buffer,{mode:0o600});
   await conn.beginTransaction();await conn.query('SELECT id FROM game_control WHERE id=1 FOR UPDATE');
   const[[latest]]=await conn.query('SELECT id,cancel_reason FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');
+  const[[pending]]=await conn.query('SELECT reason FROM pending_round_results WHERE drawing_id=? FOR UPDATE',[drawingId]);
   const[[row]]=await conn.query('SELECT * FROM tilted_video_evidence WHERE drawing_id=? FOR UPDATE',[drawingId]);
-  if(!latest||latest.id!==drawingId||latest.cancel_reason!=='an_sao'||!row)throw replayError('ဒီဗီဒီယိုကို လက်ရှိ အံစောင်းပွဲအတွက်သာ တင်နိုင်ပါတယ်။');
+  if(!latest||latest.id!==drawingId||(latest.cancel_reason!=='an_sao'&&pending?.reason!=='an_sao')||!row)throw replayError('ဒီဗီဒီယိုကို လက်ရှိ အံစောင်းပွဲအတွက်သာ တင်နိုင်ပါတယ်။');
   if(row.file_name===fileName){await conn.rollback();return{ok:true,drawing_id:drawingId,evidence:evidenceView(row),duplicate:true};}
   if(row.status!=='waiting')throw replayError('ဒီပွဲအတွက် ဗီဒီယိုတင်ပြီးသားပါ။ ရှိပြီးသားဗီဒီယိုကို ပြန်ကြည့်ပေးပါ။');
   await rename(temporary,resolve(dir,fileName));
-  const until=new Date(now.getTime()+duration+REPLAY_START_BUFFER_MS);
-  await conn.query("UPDATE tilted_video_evidence SET status='showing',file_name=?,duration_ms=?,actor=?,published_at=?,show_until_at=? WHERE drawing_id=?",[fileName,duration,String(actor),now,until,drawingId]);
-  await conn.query('UPDATE drawing SET web_link=? WHERE id=?',[`/api/drawing/replay-media/${fileName}`,drawingId]);
+  const queued=pending?.reason==='an_sao';
+  const until=queued?null:new Date(now.getTime()+duration+REPLAY_START_BUFFER_MS);
+  await conn.query("UPDATE tilted_video_evidence SET status=?,file_name=?,duration_ms=?,actor=?,published_at=?,show_until_at=? WHERE drawing_id=?",[queued?'queued':'showing',fileName,duration,String(actor),queued?null:now,until,drawingId]);
+  if(!queued)await conn.query('UPDATE drawing SET web_link=? WHERE id=?',[`/api/drawing/replay-media/${fileName}`,drawingId]);
   await conn.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES(NULL,'test_tilted_video','drawing',?,?)",[String(drawingId),JSON.stringify({actor:String(actor),duration_ms:duration,file_name:fileName})]);
   const[[saved]]=await conn.query('SELECT * FROM tilted_video_evidence WHERE drawing_id=?',[drawingId]);result={ok:true,drawing_id:drawingId,evidence:evidenceView(saved)};
   await conn.commit();
@@ -88,7 +90,7 @@ export async function publishTiltedVideo(app,{drawingId,buffer,actor,now=new Dat
 export async function serveTiltedVideo(request,reply){
  assertTestingReplay();const name=request.params.file;
  if(!/^[a-f0-9]{64}\.mp4$/.test(name))return reply.code(404).send({detail:'ဗီဒီယို မရှိပါ။'});
- const[[row]]=await request.server.mysql.query('SELECT file_name FROM tilted_video_evidence WHERE file_name=? LIMIT 1',[name]);
+ const[[row]]=await request.server.mysql.query("SELECT file_name FROM tilted_video_evidence WHERE file_name=? AND status IN ('showing','complete') LIMIT 1",[name]);
  if(!row)return reply.code(404).send({detail:'ဗီဒီယို မရှိပါ။'});
  const path=resolve(replayDirectory(),name);let size;try{size=(await stat(path)).size}catch{return reply.code(404).send({detail:'ဗီဒီယို မရှိပါ။'})}
  let start=0,end=size-1;const range=request.headers.range;

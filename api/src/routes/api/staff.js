@@ -12,12 +12,12 @@ export default async function staffRoutes(app){
  app.addContentTypeParser('video/mp4',{parseAs:'buffer',bodyLimit:MAX_REPLAY_BYTES},(request,body,done)=>done(null,body));
  app.post('/replay-video/:id',{bodyLimit:MAX_REPLAY_BYTES},safe(async request=>{
   const result=await publishTiltedVideo(app,{drawingId:request.params.id,buffer:request.body,actor:request.headers['x-staff-actor']});
-  if(!result.duplicate)await broadcastRound(app,'tilted_video_ready');return result;
+  if(!result.duplicate)await broadcastRound(app,result.evidence.status==='queued'?null:'tilted_video_ready');return result;
  }));
  app.post('/replay',safe(async request=>setRoundReplay(app,{drawingId:request.body?.drawing_id,url:request.body?.url,actor:request.body?.actor})));
  app.get('/live',async()=>{const[[settings]]=await app.mysql.query('SELECT video,video_status FROM settings WHERE id=1');return{video:settings?.video||'',status:settings?.video_status||'pause'};});
  app.post('/live',safe(async request=>{const{url,status,actor}=request.body||{};return setTestingStream(app,{url,status,actor});}));
- app.get('/snapshot',async()=>({drawing:await fetchDrawing(app.mysql),...runtimeInfo()}));
+ app.get('/snapshot',async()=>({drawing:await fetchDrawing(app.mysql,{staff:true}),...runtimeInfo()}));
  app.get('/events',async request=>{const after=Math.max(0,Number(request.query.after)||0),since=process.env.NOTIFICATIONS_SINCE?new Date(process.env.NOTIFICATIONS_SINCE):null;const[events]=await app.mysql.query('SELECT * FROM staff_round_events WHERE id>? AND (? IS NULL OR created_at>=?) ORDER BY id LIMIT 50',[after,since,since]);return{events};});
  app.get('/requests',async()=>{const since=process.env.NOTIFICATIONS_SINCE?new Date(process.env.NOTIFICATIONS_SINCE):null,args=[since,since];const[deposits]=await app.mysql.query("SELECT id,user_id,amount,method,acc_name,acc_number,transaction_number,tg_message_id FROM recharge_requests WHERE status='pending' AND (? IS NULL OR created_at>=?) ORDER BY id LIMIT 50",args);const[withdrawals]=await app.mysql.query("SELECT id,user_id,amount,method,acc_name,acc_number,tg_message_id FROM withdraw_requests WHERE status='pending' AND (? IS NULL OR created_at>=?) ORDER BY id LIMIT 50",args);return{deposits,withdrawals};});
  app.get('/requests/:type/:id',async(request,reply)=>{

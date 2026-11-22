@@ -296,7 +296,7 @@ export default async function liveStaffRoutes(app) {
     { bodyLimit: MAX_REPLAY_BYTES },
     async (req) =>
       audited(req, "camera-video", async () => {
-        const drawing = await fetchDrawing(app.mysql);
+        const drawing = await fetchDrawing(app.mysql,{staff:true});
         if (
           drawing?.id !== Number(req.params.id) ||
           drawing?.tilted_video?.status !== "waiting"
@@ -314,7 +314,7 @@ export default async function liveStaffRoutes(app) {
           buffer,
           actor: `live-staff:${req.liveStaff.id}`,
         });
-        if (!result.duplicate) await broadcastRound(app, "tilted_video_ready");
+        if (!result.duplicate) await broadcastRound(app, result.evidence.status==="queued"?null:"tilted_video_ready");
         return result;
       }),
   );
@@ -325,7 +325,7 @@ export default async function liveStaffRoutes(app) {
         buffer: req.body,
         actor: `live-staff:${req.liveStaff.id}`,
       });
-      if (!result.duplicate) await broadcastRound(app, "tilted_video_ready");
+      if (!result.duplicate) await broadcastRound(app, result.evidence.status==="queued"?null:"tilted_video_ready");
       return result;
     }),
   );

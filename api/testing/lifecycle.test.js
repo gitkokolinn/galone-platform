@@ -96,6 +96,7 @@ test('PDF round lifecycle acceptance',async t=>{
     await db.query("UPDATE settings SET video_status='resume' WHERE id=1");const submitted=new Date();messages.length=0;
     const pending=await settleRound(app,id,{reason:'an_sao',actor:'live-staff:123',now:submitted});assert.equal(pending.pending,true);assert.equal(pending.reason,'an_sao');
     const d=await row(id);assert.equal(d.status,'closed');assert.equal(d.resultOne,'none');assert.equal(d.cancel_reason,null);assert.equal(await balance(),before-500);
+    const privateRound=await (await import('../src/plugins/helpers.js')).fetchDrawing(db,{staff:true});assert.equal(privateRound.tilted_video.status,'waiting');
     const publicRound=await api('/drawing/current');assert.equal(publicRound.result_pending_reason,undefined);assert.equal(publicRound.tilted_video,null);assert.equal(publicRound.betting_state.can_bet,false);
     await api('/bet/one',{user_id:user.user_id,play_id:id,animal:'ကျား',amount:500},400);
     await assert.rejects(()=>settleRound(app,id,{reason:'manual'}),e=>e.statusCode===409);
