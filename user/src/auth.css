@@ -59,3 +59,9 @@
 }
 @media(min-width:320px) and (max-width:899px){[data-auth-panel=register] .auth-form fieldset{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px}[data-auth-panel=register] .auth-form fieldset>*{grid-column:1/-1}[data-auth-panel=register] .auth-form fieldset>.auth-identity-field{grid-column:auto}}
 @media(max-width:359px){.auth-panel{padding-inline:12px}.auth-page-scroll{padding-inline:10px}.auth-heading h1{font-size:18px}.auth-field>label{font-size:10px}.preview-welcome-offer{gap:7px;padding-inline:10px}.preview-welcome-offer>svg{width:14px;height:14px}.preview-welcome-offer>strong{font-size:22px}.preview-welcome-copy>span{font-size:10px}.preview-welcome-copy>span:last-child{font-size:9px}}
+
+/* Keep the gift and its amount in one readable sentence. */
+.signup-gift-copy{display:block;min-width:0;flex:1;color:#d4dac6;font-size:12px;line-height:1.9;word-break:normal;overflow-wrap:break-word;text-wrap:pretty}
+.signup-gift-copy strong{display:inline;white-space:nowrap;font-variant-numeric:tabular-nums}
+.auth-welcome-strip .signup-gift-copy strong,.preview-welcome-offer .signup-gift-copy strong{margin-inline:2px;font-size:17px;font-weight:700;line-height:1.6;color:#f2d180}
+@media(max-width:479px){.signup-gift-copy{font-size:11px}.auth-welcome-strip .signup-gift-copy strong,.preview-welcome-offer .signup-gift-copy strong{font-size:16px;margin-inline:1px}}

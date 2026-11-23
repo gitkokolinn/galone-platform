@@ -11,6 +11,7 @@ import LoginCard from "../components/cards/loginCard";
 import RegisterCard from "../components/cards/registerCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import PersistentHome from '../components/persistentHome';
+import SignupGiftMessage from '../components/signupGiftMessage';
 
 const Home = lazy(() => import('./AppPreview'));
 
@@ -87,7 +88,7 @@ export default function Preview() {
           onOpenRegister={openRegister}
         />
 
-        {homeActive&&<button type="button" className="preview-welcome-offer" data-preview-welcome onClick={openRegister} aria-label={translate('auth_preview_offer_action')}><FaGift aria-hidden="true"/><span className="preview-welcome-copy"><span>{translate('auth_preview_offer_title')}</span><span>{translate('auth_preview_offer_hint')}</span></span><strong>2,000 <small>{translate('currency_short')}</small></strong><FaChevronRight aria-hidden="true"/></button>}
+        {homeActive&&<button type="button" className="preview-welcome-offer" data-preview-welcome onClick={openRegister} aria-label={translate('auth_preview_offer_action')}><FaGift aria-hidden="true"/><SignupGiftMessage/><FaChevronRight aria-hidden="true"/></button>}
 
         {location.pathname !== "/preview" && <BackHome guest/>}
         <div className="route-stage">

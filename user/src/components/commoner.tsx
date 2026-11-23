@@ -252,7 +252,7 @@ const Commoner = () => {
 
       {/* Asked once, on the first login only (the server remembers the answer) */}
       <PushPrompt enabled={game.isAuthenticated && !!game.user && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} onOpenChange={setPushPromptOpen}/>
-      {welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} onContinue={welcome.finish} covered={pushPromptOpen}/>}
+      {welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} covered={pushPromptOpen}/>}
 
       {/* Main content with blur when frozen */}
       <div inert={panelOpen||!!welcome.offer} aria-hidden={panelOpen||!!welcome.offer||undefined} className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
