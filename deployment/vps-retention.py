@@ -63,6 +63,8 @@ def complete_backup(path):
         return False
     try:
         with gzip.open(path / 'database.sql.gz', 'rb') as stream:
+            if not stream.read(1):
+                return False
             while stream.read(1024 * 1024):
                 pass
         return True

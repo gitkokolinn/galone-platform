@@ -165,6 +165,13 @@ class RetentionTests(unittest.TestCase):
             with self.assertRaises(ValueError): r.apply_plan(self.root, p)
         self.assertTrue((target / 'new-file').exists())
 
+    def test_empty_gzip_is_not_counted_as_a_verified_recovery_copy(self):
+        target = self.backups / f'20261123T000000Z-{sha(23)}'
+        (target / 'database.sql.gz').write_bytes(gzip.compress(b''))
+        p = self.plan()
+        self.assertNotIn(str(target), p['backups'])
+        self.assertEqual(len(p['backups']), 8)
+
 
 if __name__ == '__main__':
     unittest.main()
