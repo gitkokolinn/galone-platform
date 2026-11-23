@@ -58,7 +58,7 @@ export default function Preview() {
       requestAnimationFrame(() => requestAnimationFrame(() => setModalVisible(true)));
     } else if (modalMounted) {
       setModalVisible(false);
-      const timeout = window.setTimeout(() => setModalMounted(false), 300);
+      const timeout = window.setTimeout(() => setModalMounted(false), window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:200);
       return () => window.clearTimeout(timeout);
     }
   }, [authView]);
@@ -100,8 +100,8 @@ export default function Preview() {
 
       {modalMounted && (
         <div
-          ref={dialogRef} role="dialog" aria-modal="true" aria-label={translate(authView === "login" ? "login_btn" : "register_btn")}
-          className={`fixed inset-0 z-[200] flex items-center justify-center p-4 transition-opacity duration-[400ms] ${
+          ref={dialogRef} role="dialog" aria-modal="true" aria-label={translate(authView === "login" ? "login_btn" : "register_btn")} data-auth-modal
+          className={`fixed inset-0 z-[200] flex items-center justify-center p-4 transition-opacity duration-200 ${
             modalVisible ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -111,10 +111,10 @@ export default function Preview() {
           />
           <div
             className={`relative w-full max-w-md transition-all ${
-              modalVisible ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-[120%]"
+              modalVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
             }`}
             style={{
-              transitionDuration: modalVisible ? "550ms" : "300ms",
+              transitionDuration: "200ms",
               transitionTimingFunction: modalVisible
                 ? "cubic-bezier(0.22, 1, 0.36, 1)"
                 : "cubic-bezier(0.6, 0, 1, 1)",
@@ -123,7 +123,7 @@ export default function Preview() {
           >
             <button
               onClick={closeAuth}
-              className="hit-area absolute -top-3 -right-3 w-8 h-8 rounded-full bg-black border border-[var(--gold)]/50 flex items-center justify-center text-white hover:text-[var(--gold)] hover:border-[var(--gold)] transition z-10 shadow-lg"
+              className="absolute top-3 right-3 h-11 w-11 rounded-xl flex items-center justify-center text-white/65 hover:text-[var(--gold)] hover:bg-white/5 transition z-10"
               title={translate("close")} aria-label={translate("close")}
             >
               <FaTimes size={14} />
