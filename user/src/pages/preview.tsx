@@ -6,7 +6,7 @@ import BackHome from "../components/backHome";
 import {useLocation} from "react-router-dom";
 import HeaderPreview from "../components/headerPreview";
 import { PublicTickerBar } from "../components/tickerBar";
-import { FaTimes } from "react-icons/fa";
+import { FaTimes,FaGift,FaChevronRight } from "react-icons/fa";
 import LoginCard from "../components/cards/loginCard";
 import RegisterCard from "../components/cards/registerCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
@@ -86,6 +86,8 @@ export default function Preview() {
           onOpenLogin={openLogin}
           onOpenRegister={openRegister}
         />
+
+        {homeActive&&<button type="button" className="preview-welcome-offer" data-preview-welcome onClick={openRegister} aria-label={translate('auth_preview_offer_action')}><FaGift aria-hidden="true"/><span className="preview-welcome-copy"><span>{translate('auth_preview_offer_title')}</span><span>{translate('auth_preview_offer_hint')}</span></span><strong>2,000 <small>{translate('currency_short')}</small></strong><FaChevronRight aria-hidden="true"/></button>}
 
         {location.pathname !== "/preview" && <BackHome guest/>}
         <div className="route-stage">

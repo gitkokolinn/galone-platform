@@ -44,12 +44,13 @@ const Commoner = () => {
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [authFailure, setAuthFailure] = useState(false);
   const [authAttempt, setAuthAttempt] = useState(0);
+  const [pushPromptOpen,setPushPromptOpen]=useState(false);
   const [showFreezeModal, setShowFreezeModal] = useState<boolean>(false);
   const [freezeReason, setFreezeReason] = useState<string>("");
   const [language] = useLanguage();
   const game = useGame();
-  const homeActive = location.pathname === '/';
   const welcome=useRegistrationWelcome(game,authChecked);
+  const homeActive = location.pathname === '/'&&!welcome.blocking;
 
   // Get translation function
   const t = (key: string): string => {
@@ -250,8 +251,8 @@ const Commoner = () => {
       )}
 
       {/* Asked once, on the first login only (the server remembers the answer) */}
-      <PushPrompt enabled={game.isAuthenticated && !!game.user && !welcome.blocking && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} />
-      {welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} onDismiss={welcome.dismiss}/>}
+      <PushPrompt enabled={game.isAuthenticated && !!game.user && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} onOpenChange={setPushPromptOpen}/>
+      {welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} onContinue={welcome.finish} covered={pushPromptOpen}/>}
 
       {/* Main content with blur when frozen */}
       <div inert={panelOpen||!!welcome.offer} aria-hidden={panelOpen||!!welcome.offer||undefined} className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
