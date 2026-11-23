@@ -712,8 +712,7 @@
   "push_denied_note": "浏览器已禁止通知。如需开启，请在网站权限设置中允许通知。",
   "push_unsupported_note": "此浏览器暂不支持通知，仍可在消息中心查看提醒。",
   "push_off_note": "尚未开启，不影响在消息中心查看通知。",
-  "push_prompt_question": "要在此设备接收充值、提现和账户提醒吗？浏览器询问时，可选择“允许”。暂不开启也能在消息中心查看通知。",
-  "push_prompt_later": "稍后再说",
+  "push_prompt_question": "领取2,000缅币欢迎奖励，开始游戏",
   "push_prompt_enable": "开启",
   "cashback_available": "您有 {total} 缅币每日亏损返现奖励可领取。",
   "net_loss_label": "净亏损",
@@ -1360,5 +1359,7 @@
   "auth_reward_checking": "正在查询奖励状态…",
   "auth_preview_offer_title": "注册新账号",
   "auth_preview_offer_hint": "领取欢迎奖励",
-  "auth_preview_offer_action": "注册并领取2,000缅币欢迎奖励"
+  "auth_preview_offer_action": "注册并领取2,000缅币欢迎奖励",
+  "push_prompt_step_one": "请先点击“开启”。",
+  "push_prompt_step_two": "浏览器弹出权限提示时，选择“允许（Allow）”，然后开始游戏。"
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getPushPrompt, answerPushPrompt, claimPushPrompt } from "../utils/api";
 import { pushSupported, subscribeToPush } from "../utils/pushNoti";
 import {useDialogFocus} from '../hooks/useDialogFocus';
@@ -6,10 +6,11 @@ import {useDialogFocus} from '../hooks/useDialogFocus';
 type Translate = (key: string) => string;
 
 // Asked ONCE, on the user's first login. The server remembers any answer (POST /push/prompt) so we never
-// ask again automatically. Skipping/denying never blocks login, and in-app notifications work without push.
+// ask again automatically. The browser owns its native permission decision.
 export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: boolean; t: Translate; userId?: string | number; onOpenChange?:(open:boolean)=>void }) => {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitting=useRef(false),id=useId();
   useEffect(()=>{onOpenChange?.(open);return()=>onOpenChange?.(false)},[open,onOpenChange]);
 
   useEffect(() => {
@@ -31,31 +32,25 @@ export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: bool
   }, [enabled, userId]);
 
   const accept = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (submitting.current) return;
+    submitting.current=true;setBusy(true);
     try {
       const ok = await subscribeToPush();
       if (ok) localStorage.setItem("pushSubscribed", "true");
       await answerPushPrompt(ok ? "accepted" : Notification.permission === "granted" ? "accepted_without_delivery" : "denied").catch(() => {});
-    } finally { setBusy(false); setOpen(false); }
+    } finally { submitting.current=false;setBusy(false);setOpen(false); }
   };
-  const later = async () => {
-    setOpen(false);
-    await answerPushPrompt("later").catch(() => {});
-  };
-  const dialog=useDialogFocus(open,()=>{if(!busy)void later()});
+  const dialog=useDialogFocus(open,()=>{});
   if (!open) return null;
 
   return (
-    <div ref={dialog} data-push-prompt className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/70 px-6" role="dialog" aria-modal="true">
+    <div ref={dialog} data-push-prompt className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/70 px-6" role="dialog" aria-modal="true" aria-labelledby={id+'-title'} aria-describedby={id+'-steps'} aria-busy={busy}>
       <div className="w-full max-w-sm rounded-2xl border border-[var(--gold)]/30 bg-[#0e0e12] p-5 text-center shadow-2xl">
         <div className="text-3xl mb-2" aria-hidden>🔔</div>
-        <p className="text-sm text-white/90 font-bold leading-relaxed">{t("push_prompt_question")}</p>
+        <h2 id={id+'-title'} className="text-sm text-white/90 font-bold leading-loose [text-wrap:balance]">{t("push_prompt_question")}</h2>
+        <div id={id+'-steps'} className="mt-3 space-y-2 text-xs leading-loose text-white/75 [text-wrap:pretty]"><p>{t("push_prompt_step_one")}</p><p>{t("push_prompt_step_two")}</p></div>
         <div className="mt-5 flex gap-3">
-          <button onClick={later} className="hit-area flex-1 rounded-lg border border-white/15 py-2.5 text-sm font-bold text-white/70">
-            {t("push_prompt_later")}
-          </button>
-          <button onClick={accept} disabled={busy} className="hit-area flex-1 rounded-lg bg-[var(--gold)] py-2.5 text-sm font-black text-black disabled:opacity-60">
+          <button type="button" onClick={accept} disabled={busy} className="hit-area min-h-11 flex-1 rounded-lg bg-[var(--gold)] py-2.5 text-sm font-black text-black disabled:opacity-60">
             {t("push_prompt_enable")}
           </button>
         </div>
