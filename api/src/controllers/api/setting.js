@@ -1,3 +1,4 @@
+import {publicPaymentState} from '../../plugins/payment-service.js'
 import {supportContact} from '../../services/supportContact.js'
 import {resolveDepositReceiver} from '../../services/depositReceivers.js';
 'use strict'
@@ -17,7 +18,7 @@ export default async function getSettings(request, reply) {
       betting_status: 'open',
       recharge_kpay_phone_1: '', recharge_wave_phone_1: '',
       k_pay_name: '', wave_name: '', video: '', 'video_status': 'pause',
-      payment_open: payment.open, payment_mode: payment.mode, live_ended: true
+      payment_open: payment.open, payment_mode: payment.mode, payment_status: publicPaymentState(payment), payment_services: publicPaymentState(payment).services, live_ended: true
     }
   }
   return {
@@ -33,6 +34,8 @@ export default async function getSettings(request, reply) {
     live_ended_text: tBoth('live_ended_text'),
     payment_open: payment.open,
     payment_mode: payment.mode,
+    payment_status: publicPaymentState(payment),
+    payment_services: publicPaymentState(payment).services,
     payment_closed_text: payment.open ? null : tBoth('payment_closed')
 
   }

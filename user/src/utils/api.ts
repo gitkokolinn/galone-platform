@@ -63,8 +63,12 @@ const get = async <T = any>(path: string): Promise<T> => (await axios.get(`${API
 const post = async <T = any>(path: string, body?: any): Promise<T> => (await axios.post(`${API_BASE}${path}`, body ?? {})).data;
 
 // ── payment hours (Myanmar Time, server side) ─────────────────────────────
+export type PaymentService = "deposit" | "withdraw";
 export interface PaymentStatus {
   open: boolean;
+  services?: {deposit: PaymentStatus; withdraw: PaymentStatus};
+  revision?: number;
+  server_time?: string;
   mode?: "AUTO" | "MANUAL";
   reason?: 'manual_closed' | 'outside_service_hours' | null;
   next_open_at?: string | null;
@@ -75,6 +79,20 @@ export interface PaymentStatus {
   messages?: LocalText;
 }
 export const getPaymentStatus = () => get<PaymentStatus>("/payment/status");
+// Legacy servers expose one shared status; new servers publish each service.
+export const paymentServiceStatus = (status:PaymentStatus|null,service:PaymentService):PaymentStatus|null =>
+  status?.services ? status.services[service] ?? null : status;
+// A delayed status read must not undo a newer control change or AUTO boundary.
+export function preferPaymentStatus(current:PaymentStatus|null,incoming:PaymentStatus):PaymentStatus {
+  if(!current)return incoming;
+  if(typeof current.revision==='number'&&typeof incoming.revision==='number'){
+    if(incoming.revision<current.revision)return current;
+    if(incoming.revision>current.revision)return incoming;
+    const before=Date.parse(current.server_time||''),after=Date.parse(incoming.server_time||'');
+    if(Number.isFinite(before)&&Number.isFinite(after)&&after<before)return current;
+  }
+  return incoming;
+}
 
 // ── withdraw eligibility ──────────────────────────────────────────────────
 export interface WithdrawEligibility {

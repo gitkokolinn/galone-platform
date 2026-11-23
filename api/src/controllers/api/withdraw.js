@@ -236,7 +236,7 @@ export async function createCommissionWithdrawRequest(request, reply) {
     if(!locked){await conn.rollback();return reply.code(404).send({detail:getTranslation(lang,'user_not_found')})}
     commissionBalance=Number(locked.commisionBalance)||0;
     const gate=await commissionGate(fastify,conn,user_id);
-    if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code,lang):getTranslation(lang,gate.code)})}
+    if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code,lang):getTranslation(lang,gate.code==='payment_closed'?'withdraw_service_closed':gate.code)})}
     if(commissionBalance<amountValue){await conn.rollback();return reply.code(400).send({detail:getTranslation(lang,'commission_insufficient')})}
     const[result]=await conn.query(`INSERT INTO commission_withdraw_requests(user_id,amount,method,acc_name,acc_number,status,created_at) VALUES(?,?,?,?,?,'pending',NOW())`,[user_id,amountValue,method,acc_name,acc_number]);
     withdrawId=result.insertId;await rememberSubmission(conn,request,'commission',{status:'success',withdraw_id:withdrawId,new_commission_balance:commissionBalance,reserved_commission:amountValue,available_commission:commissionBalance-amountValue});await conn.commit();

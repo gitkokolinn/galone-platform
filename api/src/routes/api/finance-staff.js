@@ -5,8 +5,17 @@ import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,auditFinance,financeSumm
 import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons} from '../../services/financeControl.js';
 export default async function financeStaffRoutes(app){
  await ensureFinanceSchema(app.mysql);const{secret}=await registerFinanceAuth(app);
- app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,permissions:{approve_deposit:true,complete_withdraw:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false},large_amount:500000,...runtimeInfo()}));
+ app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,permissions:{approve_deposit:true,complete_withdraw:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true},large_amount:500000,...runtimeInfo()}));
  app.get('/summary',async req=>financeSummary(app,req.financeStaff));
+ app.get('/payment',async()=>app.paymentState());
+ app.post('/payment',async req=>{
+  const {service,mode}=req.body||{};
+  if(!['deposit','withdraw'].includes(service)||!['open','closed','auto'].includes(mode))financeFail('ငွေသွင်း သို့မဟုတ် ငွေထုတ်နှင့် ဖွင့်/ပိတ် သတ်မှတ်ချက်ကို ရွေးပေးပါ။');
+  const actor=actorOf(req.financeStaff),state=await app.setPaymentOverride(mode,actor,service);
+  await auditFinance(app.mysql,req.financeStaff,'set_payment_service','payment_service',0,{service,mode,actor});
+  return state;
+ });
+
  app.get('/requests/:type',async req=>listFinanceRequests(app,kindOf(req.params.type),req.query,actorOf(req.financeStaff)));
  app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});
  app.post('/requests/:type/:id/:action',async req=>financeWalletAction(app,req.financeStaff,secret,kindOf(req.params.type),req.params.id,req.params.action,req.body));

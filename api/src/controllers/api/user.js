@@ -1,3 +1,4 @@
+import {publicPaymentState} from '../../plugins/payment-service.js'
 'use strict'
 
 import jwt from 'jsonwebtoken'
@@ -193,6 +194,7 @@ export async function getInitUser(request, reply) {
     fetchSystemNotifications(fastify.mysql, user_id, 20)
   ])
 
+  const payment = await fastify.paymentState()
   return {
     user: {
       user_id: u.user_id, username: u.username,
@@ -203,7 +205,7 @@ export async function getInitUser(request, reply) {
       vip_level: Number(u.vip_level) || 1, lifetime_deposit: Number(u.lifetime_deposit) || 0,
       withdraw_hold: Number(u.withdraw_hold) || 0
     },
-    payment_open: (await fastify.paymentState()).open,
+    payment_open: payment.open, payment_status: publicPaymentState(payment), payment_services: publicPaymentState(payment).services,
     drawing, current_bets: currentBets, drawing_history: history, recent_bets: recentBets,
     pending_withdrawals: pendingWithdrawals, withdraw_history: withdrawHistory,
     pending_recharges: pendingRecharges, recharge_history: rechargeHistory,

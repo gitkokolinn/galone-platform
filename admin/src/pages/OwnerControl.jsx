@@ -1,3 +1,4 @@
+import PaymentControl from '../components/PaymentControl';
 import {actionLabel} from '../lib/adminText';
 import {useState,useRef,useEffect} from 'react';
 import {Link} from 'react-router-dom';
@@ -23,6 +24,7 @@ function Overview(){
  const today=()=>new Date(Date.now()+23400000).toISOString().slice(0,10),[draft,setDraft]=useState({start:today(),end:today()}),[range,setRange]=useState(draft);
  const{data:d,isLoading,isFetching,error,refetch}=api.useOwnerOverviewQuery(range,{pollingInterval:30000,refetchOnFocus:true});
  return <div className="oc-page"><section className="oc-hero"><div><span className="oc-eyebrow">ဂလုံးဂလုံး • စီမံခန့်ခွဲရေး</span><h2>စနစ်တစ်ခုလုံး၊ တစ်နေရာတည်းမှာ</h2><p>ဝန်ထမ်း၊ ကစားသူ၊ ပွဲစဉ်နဲ့ စာရင်းတွေကို အလွယ်တကူ ကြည့်ရှုစီမံပါ။</p></div><Link className="oc-primary" to="/staff"><Users size={18}/> ဝန်ထမ်း စီမံမည်</Link></section>
+ <PaymentControl/>
  <div className="oc-actions"><Link className="oc-button" to="/drawings"><Radio size={18}/>ပွဲစဉ်နှင့် ရလဒ် ထိန်းချုပ်ရန်</Link><Link className="oc-button" to="/announcements">ဝန်ဆောင်မှုနှင့် ကြေညာချက်များ</Link><Link className="oc-button" to="/settings">စနစ်သတ်မှတ်ချက်များ</Link></div><div className="oc-portals">{portals.map(({icon:Icon,...p})=><a key={p.url} className="oc-portal" href={p.url} target="_blank" rel="noreferrer"><span className="oc-icon"><Icon size={23}/></span><div><strong>{p.name}</strong><p>{p.text}</p><small>သက်ဆိုင်ရာ ဝန်ထမ်းအကောင့်ဖြင့် ဝင်ရန်</small></div><ArrowUpRight size={18}/></a>)}</div>
  <form className="oc-toolbar" onSubmit={e=>{e.preventDefault();if(draft.start<=draft.end)setRange({...draft})}}><div><h3>စာရင်းနှင့် အမြတ်အစွန်း</h3><p>မြန်မာစံတော်ချိန် • ရွေးထားသောရက်၏ တစ်နေ့လုံးအတွက်</p></div><label>စရက်<input type="date" required max={draft.end} value={draft.start} onChange={e=>setDraft({...draft,start:e.target.value})}/></label><label>ဆုံးရက်<input type="date" required min={draft.start} value={draft.end} onChange={e=>setDraft({...draft,end:e.target.value})}/></label><button className="oc-primary" disabled={isFetching}>ကြည့်မည်</button><button type="button" className="oc-button" aria-label="စာရင်းပြန်တင်မည်" onClick={refetch} disabled={isFetching}><RefreshCw size={18}/></button></form>
  {error&&<ErrorBox error={error} retry={refetch}/>} {isLoading&&<p role="status">စာရင်းများ ဖတ်နေပါသည်…</p>}

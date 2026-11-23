@@ -191,10 +191,12 @@ export async function toggleTicker(request, reply) {
 // ═══════════ payment service (admin panel can do what /payment_on|off does) ═══════════
 export async function getPaymentAdmin(request) { return request.server.paymentState() }
 export async function setPaymentAdmin(request, reply) {
-  const mode = request.body?.mode // 'open' | 'closed' | 'auto'
+  const mode = request.body?.mode, service = request.body?.service // omitted service is the legacy BOTH command
   if (!['open', 'closed', 'auto'].includes(mode)) return reply.code(400).send({ detail: "mode must be 'open', 'closed' or 'auto'" })
-  const s = await request.server.setPaymentOverride(mode, adminName(request))
-  await logAdminAction(request.server, request.currentAdmin.admin_id, 'set_payment_service', 'settings', 1, { mode })
+  if (service !== undefined && !['deposit','withdraw'].includes(service)) return reply.code(400).send({detail:'service must be deposit or withdraw'})
+  const actor = adminName(request)
+  const s = await request.server.setPaymentOverride(mode, actor, service)
+  await logAdminAction(request.server, request.currentAdmin.admin_id, 'set_payment_service', 'settings', 1, { service: service || 'both', mode, actor })
   return s
 }
 

@@ -48,8 +48,8 @@ export async function createRechargeRequest(request, reply) {
   if(acknowledged)return acknowledged.status==='cancelled'?reply.code(409).send(acknowledged):acknowledged;
 
   // Task 08: no NEW deposit while the payment service is closed (history stays readable)
-  const payment = await fastify.paymentState()
-  if (!payment.open) return reply.code(403).send({ detail: getTranslation(lang, 'payment_closed'), code: 'payment_closed' })
+  const payment = await fastify.paymentState(undefined, 'deposit')
+  if (!payment.open) return reply.code(403).send({ detail: getTranslation(lang, 'deposit_service_closed'), code: 'payment_closed' })
 
   if (!Number.isFinite(amount) || amount < 5000) return reply.code(400).send({ detail: getTranslation(lang, 'min_recharge_amount') })
   if (!transaction_number) return reply.code(400).send({ detail: getTranslation(lang, 'txn_number_required'), code: 'txn_number_required' })

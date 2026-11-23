@@ -1,3 +1,4 @@
+import {paymentServiceStatus} from "../utils/api";
 import { withdrawalReasons } from "../utils/withdrawReasons";
 import WithdrawStatus from "../components/withdrawStatus";
 import PaymentReceipt, {
@@ -166,6 +167,7 @@ const CoinIcon = () => (
 
 const WithdrawPage = () => {
   const { game } = useOutletContext<OutletContext>();
+  const serviceStatus = paymentServiceStatus(game.paymentStatus, "withdraw");
 
   const [language] = useLanguage();
   useEffect(() => {
@@ -189,8 +191,8 @@ const WithdrawPage = () => {
   // An unsubmitted review cannot remain actionable after service closes.
   // Keep in-flight acknowledgements and drafts intact.
   useEffect(() => {
-    if (game.paymentStatus?.open === false && !loading) setReview(null);
-  }, [game.paymentStatus?.open, loading]);
+    if (serviceStatus?.open === false && !loading) setReview(null);
+  }, [serviceStatus?.open, loading]);
   const [submissionError, setSubmissionError] = useState("");
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] = useState<{
@@ -294,10 +296,10 @@ const WithdrawPage = () => {
     if (game.user?.user_id) {
       fetchEligibility();
     }
-  }, [game.user?.user_id, game.walletTick, game.paymentOpen]);
+  }, [game.user?.user_id, game.walletTick, serviceStatus?.open]);
 
-  const paymentClosed = game.paymentOpen === false;
-  const serviceStatusKnown = game.paymentStatus !== null;
+  const paymentClosed = serviceStatus?.open === false;
+  const serviceStatusKnown = serviceStatus !== null;
 
   const recentBalancePhones: string[] = Array.from(
     new Set(
@@ -611,6 +613,7 @@ const WithdrawPage = () => {
             ? t("wallet_uncertain_submit")
             : msg,
       });
+      if (error?.response?.data?.code === "payment_closed") void game.refreshPaymentStatus();
       if (activeTab === "balance") fetchEligibility(); // gate may have changed (bet settled, payment closed...)
     } finally {
       submitting.current = false;
@@ -911,7 +914,7 @@ const WithdrawPage = () => {
             )}
           </div>}
           <div className="wallet-form-card">
-            {isPending&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:!serviceStatusKnown||paymentClosed?<PaymentClosedNotice status={game.paymentStatus} kind="withdraw" onRefresh={game.refreshPaymentStatus}/>:showBlocked?withdrawalStatus:<>
+            {isPending&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:!serviceStatusKnown||paymentClosed?<PaymentClosedNotice status={serviceStatus} kind="withdraw" onRefresh={game.refreshPaymentStatus}/>:showBlocked?withdrawalStatus:<>
             <h2>{t("wallet_payout_form")}</h2>
             <form
               id="withdraw-form"

@@ -1,3 +1,4 @@
+import {paymentServiceStatus} from "../utils/api";
 import PaymentReceipt, {
   type PaymentReceiptData,
 } from "../components/paymentReceipt";
@@ -181,6 +182,7 @@ const CoinIcon = () => (
 
 const RechargePage = () => {
   const { game } = useOutletContext<OutletContext>();
+  const serviceStatus = paymentServiceStatus(game.paymentStatus, "deposit");
 
   const [language] = useLanguage();
   useEffect(() => {
@@ -212,8 +214,8 @@ const RechargePage = () => {
   // An unsubmitted review cannot remain actionable after service closes.
   // Keep in-flight acknowledgements and drafts intact.
   useEffect(() => {
-    if (game.paymentStatus?.open === false && !loading) setReview(null);
-  }, [game.paymentStatus?.open, loading]);
+    if (serviceStatus?.open === false && !loading) setReview(null);
+  }, [serviceStatus?.open, loading]);
   const [submissionError, setSubmissionError] = useState("");
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] =
@@ -236,7 +238,7 @@ const RechargePage = () => {
 
   useEffect(() => {
     if (!game.user?.user_id) return;
-    if (game.paymentOpen === false) {
+    if (serviceStatus?.open !== true) {
       setRecipient(null);
       setRecipientLoading(false);
       return;
@@ -302,7 +304,7 @@ const RechargePage = () => {
     method,
     recipientRetry,
     game.user?.user_id,
-    game.paymentOpen,
+    serviceStatus?.open,
     hasPendingRecharge,
   ]);
   useEffect(() => {
@@ -561,8 +563,8 @@ const RechargePage = () => {
     submittedRequest,
   );
 
-  const paymentClosed = game.paymentOpen === false;
-  const serviceStatusKnown = game.paymentStatus !== null;
+  const paymentClosed = serviceStatus?.open === false;
+  const serviceStatusKnown = serviceStatus !== null;
   const isFormDisabled =
     loading || !game.user || hasPendingRecharge || !serviceStatusKnown || paymentClosed || undefined;
 
@@ -703,7 +705,7 @@ const RechargePage = () => {
             </p>
           </div>}
           <div className="wallet-form-card">
-            {hasPendingRecharge&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:!serviceStatusKnown||paymentClosed?<PaymentClosedNotice status={game.paymentStatus} kind="deposit" onRefresh={game.refreshPaymentStatus}/>:<>
+            {hasPendingRecharge&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:!serviceStatusKnown||paymentClosed?<PaymentClosedNotice status={serviceStatus} kind="deposit" onRefresh={game.refreshPaymentStatus}/>:<>
             <h2>{t("wallet_deposit_form")}</h2>
             <form
               id="recharge-form"

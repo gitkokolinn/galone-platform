@@ -1,14 +1,24 @@
 import { createApi } from '@reduxjs/toolkit/query/react'
 import { axiosClient } from './axiosClient'
 
+// Payment availability is versioned independently of financial request data.
+// Keep an older in-flight read from undoing a newer successful change.
+const paymentRevision = value => value !== null && value !== undefined && value !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0
+const paymentSnapshot = value => paymentRevision(value?.revision) && Number.isFinite(Date.parse(value?.server_time)) && ['deposit', 'withdraw'].every(service => typeof value?.services?.[service]?.open === 'boolean' && ['AUTO', 'MANUAL'].includes(value.services[service].mode))
+function newerPaymentSnapshot(current, incoming) {
+  if (!paymentSnapshot(current)) return true
+  const currentRevision = Number(current.revision), incomingRevision = Number(incoming.revision)
+  return incomingRevision > currentRevision || incomingRevision === currentRevision && Date.parse(incoming.server_time) >= Date.parse(current.server_time)
+}
+
 // Normalizes axios errors into the { status, data } shape RTK Query expects,
 // so every page can keep reading `err.data.detail` — the single error key the
 // backend uses across all routes.
 const axiosBaseQuery =
   () =>
-  async ({ url, method = 'GET', body, params, responseType }) => {
+  async ({ url, method = 'GET', body, params, responseType, timeout }) => {
     try {
-      const result = await axiosClient({ url, method, data: body, params, responseType })
+      const result = await axiosClient({ url, method, data: body, params, responseType, timeout })
       return { data: result.data }
     } catch (axiosError) {
       return {
@@ -323,12 +333,29 @@ export const adminApi = createApi({
     // → { open, mode: 'AUTO' | 'MANUAL', myanmar_time, schedule, message, messages }
     // Auto window is 11:30 → 00:30 MMT; a manual override beats the schedule.
     getPayment: builder.query({
-      query: () => ({ url: '/admin/payment' }),
+      async queryFn(_arg, _api, _extra, baseQuery) {
+        const result = await baseQuery({ url: '/admin/payment', timeout: 12000 })
+        if (result.error) return result
+        if (!paymentSnapshot(result.data)) return { error: { status: 502, data: { detail: 'ဝန်ဆောင်မှုအခြေအနေကို အတည်မပြုနိုင်သေးပါ။ ပြန်စစ်ပေးပါ။' } } }
+        return result
+      },
+      merge(current, incoming) {
+        if (newerPaymentSnapshot(current, incoming)) return incoming
+      },
       providesTags: ['Payment'],
     }),
-    // mode: 'open' | 'closed' | 'auto'
+    // Explicit kind prevents a deposit control from changing withdrawal service.
+    // service: 'deposit' | 'withdraw'; mode: 'open' | 'closed' | 'auto'
     setPaymentMode: builder.mutation({
-      query: (mode) => ({ url: '/admin/payment', method: 'POST', body: { mode } }),
+      query: ({ service, mode }) => ({ url: '/admin/payment', method: 'POST', body: { service, mode }, timeout: 12000 }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled
+          if (paymentSnapshot(data)) dispatch(adminApi.util.updateQueryData('getPayment', undefined, current => {
+            if (newerPaymentSnapshot(current, data)) return data
+          }))
+        } catch { /* Existing mutation error UI preserves the selected confirmation. */ }
+      },
       invalidatesTags: ['Payment'],
     }),
 

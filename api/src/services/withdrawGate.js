@@ -20,7 +20,7 @@ export async function evaluateGate(fastify, conn, userId) {
       [userId, MIN_DEPOSIT_FOR_WITHDRAW])
     hasQualifyingDeposit = Boolean(q)
   }
-  const payment = await fastify.paymentState(conn)
+  const payment = await fastify.paymentState(conn, 'withdraw')
 
   const reasons = []
   if (!payment.open) reasons.push('payment_closed')
@@ -44,7 +44,7 @@ export async function evaluateGate(fastify, conn, userId) {
 }
 
 const REASON_KEY = {
-  payment_closed: 'payment_closed',
+  payment_closed: 'withdraw_service_closed',
   pending_withdraw: 'withdraw_pending_exists',
   bet_unsettled: 'bet_unsettled',
   turnover_not_met: 'turnover_remaining',

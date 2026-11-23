@@ -1,3 +1,4 @@
+import {publicPaymentState} from '../../plugins/payment-service.js'
 import {sessionMatches} from '../../services/authSessions.js'
 import {verifyUserSession} from '../../services/userSessions.js'
 'use strict'
@@ -95,7 +96,7 @@ export default async function wsRoutes(fastify, opts) {
 
       try {
         const pay = await fastify.paymentState()
-        fastify.broadcastToUser(user_id, { type: 'payment_status', open: pay.open, mode: pay.mode, timestamp: new Date().toISOString() })
+        fastify.broadcastToUser(user_id, {type:'payment_status',...publicPaymentState(pay),timestamp:pay.server_time || new Date().toISOString()})
       } catch {}
 
       const [[userRow]] = await fastify.mysql.query(
