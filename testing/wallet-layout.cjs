@@ -25,6 +25,12 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         unexpected = [],
         writes = [], sockets = [];
       let closed = false,
+        serviceMode = "MANUAL",
+        serviceNextOpen = null,
+        paymentGate = null,
+        eligibilityGate = null,
+        holdNextEligibility = false,
+        eligibilityHeld = false,
         closedDay = false,
         recipientFailed = false,
         expired = false,
@@ -82,13 +88,10 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         if (!p.startsWith("/api/")) return route.continue();
         const json = (data, status = 200) =>
           route.fulfill({ status, json: data });
-        if (p === "/api/payment/status")
-          return json({
-            open: !closed,
-            mode: closed ? "MANUAL" : "AUTO",
-            reason: closed ? "manual_closed" : null,
-            timezone: "Asia/Yangon",
-          });
+        if (p === "/api/payment/status") {
+          if(paymentGate)await paymentGate;
+          return json({open:!closed,mode:closed?serviceMode:"AUTO",reason:closed?(serviceMode==="MANUAL"?"manual_closed":"outside_service_hours"):null,next_open_at:closed?serviceNextOpen:null,timezone:"Asia/Yangon"});
+        }
         if (p === "/api/push/prompt")
           return json({ should_ask: false, subscribed: false });
         if (p === "/api/support/chat/unread") return json({ unread_count: 0 });
@@ -112,27 +115,12 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
                   Date.now() + (expired ? 600 : 1800000),
                 ).toISOString(),
               });
-        if (p.startsWith("/api/withdraw/eligibility/"))
-          return eligibilityFailed
-            ? json({ detail: "fixture outage" }, 503)
-            : json({
-                canWithdraw: !blocked && !closed,
-                turnover: {
-                  required: 10000,
-                  done: blocked ? 5000 : 10000,
-                  remaining: blocked ? 5000 : 0,
-                  met: !blocked,
-                },
-                hasUnsettledBet: blocked,
-                minRechargeHistoryMet: !blocked,
-                paymentOpen: !closed,
-                withdrawableAmount: balance,
-                heldAmount: 5000,
-                message: {
-                  my: blocked ? "ကစားပမာဏ မပြည့်သေးပါ။" : "ငွေထုတ်နိုင်ပါပြီ။",
-                  ch: blocked ? "尚未满足要求。" : "可以申请提现。",
-                },
-              });
+        if (p.startsWith("/api/withdraw/eligibility/")) {
+          const status=eligibilityFailed?503:200;
+          const data=eligibilityFailed?{detail:"fixture outage"}:{canWithdraw:!blocked&&!closed,turnover:{required:10000,done:blocked?5000:10000,remaining:blocked?5000:0,met:!blocked},hasUnsettledBet:blocked,minRechargeHistoryMet:!blocked,paymentOpen:!closed,withdrawableAmount:balance,heldAmount:5000,message:{my:blocked?"ကစားပမာဏ မပြည့်သေးပါ။":"ငွေထုတ်နိုင်ပါပြီ။",ch:blocked?"尚未满足要求。":"可以申请提现。"}};
+          if(holdNextEligibility&&req.headers()['content-type']==='application/json'){holdNextEligibility=false;eligibilityHeld=true;await eligibilityGate;}
+          return json(data,status);
+        }
         if (p.startsWith("/api/recharge/pending/"))
           return json({
             pending_recharges: deposit.filter((x) => x.status === "pending"),
@@ -336,6 +324,40 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await p.locator("#recharge-amount").fill("၅၀၀၀");
         assert.equal(await p.locator("#recharge-amount").inputValue(), "5000");
       }
+      if(process.env.WALLET_SERVICE_ONLY==='1'){
+        const publishService=()=>{for(const ws of sockets)ws.send(JSON.stringify({type:'payment_status',data:{open:!closed,mode:closed?serviceMode:'AUTO'}}));};
+        const expectServiceClosed=async(kind)=>{
+          await p.locator('[data-payment-closed-notice]').waitFor();
+          assert.equal(await p.locator('.wallet-form-card form').count(),0,'closed service replaces entry form');
+          assert.equal(await submit().count(),0,'no review/submit action outside service hours');
+          assert.equal(await p.locator('.wallet-side,[data-wallet-methods]').count(),0,'hide entry guidance and account methods while closed');
+          const card=p.locator('.wallet-form-card>[data-wallet-service-closed]');assert.equal(await card.count(),1,'one closed card occupies the form slot');
+          assert.equal(await p.locator('[data-payment-closed-notice]').count(),1,'no duplicate top notice');
+          await card.getByRole('heading',{name:t[`payment_${kind}_${serviceMode==='MANUAL'?'temporarily_closed':'outside_hours'}_title`],exact:true}).waitFor();
+          if(serviceNextOpen){await p.waitForFunction(value=>document.querySelector('[data-wallet-service-closed] time')?.getAttribute('datetime')===value,serviceNextOpen);assert.equal(await card.locator('time').getAttribute('datetime'),serviceNextOpen)}else await card.locator('time').waitFor({state:'detached'});
+          assert((await card.innerText()).includes(t.payment_service_hours_detail));assert(!/[၀-၉]/.test(await card.innerText()));
+          assert(await p.locator('[data-wallet-history]').count()>0,'history remains accessible');
+          for(const [width,height]of[[320,568],[390,844],[768,1024],[1440,900]]){await p.setViewportSize({width,height});await p.evaluate(()=>document.fonts.ready);assert(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+1));assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+          await p.setViewportSize({width:390,height:844});await p.screenshot({path:`/tmp/galone-wallet-service-${kind}-${serviceMode}-${language}.png`});
+        };
+        closed=true;serviceMode='AUTO';serviceNextOpen='2026-11-24T05:00:00.000Z';let releaseStatus;paymentGate=new Promise(resolve=>{releaseStatus=resolve});
+        await p.goto(base+'/recharge');await p.locator('.wallet-form-card').waitFor();const initialForms=await p.locator('.wallet-form-card form').count();paymentGate=null;releaseStatus();await expectServiceClosed('deposit');assert.equal(initialForms,0,'unknown service status never exposes editable info');
+        closed=false;publishService();await p.locator('#recharge-form').waitFor();await fillDeposit();const depositDraft=await p.locator('#recharge-accountHolderName').inputValue();
+        await submit().click();await p.getByRole('dialog',{name:t.wallet_review_title,exact:true}).waitFor();closed=true;serviceMode='MANUAL';publishService();await expectServiceClosed('deposit');await p.getByRole('dialog',{name:t.wallet_review_title,exact:true}).waitFor({state:'detached'});
+        closed=false;publishService();await p.locator('#recharge-form').waitFor();assert.equal(await p.locator('#recharge-accountHolderName').inputValue(),depositDraft);
+        closed=true;serviceMode='AUTO';serviceNextOpen=null;publishService();await expectServiceClosed('deposit');
+        deposit=[{id:991,user_id:String(user.user_id),amount:5000,method:'kpay',status:'pending',acc_name:'Audit Sender',acc_number:'09123456789',created_at:new Date().toISOString()}];await p.reload();await expectPending();assert.equal(await p.locator('[data-wallet-service-closed]').count(),0,'pending stays primary even while service closed');deposit=[];emit('recharge_approved');await expectServiceClosed('deposit');
+        for(const mode of ['AUTO','MANUAL']){
+          serviceMode=mode;serviceNextOpen='2026-11-24T05:00:00.000Z';await p.goto(base+'/withdraw');await expectServiceClosed('withdraw');await p.getByRole('button',{name:t.commission_withdraw,exact:true}).click();await expectServiceClosed('withdraw');
+        }
+        withdraw=[{id:992,user_id:String(user.user_id),amount:5000,method:'kpay',status:'pending',acc_name:'Audit Receiver',acc_number:'09123456789',created_at:new Date().toISOString()}];await p.goto(base+'/withdraw');await expectPending();assert.equal(await p.locator('[data-wallet-service-closed]').count(),0);withdraw=[];emit('withdraw_approved');await expectServiceClosed('withdraw');
+        closed=false;publishService();await p.locator('#withdraw-form').waitFor();await p.locator('#withdraw-accountHolderName').fill('Audit Receiver');await p.locator('#withdraw-phoneNumber').fill('09123456789');await p.locator('#withdraw-amount').fill('5000');await submit().click();await p.getByRole('dialog',{name:t.wallet_review_title,exact:true}).waitFor();closed=true;publishService();await expectServiceClosed('withdraw');await p.getByRole('dialog',{name:t.wallet_review_title,exact:true}).waitFor({state:'detached'});
+        blocked=true;closed=false;publishService();await expectBlocked();closed=true;publishService();await expectServiceClosed('withdraw');blocked=false;closed=false;publishService();await p.locator('#withdraw-form').waitFor();assert.equal(await p.locator('#withdraw-accountHolderName').inputValue(),'Audit Receiver');
+        let releaseEligibility;eligibilityHeld=false;eligibilityGate=new Promise(resolve=>{releaseEligibility=resolve});holdNextEligibility=true;closed=true;publishService();for(let i=0;i<80&&!eligibilityHeld;i++)await pause(25);assert(eligibilityHeld,'closed-state eligibility read is delayed');await expectServiceClosed('withdraw');closed=false;publishService();await p.locator('#withdraw-form').waitFor();releaseEligibility();eligibilityGate=null;await pause(200);assert.equal(await p.locator('#withdraw-form').count(),1,'late closed eligibility cannot replace newer open eligibility');
+        commission=[{id:993,user_id:String(user.user_id),amount:5000,method:'kpay',status:'pending',acc_name:'Audit Receiver',acc_number:'09123456789',created_at:new Date().toISOString()}];closed=true;await p.reload();await p.getByRole('button',{name:t.commission_withdraw,exact:true}).click();await expectPending();assert.equal(await p.locator('[data-wallet-service-closed]').count(),0);commission=[];await p.locator('[data-wallet-pending]').getByRole('button',{name:t.wallet_check_status,exact:true}).click();await expectServiceClosed('withdraw');
+        assert.deepEqual(errors,[]);assert.deepEqual(writes,[],'service status tests submit no payment requests');assert.deepEqual(unexpected,[]);await c.close();console.log(`PASS ${language}: scheduled/manual service closure replaces deposit/balance/commission forms, no initial form flash, pending priority/history, four sizes, socket reopening, draft preservation and open-review closure; no payment actions`);continue;
+      }
+
       await p.goto(base + "/recharge");
       await p.getByText("09900000001", { exact: true }).waitFor();
       assert.equal(
@@ -662,10 +684,12 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       closed = true;
       await p.goto(base + "/recharge");
       await p.locator("[data-payment-closed-notice]").waitFor();
-      assert(await submit().isDisabled());
+      assert.equal(await p.locator("#recharge-form").count(),0);
+      assert.equal(await submit().count(),0);
       await p.goto(base + "/withdraw");
-      await p.locator("[data-payment-closed-notice]").waitFor();
-      await expectBlocked();
+      await p.locator(".wallet-form-card>[data-wallet-service-closed]").waitFor();
+      assert.equal(await p.locator("#withdraw-form").count(),0);
+      assert.equal(await submit().count(),0);
       closedDay = true;
       await p.route("**/api/drawing/current", (route) =>
         route.fulfill({
