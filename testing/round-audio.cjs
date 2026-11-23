@@ -44,7 +44,7 @@ test('waiting/paused and invalid round IDs never sound and stop a stale voice',(
  f.controller.present(f.owner,10,'open');f.controller.present(f.owner,null,'waiting');assert.equal(f.voices.filter(v=>v.playing).length,0);
 });
 test('language changes stop the old voice without replaying it; the next cue uses the selected assets',()=>{
- const f=fixture();f.controller.present(f.owner,11,'open');assert.equal(f.voices[0].src,'/myanmarSongs/start.mp3');
+ const f=fixture();f.controller.present(f.owner,11,'open');assert.equal(new URL(f.voices[0].src,'https://fixture.test').pathname,'/myanmarSongs/start.mp3');
  f.state.language='ch';f.controller.present(f.owner,11,'open');assert(!f.voices[0].playing);assert.equal(f.plays(),1);
  f.controller.present(f.owner,11,'closed');assert.equal(f.voices[1].src,'/songs/close.mp3');assert.equal(f.plays(),2);
 });
@@ -93,4 +93,18 @@ test('browser visibility/mute stops the channel; in-memory Chinese selection wor
  browserExports.presentGameAudio(owner,202,'open',true,false,'ch');const start=voices.find(v=>v.src==='/songs/start.mp3');assert.equal(start.plays,1);
  browserExports.setGameAudioMuted(true);assert.equal(start.pauses,1);browserExports.setGameAudioMuted(false);browserExports.presentGameAudio(owner,202,'open',true,false,'ch');assert.equal(start.plays,1);
  browserExports.presentGameAudio(owner,202,'closed',true,false,'ch');window.dispatchEvent(new Event('pagehide'));assert.equal(close.pauses,2);
+});
+
+test('every trimmed Myanmar announcement has a fresh cache URL while other-language URLs stay unchanged',()=>{
+ const effects=['start','close','resultsOpened','cancelled','end'];
+ for(const language of ['my','ch']){
+  const f=fixture();f.state.language=language;f.controller.warm(effects);
+  assert.equal(f.voices.length,effects.length);
+  for(const [i,voice] of f.voices.entries()){
+   const url=new URL(voice.src,'https://fixture.test');
+   assert.equal(url.pathname,`${language==='my'?'/myanmarSongs':'/songs'}/${effects[i]}.mp3`);
+   if(language==='my')assert(url.searchParams.get('v'),'previously cached unversioned media must not be reused');
+   else assert.equal(url.search,'');
+  }
+ }
 });
