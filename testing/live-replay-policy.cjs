@@ -14,7 +14,7 @@ test('a previously healthy replay-paused frame remains visible through a short c
  assert.equal(LIVE_REVEAL_GRACE_MS,1500);
  for(const state of [{covered:true},{eligible:false},{expired:true},{online:false},{blocked:true},{phase:'ended'},{phase:'error'},{phase:'unstarted'}])assert(!keepWarmLiveFrame({...known,...state}),JSON.stringify(state));
 });
-test('header sound changes cannot unmute the covered live feed and never overwrite the saved preference',()=>{
+test('header sound changes toggle announcements while every Live player stays muted',()=>{
  const messages=[],muted=[],store=new Map([['animal_draw_muted','false']]);
  const frames=[
   {src:'https://www.youtube.com/embed/UXPLAYER01A',dataset:{liveCovered:'true'}},
@@ -23,7 +23,7 @@ test('header sound changes cannot unmute the covered live feed and never overwri
  ];
  for(const [id,frame]of frames.entries())frame.contentWindow={postMessage:(body,origin)=>messages.push({id,body:JSON.parse(body),origin})};
  const api=load('user/src/utils/liveAudio.ts',{URL,require:name=>{assert.equal(name,'./roundAudio');return{setGameAudioMuted:value=>muted.push(value)}},document:{querySelectorAll:()=>frames},localStorage:{getItem:key=>store.get(key),setItem(){assert.fail('temporary cover must not persist mute')}}});
- api.muteLivePlayers(false);assert.deepEqual(muted,[false]);assert.deepEqual(messages.map(m=>[m.id,m.body.func]),[[0,'mute'],[1,'unMute']]);
- frames[0].dataset.liveCovered=undefined;messages.length=0;api.muteLivePlayers(false);assert.deepEqual(messages.map(m=>m.body.func),['unMute','unMute']);
+ api.muteLivePlayers(false);assert.deepEqual(muted,[false]);assert.deepEqual(messages.map(m=>[m.id,m.body.func]),[[0,'mute'],[1,'mute']]);
+ frames[0].dataset.liveCovered=undefined;messages.length=0;api.muteLivePlayers(false);assert.deepEqual(messages.map(m=>m.body.func),['mute','mute']);
  store.set('animal_draw_muted','true');assert.equal(api.readMutePreference(),true);messages.length=0;api.muteLivePlayers(true);assert.deepEqual(messages.map(m=>m.body.func),['mute','mute']);
 });

@@ -120,7 +120,7 @@ interface HistoricalRound {
 }
 
 const MyBets = () => {
-  const { game } = useOutletContext<OutletContext>();
+  const { game, routeActive = true } = useOutletContext<OutletContext & {routeActive?: boolean}>();
   const status = game?.drawingStatus;
   const currentPlayId = game?.currentDrawing?.id;
   const [oneBets, setOneBets] = useState<OneBet[]>([]);
@@ -138,7 +138,8 @@ const MyBets = () => {
   const[loadError,setLoadError]=useState(false),[historyError,setHistoryError]=useState(false);
   const[notice,setNotice]=useState<{type:'success'|'error';message:string}|null>(null);
   const cancelGuard=useRef(false),reloadGuard=useRef(false),loadSequence=useRef(0);
-  const dialogRef=useDialogFocus(!!confirmModal,()=>{if(!cancelGuard.current)setConfirmModal(null)});
+  const dialogRef=useDialogFocus(!!confirmModal&&routeActive,()=>{if(!cancelGuard.current)setConfirmModal(null)});
+  useEffect(()=>{if(!routeActive&&!cancelGuard.current)setConfirmModal(null)},[routeActive]);
   useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(null),6000);return()=>clearTimeout(timer)},[notice]);
 
   // ONLY ADDED: Language state
@@ -242,6 +243,7 @@ const MyBets = () => {
   };
 
   const handleConfirm = async () => {
+    if (!routeActive) return;
     if (!confirmModal||cancelGuard.current) return;
     cancelGuard.current=true;setIsCancelling(true);
     try {
@@ -277,7 +279,7 @@ const MyBets = () => {
     <div data-my-bets className="relative flex flex-col gap-4 pb-6">
       {(loadError||historyError)&&<div role="alert" className="rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm leading-relaxed text-amber-100">{t('bets_refresh_failed')}<button type="button" onClick={()=>void handleReload()} disabled={isReloading} className="mt-2 flex min-h-11 items-center gap-2 rounded-lg border border-amber-300/30 px-3 font-bold disabled:opacity-60"><FaSync aria-hidden="true" className={isReloading?'animate-spin':''}/>{t('refresh')}</button></div>}
       {notice&&<SubmissionNotice type={notice.type} title={t(notice.type==='success'?'success':'error')} message={notice.message} closeLabel={t('close')} onClose={()=>setNotice(null)}/>}
-      {confirmModal && createPortal(
+      {confirmModal && routeActive && createPortal(
         <div className="fixed inset-0 z-[99999999] bg-black/75 flex items-center justify-center px-4">
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t(confirmModal.type==='all'?'cancel_all_bets':'confirm_cancel_bet')} aria-busy={isCancelling} className="bg-[var(--bg-primary)] border-2 border-red-500 rounded-xl p-5 w-full max-w-sm relative max-h-[calc(var(--app-viewport-height,100dvh)-24px)] overflow-y-auto">
             {isCancelling && (

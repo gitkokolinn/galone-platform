@@ -114,7 +114,7 @@ fs.mkdirSync(out,{recursive:true});
      await p.locator('[data-round-results]').waitFor();await soundAt('resultsOpened',1,'result');
      for(let i=0;i<3;i++){update();send({type:'results_announced',drawing_id:drawing.id,results:drawing.betting_state.results})}await stable();await count('resultsOpened',1,'same result sounds once');
      // SPA navigation and hard reload may show the remaining notice, without replay.
-     await p.evaluate(url=>{history.pushState({},'',url);dispatchEvent(new PopStateEvent('popstate'))},member?'/how-to-play':'/preview/how-to-play-preview');await p.locator('[data-live-region]').waitFor({state:'detached'});await stable();
+     await p.evaluate(url=>{history.pushState({},'',url);dispatchEvent(new PopStateEvent('popstate'))},member?'/how-to-play':'/preview/how-to-play-preview');await p.locator('[data-persistent-home][data-home-active="false"]').waitFor();await stable();
      await p.evaluate(url=>{history.pushState({},'',url);dispatchEvent(new PopStateEvent('popstate'))},member?'/':'/preview');await p.locator('[data-round-results]').waitFor();await stable();await count('resultsOpened',1,'navigation never re-announces the same result');
      await p.reload({waitUntil:'domcontentloaded'});await p.locator('[data-round-results]').waitFor();await stable();await count('resultsOpened',1,'reload never re-announces the same result');
      await pause(Math.max(0,resultAt+10200-Date.now()));await p.locator('[data-round-results]').waitFor({state:'detached'});

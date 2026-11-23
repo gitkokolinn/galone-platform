@@ -190,7 +190,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           if(['sync','tiltedsync'].includes(process.env.LIVE_TRANSITIONS_SCENARIO)){
             await p.evaluate(()=>window.__sameLiveFrame=document.querySelector('[data-live-player]'));
             await control({position:970,state:1});
-            const child=await childFor();await child.waitForFunction(()=>window.commands.some(c=>c.func==='seekTo'&&c.args[0]===998&&c.args[1]===true));
+            const child=await childFor();await child.waitForFunction(()=>window.commands.some(c=>c.func==='seekTo'&&c.args[0]===999&&c.args[1]===true));
             assert.equal(await child.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),1,'playing telemetry catches up once');
             Object.assign(drawing,{status:'closed',draw_started_at:new Date().toISOString(),result_publish_at:new Date(Date.now()+10000).toISOString(),betting_state:{type:'betting_closed',can_bet:false,results:[]}});
             update();await advance(9900);

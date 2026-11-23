@@ -1,3 +1,6 @@
 export function createLiveEdgeSync(now?: () => number): {
-  observe(info: unknown): number | null;
+  observe(info: unknown, options?: {allowSeek?: boolean}): number | null;
+  isCurrent(): boolean;
+  hasFreshFrame(): boolean;
+  requestFresh(): void;
 };

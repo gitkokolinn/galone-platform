@@ -84,7 +84,7 @@ const BettingTab = ({
 }: BettingTabProps) => {
   const [language]=useLanguage()
   const t=(key:string)=>translate(key,language)
-  const { game } = useOutletContext<{ game: ReturnType<typeof useGame> }>()
+  const { game, routeActive = true } = useOutletContext<{ game: ReturnType<typeof useGame>; routeActive?: boolean }>()
   const navigate = useNavigate();
   useEffect(()=> {
 
@@ -133,12 +133,19 @@ const BettingTab = ({
   const [showConfirm, setShowConfirm] = useState(false)
   const [isPlacing, setIsPlacing] = useState(false)
   const placing=useRef(false)
-  const confirmRef=useDialogFocus(showConfirm,()=>{if(!placing.current)setShowConfirm(false)})
+  const confirmRef=useDialogFocus(showConfirm&&routeActive,()=>{if(!placing.current)setShowConfirm(false)})
   const [, setShowImportantAlert] = useState(hasImportantNotification)
   const [showRechargeRestrictionModal, setShowRechargeRestrictionModal] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const [editingAmount,setEditingAmount]=useState(false)
+  useEffect(() => {
+    if (routeActive) return;
+    if (!placing.current) setShowConfirm(false);
+    setShowRechargeRestrictionModal(false);
+    setEditingAmount(false);
+    setToast(null);
+  }, [routeActive]);
 
   const selectedAnimalObjects = selectedAnimals
     .map((id) => ANIMALS.find((a) => a.id === id))
@@ -199,6 +206,7 @@ const BettingTab = ({
   const dismissKeyboard = () => inputRef.current?.blur()
 
   const handleAnimalClick = (id: number) => {
+    if (!routeActive) return;
     if (isPlacing) return
     if (!canBet || !bettingSystemOpen) {
       setToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
@@ -224,6 +232,7 @@ const BettingTab = ({
   }, [selectedAnimals, effectiveCanBet, language])
 
   const handleOpenConfirm = () => {
+    if (!routeActive) return;
     if (needsRechargeRestriction) {
       setShowRechargeRestrictionModal(true)
       return
@@ -238,6 +247,7 @@ const BettingTab = ({
   }
 
   const handleConfirmBet = async () => {
+    if (!routeActive) return;
     if(placing.current||isPlacing)return
     if (!effectiveCanBet) {
       setGlobalToastType("error")
@@ -405,7 +415,7 @@ const BettingTab = ({
       {drawingResults.length>0&&<div className="mb-1 flex items-center justify-between gap-2 rounded border border-[var(--gold)]/30 p-2"><span className="text-xs text-white/70">{t('drawing_results')}</span><span className="text-xs text-[var(--gold)]">{drawingResults.map(translateResult).join(' • ')}</span></div>}
 
       {/* Confirm Bet Modal */}
-      {showConfirm && createPortal(
+      {showConfirm && routeActive && createPortal(
         <div ref={confirmRef} role="dialog" aria-modal="true" aria-label={t("confirm_bet")} aria-busy={isPlacing} className="fixed inset-0 z-[99999999] bg-black/75 flex items-center justify-center px-4">
           <div className="bg-[var(--bg-primary)] border-2 border-[var(--gold)] rounded-xl p-5 w-full max-w-sm relative max-h-[calc(var(--app-viewport-height,100dvh)-24px)] overflow-y-auto">
             
@@ -620,7 +630,7 @@ const BettingTab = ({
         </div>
       </div>
 
-      {createPortal(
+      {routeActive && createPortal(
         <div data-bet-dock className="bet-action-dock">
 
           <BetActionButton disabled={isBetDisabled} placing={isPlacing} systemOpen={bettingSystemOpen} canBet={canBet} roundState={currentDrawing?.betting_state?.type} restricted={needsRechargeRestriction} selected={selectedAnimals.length} amountText={betAmount} total={totalAmount} balance={user?.balance||0} editing={editingAmount} t={t} onClick={handleOpenConfirm}/>
