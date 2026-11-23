@@ -1,3 +1,4 @@
+import {publicPaymentState} from '../../plugins/payment-service.js'
 'use strict'
 import { livePayload, getActiveTicker, tickerRender } from '../../services/announcements.js'
 import { getTranslation, tBoth } from '../../plugins/translations.js'
@@ -19,8 +20,7 @@ export async function getPaymentStatus(request) {
   const s = await request.server.paymentState()
   const lang = request.currentUser?.language === 'my' ? 'my' : 'ch'
   return {
-    open: s.open, mode: s.mode, myanmar_time: s.myanmar_time, schedule: s.schedule,
-    reason:s.reason,next_open_at:s.next_open_at,closes_at:s.closes_at,
+    ...publicPaymentState(s),
     message: s.open ? null : getTranslation(lang, 'payment_closed'),
     messages: s.open ? null : tBoth('payment_closed')
   }

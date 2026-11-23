@@ -54,7 +54,7 @@ export async function resolveDepositReceiver(db,method,{now=new Date()}={}) {
 
 const assignmentKey=()=>crypto.createHmac('sha256',process.env.JWT_SECRET).update('galone:deposit-recipient:v1').digest('hex');
 export async function issueRecipient(app,userId,method) {
- if(app.paymentState&&!(await app.paymentState()).open)throw Object.assign(new Error('ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ပိတ်ထားပါသည်။'),{statusCode:403,public_code:'payment_closed'});
+ if(app.paymentState&&!(await app.paymentState(undefined,'deposit')).open)throw Object.assign(new Error('ငွေသွင်းဝန်ဆောင်မှု ပိတ်ထားပါသည်။'),{statusCode:403,public_code:'payment_closed'});
  const recipient=await resolveDepositReceiver(app.mysql,method);
  if(!recipient)throw Object.assign(new Error('လောလောဆယ် ငွေလက်ခံအကောင့် မရှိသေးပါ။ ဝန်ဆောင်မှုဌာနကို ဆက်သွယ်ပေးပါ။'),{statusCode:409,public_code:'deposit_recipient_unavailable'});
  const token=jwt.sign({...recipient,user_id:String(userId)},assignmentKey(),{algorithm:'HS256',audience:'deposit-recipient',issuer:'galone',expiresIn:'30m'});

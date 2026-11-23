@@ -943,7 +943,7 @@ const useGameInternal = () => {
   // Re-fetch what could have changed while the socket was down (throttled).
   // Public, server-owned switches (payment hours, live area, ticker). Safe to call logged-out.
   const refreshPaymentStatus = async () => {
-    try { setPaymentStatus(await newApi.getPaymentStatus()); } catch (e) { /* keep last known */ }
+    try { const status=await newApi.getPaymentStatus(); setPaymentStatus(current=>newApi.preferPaymentStatus(current,status)); } catch (e) { /* keep last known */ }
   };
   const refreshLiveDisplay = async () => {
     try { setLiveDisplay(await newApi.getLiveDisplay()); } catch (e) { /* keep last known */ }
@@ -1292,7 +1292,10 @@ const useGameInternal = () => {
         refreshPrivateNotifications();
         break;
       case 'payment_status':
-        setPaymentStatus(prev => ({ ...(prev ?? {}), open: !!(message.data?.open ?? message.open), mode: message.data?.mode ?? message.mode ?? prev?.mode } as PaymentStatus));
+        setPaymentStatus(prev => {
+          const incoming = message.data ?? message;
+          return newApi.preferPaymentStatus(prev,{ ...(prev ?? {}), ...incoming, open: !!(incoming.open ?? prev?.open), mode: incoming.mode ?? prev?.mode, services: incoming.services ?? prev?.services } as PaymentStatus);
+        });
         refreshPaymentStatus(); // pulls the localized message + Myanmar time
         break;
       case 'live_display_changed':

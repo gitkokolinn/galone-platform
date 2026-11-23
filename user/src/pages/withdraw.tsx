@@ -1,3 +1,4 @@
+import {paymentServiceStatus} from "../utils/api";
 import { withdrawalReasons } from "../utils/withdrawReasons";
 import WithdrawStatus from "../components/withdrawStatus";
 import PaymentReceipt, {
@@ -166,6 +167,7 @@ const CoinIcon = () => (
 
 const WithdrawPage = () => {
   const { game } = useOutletContext<OutletContext>();
+  const serviceStatus = paymentServiceStatus(game.paymentStatus, "withdraw");
 
   const [language] = useLanguage();
   useEffect(() => {
@@ -186,6 +188,11 @@ const WithdrawPage = () => {
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<PaymentReviewData | null>(null);
   const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
+  // An unsubmitted review cannot remain actionable after service closes.
+  // Keep in-flight acknowledgements and drafts intact.
+  useEffect(() => {
+    if (serviceStatus?.open === false && !loading) setReview(null);
+  }, [serviceStatus?.open, loading]);
   const [submissionError, setSubmissionError] = useState("");
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] = useState<{
@@ -227,8 +234,11 @@ const WithdrawPage = () => {
   const [commissionErrors, setCommissionErrors] =
     useState<CommissionFormErrors>({});
 
+  const eligibilityGeneration = useRef(0);
+  useEffect(() => () => { eligibilityGeneration.current += 1; }, []);
   const fetchEligibility = async () => {
     if (!game.user?.user_id) return;
+    const generation = ++eligibilityGeneration.current;
     setEligibilityLoading(true);
     setEligibilityError(false);
     try {
@@ -241,10 +251,12 @@ const WithdrawPage = () => {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           credentials: "include",
+          signal: AbortSignal.timeout(12000),
         },
       );
       if (!res.ok) throw new Error("Failed to fetch eligibility");
       const raw: any = await res.json();
+      if (generation !== eligibilityGeneration.current) return false;
       const turnover = raw.turnover ?? {
         required: raw.requiredWagering ?? 0,
         done: raw.totalWagered ?? 0,
@@ -271,11 +283,12 @@ const WithdrawPage = () => {
       setEligibility(data);
       return true;
     } catch (err) {
+      if (generation !== eligibilityGeneration.current) return false;
       setEligibilityError(true);
       console.error("Eligibility fetch failed:", err);
       return false;
     } finally {
-      setEligibilityLoading(false);
+      if (generation === eligibilityGeneration.current) setEligibilityLoading(false);
     }
   };
 
@@ -283,9 +296,10 @@ const WithdrawPage = () => {
     if (game.user?.user_id) {
       fetchEligibility();
     }
-  }, [game.user?.user_id, game.walletTick]);
+  }, [game.user?.user_id, game.walletTick, serviceStatus?.open]);
 
-  const paymentClosed = game.paymentOpen === false;
+  const paymentClosed = serviceStatus?.open === false;
+  const serviceStatusKnown = serviceStatus !== null;
 
   const recentBalancePhones: string[] = Array.from(
     new Set(
@@ -599,6 +613,7 @@ const WithdrawPage = () => {
             ? t("wallet_uncertain_submit")
             : msg,
       });
+      if (error?.response?.data?.code === "payment_closed") void game.refreshPaymentStatus();
       if (activeTab === "balance") fetchEligibility(); // gate may have changed (bet settled, payment closed...)
     } finally {
       submitting.current = false;
@@ -676,7 +691,7 @@ const WithdrawPage = () => {
         : (game.user?.commission_balance ?? 0),
     ) < 5000;
   const isSubmitDisabled =
-    isFormDisabled || isEligibilityBlocked || paymentClosed || isBalanceTooLow;
+    isFormDisabled || isEligibilityBlocked || !serviceStatusKnown || paymentClosed || isBalanceTooLow;
 
   const showBlocked = !!((activeTab === "balance" && (eligibilityError || !eligibility.canWithdraw)) || paymentClosed || isBalanceTooLow);
   const withdrawalStatus = (<WithdrawStatus
@@ -805,7 +820,6 @@ const WithdrawPage = () => {
         }
       />
       <div className="wallet-body">
-        <PaymentClosedNotice status={game.paymentStatus} />
         <div className="wallet-tabs" role="group" aria-label={t("withdraw")}>
           <button
             type="button"
@@ -831,7 +845,7 @@ const WithdrawPage = () => {
           </div>
         )}
         <div className="wallet-layout">
-          {!isPending&&!showBlocked&&<div className="wallet-side">
+          {!isPending && serviceStatusKnown && !showBlocked && <div className="wallet-side">
             {withdrawalStatus}
             <WalletMethods
               method={method}
@@ -900,7 +914,7 @@ const WithdrawPage = () => {
             )}
           </div>}
           <div className="wallet-form-card">
-            {isPending&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:showBlocked?withdrawalStatus:<>
+            {isPending&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:!serviceStatusKnown||paymentClosed?<PaymentClosedNotice status={serviceStatus} kind="withdraw" onRefresh={game.refreshPaymentStatus}/>:showBlocked?withdrawalStatus:<>
             <h2>{t("wallet_payout_form")}</h2>
             <form
               id="withdraw-form"

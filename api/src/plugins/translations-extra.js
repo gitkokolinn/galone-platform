@@ -34,6 +34,8 @@ export const EXTRA = {
     push_title: 'ဂလုံးဂလုံး',
 
     // ── payment service ─────────────────────────────────────────────
+    deposit_service_closed: 'ငွေသွင်းဝန်ဆောင်မှု ပိတ်ထားပါတယ်။ ပြန်ဖွင့်ချိန်မှာ တောင်းဆိုနိုင်ပါမယ်။',
+    withdraw_service_closed: 'ငွေထုတ်ဝန်ဆောင်မှု ပိတ်ထားပါတယ်။ ပြန်ဖွင့်ချိန်မှာ တောင်းဆိုနိုင်ပါမယ်။',
     payment_closed: 'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ယာယီပိတ်ထားပါတယ်။ ပြန်ဖွင့်ချိန်မှာ တောင်းဆိုနိုင်ပါမယ်။',
 
     // ── turnover / withdraw gate ────────────────────────────────────
@@ -91,6 +93,8 @@ export const EXTRA = {
     daily_bonus_description: 'VIP {vip} 每日首充奖金（{pct}%）',
     push_title: 'ဂလုံးဂလုံး',
 
+    deposit_service_closed: '充值服务暂时关闭，开放后即可提交申请。',
+    withdraw_service_closed: '提现服务暂时关闭，开放后即可提交申请。',
     payment_closed: '充值/提现服务暂时关闭，开放后即可提交申请。',
 
     turnover_remaining: '提现还需完成 {remaining} 缅元的流水。',

@@ -163,7 +163,7 @@ export async function approveCommissionWithdraw(request, reply) {
     }
 
     const [[user]] = await conn.query('SELECT commisionBalance FROM users WHERE user_id = ? FOR UPDATE', [req.user_id])
-    const gate=await commissionGate(fastify,conn,req.user_id,{checkPending:false});
+    const gate=await commissionGate(fastify,conn,req.user_id,{checkPending:false,checkPayment:false});
     if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code):gate.code==='payment_closed'?'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ပိတ်ထားပါတယ်။':commissionGateText(gate.code)})}
     if (!user || Number(user.commisionBalance) < Number(req.amount)) {
       await conn.rollback()
