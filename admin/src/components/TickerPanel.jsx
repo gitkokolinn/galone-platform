@@ -9,6 +9,7 @@ import { pair, hasPlaceholder, PLACEHOLDER_HINT } from '../lib/announce'
 import { useToast } from '../lib/useToast'
 import StatusPill from './StatusPill'
 import ConfirmDialog from './ConfirmDialog'
+import QueryError from './QueryError'
 
 const EMPTY = { text_my: '', text_zh: '', reopening_at: '', start_at: '', end_at: '', when: 'now' }
 const inputCls = 'w-full px-3 rounded-lg bg-panel-raised border border-line text-[13px] focus:outline-none focus:border-gold-dim'
@@ -21,7 +22,7 @@ const WHEN = [
 
 export default function TickerPanel() {
   const toast = useToast()
-  const { data, isLoading, isError, error } = useGetTickersQuery()
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetTickersQuery()
   const [create, { isLoading: creating }] = useCreateTickerMutation()
   const [update, { isLoading: updating }] = useUpdateTickerMutation()
   const [remove] = useDeleteTickerMutation()
@@ -189,7 +190,7 @@ export default function TickerPanel() {
             className="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-gold text-ink text-[12.5px] font-medium hover:bg-gold/90 disabled:opacity-40 transition-colors"
           >
             {saving ? <LoaderCircle size={13} className="animate-spin" /> : <Send size={13} />}
-            {editingId != null ? "ပြောင်းလဲမှု သိမ်းမည်" : form.when === 'now' ? "လွှင့်တင်မည်" : form.when === 'schedule' ? 'Schedule' : "မူကြမ်း သိမ်းမည်"}
+            {editingId != null ? "ပြောင်းလဲမှု သိမ်းမည်" : form.when === 'now' ? "လွှင့်တင်မည်" : form.when === 'schedule' ? 'အချိန်သတ်မှတ်မည်' : "မူကြမ်း သိမ်းမည်"}
           </button>
           {editingId != null && (
             <button onClick={reset} className="px-3 h-9 text-[12.5px] text-text-dim hover:text-text transition-colors">ပမာဏပြင်ဆင်မှု ပယ်ဖျက်မည်</button>
@@ -199,11 +200,7 @@ export default function TickerPanel() {
 
       {/* list */}
       {isLoading && <div className="skeleton h-28" />}
-      {isError && (
-        <div className="rounded-xl border border-coral/25 bg-coral/5 p-8 text-center text-[13px] text-coral">
-          {error?.data?.detail || "ပြေးစာတန်းများ ဖတ်မရသေးပါ"}
-        </div>
-      )}
+      {isError && <QueryError error={error} retry={refetch} busy={isFetching} />}
       {!isLoading && !isError && (
         <div className="rounded-xl border border-line bg-panel overflow-hidden">
           {items.length === 0 && <div className="p-10 text-center text-[12.5px] text-text-faint">ပြေးစာတန်း မရှိသေးပါ</div>}

@@ -21,10 +21,12 @@ const axiosBaseQuery =
       const result = await axiosClient({ url, method, data: body, params, responseType, timeout })
       return { data: result.data }
     } catch (axiosError) {
+      const writes=!['GET','HEAD','OPTIONS'].includes(String(method).toUpperCase())
       return {
         error: {
           status: axiosError.response?.status ?? 0,
           data: axiosError.response?.data ?? { detail: axiosError.message },
+          submissionUncertain: writes && (!axiosError.response || Number(axiosError.response.status)>=500 || axiosError.submissionUncertain===true),
         },
       }
     }
@@ -114,8 +116,8 @@ export const adminApi = createApi({
     // amount may be negative; reason is required and is surfaced to the user
     // in an auto-translated notification. → { success, new_balance }
     adjustUserBalance: builder.mutation({
-      query: ({ id, amount, reason }) => ({
-        url: `/admin/users/${id}/adjust-balance`, method: 'POST', body: { amount, reason },
+      query: ({ id, amount, reason, client_request_id }) => ({
+        url: `/admin/users/${id}/adjust-balance`, method: 'POST', body: { amount, reason, client_request_id },
       }),
       invalidatesTags: (result, error, { id }) => [
         { type: 'User', id }, 'UserList', 'Dashboard',
@@ -123,8 +125,8 @@ export const adminApi = createApi({
     }),
     // → { success, bonus_id }
     sendUserBonus: builder.mutation({
-      query: ({ id, amount, reason }) => ({
-        url: `/admin/users/${id}/bonus`, method: 'POST', body: { amount, reason },
+      query: ({ id, amount, reason, client_request_id }) => ({
+        url: `/admin/users/${id}/bonus`, method: 'POST', body: { amount, reason, client_request_id },
       }),
       invalidatesTags: (result, error, { id }) => [{ type: 'User', id }],
     }),

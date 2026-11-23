@@ -29,7 +29,7 @@ import "./style.css";
 import useAutoLivePause from "./useAutoLivePause.js";
 import { roundReminder } from "./roundReminders.js";
 import { liveWarning, broadcastReport } from "./liveHealth.js";
-import { words } from "./messages.js";
+import { words, requestErrorMessage } from "./messages.js";
 import CameraRecorder from "./CameraRecorder.jsx";
 import ResultPicker, { animals } from "./ResultPicker.jsx";
 import {createLiveEdgeSync} from '../../shared/livePlayback.js';
@@ -111,6 +111,7 @@ function App() {
     sendPlayer('command','mute');sendPlayer('command','playVideo');
   }, [sendPlayer]);
   const request = useCallback(async (path, { method = "GET", body, signal } = {}) => {
+    try {
     const response = await fetch(API + path, {
       method,
       credentials: "include",
@@ -130,6 +131,10 @@ function App() {
       throw Object.assign(new Error(result.detail || "ဆောင်ရွက်မရသေးပါ။ ပြန်စမ်းပေးပါ။"),{status:response.status});
     }
     return result;
+    } catch (error) {
+      if (signal?.aborted && error?.name === 'AbortError') throw error;
+      throw Object.assign(new Error(requestErrorMessage(error, lang)), {status:error?.status, cause:error});
+    }
   }, []);
   const playSound=alerts.play;
   const refresh = useCallback(async () => {

@@ -32,7 +32,7 @@ function SocketBadge({ status }) {
   return (
     <div
       className="admin-connection-badge flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-line text-[11px]"
-      title={isLive ? "အချက်အလက်များ တိုက်ရိုက်ရရှိနေသည်" : 'Not connected — pages refresh on a timer until the connection returns'}
+      title={isLive ? "အချက်အလက်များ တိုက်ရိုက်ရရှိနေသည်" : 'ချိတ်ဆက်မှုပြန်ရသည်အထိ စာရင်းများကို အချိန်ခြားပြီး ပြန်ဖတ်နေပါသည်။'}
     >
       {isLive ? (
         <>

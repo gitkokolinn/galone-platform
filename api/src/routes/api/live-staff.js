@@ -1,7 +1,7 @@
 import {runtimeInfo,assertSupportedRuntime} from '../../services/runtime.js';
 // Isolated, dummy-money Live Staff portal. Never accepts owner or bot credentials.
 import crypto from "node:crypto";
-import bcrypt from "bcrypt";
+import {hashAdminPassword,verifyAdminPassword,validAdminLoginPassword,invalidAdminCredentials} from '../../services/adminCredentials.js';
 import jwt from "jsonwebtoken";
 import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,upgradeLegacySession} from '../../services/sessionPolicy.js';
 import { fetchDrawing } from "../../plugins/helpers.js";
@@ -68,7 +68,7 @@ export default async function liveStaffRoutes(app) {
     if (!account)
       await app.mysql.query(
         "INSERT INTO staff_accounts(name,username,password_hash) VALUES(?,?,?)",
-        ["Live Staff", username, await bcrypt.hash(password, 12)],
+        ["Live Staff", username, await hashAdminPassword(password)],
       );
     else if (account.role !== "live_staff")
       app.log.warn("Live bootstrap account is managed under another role.");
@@ -138,25 +138,21 @@ export default async function liveStaffRoutes(app) {
     const body = req.body || {};
     if (
       typeof body.username !== "string" ||
-      typeof body.password !== "string" ||
-      body.password.length > 200
+      !validAdminLoginPassword(body.password)
     )
       return reply
         .code(401)
-        .send({ detail: "အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။" });
+        .send(invalidAdminCredentials(body.password));
     const [[account]] = await app.mysql.query(
       "SELECT * FROM staff_accounts WHERE username=? AND role='live_staff' AND is_active=1",
       [body.username.trim()],
     );
-    // A fixed dummy hash prevents an obvious timing-based account enumeration.
-    const hash =
-      account?.password_hash ||
-      "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i";
-    const valid = await bcrypt.compare(body.password, hash);
+    // The shared verifier also spends bcrypt work on unknown accounts.
+    const valid = await verifyAdminPassword(body.password, account?.password_hash);
     if (!account || !valid)
       return reply
         .code(401)
-        .send({ detail: "အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။" });
+        .send(invalidAdminCredentials(body.password));
     attempts.delete(key);
     const csrf = crypto.randomBytes(24).toString("hex");
     const token = jwt.sign({ version: account.session_version, csrf }, secret, {

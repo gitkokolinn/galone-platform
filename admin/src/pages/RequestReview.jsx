@@ -12,11 +12,12 @@ import { useI18n } from '../lib/i18n.jsx'
 import { useToast } from '../lib/useToast'
 import StatusPill from '../components/StatusPill'
 import ConfirmDialog from '../components/ConfirmDialog'
+import QueryError from '../components/QueryError'
 
 const KIND = {
-  recharge: { label: 'Recharge', accent: 'text-jade', back: '/recharge' },
-  withdraw: { label: 'Withdraw', accent: 'text-gold', back: '/withdraw' },
-  commission: { label: 'Commission withdraw', accent: 'text-gold', back: '/withdraw' },
+  recharge: { label: 'ငွေသွင်း', accent: 'text-jade', back: '/recharge' },
+  withdraw: { label: 'ငွေထုတ်', accent: 'text-gold', back: '/withdraw' },
+  commission: { label: 'ကော်မရှင်ထုတ်', accent: 'text-gold', back: '/withdraw' },
 }
 
 // Pending rows come back in two shapes: the queue lists use camelCase, the
@@ -44,7 +45,7 @@ export default function RequestReview() {
   const meta = KIND[kind] || KIND.recharge
 
   // always refetch on open: the "still pending?" check below must not use a stale cache
-  const { data: user, isLoading, isError, error } = useGetUserDetailQuery(userId, { refetchOnMountOrArgChange: true })
+  const { data: user, isLoading, isFetching, isError, error, refetch } = useGetUserDetailQuery(userId, { refetchOnMountOrArgChange: true })
 
   const [approveRecharge] = useApproveRechargeMutation()
   const [rejectRecharge] = useRejectRechargeMutation()
@@ -125,7 +126,7 @@ export default function RequestReview() {
     return (
       <div className="rounded-xl border border-coral/25 bg-coral/5 p-10 text-center max-w-xl">
         <p className="text-[13px] text-coral">ကစားသူအချက်အလက် ဖတ်မရသေးပါ</p>
-        <p className="text-[12px] text-text-faint mt-1">{error?.data?.detail || "တောင်းဆိုချက်စာရင်းမှ ပြန်ဖွင့်ပြီး စမ်းပေးပါ။"}</p>
+        <QueryError error={error} retry={refetch} busy={isFetching} />
         <button onClick={() => navigate(meta.back)} className="mt-4 text-[12.5px] text-text-dim hover:text-text">← နောက်သို့</button>
       </div>
     )

@@ -3,6 +3,7 @@ import RequestQueue from '../components/RequestQueue'
 import CompletedTable from '../components/CompletedTable'
 import Pagination from '../components/Pagination'
 import PaymentControl from '../components/PaymentControl'
+import QueryError from '../components/QueryError'
 import {
   useGetWithdrawQuery, useApproveWithdrawMutation, useRejectWithdrawMutation,
   useGetCommissionWithdrawQuery, useApproveCommissionWithdrawMutation, useRejectCommissionWithdrawMutation,
@@ -66,7 +67,7 @@ export default function WithdrawRequests() {
           </div>
         </div>
 
-        {active.isLoading ? (
+        {active.error ? <QueryError error={active.error} retry={active.refetch} busy={active.isFetching} /> : active.isLoading ? (
           <div className="rounded-xl border border-line bg-panel p-12 text-center text-text-faint text-[13px]">ဖတ်နေသည်…</div>
         ) : (
           <RequestQueue
@@ -96,6 +97,8 @@ export default function WithdrawRequests() {
           isLoading={completed.isLoading}
           isError={completed.isError}
           error={completed.error}
+          retry={completed.refetch}
+          isFetching={completed.isFetching}
           accent="gold"
         />
       </section>

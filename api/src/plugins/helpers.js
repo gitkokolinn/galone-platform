@@ -351,8 +351,8 @@ async function createBonusForUser(conn, userId, amount, description, bonusType =
     VALUES (?, 'bonus', ?, ?, NOW(), 0)
   `, [
     userId,
-    `🎁 您有一笔新奖金 ${amount.toLocaleString('en-US')} MMK！${description}`,
-    `🎁 သင့်တွင် ဘောနပ်စ်အသစ် ${amount.toLocaleString('en-US')} MMK ရှိပါသည်။ ${description}`
+    `🎁 您有一笔新奖金 ${Number(amount).toLocaleString('en-US')} MMK！${description}`,
+    `🎁 သင့်တွင် ဘောနပ်စ်အသစ် ${Number(amount).toLocaleString('en-US')} MMK ရှိပါသည်။ ${description}`
   ])
   return bonusId
 }

@@ -8,6 +8,7 @@ import { mmtTime, mmtInput } from '../lib/format'
 import { pair, hasPlaceholder, PLACEHOLDER_HINT } from '../lib/announce'
 import { useToast } from '../lib/useToast'
 import ConfirmDialog from './ConfirmDialog'
+import QueryError from './QueryError'
 
 const EMPTY = { title_my: '', title_zh: '', message_my: '', message_zh: '', reopening_at: '', auto_restore_at: '' }
 
@@ -15,7 +16,7 @@ const inputCls = 'w-full px-3 rounded-lg bg-panel-raised border border-line text
 
 export default function LiveDisplayPanel() {
   const toast = useToast()
-  const { data, isLoading, isError, error } = useGetLiveDisplayQuery()
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetLiveDisplayQuery()
   const [previewReq, { isLoading: previewing }] = usePreviewLiveDisplayMutation()
   const [publish] = usePublishLiveDisplayMutation()
   const [restore] = useRestoreLiveDisplayMutation()
@@ -84,11 +85,7 @@ export default function LiveDisplayPanel() {
 
   if (isLoading) return <div className="skeleton h-40" />
   if (isError) {
-    return (
-      <div className="rounded-xl border border-coral/25 bg-coral/5 p-8 text-center text-[13px] text-coral">
-        {error?.data?.detail || "တိုက်ရိုက်နေရာ သတ်မှတ်ချက် ဖတ်မရသေးပါ"}
-      </div>
-    )
+    return <QueryError error={error} retry={refetch} busy={isFetching} />
   }
 
   return (
@@ -113,7 +110,7 @@ export default function LiveDisplayPanel() {
           ) : (
             <p className="text-[12px] text-text-faint mt-1">
               {cur.live_ended
-                ? (cur.live_ended_text || 'The live stream is stopped — players see the “live stopped” text in the player area.')
+                ? (cur.live_ended_text || 'တိုက်ရိုက်ထုတ်လွှင့်မှု ရပ်ထားပါသည်။ ကစားသူများထံ ရပ်နားထားကြောင်း စာသားပြသနေပါသည်။')
                 : "ကစားသူများ မူလတိုက်ရိုက်ဗီဒီယိုကို မြင်ရပါမည်။"}
             </p>
           )}

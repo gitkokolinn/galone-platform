@@ -1,7 +1,7 @@
 import {runtimeInfo,assertSupportedRuntime} from './runtime.js';
 import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,upgradeLegacySession} from './sessionPolicy.js';
 import crypto from 'node:crypto';
-import bcrypt from 'bcrypt';
+import {hashAdminPassword,verifyAdminPassword,validAdminLoginPassword,invalidAdminCredentials} from './adminCredentials.js';
 import jwt from 'jsonwebtoken';
 export const financeFail=(message,statusCode=400)=>{throw Object.assign(new Error(message),{statusCode})};
 export const equal=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
@@ -13,7 +13,7 @@ export async function registerFinanceAuth(app) {
  if(username&&password){
   if(!/^[A-Za-z0-9_.-]{3,80}$/.test(username)||password.length<16)throw Error('Invalid testing finance credentials.');
   const[[old]]=await app.mysql.query('SELECT id,role,password_hash FROM staff_accounts WHERE username=?',[username]);
-  if(!old)await app.mysql.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'finance_staff')",['ငွေစာရင်းဝန်ထမ်း',username,await bcrypt.hash(password,12)]);
+  if(!old)await app.mysql.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'finance_staff')",['ငွေစာရင်းဝန်ထမ်း',username,await hashAdminPassword(password)]);
   else if(old.role!=='finance_staff')app.log.warn('Finance bootstrap account is managed under another role.');
 
  }
@@ -34,10 +34,10 @@ export async function registerFinanceAuth(app) {
  app.post('/login',async(req,reply)=>{
   const now=Date.now();let limit=attempts.get(req.ip);if(!limit||limit.until<now){limit={n:0,until:now+600000};attempts.set(req.ip,limit)}
   if(++limit.n>12)return reply.code(429).send({detail:'အကောင့်ဝင်ရန် အကြိမ်များနေပါသည်။ ခဏနားပြီး ပြန်စမ်းပေးပါ။'});
-  const b=req.body||{};if(typeof b.username!=='string'||typeof b.password!=='string'||b.password.length>200)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});
+  const b=req.body||{};if(typeof b.username!=='string'||!validAdminLoginPassword(b.password))return reply.code(401).send(invalidAdminCredentials(b.password));
   const[[a]]=await app.mysql.query("SELECT * FROM staff_accounts WHERE username=? AND role='finance_staff' AND is_active=1",[b.username.trim()]);
-  const valid=await bcrypt.compare(b.password,a?.password_hash||'$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i');
-  if(!a||!valid)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});attempts.delete(req.ip);
+  const valid=await verifyAdminPassword(b.password,a?.password_hash);
+  if(!a||!valid)return reply.code(401).send(invalidAdminCredentials(b.password));attempts.delete(req.ip);
   const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(a.session_version),csrf},secret,{algorithm:'HS256',subject:String(a.id),issuer:'galone-testing',audience:'finance-staff',...SESSION_SIGN_OPTIONS});
   reply.setCookie('galone_finance_staff',token,options);return{staff:view(a),csrf,...runtimeInfo()};
  });

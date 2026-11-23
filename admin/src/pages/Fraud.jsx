@@ -9,6 +9,7 @@ import { useNewIds } from '../lib/useNewIds'
 import Pagination from '../components/Pagination'
 import ConfirmDialog from '../components/ConfirmDialog'
 import StatusPill from '../components/StatusPill'
+import QueryError from '../components/QueryError'
 
 const EVENT_LABEL = { register: "ကစားသူသစ်", recharge: 'ငွေသွင်း', withdraw: 'ငွေထုတ်' }
 const PAGE_SIZE = 6
@@ -55,7 +56,7 @@ export default function Fraud() {
   const [busyId, setBusyId] = useState(null)
 
   // no polling: the socket's fraud_created / fraud_resolved events refetch this
-  const { data, isLoading, isError, error } = useGetFraudQuery({ page, limit: PAGE_SIZE, resolved: tab === 'resolved' })
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetFraudQuery({ page, limit: PAGE_SIZE, resolved: tab === 'resolved' })
   const [resolveFraud] = useResolveFraudMutation()
   const [freezeUserFromFraud] = useFreezeUserFromFraudMutation()
 
@@ -106,17 +107,7 @@ export default function Fraud() {
 
       {isLoading && Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-32" />)}
 
-      {/* the fraud_alerts table doesn't exist until the backend migration runs, so the
-          endpoint errors instead of returning an empty list — say so rather than show
-          "no results", which would imply everything is fine. */}
-      {isError && (
-        <div className="rounded-xl border border-coral/25 bg-coral/5 p-12 text-center">
-          <p className="text-[13px] text-coral">သတိပေးချက်များ ဖတ်မရသေးပါ။</p>
-          <p className="text-[12px] text-text-faint mt-1">
-            {error?.data?.detail || 'ချိတ်ဆက်မှုကို စစ်ပြီး စာမျက်နှာကို ပြန်ဖွင့်ပေးပါ။'}
-          </p>
-        </div>
-      )}
+      {isError && <QueryError error={error} retry={refetch} busy={isFetching} />}
 
       {!isLoading && !isError && items.map(f => {
         const related = f.relatedAccounts || []

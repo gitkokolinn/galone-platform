@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n.jsx'
 import Pagination from '../components/Pagination'
 import StatusPill from '../components/StatusPill'
 import { useNewIds } from '../lib/useNewIds'
+import QueryError from '../components/QueryError'
 
 const PAGE_SIZE = 8
 const FILTERS = [[undefined, "အားလုံး"], ['pending', "မရယူရသေး"], ['credited', "ထည့်ပေးပြီး"]]
@@ -19,7 +20,7 @@ export default function Cashback() {
   const { t } = useI18n()
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState(undefined)
-  const { data, isLoading } = useGetCashbackQuery({ page, limit: PAGE_SIZE, status })
+  const { data, error, isLoading, isFetching, refetch } = useGetCashbackQuery({ page, limit: PAGE_SIZE, status })
 
   const items = data?.data || []
   const fresh = useNewIds(items)
@@ -56,6 +57,7 @@ export default function Cashback() {
         ))}
       </div>
 
+      {error && <QueryError error={error} retry={refetch} busy={isFetching} />}
       <div className="rounded-xl border border-line bg-panel overflow-hidden">
         <table className="w-full text-[13px]">
           <thead>
@@ -91,7 +93,7 @@ export default function Cashback() {
                 </td>
               </tr>
             ))}
-            {!isLoading && items.length === 0 && (
+            {!isLoading && !error && items.length === 0 && (
               <tr><td colSpan={7} className="py-10 text-center text-text-faint text-[12.5px]">{t('no_results')}</td></tr>
             )}
           </tbody>

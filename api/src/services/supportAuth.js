@@ -1,7 +1,8 @@
 import {runtimeInfo,assertSupportedRuntime} from './runtime.js';
 import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,sessionExpiresAt,upgradeLegacySession} from './sessionPolicy.js';
 import {verifyUserSession,upgradeUserSession} from './userSessions.js';
-import crypto from 'node:crypto';import bcrypt from 'bcrypt';import jwt from 'jsonwebtoken';import {sessionMatches} from './authSessions.js';import {chatFail} from './supportChat.js';
+import crypto from 'node:crypto';import jwt from 'jsonwebtoken';import {sessionMatches} from './authSessions.js';import {chatFail} from './supportChat.js';
+import {hashAdminPassword,verifyAdminPassword,validAdminLoginPassword,invalidAdminCredentials} from './adminCredentials.js';
 const equals=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 export function supportOrigin(req){if(req.headers.origin&&!/^http:\/\/(127\.0\.0\.1|localhost):517[34567]$/.test(req.headers.origin))chatFail('ဤနေရာမှ ဆောင်ရွက်ခွင့် မရှိပါ။',403)}
 export async function supportUserAuth(app,req,reply){
@@ -15,7 +16,7 @@ export async function registerSupportAuth(app){
  const secret=crypto.createHmac('sha256',process.env.ADMIN_JWT_SECRET).update('support-staff-testing-v1').digest('hex');
  const options={path:'/api/support-staff',httpOnly:true,sameSite:'strict',secure:process.env.SUPPORT_STAFF_SECURE_COOKIE==='true'||process.env.LIVE_STAFF_SECURE_COOKIE==='true',maxAge:SESSION_MAX_AGE};
  const username=process.env.TEST_SUPPORT_STAFF_USERNAME,password=process.env.TEST_SUPPORT_STAFF_PASSWORD;
- if(username&&password){if(!/^[A-Za-z0-9_.-]{3,80}$/.test(username)||password.length<16)throw Error('Invalid testing support credentials');const[[old]]=await app.mysql.query('SELECT id,role,password_hash FROM staff_accounts WHERE username=?',[username]);if(!old)await app.mysql.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'support_staff')",['ဝန်ဆောင်မှုဝန်ထမ်း',username,await bcrypt.hash(password,12)]);else if(old.role!=='support_staff')app.log.warn('Support bootstrap account is managed under another role.')}
+ if(username&&password){if(!/^[A-Za-z0-9_.-]{3,80}$/.test(username)||password.length<16)throw Error('Invalid testing support credentials');const[[old]]=await app.mysql.query('SELECT id,role,password_hash FROM staff_accounts WHERE username=?',[username]);if(!old)await app.mysql.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'support_staff')",['ဝန်ဆောင်မှုဝန်ထမ်း',username,await hashAdminPassword(password)]);else if(old.role!=='support_staff')app.log.warn('Support bootstrap account is managed under another role.')}
  const attempts=new Map(),timer=setInterval(()=>{for(const[k,v]of attempts)if(v.until<Date.now())attempts.delete(k)},60000);timer.unref();app.addHook('onClose',async()=>clearInterval(timer));
  app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store');supportOrigin(req);if(req.url.split('?')[0]==='/api/support-staff/login')return;
  let identity;try{identity=jwt.verify(req.cookies.galone_support_staff||'',secret,{algorithms:['HS256'],issuer:'galone-testing',audience:'support-staff'})}catch{return reply.code(401).send({detail:'Customer Service အကောင့် ပြန်ဝင်ပေးပါ။'})}
@@ -28,8 +29,8 @@ export async function registerSupportAuth(app){
  });
  const view=s=>({id:Number(s.id),name:s.name,username:s.username,role:'support_staff'});
  app.post('/login',async(req,reply)=>{let limit=attempts.get(req.ip);if(!limit||limit.until<Date.now()){limit={n:0,until:Date.now()+600000};attempts.set(req.ip,limit)}if(++limit.n>12)return reply.code(429).send({detail:'အကောင့်ဝင်ရန် အကြိမ်များနေပါသည်။ ခဏနားပြီး ပြန်စမ်းပါ။'});
- const b=req.body||{};if(typeof b.username!=='string'||typeof b.password!=='string'||b.password.length>200)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});
- const[[s]]=await app.mysql.query("SELECT * FROM staff_accounts WHERE username=? AND role='support_staff' AND is_active=1",[b.username.trim()]);const valid=await bcrypt.compare(b.password,s?.password_hash||'$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxDH7YFRphUe8sVi/4LA4pm3z9i');if(!s||!valid)return reply.code(401).send({detail:'အကောင့်အမည် သို့မဟုတ် စကားဝှက် မမှန်ပါ။'});attempts.delete(req.ip);
+ const b=req.body||{};if(typeof b.username!=='string'||!validAdminLoginPassword(b.password))return reply.code(401).send(invalidAdminCredentials(b.password));
+ const[[s]]=await app.mysql.query("SELECT * FROM staff_accounts WHERE username=? AND role='support_staff' AND is_active=1",[b.username.trim()]);const valid=await verifyAdminPassword(b.password,s?.password_hash);if(!s||!valid)return reply.code(401).send(invalidAdminCredentials(b.password));attempts.delete(req.ip);
  const csrf=crypto.randomBytes(24).toString('hex'),token=jwt.sign({version:Number(s.session_version),csrf},secret,{algorithm:'HS256',subject:String(s.id),issuer:'galone-testing',audience:'support-staff',...SESSION_SIGN_OPTIONS});reply.setCookie('galone_support_staff',token,options);return{staff:view(s),csrf,...runtimeInfo()};
  });
  app.get('/session',async req=>({staff:view(req.supportStaff),csrf:req.supportStaff.csrf,...runtimeInfo()}));

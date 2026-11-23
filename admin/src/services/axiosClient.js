@@ -1,4 +1,4 @@
-import {adminError} from '../lib/adminText';
+import {adminRequestError} from '../lib/adminText';
 import axios from 'axios'
 
 // NOTE: Vite only exposes env vars prefixed with VITE_ to client code.
@@ -15,6 +15,7 @@ export const SERVER_ORIGIN = API_BASE.replace(/\/api\/?$/, '')
 export const axiosClient = axios.create({
   baseURL: API_BASE,
   headers: { 'Content-Type': 'application/json' },
+  timeout: 12000,
 })
 
 // the token lives in the redux store; store.js calls this once at startup so
@@ -45,7 +46,11 @@ axiosClient.interceptors.response.use(
     return response
   },
   (error) => {
-    if(error.response?.data&&typeof error.response.data==='object')error.response.data.detail=adminError(error.response.data.detail,error.response.status)
+    // A lost response does not establish whether a write was applied. Keep the
+    // original Axios response/code/config for callers that reconcile actions.
+    const detail = adminRequestError(error)
+    error.message = detail
+    if (error.response?.data && typeof error.response.data === 'object' && !(error.response.data instanceof Blob)) error.response.data.detail = detail
     if (error.response?.status === 401 && getToken() && String(error.config?.headers?.Authorization)===`Bearer ${getToken()}` && !String(error.config?.url||'').split('?')[0].endsWith('/admin/auth/login')) onUnauthorized()
     return Promise.reject(error)
   }

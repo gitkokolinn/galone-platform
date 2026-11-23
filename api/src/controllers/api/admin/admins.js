@@ -1,5 +1,5 @@
 'use strict'
-import bcrypt from 'bcrypt'
+import {hashAdminPassword,validNewAdminPassword} from '../../../services/adminCredentials.js'
 import { getPagination, paginated, logAdminAction } from './_shared.js'
 
 const VALID_ROLES = ['super_admin', 'support_admin']
@@ -30,9 +30,9 @@ export async function listAdmins(request, reply) {
 // POST /api/admin/admins
 export async function createAdmin(request, reply) {
   const fastify = request.server
-  const { name, email, password, role } = request.body
+  const { name, email, password, role } = request.body || {}
 
-  if (typeof name!=='string'||!name.trim()||name.length>100||typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||email.length>190||typeof password!=='string'||password.length<16||password.length>128) {
+  if (typeof name!=='string'||!name.trim()||name.length>100||typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||email.length>190||!validNewAdminPassword(password)) {
     return reply.code(400).send({ detail: 'name, email, and password are required' })
   }
   if (!VALID_ROLES.includes(role)) {
@@ -42,7 +42,7 @@ export async function createAdmin(request, reply) {
   const [[existing]] = await fastify.mysql.query('SELECT id FROM admin_users WHERE email = ?', [email])
   if (existing) return reply.code(400).send({ detail: 'An admin with this email already exists' })
 
-  const hashed = await bcrypt.hash(password, 10)
+  const hashed = await hashAdminPassword(password)
   const [result] = await fastify.mysql.query(
     `INSERT INTO admin_users (name, email, password, role, created_at) VALUES (?, ?, ?, ?, NOW())`,
     [name, email, hashed, role]
@@ -58,7 +58,7 @@ export async function updateAdmin(request, reply) {
   const { id } = request.params
   const { name, email, role, password } = request.body||{}
   if(String(id)===String(request.currentAdmin.admin_id)&&role&&role!==request.currentAdmin.role)return reply.code(400).send({detail:'မိမိ၏ အဓိက Admin ခွင့်ကို ပြောင်းမရပါ။'})
-  if(password&&(typeof password!=='string'||password.length<16||password.length>128))return reply.code(400).send({detail:'စကားဝှက် 16 မှ 128 လုံး လိုပါသည်။'})
+  if(password!==undefined&&!validNewAdminPassword(password))return reply.code(400).send({detail:'စကားဝှက် 16 မှ 128 လုံး လိုပါသည်။'})
   if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>100))return reply.code(400).send({detail:'အမည် ပြန်စစ်ပါ။'})
   if(email!==undefined&&(typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||email.length>190))return reply.code(400).send({detail:'Email ပြန်စစ်ပါ။'})
 
@@ -72,7 +72,7 @@ export async function updateAdmin(request, reply) {
   if (name !== undefined) { fields.push('name = ?'); params.push(name) }
   if (email !== undefined) { fields.push('email = ?'); params.push(email) }
   if (role !== undefined) { fields.push('role = ?'); params.push(role) }
-  if (password) { fields.push('password = ?'); params.push(await bcrypt.hash(password, 10)) }
+  if (password !== undefined) { fields.push('password = ?'); params.push(await hashAdminPassword(password)) }
 
   if (!fields.length) return reply.code(400).send({ detail: 'No editable fields provided' })
 

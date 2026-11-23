@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {supportRequest} from '../admin/support-staff/transport.js';
+import {SUPPORT_FILE_ACCEPT,SUPPORT_FILE_LIMIT,supportFileIssue} from '../admin/support-staff/files.js';
+import {supportText} from '../admin/support-staff/messages.js';
+
+const fakeFile=(name,size=1)=>({name,size});
+test('support picker permits the server/user file types, rejecting executables, empty and oversized files',()=>{
+ assert.equal(SUPPORT_FILE_ACCEPT,'.jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx,.zip');
+ for(const extension of SUPPORT_FILE_ACCEPT.split(','))assert.equal(supportFileIssue(fakeFile('reply'+extension.toUpperCase())), '',extension);
+ for(const name of ['reply.exe','reply.jpg.exe','reply','reply.pdf '])assert.equal(supportFileIssue(fakeFile(name)),'file_type',name);
+ assert.equal(supportFileIssue(fakeFile('reply.txt',0)),'file_empty');
+ assert.equal(supportFileIssue(fakeFile('reply.pdf',SUPPORT_FILE_LIMIT)),'');
+ assert.equal(supportFileIssue(fakeFile('reply.pdf',SUPPORT_FILE_LIMIT+1)),'file_limit');
+});
+
+function replace(t,name,value){const original=globalThis[name];globalThis[name]=value;t.after(()=>{globalThis[name]=original})}
+function pendingFetch(_url,{signal}){return new Promise((_,reject)=>{if(signal.aborted)reject(signal.reason);else signal.addEventListener('abort',()=>reject(signal.reason),{once:true})})}
+function xhrFixture(t){
+ const all=[];
+ class FakeXHR{
+  constructor(){this.upload={};this.headers={};all.push(this)}
+  open(method,url){this.method=method;this.url=url}
+  setRequestHeader(name,value){this.headers[name]=value}
+  send(body){this.body=body;this.sent=true}
+  abort(){this.aborts=(this.aborts||0)+1;this.onabort?.()}
+  respond(status,data){this.status=status;this.responseText=JSON.stringify(data);this.onload?.()}
+ }
+ replace(t,'XMLHttpRequest',FakeXHR);return all;
+}
+function multipart(){const body=new FormData();body.append('text','fixture draft');body.append('client_id','fixture-id');body.append('file',new Blob(['fixture bytes'],{type:'text/plain'}),'reply.txt');return body}
+
+test('caller cancellation signal and request timeout both remain active for inbox fetches',async t=>{
+ replace(t,'fetch',pendingFetch);
+ const owner=new AbortController();
+ await assert.rejects(supportRequest('/fixture',{signal:owner.signal,timeoutMs:20}),error=>error.code==='REQUEST_TIMEOUT'&&error.name==='TimeoutError');
+ assert.equal(owner.signal.aborted,false,'deadline does not mutate caller signal');
+ const next=new AbortController(),reason=new DOMException('View changed','AbortError');
+ const request=supportRequest('/fixture',{signal:next.signal,timeoutMs:1000});next.abort(reason);
+ await assert.rejects(request,error=>error===reason);
+});
+
+test('bounded signal covers response-body decoding, preserving session credentials and CSRF',async t=>{
+ let options;
+ replace(t,'fetch',async(_url,value)=>{options=value;return{ok:true,status:200,text:()=>new Promise((_,reject)=>value.signal.addEventListener('abort',()=>reject(value.signal.reason),{once:true}))}});
+ await assert.rejects(supportRequest('/fixture',{method:'POST',body:{text:'fixture'},csrf:'csrf-fixture',signal:new AbortController().signal,timeoutMs:20}),error=>error.code==='REQUEST_TIMEOUT');
+ assert.equal(options.credentials,'include');assert.equal(options.headers['X-Support-CSRF'],'csrf-fixture');assert.equal(options.headers['Content-Type'],'application/json');assert.equal(options.body,'{"text":"fixture"}');
+});
+
+test('multipart progress is reported, cancellation aborts once and late events are ignored',async t=>{
+ const all=xhrFixture(t),owner=new AbortController(),progress=[];
+ const request=supportRequest('/fixture',{method:'POST',body:multipart(),csrf:'csrf-fixture',signal:owner.signal,onProgress:value=>progress.push(value),timeoutMs:1000});
+ const xhr=all[0];assert.equal(xhr.method,'POST');assert.equal(xhr.withCredentials,true);assert.deepEqual(xhr.headers,{'X-Support-CSRF':'csrf-fixture'});
+ const late=xhr.upload.onprogress;xhr.upload.onprogress({lengthComputable:true,loaded:37,total:100});xhr.upload.onload();assert.deepEqual(progress,[37,100]);
+ owner.abort();await assert.rejects(request,error=>error.name==='AbortError');assert.equal(xhr.aborts,1);assert.equal(xhr.onload,null);assert.equal(xhr.upload.onprogress,null);
+ late({lengthComputable:true,loaded:80,total:100});assert.deepEqual(progress,[37,100],'disposed upload cannot mutate a new thread');
+});
+
+test('multipart deadline also works with a caller signal; already-cancelled upload never starts',async t=>{
+ const all=xhrFixture(t),owner=new AbortController();
+ await assert.rejects(supportRequest('/fixture',{method:'POST',body:multipart(),signal:owner.signal,timeoutMs:20}),error=>error.code==='REQUEST_TIMEOUT');
+ assert.equal(all[0].aborts,1);assert.equal(owner.signal.aborted,false);
+ const cancelled=new AbortController();cancelled.abort();
+ await assert.rejects(supportRequest('/fixture',{method:'POST',body:multipart(),signal:cancelled.signal,timeoutMs:20}),error=>error.name==='AbortError');assert.equal(all.length,1);
+});
+
+test('multipart completion waits for its receipt, then cleans handlers and cancels deadline',async t=>{
+ const all=xhrFixture(t),owner=new AbortController();
+ const request=supportRequest('/fixture',{method:'POST',body:multipart(),signal:owner.signal,timeoutMs:1000});
+ const xhr=all[0];xhr.respond(200,{message:{id:21},duplicate:true});
+ assert.deepEqual(await request,{ok:true,status:200,data:{message:{id:21},duplicate:true}});assert.equal(xhr.onload,null);owner.abort();assert.equal(xhr.aborts,undefined,'completed receipt is not aborted on later unmount');
+ const errorRequest=supportRequest('/fixture',{method:'POST',body:multipart(),timeoutMs:1000});all[1].respond(415,{detail:'Unsupported file'});assert.deepEqual(await errorRequest,{ok:false,status:415,data:{detail:'Unsupported file'}});
+});
+
+test('new loading, retry, validation and upload states have MY and CH feedback',()=>{
+ for(const language of ['my','ch'])for(const key of ['request_timeout','request_failed','inbox_loading','inbox_refreshing','inbox_error','inbox_stale','inbox_retry','inbox_empty','inbox_empty_help','unread','notices_connected','notices_reconnecting','file_type','file_limit','file_empty','file_help','upload','upload_wait','upload_cancel','upload_cancelled','send_failed']){
+  const value=supportText(key,language);assert(value.length>0,language+':'+key);assert(!/[၀-၉]/u.test(value),language+':'+key+' uses English numbers');
+ }
+});

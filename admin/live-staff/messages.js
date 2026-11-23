@@ -85,6 +85,9 @@ export const words = {my: {
     soundBlocked:
       "ဘရောက်ဇာ က အသံကို ပိတ်ထားပါတယ်။ အသံဖွင့်ခလုတ်ကို ထပ်နှိပ်ပေးပါ။",
     error: "ဆောင်ရွက်မရပါ။ ပြန်စမ်းပေးပါ။",
+    requestTimeout: "ဆာဗာအဖြေ ပြန်လာရန် ကြာနေပါတယ်။ ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။",
+    requestNetwork: "ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။",
+    requestInvalid: "ဆာဗာအဖြေကို ဖတ်မရသေးပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။",
     selectFile: "ဗီဒီယိုရွေးမည်",
     clipConfirm: "ဒီဗီဒီယိုကို ကစားသူများထံ ပြသမည်။ ပွဲစဉ် မှန်မမှန် စစ်ပေးပါ။",
     modePaused: "ပွဲများ ရပ်ထားသည်",
@@ -106,3 +109,11 @@ export const words = {my: {
     emptySelection: "ရွေးထားသည့် ရလဒ်",
     logout: "အကောင့်မှ ထွက်မည်လား။",
   }};
+
+export function requestErrorMessage(error, language = 'my') {
+  const t = words[language] || words.my;
+  if (error?.name === 'TimeoutError' || /signal timed out|operation was aborted due to timeout/i.test(error?.message || '')) return t.requestTimeout;
+  if (error?.name === 'TypeError' || error?.name === 'AbortError') return t.requestNetwork;
+  if (error?.name === 'SyntaxError') return t.requestInvalid;
+  return error?.message || t.error;
+}

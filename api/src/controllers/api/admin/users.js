@@ -6,6 +6,8 @@ import {
   createBonusForUser
 } from '../../../plugins/helpers.js'
 import { getPagination, paginated, logAdminAction } from './_shared.js'
+import {manualActionIdentity,reserveManualAction,rememberManualAction,moneyCents,decimalMoney} from '../../../services/adminManualActions.js'
+import {evaluateGate,gateMessages} from '../../../services/withdrawGate.js'
 
 // GET /api/admin/users
 export async function listUsers(request, reply) {
@@ -65,14 +67,24 @@ export async function getUserDetail(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
-  const [rows] = await fastify.mysql.query(`
+  const conn = await fastify.mysql.getConnection()
+  let u, withdrawalEligibility
+  try {
+    await conn.beginTransaction()
+    const [rows] = await conn.query(`
     SELECT user_id, username, phone, balance, commisionBalance, commision,
            inviter_id, second_inviter_id, is_agent, is_frozen, freeze_reason,
-           verified_betting_amount, created_at
-    FROM users WHERE user_id = ?
+           verified_betting_amount, vip_level, lifetime_deposit, withdraw_hold, created_at
+    FROM users WHERE user_id = ? FOR UPDATE
   `, [id])
-  const u = rows[0]
-  if (!u) return reply.code(404).send({ detail: 'User not found' })
+    u = rows[0]
+    if (!u) { await conn.rollback(); return reply.code(404).send({ detail: 'ကစားသူအကောင့် မတွေ့ပါ။' }) }
+    withdrawalEligibility = await evaluateGate(fastify, conn, id)
+    await conn.commit()
+  } catch (error) {
+    await conn.rollback().catch(()=>{})
+    throw error
+  } finally { conn.release() }
 
   const [
     pendingRecharge, pendingWithdraw,
@@ -92,13 +104,18 @@ export async function getUserDetail(request, reply) {
     id: u.user_id,
     name: u.username,
     phone: u.phone,
-    balance: Number(u.balance) || 0,
+    balance: withdrawalEligibility.balance,
     commissionBalance: Number(u.commisionBalance) || 0,
     allTimeCommission: Number(u.commision) || 0,
     isAgent: Boolean(u.is_agent),
     isFrozen: u.is_frozen === 'true',
     freezeReason: u.freeze_reason || null,
     verifiedBettingAmount: Number(u.verified_betting_amount) || 0,
+    vipLevel: Number(u.vip_level) || 1,
+    lifetimeDeposit: Number(u.lifetime_deposit) || 0,
+    withdrawHold: withdrawalEligibility.withdraw_hold,
+    turnover: withdrawalEligibility.turnover,
+    withdrawalEligibility: {...withdrawalEligibility,messages:gateMessages(withdrawalEligibility,'my')},
     inviterId: u.inviter_id,
     secondInviterId: u.second_inviter_id,
     createdAt: u.created_at ? u.created_at.toISOString() : null,
@@ -220,53 +237,56 @@ function forceLogoutSockets(fastify, userId) {
 export async function adjustBalance(request, reply) {
   const fastify = request.server
   const { id } = request.params
-  const { amount, reason } = request.body
-
-  if (!amount || Number(amount) === 0) {
-    return reply.code(400).send({ detail: 'amount is required and must be non-zero' })
-  }
-  if (!reason) {
-    return reply.code(400).send({ detail: 'reason is required for a manual balance adjustment' })
-  }
-
+  const {amount,reason:rawReason} = request.body || {}
+  const cents = moneyCents(amount), reason = typeof rawReason === 'string' ? rawReason.trim() : ''
+  const key = manualActionIdentity(request,'adjust',{amount:cents===null?null:decimalMoney(cents),reason})
   const conn = await fastify.mysql.getConnection()
   try {
     await conn.beginTransaction()
-
-    const [[user]] = await conn.query('SELECT balance FROM users WHERE user_id = ? FOR UPDATE', [id])
-    if (!user) { await conn.rollback(); return reply.code(404).send({ detail: 'User not found' }) }
-
-    const newBalance = Number(user.balance) + Number(amount)
-    if (newBalance < 0) {
-      await conn.rollback()
-      return reply.code(400).send({ detail: 'Adjustment would take balance below zero' })
+    const prior = await reserveManualAction(conn,key)
+    if (prior) { await conn.commit(); return reply.code(prior.status).send(prior.body) }
+    const reject = async (status,detail) => {
+      const body={detail,action_rejected:true,client_request_id:key.id}
+      await rememberManualAction(conn,key,status,body);await conn.commit()
+      return reply.code(status).send(body)
     }
-
-    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [newBalance, id])
+    if (cents===null || cents===0n) return await reject(400,'ပမာဏကို ဒသမ 2 နေရာအထိ မှန်ကန်စွာ ထည့်ပေးပါ။ သုညပမာဏ မဖြစ်ရပါ။')
+    if (!reason || reason.length>1000) return await reject(400,'လက်ကျန်ပြင်ဆင်ရသည့် အကြောင်းအရင်းကို စာလုံး 1000 အတွင်း ထည့်ပေးပါ။')
+    const [[user]] = await conn.query('SELECT balance FROM users WHERE user_id = ? FOR UPDATE', [id])
+    if (!user) return await reject(404,'ကစားသူအကောင့် မတွေ့ပါ။')
+    const current = moneyCents(user.balance)
+    if (current===null) throw new Error('Invalid stored balance')
+    const next = current+cents
+    if (next<0n) return await reject(400,'လက်ကျန်ငွေထက် ပိုနုတ်၍ မရပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။')
+    if (next>999999999999999999n) return await reject(400,'လက်ကျန်ပမာဏ ကန့်သတ်ချက် ကျော်နေပါသည်။ ပမာဏကို ပြန်စစ်ပေးပါ။')
+    const newBalance = Number(decimalMoney(next)), exactAmount = decimalMoney(cents)
+    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [decimalMoney(next), id])
     await conn.query(
       `INSERT INTO transactions (user_id, type, amount, turnover, created_at)
        VALUES (?, 'admin_adjustment', ?, 0, NOW())`,
-      [id, amount]
+      [id, exactAmount]
     )
     await conn.query(
       `INSERT INTO notifications (user_id, type, notification, myanmar_notification, created_at, is_seen)
        VALUES (?, 'admin_adjustment', ?, ?, NOW(), 0)`,
       [
         id,
-        `Your balance was adjusted by ${Number(amount).toLocaleString('en-US')} MMK. Reason: ${reason}`,
-        `သင့်လက်ကျန်ငွေကို ${Number(amount).toLocaleString('en-US')} MMK ချိန်ညှိလိုက်ပါသည်။ အကြောင်းအရင်း: ${reason}`
+        `您的余额已调整 ${Number(exactAmount).toLocaleString('en-US')} 缅元。原因：${reason}`,
+        `သင့်လက်ကျန်ငွေကို ${Number(exactAmount).toLocaleString('en-US')} ကျပ် ချိန်ညှိလိုက်ပါသည်။ အကြောင်းအရင်း: ${reason}`
       ]
     )
-
+    await conn.query(`INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail,created_at)
+      VALUES(?,'adjust_balance','user',?,?,NOW())`,[key.adminId,id,JSON.stringify({amount:Number(exactAmount),reason,new_balance:newBalance,client_request_id:key.id})])
+    const response={success:true,new_balance:newBalance,client_request_id:key.id}
+    await rememberManualAction(conn,key,200,response)
     await conn.commit()
-
-    fastify.broadcastToUser(id, { type: 'balance_update', data: { balance: newBalance } })
-    await logAdminAction(fastify, request.currentAdmin.admin_id, 'adjust_balance', 'user', id, { amount, reason, new_balance: newBalance })
-    fastify.broadcastToAdmins('user_updated', { user_id: Number(id) })
-
-    return { success: true, new_balance: newBalance }
+    // Replayed receipts never emit a second user/admin event. Notification and
+    // audit rows are already durable with the balance and response receipt.
+    try { fastify.broadcastToUser(id, { type: 'balance_update', data: { balance: newBalance } });fastify.broadcastToAdmins('user_updated', { user_id: Number(id) }) }
+    catch(error) { fastify.log.error(error,'Committed manual adjustment event failed') }
+    return response
   } catch (err) {
-    await conn.rollback()
+    await conn.rollback().catch(()=>{})
     throw err
   } finally {
     conn.release()
@@ -277,21 +297,34 @@ export async function adjustBalance(request, reply) {
 export async function sendBonus(request, reply) {
   const fastify = request.server
   const { id } = request.params
-  const { amount, reason } = request.body
-
-  if (!amount || Number(amount) <= 0) {
-    return reply.code(400).send({ detail: 'amount must be a positive number' })
-  }
-
-  const bonusId = await createBonusForUser(fastify.mysql, id, amount, reason || 'Admin bonus', 'admin')
-
-  fastify.broadcastToUser(id, {
-    type: 'bonus_received',
-    data: { amount: Number(amount), reason: reason || 'Admin bonus' }
-  })
-
-  await logAdminAction(fastify, request.currentAdmin.admin_id, 'send_bonus', 'user', id, { amount, reason, bonus_id: bonusId })
-  return { success: true, bonus_id: bonusId }
+  const {amount,reason:rawReason} = request.body || {}
+  const cents=moneyCents(amount),reason=typeof rawReason==='string'?rawReason.trim():''
+  const description=reason||'စီမံခန့်ခွဲသူ ပေးသော ဆုကြေး'
+  const key=manualActionIdentity(request,'bonus',{amount:cents===null?null:decimalMoney(cents),reason:description})
+  const conn=await fastify.mysql.getConnection()
+  try {
+    await conn.beginTransaction()
+    const prior=await reserveManualAction(conn,key)
+    if(prior){await conn.commit();return reply.code(prior.status).send(prior.body)}
+    const reject=async(status,detail)=>{const body={detail,action_rejected:true,client_request_id:key.id};await rememberManualAction(conn,key,status,body);await conn.commit();return reply.code(status).send(body)}
+    if(cents===null||cents<=0n)return await reject(400,'ဆုကြေးပမာဏကို သုညထက်ကြီးသော ကိန်းဂဏန်း၊ ဒသမ 2 နေရာအထိ ထည့်ပေးပါ။')
+    if(reason.length>1000)return await reject(400,'အကြောင်းအရင်းကို စာလုံး 1000 အတွင်း ထည့်ပေးပါ။')
+    const[[user]]=await conn.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[id])
+    if(!user)return await reject(404,'ကစားသူအကောင့် မတွေ့ပါ။')
+    const numericAmount=Number(decimalMoney(cents))
+    const bonusId=await createBonusForUser(conn,id,decimalMoney(cents),description,'admin')
+    await conn.query(`INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail,created_at)
+      VALUES(?,'send_bonus','user',?,?,NOW())`,[key.adminId,id,JSON.stringify({amount:numericAmount,reason:description,bonus_id:bonusId,client_request_id:key.id})])
+    const response={success:true,bonus_id:bonusId,client_request_id:key.id}
+    await rememberManualAction(conn,key,200,response)
+    await conn.commit()
+    try { fastify.broadcastToUser(id,{type:'bonus_received',data:{amount:numericAmount,reason:description,bonus_id:bonusId}}) }
+    catch(error){fastify.log.error(error,'Committed manual bonus event failed')}
+    // The existing reward worker keys push delivery by this one durable bonus
+    // ID. Replaying a receipt creates neither another bonus nor another push.
+    return response
+  } catch(error){await conn.rollback().catch(()=>{});throw error}
+  finally{conn.release()}
 }
 
 // POST /api/admin/users/:id/notification

@@ -1,5 +1,5 @@
 'use strict'
-import bcrypt from 'bcrypt'
+import {verifyAdminPassword,validAdminLoginPassword,invalidAdminCredentials} from '../../../services/adminCredentials.js'
 import jwt from 'jsonwebtoken'
 import {SESSION_SIGN_OPTIONS} from '../../../services/sessionPolicy.js'
 
@@ -10,7 +10,7 @@ const ADMIN_SECRET_KEY = process.env.ADMIN_JWT_SECRET
 export async function login(request, reply) {
   const fastify = request.server
   const { email, password } = request.body || {}
-  if(typeof email!=='string'||typeof password!=='string'||password.length>200)return reply.code(400).send({detail:'အကောင့်အချက်အလက် ပြန်စစ်ပေးပါ။'})
+  if(typeof email!=='string'||!validAdminLoginPassword(password))return reply.code(400).send({detail:'အကောင့်အချက်အလက် ပြန်စစ်ပေးပါ။'})
 
   if (!email || !password) {
     return reply.code(400).send({ detail: 'email and password are required' })
@@ -21,10 +21,8 @@ export async function login(request, reply) {
     [email]
   )
   const admin = rows[0]
-  if (!admin) return reply.code(401).send({ detail: 'Invalid email or password' })
-
-  const ok = await bcrypt.compare(password, admin.password)
-  if (!ok) return reply.code(401).send({ detail: 'Invalid email or password' })
+  const ok = await verifyAdminPassword(password, admin?.password)
+  if (!admin || !ok) return reply.code(401).send(invalidAdminCredentials(password))
 
   const token = jwt.sign(
     { admin_id: admin.id, name: admin.name, email: admin.email, role: admin.role, version: Number(admin.session_version) },

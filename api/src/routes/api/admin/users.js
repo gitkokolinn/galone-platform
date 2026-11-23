@@ -7,6 +7,13 @@ import {
 } from '../../../controllers/api/admin/users.js'
 
 export default async function adminUserRoutes(fastify) {
+  const manualActionSchema = {
+    body: {type:'object',additionalProperties:false,properties:{
+      amount:{anyOf:[{type:'number'},{type:'string',maxLength:40}]},
+      reason:{type:'string',maxLength:1000},
+      client_request_id:{type:'string',maxLength:64}
+    }}
+  }
   fastify.route({
     method: 'GET',
     url: '/admin/users',
@@ -80,7 +87,7 @@ export default async function adminUserRoutes(fastify) {
   fastify.route({
     method: 'POST',
     url: '/admin/users/:id/adjust-balance',
-    schema: {},
+    schema: manualActionSchema,
     preHandler: fastify.authenticateAdmin,
     handler: async (request, reply) => {
       return adjustBalance(request, reply)
@@ -90,7 +97,7 @@ export default async function adminUserRoutes(fastify) {
   fastify.route({
     method: 'POST',
     url: '/admin/users/:id/bonus',
-    schema: {},
+    schema: manualActionSchema,
     preHandler: fastify.authenticateAdmin,
     handler: async (request, reply) => {
       return sendBonus(request, reply)
