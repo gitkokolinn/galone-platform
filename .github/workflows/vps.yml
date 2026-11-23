@@ -72,7 +72,9 @@ jobs:
           npm --prefix user ci
           npm --prefix admin ci
       - name: Check deployment recovery logic
-        run: python3 deployment/test_deploy.py
+        run: |
+          python3 deployment/test_deploy.py
+          python3 deployment/test_retention.py
       - name: Check compressed asset delivery and session cache boundaries
         run: node --test testing/static-serving.test.mjs
       - name: Check notification links and recipient isolation
