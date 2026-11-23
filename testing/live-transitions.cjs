@@ -181,7 +181,9 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             assert.equal(await action.getAttribute('data-bet-state'),'paused','the action describes current betting availability, not the cancelled round');
             assert.equal(await action.innerText(),translations[language].system_paused);
             assert.equal(await action.isDisabled(),true,'waiting for staff cannot enable a bet');
-            assert.equal(await p.locator('[data-live-player], [data-player-cover]').count(),0,'the stopped game does not reveal/reconnect Live while staff have not started another round');
+            const liveAvailable=settings.video_status==='resume'&&!!settings.video&&liveDisplay.mode==='youtube'&&!liveDisplay.live_ended;
+            assert.equal(await p.locator('[data-live-player][data-live-covered="true"]').count(),liveAvailable?1:0,liveAvailable?'the connected Live stays covered while staff have not started another round':'an official video pause/stop removes the live iframe');
+            assert(await p.locator('[data-live-background]').evaluate(e=>e.inert&&e.getAttribute('aria-hidden')==='true'),'waiting players cannot interact with the covered live area');
           };
           const next = async () => { drawing = fresh(); update(); await p.locator('[data-player-phase=playing]').waitFor(); assert.equal(await p.locator('[data-game-paused]').count(),0,'staff starting a new round clears the waiting screen'); };
 
@@ -394,7 +396,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             assert.equal(await replay.locator('[data-refund-title]').innerText(),translations[language].an_sao_cancel_title);
             assert.equal(await replay.locator('[data-refund-body]').innerText(),translations[language].cancel_refund_body);
             assert.equal(await replay.locator('.tilted-dice-mark svg').count(),2);
-            assert.equal(await p.locator('[data-live-player]').count(),0);
+            assert.equal(await p.locator('[data-live-player][data-live-covered="true"]').count(),1,'same YouTube player remains covered and connected during replay');
             assert.equal(await p.locator('[data-bet-dock]:visible').count(),0,'disabled betting dock cannot cover the replay');
             await p.emulateMedia({reducedMotion:'no-preference'});
             assert.equal(await replay.locator('[data-replay-waiting-dots]').evaluate(e=>e.getAnimations({subtree:true}).filter(a=>a.playState==='running').length),3);

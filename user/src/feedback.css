@@ -641,7 +641,7 @@ body:has(.wallet-review-dialog, .wallet-receipt-dialog) .notice-stack {
 }
 @media (max-width: 1023px) and (min-height: 501px) {
   [data-game-layout]:has([data-betting-form])
-    > [data-game-ended]:not(:fullscreen) {
+    > :is([data-game-ended],[data-live-presentation="ended"],[data-live-presentation="paused"]):not(:fullscreen) {
     flex-basis: 196px;
     min-height: 196px;
   }

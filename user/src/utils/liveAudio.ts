@@ -7,7 +7,7 @@ export function muteLivePlayers(muted:boolean){
   try{
    const url=new URL(frame.src);
    if(!['https://www.youtube.com','https://www.youtube-nocookie.com'].includes(url.origin)||!url.pathname.startsWith('/embed/'))continue;
-   frame.contentWindow?.postMessage(JSON.stringify({event:'command',func:muted?'mute':'unMute',args:[]}),url.origin);
+   frame.contentWindow?.postMessage(JSON.stringify({event:'command',func:muted||frame.dataset.liveCovered==='true'?'mute':'unMute',args:[]}),url.origin);
   }catch{/* A removed or unsupported player cannot receive commands. */}
  }
 }

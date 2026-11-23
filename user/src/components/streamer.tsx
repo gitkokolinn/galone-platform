@@ -1673,7 +1673,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 
 // export default Streamer;
 import {useActivityPanel} from "../hooks/useActivityPanel";
-import LiveChrome from "./liveChrome";
+import LiveChrome, {LiveFullscreenExit} from "./liveChrome";
 import ActivityFeed from "./activityFeed";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext } from "react-router-dom";
@@ -1929,7 +1929,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   // Returning from another app: nudge the player to resume instead of reloading anything.
   useEffect(() => {
     const resumeStream = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || iframeRef.current?.dataset.liveCovered==='true') return;
       iframeRef.current?.contentWindow?.postMessage(
         JSON.stringify({ event: "command", func: "playVideo", args: [] }),
         "*"
@@ -2099,15 +2099,14 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     :canBet?'open'
     :['betting_closed','betting_closed_no_results','betting_closed_no_result'].includes(drawingStatus??'')?'closed':'waiting';
   usePresentationAudio(showResults&&!hasTiltedPresentation?drawingId:currentDrawing?.id,audioPhase,!!currentDrawing?.closing_requested);
-  if(hasTiltedPresentation&&currentDrawing?.tilted_video)return <TiltedReplayPanel key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>;
-  if(pausedPresentation)return <PausedScreen />;
-  if (showClosed) return <EndedScreen t={t} />;
+  const liveCovered=hasTiltedPresentation||pausedPresentation||showClosed;
 
   return (
     <div
       ref={containerRef}
-      data-live-region data-live-presentation={showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
+      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
+      <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
       <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={isRegistered&&!activityLocked?()=>setIsCollapsed(value=>!value):undefined} />
       <div ref={playerAreaRef} data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
@@ -2116,18 +2115,18 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
           <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
   {!isStreamPaused && streamUrl && (
 
-              <LivePlayer key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
+              <LivePlayer covered={liveCovered} pauseWhileCovered={showClosed&&!hasTiltedPresentation&&!pausedPresentation} key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
   )}
   {!isStreamPaused && !streamUrl && <LiveLoadingNotice t={t} />}
   {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}
 </div>
 
 
-          <LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!!streamUrl&&(!isLoading||playerPlaying)} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} exitLabel={t("exit_fullscreen_short")} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>
+          {!liveCovered&&<LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!!streamUrl&&(!isLoading||playerPlaying)} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} exitLabel={t("exit_fullscreen_short")} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>}
 
-          {showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
+          {!liveCovered && showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
 
-          {showCancelled && !showResults && (
+          {!liveCovered && showCancelled && !showResults && (
             <div
               className="absolute inset-0 z-60 flex flex-col items-center justify-center gap-3 px-4"
               style={{
@@ -2162,6 +2161,11 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
 
       </div>
+      </div>
+      {liveCovered&&<div data-live-cover className="absolute inset-0 z-[80] flex flex-col bg-[#09090b]">
+        <div className="relative min-h-0 flex-1">{hasTiltedPresentation&&currentDrawing?.tilted_video?<TiltedReplayPanel embedded key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>:pausedPresentation?<PausedScreen embedded/>:showClosed?<EndedScreen embedded t={t}/>:null}</div>
+        {isFullscreen&&<div className="flex shrink-0 justify-end border-t border-white/10 bg-[#09090b] px-3 py-2"><LiveFullscreenExit inline label={t('exit_fullscreen')} text={t('exit_fullscreen_short')} onExit={toggleFullscreen}/></div>}
+      </div>}
     </div>
   );
 };
