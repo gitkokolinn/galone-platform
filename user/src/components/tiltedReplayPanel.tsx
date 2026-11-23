@@ -6,10 +6,10 @@ import type {TiltedEvidence} from '../utils/replayMedia';
 import {FaFilm,FaRedo,FaExternalLinkAlt,FaCheckCircle} from 'react-icons/fa';
 import {RefundNotice} from './drawWait';
 import '../tiltedReplay.css';
-export default function TiltedReplayPanel({round,evidence}:{round:number;evidence:TiltedEvidence}){
+export default function TiltedReplayPanel({round,evidence,embedded=false}:{round:number;evidence:TiltedEvidence;embedded?:boolean}){
  const[language]=useLanguage(),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const t=(key:string)=>translate(key,language),src=uploadedReplayUrl(evidence.url);
- return <section data-tilted-replay data-live-region data-live-presentation="replay" data-replay-phase={evidence.status} className="game-live-region tilted-replay flex h-[40vh] w-full shrink-0 flex-col overflow-hidden lg:h-full lg:w-[45vw]">
+ return <section data-tilted-replay data-live-region={embedded?undefined:true} data-live-presentation="replay" data-replay-phase={evidence.status} className={`tilted-replay flex w-full shrink-0 flex-col overflow-hidden ${embedded?'absolute inset-0 z-[80] h-full':'game-live-region h-[40vh] lg:h-full lg:w-[45vw]'}`}>
   <header className="tilted-replay-header"><span>{t('round_prefix')} #{round}</span><h2><FaFilm aria-hidden="true"/>{t('tilted_replay_title')}</h2></header>
   {evidence.status==='waiting'?<div data-replay-waiting role="status" className="tilted-replay-waiting">
    <RefundNotice t={t} reason="an_sao"/>

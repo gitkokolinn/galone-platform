@@ -1,3 +1,5 @@
+import {canAutoResumeLive,keepWarmLiveFrame,LIVE_REVEAL_GRACE_MS} from '../utils/livePlaybackCover';
+import {readMutePreference} from '../utils/liveAudio';
 import useLiveSafety from "../utils/useLiveSafety";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {createPortal} from 'react-dom';
@@ -15,6 +17,8 @@ type Phase =
   | "ended"
   | "error";
 type Props = {
+  covered?: boolean;
+  pauseWhileCovered?: boolean;
   coverHostRef?: RefObject<HTMLDivElement | null>;
   reloadToken?: number;
   iframeRef: RefObject<HTMLIFrameElement | null>;
@@ -31,6 +35,8 @@ export default function LivePlayer({
   reloadToken = 0,
   onPlayingChange,
   coverHostRef,
+  covered = false,
+  pauseWhileCovered = false,
 }: Props) {
   const [coverHost,setCoverHost] = useState<HTMLDivElement|null>(null);
   useLayoutEffect(()=>{
@@ -52,6 +58,10 @@ export default function LivePlayer({
     src + ":" + reloadToken + ":" + reload,
   );
   useLayoutEffect(()=>{onPlayingChange?.(phase==='playing'&&!safety.checking&&!safety.reason)},[phase,safety.checking,safety.reason,onPlayingChange]);
+  // Coverage changes audio/visibility, never the iframe generation or handshake.
+  const coveredRef=useRef(covered),pauseCoveredRef=useRef(pauseWhileCovered),wasCovered=useRef(false),restoreAudio=useRef(false),playedFrame=useRef(false);
+  const [warmExpired,setWarmExpired]=useState(false),[warmPause,setWarmPause]=useState(false);
+  useLayoutEffect(()=>{coveredRef.current=covered;pauseCoveredRef.current=pauseWhileCovered},[covered,pauseWhileCovered]);
   const lastState = useRef<number | null>(null),
     ready = useRef(false),
     lastStart = useRef(0),
@@ -85,8 +95,7 @@ export default function LivePlayer({
       send("command", "addEventListener", [event]);
   }, [send]);
   const startAutomatically = useCallback(() => {
-    if (lastState.current === 1 || document.visibilityState !== "visible" ||
-        navigator.onLine === false || Date.now() - lastStart.current < 1000) return;
+    if (!canAutoResumeLive({covered:coveredRef.current,playing:lastState.current===1,visible:document.visibilityState==='visible',online:navigator.onLine!==false,elapsed:Date.now()-lastStart.current})) return;
     lastStart.current = Date.now();
     // Muting before every automatic start also recovers browsers which refused
     // an earlier playback attempt. User audio controls still work once playing.
@@ -102,8 +111,11 @@ export default function LivePlayer({
   }, []);
   useLayoutEffect(() => {
     ready.current = false;
+    playedFrame.current=false;
     lastState.current = null;
     lastStart.current = 0;
+    // The iframe generation changed; reset only its external playback state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhase(embedSrc?"connecting":"error");
     clearReveal();
     if(!embedSrc)return;
@@ -128,9 +140,11 @@ export default function LivePlayer({
       if (videoId && videoId !== embedSrc.split("/embed/")[1]?.split("?")[0]) return;
       if (data.event === "onReady" && !ready.current) {
         ready.current = true;
+        if(coveredRef.current){send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo")}
         startAutomatically();
       }
       if (data.event === "onError") {
+        setWarmPause(false);
         ready.current = true;
         clearReveal();
         setPhase("error");
@@ -150,7 +164,7 @@ export default function LivePlayer({
           : ["infoDelivery", "initialDelivery"].includes(data.event)
             ? data.info?.playerState
             : undefined;
-      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+      if (!coveredRef.current && document.visibilityState === 'visible' && navigator.onLine !== false) {
         const seek = liveEdge.observe(typeof data.info === 'object' ? data.info : {playerState: state});
         if (seek !== null) send('command', 'seekTo', [seek, true]);
       }
@@ -160,18 +174,22 @@ export default function LivePlayer({
       ready.current = true;
       lastState.current = state;
       clearReveal();
-      if (state === 1)
+      if (state === 1) {
+        if(coveredRef.current){send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo")}
         reveal.current = setTimeout(() => {
           reveal.current = null;
           reconnectAttempt.current = 0;
+          playedFrame.current=true;setWarmPause(false);
           setPhase("playing");
         }, 300);
-      else if (state === 3) setPhase("buffering");
+      } else if (state === 3) setPhase("buffering");
       else if (state === -1 || state === 2 || state === 5) {
+        const pausedWarm=state===2&&coveredRef.current&&playedFrame.current;
+        setWarmPause(pausedWarm);if(pausedWarm)setWarmExpired(false);
         setPhase("connecting");
         startAutomatically();
       }
-      else if (state === 0) setPhase("ended");
+      else if (state === 0) {setWarmPause(false);setPhase("ended");}
     };
     window.addEventListener("message", onMessage);
     listen();
@@ -184,8 +202,35 @@ export default function LivePlayer({
       window.removeEventListener("message", onMessage);
     };
   }, [src, embedSrc, reload, reloadToken, iframeRef, send, listen, clearReveal, startAutomatically]);
+  useLayoutEffect(()=>{
+    const revealing=wasCovered.current&&!covered;
+    wasCovered.current=covered;
+    if(covered){
+      restoreAudio.current=false;
+      send('command','mute');
+      if(pauseWhileCovered&&phase!=='ended'&&phase!=='error')send('command','pauseVideo');
+      return;
+    }
+    if(revealing)restoreAudio.current=true;
+    if(!restoreAudio.current||safety.reason||safety.checking)return;
+    if(phase==='playing'){
+      send('command',readMutePreference()?'mute':'unMute');
+      restoreAudio.current=false;
+    }else if(phase==='connecting'||phase==='buffering'){
+      // Native replay can pause YouTube on phones. Resume the existing iframe;
+      // its live-edge observer corrects drift once playback telemetry returns.
+      startAutomatically();
+    }
+  },[covered,pauseWhileCovered,phase,safety.reason,safety.checking,send,startAutomatically]);
+  const warmFrame=keepWarmLiveFrame({covered,eligible:warmPause,phase,expired:warmExpired,online:navigator.onLine!==false,blocked:!!safety.reason||safety.checking});
+  useEffect(()=>{
+    if(!warmFrame)return;
+    const expire=()=>setWarmExpired(true),timer=setTimeout(expire,LIVE_REVEAL_GRACE_MS);
+    window.addEventListener('offline',expire);
+    return()=>{clearTimeout(timer);window.removeEventListener('offline',expire)};
+  },[warmFrame]);
   useEffect(() => {
-    if ((phase !== "connecting" && phase !== "buffering") || safety.reason || safety.checking) return;
+    if (covered || (phase !== "connecting" && phase !== "buffering") || safety.reason || safety.checking) return;
     const resume = () => {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
       if (!ready.current) listen();
@@ -201,6 +246,7 @@ export default function LivePlayer({
         return;
       }
       reconnectAttempt.current = Math.min(reconnectAttempt.current + 1, 2);
+      setWarmPause(false);setWarmExpired(false);
       setPhase("connecting");
       setReload(value => value + 1);
     };
@@ -215,7 +261,7 @@ export default function LivePlayer({
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [phase, reload, src, reloadToken, safety.reason, safety.checking, listen, startAutomatically]);
+  }, [covered,phase, reload, src, reloadToken, safety.reason, safety.checking, listen, startAutomatically]);
   const load = () => {
     if (!livePlayerOrigin(iframeRef.current?.src || "")) return;
     // YouTube can report playback before the iframe load event. Keep that
@@ -225,7 +271,7 @@ export default function LivePlayer({
     onFrameLoad();
   };
   const retry = () => {
-    clearReveal();
+    clearReveal();setWarmPause(false);setWarmExpired(false);
     setPhase("connecting");
     setReload((value) => value + 1);
   };
@@ -244,7 +290,7 @@ export default function LivePlayer({
     );
     return coverHost?createPortal(stopped,coverHost):stopped;
   }
-  const cover = phase !== 'playing' || safety.checking ? (
+  const cover = (phase !== 'playing'&&!warmFrame) || safety.checking ? (
     phase === 'error' && !safety.checking ? (
         <div data-player-cover data-live-error className="live-player-cover absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-4 py-3 text-center text-white">
             <span aria-hidden="true" className="text-xl text-[var(--gold)]"><FaExclamationTriangle/></span>
@@ -266,6 +312,7 @@ export default function LivePlayer({
         id={id}
         ref={iframeRef}
         data-live-player
+        data-live-covered={covered?'true':undefined}
         title={title}
         referrerPolicy="strict-origin-when-cross-origin"
         tabIndex={-1}

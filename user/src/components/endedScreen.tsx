@@ -5,17 +5,19 @@ export const EndedScreen = ({
   t,
   preview = false,
   previewLabel,
+  embedded=false,
 }: {
   t: Translate;
   preview?: boolean;
   previewLabel?: string;
+  embedded?: boolean;
 }) => (
   <section
-    data-live-region
+    data-live-region={embedded?undefined:true}
     data-game-ended
     data-game-ended-theme="night"
     role="status"
-    className="game-live-region game-ended shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-y-auto relative isolate"
+    className={`game-ended w-full shrink-0 overflow-y-auto isolate ${embedded?'absolute inset-0 z-[80] h-full':'game-live-region h-[40vh] lg:h-full lg:w-[45vw] relative'}`}
   >
     <div className="game-ended-card">
       {preview && previewLabel && (
@@ -39,11 +41,11 @@ export const EndedScreen = ({
   </section>
 );
 
-export const PausedScreen = () => (
+export const PausedScreen = ({embedded=false}:{embedded?:boolean}={}) => (
   <div
     role="status"
     data-game-paused="true"
-    className="game-live-region game-paused shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-y-auto relative isolate"
+    className={`game-paused w-full shrink-0 overflow-y-auto isolate ${embedded?'absolute inset-0 z-[80] h-full':'game-live-region h-[40vh] lg:h-full lg:w-[45vw] relative'}`}
   >
     <div className="game-paused-card">
       <span aria-hidden="true" data-game-waiting-indicator className="live-waiting-dots"><span/><span/><span/></span>
