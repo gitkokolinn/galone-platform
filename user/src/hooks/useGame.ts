@@ -596,7 +596,15 @@ const useGameInternal = () => {
   const lastMessageAtRef = useRef<number>(Date.now());
   const lastResyncAtRef = useRef<number>(0);
   const hiddenAtRef = useRef<number>(0);
-  const hasOpenedRef = useRef<boolean>(false);
+  const liveEpoch = useRef(0), settingsRead = useRef(0), displayRead = useRef(0);
+  const liveSnapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconcileLiveSnapshot = () => {
+    if (!isMountedRef.current || liveSnapshotTimer.current !== null) return;
+    liveSnapshotTimer.current = setTimeout(() => {
+      liveSnapshotTimer.current = null;
+      if (isMountedRef.current) { void refreshSettings(); void refreshLiveDisplay(); }
+    }, 50);
+  };
 
   const api = {
     login: async (data: LoginRequest): Promise<AuthResponse> => {
@@ -932,7 +940,13 @@ const useGameInternal = () => {
     try { const status=await newApi.getPaymentStatus(); setPaymentStatus(current=>newApi.preferPaymentStatus(current,status)); } catch (e) { /* keep last known */ }
   };
   const refreshLiveDisplay = async () => {
-    try { setLiveDisplay(await newApi.getLiveDisplay()); } catch (e) { /* keep last known */ }
+    const epoch = liveEpoch.current, read = ++displayRead.current;
+    try {
+      const snapshot = await newApi.getLiveDisplay();
+      if (!isMountedRef.current || read !== displayRead.current) return;
+      if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
+      setLiveDisplay(snapshot);
+    } catch { /* keep last known */ }
   };
   const refreshTicker = async () => {
     try { setTicker(await newApi.getTicker()); } catch (e) { /* keep last known */ }
@@ -949,9 +963,9 @@ const useGameInternal = () => {
     } catch (e) { /* the stream flag falls back to a local timer */ }
   };
 
-  const resync = () => {
+  const resync = (force = false) => {
     const now = Date.now();
-    if (now - lastResyncAtRef.current < 2000) return;
+    if (!force && now - lastResyncAtRef.current < 2000) return;
     lastResyncAtRef.current = now;
     refreshDrawing();
     refreshSettings();
@@ -1005,8 +1019,9 @@ const useGameInternal = () => {
       lastMessageAtRef.current = Date.now();
       setIsConnected(true);
       setError(null);
-      if (hasOpenedRef.current) resync();
-      hasOpenedRef.current = true;
+      // The first source read can predate authentication/socket subscription.
+      // Reconcile after every open so a change during that gap is not missed.
+      resync(true);
     };
 
     websocket.onmessage = (event) => {
@@ -1036,6 +1051,7 @@ const useGameInternal = () => {
 
   const handleWebSocketMessage = useCallback((message: WebSocketMessage) => {
     handleDrawWaitMessage(message);
+    if (['stream_changed', 'video_status', 'live_display_changed', 'live_state'].includes(message.type)) liveEpoch.current += 1;
     switch (message.type) {
       case 'online_count':
         setOnlineUsersCount(message.count)
@@ -1045,9 +1061,10 @@ const useGameInternal = () => {
       case 'ping':
         break;
       case 'stream_changed':
-        setSettings(prev => ({ ...prev, video: message.video }));
+        setSettings(prev => ({ ...prev, ...(typeof message.video === 'string' ? {video: message.video} : {}), ...(['pause', 'resume'].includes(message.video_status) ? {video_status: message.video_status} : {}) }));
         break;  
       case 'video_status':               
+         if (!['pause', 'resume'].includes(message.status)) break;
          try { localStorage.setItem("video_status", message.status); } catch {}
          setSettings(prev => ({ ...prev, video_status: message.status }));
          break;  
@@ -1316,7 +1333,6 @@ const useGameInternal = () => {
     wsRef.current = null;
     setIsConnected(false);
     connectionAttemptRef.current = 0;
-    hasOpenedRef.current = false;
   }, []);
 
   const sendWebSocketMessage = useCallback((message: any) => {
@@ -1368,8 +1384,11 @@ const useGameInternal = () => {
   };
   
   const refreshSettings = async () => {
+    const epoch = liveEpoch.current, read = ++settingsRead.current;
     try {
       const s = await api.getSettings();
+      if (!isMountedRef.current || read !== settingsRead.current) return;
+      if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
       if (s?.video_status) { try { localStorage.setItem("video_status", s.video_status); } catch {} }
       // keep the known status if the server response doesn't include it
       setSettings(prev => ({ ...prev, ...s, video_status: s?.video_status ?? prev.video_status }));
@@ -1811,7 +1830,7 @@ const useGameInternal = () => {
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') refreshPublicState();
     }, 60000);
-    return () => { isMountedRef.current = false; window.clearInterval(poll); disconnectWebSocket(); };
+    return () => { isMountedRef.current = false; window.clearInterval(poll); if (liveSnapshotTimer.current !== null) clearTimeout(liveSnapshotTimer.current); liveSnapshotTimer.current = null; disconnectWebSocket(); };
   }, []);
 
   useEffect(() => {

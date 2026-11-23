@@ -33,6 +33,7 @@ import { words } from "./messages.js";
 import CameraRecorder from "./CameraRecorder.jsx";
 import ResultPicker, { animals } from "./ResultPicker.jsx";
 import {createLiveEdgeSync} from '../../shared/livePlayback.js';
+import {liveEmbedUrl} from '../../shared/liveEmbed.js';
 const API = import.meta.env.DEV
   ? "http://127.0.0.1:4000/api/live-staff"
   : "/api/live-staff";
@@ -59,7 +60,10 @@ function App() {
     [reload, setReload] = useState(0),
     [videoState, setVideoState] = useState("unknown"),
     [broadcast, setBroadcast] = useState("unknown"),
+    [videoFreshness, setVideoFreshness] = useState({generation:"",state:"checking"}),
     [aux, setAux] = useState(null);
+  const playerGeneration=JSON.stringify([data?.live?.video,data?.live?.revision,data?.live?.video_status,reload]);
+  const freshnessState=videoFreshness.generation===playerGeneration?videoFreshness.state:"checking";
   const alerts=useAlerts(volume);
   const sound=alerts.enabled;
   const completedLocally = useRef(null),
@@ -83,7 +87,9 @@ function App() {
     lastVideoMessage = useRef(0),
     videoStarted = useRef(Date.now()),
     videoStateSince = useRef(Date.now());
-  const playerReady = useRef(false), playerState = useRef(null), lastPlay = useRef(0);
+  const playerReady = useRef(false), playerState = useRef(null), lastPlay = useRef(0),
+    playerFault = useRef(false), playerEnded = useRef(false), playerBroadcast = useRef("unknown"),
+    playerFreshness = useRef("checking");
   const sendPlayer = useCallback((event, func, args = []) => {
     const el = frame.current;
     if (!el) return;
@@ -98,7 +104,8 @@ function App() {
       sendPlayer('command','addEventListener',[name]);
   }, [sendPlayer]);
   const startPlayer = useCallback(() => {
-    if ([0,1].includes(playerState.current) || document.visibilityState !== 'visible' ||
+    if (playerFault.current || playerEnded.current || playerFreshness.current === 'failed' || playerBroadcast.current === 'recorded' ||
+        [0,1].includes(playerState.current) || document.visibilityState !== 'visible' ||
         navigator.onLine === false || Date.now()-lastPlay.current<1000) return;
     lastPlay.current=Date.now();
     sendPlayer('command','mute');sendPlayer('command','playVideo');
@@ -229,7 +236,9 @@ function App() {
     videoStarted.current = Date.now();
     videoStateSince.current = Date.now();
     playerReady.current=false;playerState.current=null;lastPlay.current=0;
-  }, [data?.live?.video, data?.live?.revision, reload]);
+    playerFault.current=false;playerEnded.current=false;playerBroadcast.current="unknown";
+    playerFreshness.current="checking";setVideoFreshness({generation:playerGeneration,state:"checking"});
+  }, [playerGeneration]);
   useEffect(() => {
     if (!file) {
       setClip("");
@@ -247,6 +256,7 @@ function App() {
   }, [confirmation]);
   useEffect(() => {
     const liveEdge = createLiveEdgeSync();
+    let wasUnavailable = document.visibilityState !== 'visible' || navigator.onLine === false;
     const onMessage = (event) => {
       if (
         ![
@@ -279,24 +289,13 @@ function App() {
           );
       }
       const report = broadcastReport(value?.info);
-      if (report) setBroadcast(report);
-      if (value?.event === "onAutoplayBlocked") setVideoState("blocked");
+      if (report) {playerBroadcast.current=report;setBroadcast(report);}
+      if (value?.event === "onAutoplayBlocked" && !playerFault.current && !playerEnded.current) setVideoState("blocked");
       if (value?.event === "onReady") {
         playerReady.current=true;
-        for (const func of ["mute", "playVideo"])
-          frame.current?.contentWindow?.postMessage(
-            JSON.stringify({ event: "command", func, args: [] }),
-            event.origin,
-          );
-        for (const name of ["onStateChange", "onError", "onAutoplayBlocked"])
-          frame.current?.contentWindow?.postMessage(
-            JSON.stringify({
-              event: "command",
-              func: "addEventListener",
-              args: [name],
-            }),
-            event.origin,
-          );
+        // Ready can arrive late or more than once. It must not restart an
+        // ended/error/recorded player or start playback while hidden/offline.
+        startPlayer();
       }
       const reportedState =
         ["infoDelivery", "initialDelivery"].includes(value?.event)
@@ -304,11 +303,21 @@ function App() {
           : value?.event === "onStateChange"
             ? value.info
             : undefined;
-      if(document.visibilityState==='visible' && navigator.onLine!==false){
-        const seek=liveEdge.observe(typeof value.info==='object'?value.info:{playerState:reportedState});
-        if(seek!==null)sendPlayer('command','seekTo',[seek,true]);
+      const info = value.info && typeof value.info === 'object'
+        ? value.info : value.event === 'onStateChange' ? {playerState:value.info} : {};
+      if (value.event === 'onError') playerFault.current=true;
+      if (reportedState === 0) playerEnded.current=true;
+      // Hidden/offline reports still invalidate stale Live eligibility. Only
+      // fresh, visible, online, healthy playback may correct its media edge.
+      const seek=liveEdge.observe(info,{allowSeek:document.visibilityState==='visible' &&
+        navigator.onLine!==false && !playerFault.current && !playerEnded.current && playerFreshness.current!=='failed'});
+      if(seek!==null){sendPlayer('command','mute');sendPlayer('command','seekTo',[seek,true]);}
+      if(liveEdge.hasFreshFrame() && !playerFault.current && !playerEnded.current && playerFreshness.current!=='failed'){
+        playerFreshness.current="ready";
+        setVideoFreshness(previous=>previous.generation===playerGeneration&&previous.state==="ready"
+          ?previous:{generation:playerGeneration,state:"ready"});
       }
-      if (reportedState !== undefined) {
+      if ([-1,0,1,2,3,5].includes(reportedState)) {
         playerReady.current=true;
         playerState.current=reportedState;
         // Initial telemetry can arrive without the one-shot onReady event.
@@ -317,7 +326,7 @@ function App() {
           { 1: "playing", 2: "stopped", 3: "buffering", 0: "ended" }[
             reportedState
           ] || "unknown";
-        setVideoState((previous) => {
+        if(!playerFault.current && (!playerEnded.current || reportedState===0))setVideoState((previous) => {
           if (previous !== nextState) videoStateSince.current = Date.now();
           return nextState;
         });
@@ -332,10 +341,48 @@ function App() {
     const nudge=setInterval(()=>{
       if([-1,2,5,null].includes(playerState.current))startPlayer();
     },1500);
-    const resume=()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false){listenPlayer();startPlayer();}};
-    window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);
-    return () => {clearInterval(handshake);clearInterval(nudge);window.removeEventListener('message',onMessage);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};
-  }, [data?.live?.video,data?.live?.revision,reload,listenPlayer,sendPlayer,startPlayer]);
+    // Refresh full metadata after the one-shot initial delivery, without
+    // changing the iframe or repeatedly adding event subscriptions.
+    const telemetry=setInterval(()=>{
+      if(document.visibilityState==='visible'&&navigator.onLine!==false)sendPlayer('listening');
+    },5000);
+    const resume=(event)=>{
+      if(document.visibilityState!=='visible'||navigator.onLine===false){wasUnavailable=true;return;}
+      if(wasUnavailable||event?.type==='pageshow'&&event.persisted){
+        const current=liveEdge.hasFreshFrame();liveEdge.requestFresh();wasUnavailable=false;
+        if(!current&&!playerFault.current&&!playerEnded.current&&playerFreshness.current!=='failed'){
+          playerFreshness.current="checking";setVideoFreshness({generation:playerGeneration,state:"checking"});
+        }
+      }
+      sendPlayer('listening');startPlayer();
+    };
+    window.addEventListener('online',resume);window.addEventListener('offline',resume);
+    window.addEventListener('pageshow',resume);document.addEventListener('visibilitychange',resume);
+    return () => {
+      clearInterval(handshake);clearInterval(nudge);clearInterval(telemetry);
+      window.removeEventListener('message',onMessage);
+      window.removeEventListener('online',resume);window.removeEventListener('offline',resume);
+      window.removeEventListener('pageshow',resume);document.removeEventListener('visibilitychange',resume);
+    };
+  }, [playerGeneration,listenPlayer,sendPlayer,startPlayer]);
+  useEffect(()=>{
+    if(freshnessState!=="checking" || data?.live?.video_status==="pause" || !liveEmbedUrl(data?.live?.video,location.origin))return;
+    // Only spend the verification budget while staff can view the monitor.
+    // Failure changes this card, never the round controls or public Live state.
+    let remaining=15000,started=null,timer;
+    const schedule=()=>{
+      clearTimeout(timer);
+      if(started!==null){remaining=Math.max(0,remaining-(performance.now()-started));started=null;}
+      if(playerFreshness.current!=="checking")return;
+      if(document.visibilityState!=='visible'||navigator.onLine===false||playerFault.current||playerEnded.current||playerBroadcast.current==='recorded')return;
+      if(remaining<=0){playerFreshness.current="failed";setVideoFreshness({generation:playerGeneration,state:"failed"});return;}
+      started=performance.now();timer=setTimeout(schedule,remaining);
+    };
+    document.addEventListener('visibilitychange',schedule);
+    window.addEventListener('online',schedule);window.addEventListener('offline',schedule);
+    schedule();
+    return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);window.removeEventListener('online',schedule);window.removeEventListener('offline',schedule)};
+  },[playerGeneration,freshnessState]);
   useAutoLivePause({
     live: data?.live,
     state: videoState,
@@ -370,25 +417,7 @@ function App() {
           1000,
       ),
     ) || 0;
-  const videoURL = (() => {
-    try {
-      const parsed = new URL(data?.live?.video);
-      if (
-        parsed.protocol !== "https:" ||
-        !["www.youtube.com", "www.youtube-nocookie.com"].includes(
-          parsed.hostname,
-        ) ||
-        !/^\/embed\/[\w-]{11}$/.test(parsed.pathname)
-      )
-        return "";
-      parsed.search =
-        "?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&disablekb=1&rel=0&origin=" +
-        encodeURIComponent(location.origin);
-      return parsed.href;
-    } catch {
-      return "";
-    }
-  })();
+  const videoURL = liveEmbedUrl(data?.live?.video, location.origin);
   const liveAlert = videoURL
     ? liveWarning({
         state: videoState,
@@ -408,6 +437,12 @@ function App() {
         ? "တိုက်ရိုက် တိုက်ရိုက် မဟုတ်လို့ ရပ်ထားပါတယ်။"
         : "တိုက်ရိုက် ရပ်ထားပါတယ်။"
     : t[liveAlert];
+  const definiteLiveAlert=["livePaused","liveError","liveEnded","liveStopped","notLive"].includes(liveAlert);
+  const freshnessNotice=videoURL&&!livePaused&&!definiteLiveAlert&&freshnessState!=="ready";
+  const monitorAlert=freshnessNotice?(freshnessState==="failed"?"liveUnverified":"liveChecking"):liveAlert;
+  const monitorWarningText=freshnessNotice?(freshnessState==="failed"
+    ?"လက်ရှိတိုက်ရိုက်ကို အတည်မပြုနိုင်သေးပါ။ အောက်က ပြန်ဖွင့်မည် ကို နှိပ်ပြီး ပြန်စစ်ပေးပါ။"
+    :"လက်ရှိတိုက်ရိုက်ထုတ်လွှင့်မှုနှင့် ချိတ်ဆက်နေပါတယ်။"):liveWarningText;
   const autoNext =
     !!drawing?.ended_at &&
     !drawing.cancel_reason &&
@@ -725,23 +760,24 @@ function App() {
                         }}
                       />
                     ) : null}
-                    {(!videoURL || liveAlert) && (
+                    {(!videoURL || monitorAlert) && (
                       <div
                         className="video-empty"
-                        role={liveAlert ? "alert" : "status"}
-                        aria-label={liveAlert ? liveWarningText : t.noVideo}
-                        data-live-warning={liveAlert || undefined}
+                        role={freshnessNotice&&freshnessState==="checking"?"status":monitorAlert ? "alert" : "status"}
+                        aria-label={monitorAlert ? monitorWarningText : t.noVideo}
+                        data-live-warning={monitorAlert || undefined}
+                        data-live-staff-freshness={freshnessNotice?freshnessState:undefined}
                         data-live-staff-stopped={videoURL && livePaused
                           ? data?.live?.auto_pause_reason || "paused"
                           : undefined}
                       >
-                        {liveAlert ? <AlertTriangle size={20} /> : <Video size={25} />}
-                        <span>{liveAlert ? liveWarningText : t.noVideo}</span>
+                        {freshnessNotice&&freshnessState==="checking"?<RefreshCw size={20}/>:monitorAlert ? <AlertTriangle size={20} /> : <Video size={25} />}
+                        <span>{monitorAlert ? monitorWarningText : t.noVideo}</span>
                       </div>
                     )}
                   </div>
                   <div className="monitor-info">
-                    {!liveAlert && (
+                    {!monitorAlert && (
                       <p className="monitor-status">{t[videoState]}</p>
                     )}
                     <div className="monitor-tools">

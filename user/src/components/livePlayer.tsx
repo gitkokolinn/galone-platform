@@ -52,10 +52,10 @@ export default function LivePlayer({
     id = "galone-player-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const embedSrc=liveEmbedUrl(src);
   const [phase, setPhase] = useState<Phase>(embedSrc?"connecting":"error"),
-    [reload, setReload] = useState(0),[freshnessPending,setFreshnessPending]=useState(false);
+    [reload, setReload] = useState(0),[freshnessPending,setFreshnessPending]=useState(!!embedSrc);
   const safety = useLiveSafety(
     iframeRef,
-    src,
+    embedSrc,
     src + ":" + reloadToken + ":" + reload,
   );
   useLayoutEffect(()=>{onPlayingChange?.(phase==='playing'&&!freshnessPending&&!safety.checking&&!safety.reason)},[phase,freshnessPending,safety.checking,safety.reason,onPlayingChange]);
@@ -121,8 +121,10 @@ export default function LivePlayer({
     playedFrame.current=false;knownMuted.current=false;lastMute.current=-Infinity;freshnessFailed.current=false;
     lastState.current = null;
     lastStart.current = 0;
-    // The iframe generation changed; reset only its external playback state.
+    // A replacement document must prove its current edge before it is shown,
+    // including Retry/reconnect within this component. Covers never change it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFreshnessPending(!!embedSrc);
     setPhase(embedSrc?"connecting":"error");
     clearReveal();
     if(!embedSrc)return;
@@ -233,13 +235,9 @@ export default function LivePlayer({
     previousRoute.current=routeActive;wasUsable.current=usable;
     send('command','mute');
     if(pauseWhileCovered&&phase!=='ended'&&phase!=='error')send('command','pauseVideo');
-    if(!usable){
-      // This synchronizes a retained background player; no route-away cover is
-      // carried into the visible page before fresh return telemetry arrives.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFreshnessPending(false);
-      return;
-    }
+    // Coverage pauses the verification budget; it must not waive a cold or
+    // unfinished freshness check. Already-verified warm playback stays false.
+    if(!usable)return;
     if(returning||revealing)refreshRef.current(returning);
   },[routeActive,covered,pauseWhileCovered,phase,send]);
   useEffect(()=>{
@@ -293,6 +291,7 @@ export default function LivePlayer({
     const nudge = phase === "connecting" ? setInterval(resume, 1500) : null;
     let timer: ReturnType<typeof setTimeout>;
     const reconnect = () => {
+      if(freshnessFailed.current)return;
       if (document.visibilityState !== "visible" || navigator.onLine === false) {
         timer = setTimeout(reconnect, 5000);
         return;
