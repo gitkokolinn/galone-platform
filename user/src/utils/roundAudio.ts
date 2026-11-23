@@ -11,7 +11,8 @@ export function createRoundAudioController(options:{storage?:Store|null;language
  try{const rows=JSON.parse(options.storage?.getItem(KEY)||'[]');if(Array.isArray(rows))for(const row of rows.slice(-LIMIT))if(typeof row==='string'&&/^\d+:(open|closed|result|cancelled|ended)$/.test(row))consumed.add(row)}catch{/* A tab can recover without a usable saved ledger. */}
  const remember=(key:string)=>{consumed.add(key);while(consumed.size>LIMIT)consumed.delete(consumed.values().next().value!);try{options.storage?.setItem(KEY,JSON.stringify([...consumed]))}catch{/* In-memory dedup still works if browser storage is denied. */}};
  const stop=()=>{if(!active)return;const old=active;active=null;old.cleanup();try{old.audio.pause();old.audio.currentTime=0}catch{/* Detached or unloaded media may reject a seek. */}};
- const source=(effect:RoundAudioEffect)=>`${options.language()==='my'?'/myanmarSongs':'/songs'}/${effect}.mp3`;
+ // The Myanmar clips were trimmed; version their URLs to bypass cached silent lead-ins.
+ const source=(effect:RoundAudioEffect)=>options.language()==='my'?`/myanmarSongs/${effect}.mp3?v=20261123-trim1`:`/songs/${effect}.mp3`;
  const prepare=(effect:RoundAudioEffect)=>{
   const src=source(effect),cached=prepared.get(src);if(cached)return cached;
   const audio=options.createAudio(src);audio.preload='auto';prepared.set(src,audio);
