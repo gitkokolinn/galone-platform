@@ -1361,5 +1361,6 @@
   "auth_preview_offer_hint": "领取欢迎奖励",
   "auth_preview_offer_action": "注册并领取2,000缅币欢迎奖励",
   "push_prompt_step_one": "请先点击“开启”。",
-  "push_prompt_step_two": "浏览器弹出权限提示时，选择“允许（Allow）”，然后开始游戏。"
+  "push_prompt_step_two": "浏览器弹出权限提示时，选择“允许（Allow）”，然后开始游戏。",
+  "signup_gift_message": "注册新账号，领取{amount}欢迎奖励！"
 }

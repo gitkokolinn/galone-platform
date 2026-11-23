@@ -9,6 +9,7 @@ import {pendingReferral,rememberReferral,clearReferral} from '../utils/referralC
 import {normalizeUsername,usernameProblem,passwordEnough,usernameLength,limitUsername,MAX_USERNAME_LENGTH,normalizePhoneInput,validPhoneInput} from '../utils/accountInput';
 import ReferralCodeInput from './referralCodeInput';
 import AuthLanguageMenu from './authLanguageMenu';
+import SignupGiftMessage from './signupGiftMessage';
 import '../auth.css';
 
 export type AuthMode='login'|'register';
@@ -79,7 +80,7 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
    <h1>{t(signup?'auth_register_title':'auth_login_title')}</h1>
    <p>{t(signup?'auth_register_intro':'auth_login_intro')}</p>
   </header>
-  <div className="auth-welcome-strip" data-auth-register-reward><span className="auth-gift-icon" aria-hidden="true"><FaGift/></span><div><span>{t('auth_new_reward')}</span><strong>2,000 <small>{t('currency_short')}</small></strong><p>{t('auth_new_reward_hint')}</p></div></div>
+  <div className="auth-welcome-strip" data-auth-register-reward><span className="auth-gift-icon" aria-hidden="true"><FaGift/></span><SignupGiftMessage/></div>
   {reason&&!errors.general&&<p className="auth-message auth-message-info" role="status">{t(reason)}</p>}
   {errors.general&&<div className="auth-message auth-message-error" role="alert"><strong>{t(errors.general==='auth_connection_error'?'auth_connection_title':signup?'auth_register_retry':'auth_login_retry')}</strong><p>{errors.general==='auth_connection_error'?t(signup?'auth_register_connection_error':'auth_connection_error'):errors.general}</p></div>}
   <form ref={form} noValidate onSubmit={event=>void submit(event)} aria-busy={busy} className="auth-form">
