@@ -9,6 +9,7 @@ import {
 } from   '../../plugins/broadcast-helpers.js'
 import { getBettingState} from "../../plugins/helpers.js"
 import { tBoth } from "../../plugins/translations.js"
+import { youtubeEmbed } from '../../services/youtube.js'
 
 
 // POST /drawing-update
@@ -49,10 +50,16 @@ export async function broadcastBettingStatus(request, reply) {
 // POST /change-stream
 export async function broadcastStreamLink(request, reply) {
   const fastify = request.server
-  const url = String(request.body.url)
+  let url
+  try {
+    url = youtubeEmbed(typeof request.body?.url === 'string' ? request.body.url.trim() : request.body?.url)
+    if (!url) throw new Error('YouTube လင့်ခ် ထည့်ပေးပါ။')
+  } catch (error) {
+    return reply.code(400).send({detail:error.message})
+  }
 
   await fastify.mysql.query('UPDATE settings SET video = ? , video_status = ?', [url, 'resume'])
-  fastify.broadcastToAll({ type: 'stream_changed', video: url, timestamp: new Date().toISOString() })
+  fastify.broadcastToAll({ type: 'stream_changed', video: url, video_status: 'resume', timestamp: new Date().toISOString() })
 
   fastify.log.info(`Stream URL changed to '${url}' and broadcasted`)
   let onlineCount = 0

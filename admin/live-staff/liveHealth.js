@@ -1,3 +1,5 @@
+import {readLiveStatus} from '../../shared/livePlayback.js';
+
 // Iframe telemetry is a player report, not an authoritative YouTube server check.
 export function liveWarning({
   state,
@@ -21,16 +23,6 @@ export function liveWarning({
   return null;
 }
 export function broadcastReport(info) {
-  const details = info?.videoData;
-  if (
-    details?.isLive === false ||
-    details?.liveBroadcastDetails?.isLiveNow === false
-  )
-    return "recorded";
-  if (
-    details?.isLive === true ||
-    details?.liveBroadcastDetails?.isLiveNow === true
-  )
-    return "live";
-  return null;
+  const live = readLiveStatus(info);
+  return live === true ? 'live' : live === false ? 'recorded' : null;
 }

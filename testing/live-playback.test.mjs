@@ -1,11 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLiveEdgeSync} from '../shared/livePlayback.js';
+import {createLiveEdgeSync,readLiveStatus} from '../shared/livePlayback.js';
 import {liveResultDelaySeconds} from '../api/src/services/liveResultTiming.js';
 import {roundReminder} from '../admin/live-staff/roundReminders.js';
 
 const sample=(overrides={})=>({playerState:1,currentTime:90,duration:100,videoData:{isLive:true},...overrides});
 const clock=()=>{let at=1000;return {sync:createLiveEdgeSync(()=>at),advance:ms=>{at+=ms}}};
+
+test('Live normalization accepts explicit top/nested booleans, false wins, malformed values never prove Live',()=>{
+  for(const info of [{isLive:true},{videoData:{isLive:true}},{videoData:{liveBroadcastDetails:{isLiveNow:true}}},{isLive:true,videoData:{isLive:true}}])assert.equal(readLiveStatus(info),true,JSON.stringify(info));
+  for(const info of [{isLive:false},{isLive:true,videoData:{isLive:false}},{isLive:false,videoData:{isLive:true}},{isLive:'true',videoData:{isLive:false}},{isLive:true,videoData:{liveBroadcastDetails:{isLiveNow:false}}}])assert.equal(readLiveStatus(info),false,JSON.stringify(info));
+  for(const info of [null,{},[],{isLive:'true'},{isLive:1},{isLive:null},{isLive:true,videoData:{isLive:'true'}},{isLive:true,videoData:null},{videoData:{liveBroadcastDetails:{isLiveNow:'true'}}},{isLiveContent:true},{videoData:{isLiveContent:true}},{videoData:{isLiveContent:false}}])assert.equal(readLiveStatus(info),undefined,JSON.stringify(info));
+  assert.equal(readLiveStatus(Object.create({isLive:true})),undefined,'inherited flags are not widget evidence');
+});
+
+test('top-level Live and initial state remain usable through sparse timeline packets until the five-second heartbeat',()=>{
+  const {sync,advance}=clock();
+  assert.equal(sync.observe({isLive:true,playerState:1,currentTime:0,duration:100}),99);
+  assert.equal(sync.observe({currentTime:99,duration:100}),null);assert.equal(sync.isCurrent(),true);
+  for(let second=1;second<=5;second++){advance(1000);assert.equal(sync.observe({currentTime:99,duration:100}),null);assert.equal(sync.isCurrent(),true,'sparse timeline at'+second+'s');}
+  assert.equal(sync.observe({isLive:true,playerState:1}),null,'heartbeat refreshes proof without inventing a seek');
+  advance(4001);assert.equal(sync.observe({currentTime:90,duration:100}),99,'sparse current position can correct drift after refreshed state proof');
+});
+
+test('paused, ended and explicit non-Live reports invalidate sparse playback immediately',()=>{
+  for(const blocked of [{playerState:2},{playerState:0},{isLive:false},{videoData:{isLive:false}},{isLive:true,videoData:{isLive:false}}]){
+    const {sync}=clock();sync.observe({isLive:true,playerState:1,currentTime:99,duration:100});assert.equal(sync.observe(blocked),null);assert.equal(sync.isCurrent(),false);assert.equal(sync.observe({currentTime:0,duration:100}),null,JSON.stringify(blocked));
+  }
+  const {sync}=clock();assert.equal(sync.observe({playerState:1,currentTime:0,duration:100,videoData:{isLiveContent:true}}),null,'an archived Live content flag cannot authorize a seek');
+});
 
 test('confirmed Live corrects drift above2.5seconds to one second behind the reported edge',()=>{
   const {sync}=clock();
@@ -54,7 +77,7 @@ test('Live, player state, duration and position each need their own fresh eviden
   const specs=[
     {ttl:1500,refresh:()=>({duration:100,playerState:1,videoData:{isLive:true}})},
     {ttl:2500,refresh:()=>({currentTime:99,playerState:1,videoData:{isLive:true}})},
-    {ttl:2500,refresh:()=>({currentTime:99,duration:100,videoData:{isLive:true}})},
+    {ttl:6000,refresh:()=>({currentTime:99,duration:100,videoData:{isLive:true}})},
     {ttl:15000,refresh:()=>({currentTime:99,duration:100,playerState:1})},
   ];
   for(const {ttl,refresh}of specs){

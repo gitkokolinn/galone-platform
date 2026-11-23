@@ -1,9 +1,12 @@
 # Live Staff testing portal
 
 Live playback uses the same confirmed-live catch-up policy as the user player.
-If valid YouTube telemetry places a playing live video more than six seconds
-behind its media edge, it seeks to two seconds behind that edge, at most once
-per 15 seconds. This corrects accumulated player drift; it does not measure or
+If fresh, valid YouTube telemetry places a playing live video more than 2.5 seconds
+behind its media edge, it seeks to one second behind that edge, at most once
+per four seconds. Full metadata is requested every five seconds; reconnects
+invalidate old playback evidence. Guest, signed-in and staff players use the
+same canonical embed URL without saved DVR positions or playlists.
+This corrects accumulated player drift; it does not measure or
 remove the encoder/YouTube camera-to-viewer delay. Use YouTube Studio's **Ultra
 low latency** broadcast setting and a stable encoder connection for that part.
 

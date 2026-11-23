@@ -35,7 +35,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const drawing={id:20000001,status:'active',operation:'continue',resultOne:'none',resultTwo:'none',resultThree:'none',created_at:new Date().toISOString(),game_paused:false,tilted_video:null,betting_deadline_at:new Date(Date.now()+300000).toISOString(),betting_state:{type:'betting_open',can_bet:true,results:[]}};
   await c.route('**/*',async r=>{
    const u=new URL(r.request().url()),method=r.request().method();
-   if(u.hostname==='www.youtube.com')return r.fulfill({contentType:'text/html',body:`<body style="margin:0;background:linear-gradient(#233d30,#15291e);color:white;font:12px sans-serif;display:grid;place-items:center;height:100vh"><div>9:16 LIVE<br>LOCAL FIXTURE</div><script>let playing=${!holdPlayer};addEventListener('message',e=>{if(e.data?.layoutPlay)playing=true});setInterval(()=>{if(playing)parent.postMessage(JSON.stringify({event:'onStateChange',info:1}),'${new URL(base).origin}')},100)</script></body>`});
+   if(u.hostname==='www.youtube.com')return r.fulfill({contentType:'text/html',body:`<body style="margin:0;background:linear-gradient(#233d30,#15291e);color:white;font:12px sans-serif;display:grid;place-items:center;height:100vh"><div>9:16 LIVE<br>LOCAL FIXTURE</div><script>let playing=${!holdPlayer};addEventListener('message',e=>{if(e.data?.layoutPlay)playing=true});setInterval(()=>{if(playing)parent.postMessage(JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:999,duration:1000,isLive:true}}),'${new URL(base).origin}')},100)</script></body>`});
    if(u.origin!==new URL(base).origin)return r.abort();
    if(!u.pathname.startsWith('/api/'))return r.continue();
    if(!['GET','HEAD','OPTIONS'].includes(method)){
@@ -52,12 +52,12 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    if(u.pathname==='/api/drawing/bet-history')return r.fulfill({json:{rounds:personalHistory}});
    if(u.pathname==='/api/time')return r.fulfill({json:{remaining_sec:drawing.betting_state.can_bet?Math.max(0,Math.floor((new Date(drawing.betting_deadline_at)-Date.now())/1000)):0}});
    if(u.pathname==='/api/drawing/current')return r.fulfill({json:drawing});
-   if(u.pathname==='/api/settings'){const response=await r.fetch();return r.fulfill({response,json:{...await response.json(),video:'https://www.youtube.com/embed/layout-probe',video_status:'resume',betting_status:'open'}})}
+   if(u.pathname==='/api/settings'){const response=await r.fetch();return r.fulfill({response,json:{...await response.json(),video:'https://www.youtube.com/embed/LAYOUTLIVEA',video_status:'resume',betting_status:'open'}})}
    if(u.pathname.startsWith('/api/init/')){
     const response=await r.fetch(),data=await response.json();
     Object.assign(data,{drawing,private_notifications:[],bonuses:[],unclaimed_bonus_count:0,drawing_history:historyRounds,public_notifications:history.slice().reverse()});
     Object.assign(data.user,{balance:10000,verified_recharge_amount:5000,is_frozen:false});
-    if(data.settings)Object.assign(data.settings,{video:'https://www.youtube.com/embed/layout-probe',video_status:'resume',betting_status:'open'});
+    if(data.settings)Object.assign(data.settings,{video:'https://www.youtube.com/embed/LAYOUTLIVEA',video_status:'resume',betting_status:'open'});
     return r.fulfill({response,json:data});
    }
    return r.continue();

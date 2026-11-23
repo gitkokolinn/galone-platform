@@ -426,11 +426,30 @@ const usePreviewGameInternal = () => {
   const [notifications, setNotifications] = useState<{ message: string; timestamp: string }[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const connectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startupSnapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(false), connectionAttempt = useRef(0), lastMessageAt = useRef(0), hiddenAt = useRef(0), hasOpened = useRef(false);
+  const liveEpoch = useRef(0), settingsRead = useRef(0), displayRead = useRef(0);
+  const liveSnapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconcileLiveSnapshot = () => {
+    if (!mounted.current || liveSnapshotTimer.current !== null) return;
+    liveSnapshotTimer.current = setTimeout(() => {
+      liveSnapshotTimer.current = null;
+      if (mounted.current) { void refreshSettings(); void refreshLiveDisplay(); }
+    }, 50);
+  };
   const { drawWait, handleDrawWaitMessage } = useDrawWait();
   // Live area (announcement card / live-stopped text) is public, so logged-out visitors see it too
   const [liveDisplay, setLiveDisplay] = useState<LiveDisplay | null>(null);
   const refreshLiveDisplay = useCallback(async () => {
-    try { setLiveDisplay(await newApi.getLiveDisplay()); } catch { /* keep last */ }
+    if (!mounted.current) return;
+    const epoch = liveEpoch.current, read = ++displayRead.current;
+    try {
+      const snapshot = await newApi.getLiveDisplay();
+      if (!mounted.current || read !== displayRead.current) return;
+      if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
+      setLiveDisplay(snapshot);
+    } catch { /* keep last */ }
   }, []);
 
   // Preview user with 1000 balance
@@ -449,11 +468,13 @@ const usePreviewGameInternal = () => {
 
   const handleWebSocketMessage = useCallback((message: any) => {
     handleDrawWaitMessage(message);
+    if (['stream_changed', 'video_status', 'live_display_changed', 'live_state'].includes(message.type)) liveEpoch.current += 1;
     switch (message.type) {
       case 'live_display_changed':
         setLiveDisplay((message.data ?? message) as LiveDisplay);
         break;
       case 'live_state':
+        setLiveDisplay(prev => prev ? { ...prev, live_ended: !!(message.data?.live_ended ?? message.live_ended) } : prev);
         refreshLiveDisplay();
         break;
       case 'online_count':
@@ -492,10 +513,11 @@ const usePreviewGameInternal = () => {
         setTimeout(() => refreshDrawing(), 8000);
         break;
       case 'stream_changed':
-        // A new link means the stream is live again, so clear any pause.
-        setSettings(prev => ({ ...prev, video: message.video, video_status: 'resume' }));
+        // Source changes do not authorize resuming an intentionally paused Live.
+        setSettings(prev => ({ ...prev, ...(typeof message.video === 'string' ? {video: message.video} : {}), ...(['pause', 'resume'].includes(message.video_status) ? {video_status: message.video_status} : {}) }));
         break;
       case 'video_status':
+        if (!['pause', 'resume'].includes(message.status)) break;
         setSettings(prev => ({ ...prev, video_status: message.status }));
         break;
       case 'betting_status_changed':
@@ -518,72 +540,87 @@ const usePreviewGameInternal = () => {
     }
   }, []);
 
-  const connectWebSocket = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) {
-      return;
-    }
-
+  const clearConnectionTimers = () => {
+    if (reconnectTimeoutRef.current !== null) clearTimeout(reconnectTimeoutRef.current);
+    if (connectTimeoutRef.current !== null) clearTimeout(connectTimeoutRef.current);
+    reconnectTimeoutRef.current = connectTimeoutRef.current = null;
+  };
+  const detachSocket = (socket: WebSocket | null) => {
+    if (!socket) return;
+    socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+    try { socket.close(); } catch { /* Already closed. */ }
+  };
+  const scheduleReconnect = () => {
+    if (!mounted.current || reconnectTimeoutRef.current !== null) return;
+    const delay = Math.min(1000 * 2 ** connectionAttempt.current++, 15000);
+    reconnectTimeoutRef.current = setTimeout(() => {
+      reconnectTimeoutRef.current = null;
+      if (!mounted.current) return;
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) connectWebSocket();
+      else scheduleReconnect();
+    }, delay);
+  };
+  const connectWebSocket = useCallback((force = false) => {
+    if (!mounted.current || navigator.onLine === false) return;
+    const current = wsRef.current;
+    if (!force && (current?.readyState === WebSocket.OPEN || current?.readyState === WebSocket.CONNECTING)) return;
+    clearConnectionTimers();
+    detachSocket(current);
+    wsRef.current = null;
     try {
-      const websocket = new WebSocket(`${WS_URL}/guest`); // guest user ID
-
-      websocket.onopen = () => {
+      const socket = new WebSocket(`${WS_URL}/guest`);
+      wsRef.current = socket;
+      connectTimeoutRef.current = setTimeout(() => {
+        if (!mounted.current || wsRef.current !== socket || socket.readyState === WebSocket.OPEN) return;
+        detachSocket(socket); wsRef.current = null; connectTimeoutRef.current = null;
+        setIsConnected(false); scheduleReconnect();
+      }, 10000);
+      socket.onopen = () => {
+        if (!mounted.current || wsRef.current !== socket) return;
+        clearConnectionTimers();
+        if (startupSnapshotTimer.current !== null) clearTimeout(startupSnapshotTimer.current);
+        startupSnapshotTimer.current = null;
+        connectionAttempt.current = 0; lastMessageAt.current = Date.now();
         setIsConnected(true);
-        refreshDrawing();refreshSettings();refreshLiveDisplay();
-        if (reconnectTimeoutRef.current) {
-          clearTimeout(reconnectTimeoutRef.current);
-          reconnectTimeoutRef.current = null;
-        }
+        // Read after subscription, including the first open, to close the
+        // initial HTTP -> socket gap. A failed socket has a bounded REST fallback.
+        void refreshSettings(); void refreshLiveDisplay();
+        if (hasOpened.current) void refreshDrawing();
+        hasOpened.current = true;
       };
-
-      websocket.onmessage = (event) => {
-        try {
-          const message = JSON.parse(event.data);
-          handleWebSocketMessage(message);
-        } catch (error) {
-          console.error('Error parsing WebSocket message:', error);
-        }
+      socket.onmessage = event => {
+        if (!mounted.current || wsRef.current !== socket) return;
+        lastMessageAt.current = Date.now();
+        try { handleWebSocketMessage(JSON.parse(event.data)); }
+        catch (error) { console.error('Error parsing WebSocket message:', error); }
       };
-
-      websocket.onclose = () => {
-        setIsConnected(false);
-        // Reconnect after 3 seconds
-        if (reconnectTimeoutRef.current) {
-          clearTimeout(reconnectTimeoutRef.current);
-        }
-        reconnectTimeoutRef.current = setTimeout(() => {
-          if (document.visibilityState === 'visible') {
-            connectWebSocket();
-          }
-        }, 3000);
+      const disconnected = () => {
+        if (!mounted.current || wsRef.current !== socket) return;
+        detachSocket(socket); wsRef.current = null;
+        if (connectTimeoutRef.current !== null) clearTimeout(connectTimeoutRef.current);
+        connectTimeoutRef.current = null;
+        setIsConnected(false); scheduleReconnect();
       };
-
-      websocket.onerror = () => {
-        console.error('WebSocket error');
-        setIsConnected(false);
-      };
-
-      wsRef.current = websocket;
+      socket.onclose = disconnected;
+      socket.onerror = disconnected;
     } catch (error) {
       console.error('Failed to connect WebSocket:', error);
-      setIsConnected(false);
+      scheduleReconnect();
     }
   }, [handleWebSocketMessage]);
 
   const disconnectWebSocket = useCallback(() => {
-    if (reconnectTimeoutRef.current) {
-      clearTimeout(reconnectTimeoutRef.current);
-      reconnectTimeoutRef.current = null;
-    }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    setIsConnected(false);
+    clearConnectionTimers();
+    detachSocket(wsRef.current);
+    wsRef.current = null;
+    if (mounted.current) setIsConnected(false);
   }, []);
 
   const refreshDrawing = useCallback(async () => {
+    if (!mounted.current) return;
     try {
       const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`);
+      if (!mounted.current) return;
       setCurrentDrawing(previous=>preferDrawing(previous,response.data));
     } catch (error) {
       console.error('Failed to refresh drawing:', error);
@@ -591,8 +628,12 @@ const usePreviewGameInternal = () => {
   }, []);
 
   const refreshSettings = useCallback(async () => {
+    if (!mounted.current) return;
+    const epoch = liveEpoch.current, read = ++settingsRead.current;
     try {
       const response = await axios.get(`${API_BASE_URL_PORT}/settings`);
+      if (!mounted.current || read !== settingsRead.current) return;
+      if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
       // Keep a valid video_status even if the backend omits it.
       setSettings(prev => ({
         ...prev,
@@ -620,26 +661,53 @@ const usePreviewGameInternal = () => {
 
   // Initialize
   useEffect(() => {
+    mounted.current = true;
     refreshDrawing();
-    refreshSettings();
     connectWebSocket();
+    // Ordinary startup takes one source snapshot after the socket opens.
+    // A blocked/stuck socket still gets the public REST state promptly.
+    startupSnapshotTimer.current = setTimeout(() => {
+      startupSnapshotTimer.current = null;
+      if (mounted.current && wsRef.current?.readyState !== WebSocket.OPEN) {
+        void refreshSettings(); void refreshLiveDisplay();
+      }
+    }, 500);
 
-    const pingInterval = setInterval(sendPing, 30000);
+    const pingInterval = setInterval(() => {
+      if (!mounted.current || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      const socket = wsRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        if (Date.now() - lastMessageAt.current > 90000) connectWebSocket(true);
+        else { try { sendPing(); } catch { connectWebSocket(true); } }
+      } else if (socket?.readyState !== WebSocket.CONNECTING) connectWebSocket();
+    }, 20000);
 
     // Reconnect on visibility change
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+    const handleVisibilityChange = (event?: Event) => {
+      // The initial pageshow is already covered by startup/onopen. BFCache
+      // restores need reconciliation just like returning from another app.
+      if (event?.type === 'pageshow' && !('persisted' in event && event.persisted)) return;
+      if (document.visibilityState !== 'visible') { hiddenAt.current = Date.now(); return; }
+      if (mounted.current && navigator.onLine !== false) {
+        const hiddenFor = hiddenAt.current ? Date.now() - hiddenAt.current : 0;
+        hiddenAt.current = 0;
         refreshDrawing();refreshSettings();refreshLiveDisplay();
-        connectWebSocket();
+        connectWebSocket(hiddenFor > 15000 || Date.now() - lastMessageAt.current > 90000);
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('online', handleVisibilityChange);
+    window.addEventListener('pageshow', handleVisibilityChange);
 
     return () => {
+      mounted.current = false;
       clearInterval(pingInterval);
+      if (startupSnapshotTimer.current !== null) clearTimeout(startupSnapshotTimer.current);
+      if (liveSnapshotTimer.current !== null) clearTimeout(liveSnapshotTimer.current);
+      startupSnapshotTimer.current = liveSnapshotTimer.current = null;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleVisibilityChange);
+      window.removeEventListener('pageshow', handleVisibilityChange);
       disconnectWebSocket();
     };
   }, []);

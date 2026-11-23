@@ -1,3 +1,4 @@
+import {readLiveStatus} from '../../../shared/livePlayback.js';
 import { useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
 import { livePlayerOrigin } from "./liveEmbed";
@@ -52,16 +53,9 @@ export default function useLiveSafety(
             ? info?.playerState
             : undefined;
       if (typeof update === "number") state = update;
-      if (
-        video?.isLive === false ||
-        video?.liveBroadcastDetails?.isLiveNow === false
-      )
-        nonLive = true;
-      else if (
-        video?.isLive === true ||
-        video?.liveBroadcastDetails?.isLiveNow === true
-      )
-        nonLive = false;
+      const live=readLiveStatus(info);
+      if(live===false)nonLive=true;
+      else if(live===true)nonLive=false;
       const next =
         state === 0 ? "ended" : state === 1 && nonLive ? "not_live" : null;
       if (!next) {
