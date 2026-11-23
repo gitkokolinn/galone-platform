@@ -12,6 +12,7 @@ import { useI18n } from '../lib/i18n.jsx'
 import Pagination from '../components/Pagination'
 import StatusPill from '../components/StatusPill'
 import TestRoundControls from '../components/TestRoundControls'
+import QueryError from '../components/QueryError'
 
 const PAGE_SIZE = 12
 const FILTERS = [['all', "အားလုံး"], ['active', "လက်ရှိပွဲ"], ['completed', "ပြီးဆုံး"]]
@@ -24,7 +25,7 @@ export default function Drawings() {
   const [filter, setFilter] = useState('all')
 
   // the websocket keeps this fresh; polling is only the fallback while it's down
-  const { data, isLoading, isFetching, isError, error } = useGetDrawingsQuery(
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetDrawingsQuery(
     { page, limit: PAGE_SIZE, status: filter === 'all' ? undefined : filter },
     { pollingInterval: socketLive ? 0 : 10000 }
   )
@@ -75,12 +76,7 @@ export default function Drawings() {
         <span className="text-[12px] text-text-faint tnum">{data?.total ?? 0} {t('drawings').toLowerCase()}</span>
       </div>
 
-      {isError && (
-        <div className="rounded-xl border border-coral/25 bg-coral/5 p-10 text-center">
-          <p className="text-[13px] text-coral">ပွဲစဉ်များ ဖတ်မရသေးပါ</p>
-          <p className="text-[12px] text-text-faint mt-1">{error?.data?.detail || 'The /admin/drawings endpoint may not be deployed yet.'}</p>
-        </div>
-      )}
+      {isError && <QueryError error={error} retry={refetch} busy={isFetching} />}
 
       {!isError && (
         <div className="rounded-xl border border-line bg-panel overflow-hidden">

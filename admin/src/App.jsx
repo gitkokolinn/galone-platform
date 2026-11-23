@@ -1,7 +1,7 @@
 import {AlertProvider} from '../shared/AlertProvider';
 import {OwnerDashboard,StaffManagement,OwnerAudit,SupportOverview} from './pages/OwnerControl';
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useLocation, useNavigate, Link, Navigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { I18nProvider, useI18n } from './lib/i18n.jsx'
 import { selectIsAuthenticated } from './features/auth/authSlice'
@@ -55,7 +55,7 @@ function Shell() {
   const isDrawingDetail = pathname.startsWith('/drawings/')
   const isReview = pathname.startsWith('/review/')
   const key = isUserDetail ? '/users' : pathname
-  const [title, subtitle] = TITLES[key] || ['Admin', '']
+  const [title, subtitle] = TITLES[key] || ['စာမျက်နှာ မတွေ့ပါ', '']
   const detailTitle = isUserDetail ? [t('user_detail'), '']
     : isDrawingDetail ? [t('drawing_detail'), '']
     : isReview ? [t('request_review'), t('request_review_sub')]
@@ -87,12 +87,27 @@ function Shell() {
             <Route path="/audit" element={<OwnerAudit />} />
             <Route path="/support-overview" element={<SupportOverview />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
       </div>
       <ToastHost />
     </div>
   )
+}
+
+function NotFound() {
+  const navigate = useNavigate()
+  const hasPrevious = (window.history.state?.idx ?? 0) > 0
+  return <section className="oc-card" data-admin-not-found aria-labelledby="not-found-title">
+    <p className="oc-eyebrow">404</p>
+    <h2 id="not-found-title">ဒီစာမျက်နှာကို မတွေ့ပါ</h2>
+    <p className="oc-note">လင့်ခ်မှားနေခြင်း သို့မဟုတ် စာမျက်နှာနေရာ ပြောင်းထားခြင်း ဖြစ်နိုင်ပါသည်။ ပင်မစာမျက်နှာမှ ဆက်သွားနိုင်ပါသည်။</p>
+    <div className="oc-actions">
+      <Link className="oc-primary" to="/">ပင်မစာမျက်နှာသို့</Link>
+      {hasPrevious && <button type="button" className="oc-button" onClick={() => navigate(-1)}>နောက်ပြန်သွားမည်</button>}
+    </div>
+  </section>
 }
 
 function AppRoutes() {

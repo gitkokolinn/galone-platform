@@ -36,12 +36,12 @@ const TOASTS = {
   recharge_created: (d) => ({ title: "ငွေသွင်းတောင်းဆိုချက်သစ်", body: requestBody(d), to: '/recharge' }),
   withdraw_created: (d) => ({ title: "ငွေထုတ်တောင်းဆိုချက်သစ်", body: requestBody(d), to: '/withdraw' }),
   commission_withdraw_created: (d) => ({ title: "ကော်မရှင်ထုတ် တောင်းဆိုချက်သစ်", body: requestBody(d), to: '/withdraw' }),
-  fraud_created: (d) => ({ title: 'Risk alert', body: d.reason || d.flag || d.userName || '', to: '/fraud' }),
+  fraud_created: (d) => ({ title: 'စစ်ဆေးရန် သတိပေးချက်သစ်', body: [d.userName || d.user_name, 'အသေးစိတ်အချက်အလက်ကို သတိပေးချက်စာရင်းတွင် စစ်ဆေးပေးပါ။'].filter(Boolean).join(' · '), to: '/fraud' }),
   // backend reminders for a still-pending deposit/withdraw (3 / 5 / 10 min)
   request_reminder: (d) => ({
-    title: `${d.kind === 'withdraw' ? "ငွေထုတ်" : 'Deposit'} waiting ${d.minutes ?? ''} min`,
-    body: d.id != null ? `တောင်းဆိုချက် #${d.id} ကို ဆောင်ရွက်ရန် ကျန်နေပါသည်` : 'A request is still pending',
-    to: d.kind === 'withdraw' ? '/withdraw' : '/recharge',
+    title: `${d.kind === 'withdraw' ? 'ငွေထုတ်' : d.kind === 'commission' || d.kind === 'commission_withdraw' ? 'ကော်မရှင်ထုတ်' : 'ငွေသွင်း'}တောင်းဆိုချက် စောင့်ဆိုင်းနေသည်${Number.isFinite(Number(d.minutes)) && Number(d.minutes) > 0 ? ` · ${Number(d.minutes).toLocaleString('en-US')} မိနစ်` : ''}`,
+    body: d.id != null ? `တောင်းဆိုချက် #${d.id} ကို စစ်ဆေးဆောင်ရွက်ရန် ကျန်နေပါသည်။` : 'စစ်ဆေးဆောင်ရွက်ရန် စောင့်ဆိုင်းနေသော တောင်းဆိုချက် ရှိပါသည်။',
+    to: d.kind === 'withdraw' || d.kind === 'commission' || d.kind === 'commission_withdraw' ? '/withdraw' : '/recharge',
   }),
 }
 

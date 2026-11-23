@@ -1,2 +1,29 @@
-export function adminError(text,status){if(typeof text==='string'&&/[\u1000-\u109f]/.test(text))return text;const s=String(text||'').toLowerCase();if(status===401||s.includes('expired')||s.includes('credentials')||s.includes('not logged'))return 'အကောင့်အချက်အလက် ပြန်စစ်ပြီး ပြန်ဝင်ပေးပါ။';if(status===403||s.includes('access required'))return 'ဒီလုပ်ဆောင်ချက်အတွက် ဝင်ခွင့် မရှိပါ။';if(status===404||s.includes('not found'))return 'ရှာထားသောအချက်အလက် မတွေ့ပါ။ စာရင်းကို ပြန်ဖတ်ပေးပါ။';if(s.includes('password'))return 'စကားဝှက် သတ်မှတ်ချက် ပြန်စစ်ပေးပါ။';if(s.includes('email'))return 'အီးမေးလ်လိပ်စာ ပြန်စစ်ပေးပါ။';if(s.includes('amount')||s.includes('balance'))return 'ပမာဏနှင့် လက်ကျန်ငွေကို ပြန်စစ်ပေးပါ။';if(s.includes('date')||s.includes('range')||s.includes('time'))return 'ရက်စွဲနှင့် အချိန်အပိုင်းအခြားကို ပြန်စစ်ပေးပါ။';if(status===409||s.includes('already')||s.includes('pending'))return 'အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်းကို ပြန်ဖတ်ပြီး ဆက်လုပ်ပေးပါ။';if(status===429)return 'အကြိမ်များနေပါသည်။ ခဏနားပြီး ပြန်စမ်းပေးပါ။';if(status===0||s.includes('network'))return 'အင်တာနက်ချိတ်ဆက်မှု စစ်ပြီး ပြန်စမ်းပေးပါ။';return 'လောလောဆယ် ဆောင်ရွက်မရသေးပါ။ အချက်အလက် ပြန်စစ်ပြီး ထပ်စမ်းပေးပါ။'}
+// API errors are shown in the same language across Axios and RTK Query callers.
+export function adminError(text, status) {
+  if (typeof text === 'string' && /[\u1000-\u109f]/.test(text)) return text;
+  const s = typeof text === 'string' ? text.toLowerCase() : '';
+  if (status === 401 || s.includes('expired') || s.includes('credentials') || s.includes('not logged')) return 'အကောင့်အချက်အလက် ပြန်စစ်ပြီး ပြန်ဝင်ပေးပါ။';
+  if (status === 403 || s.includes('access required')) return 'ဒီလုပ်ဆောင်ချက်အတွက် ဝင်ခွင့် မရှိပါ။';
+  if (status === 404 || s.includes('not found')) return 'ရှာထားသောအချက်အလက် မတွေ့ပါ။ စာရင်းကို ပြန်ဖတ်ပေးပါ။';
+  if (status === 429) return 'အကြိမ်များနေပါသည်။ ခဏနားပြီး ပြန်စမ်းပေးပါ။';
+  if (status === 0 || s.includes('network') || s.includes('timeout') || s.includes('timed out')) return 'အင်တာနက်ချိတ်ဆက်မှု စစ်ပြီး အချက်အလက် ပြန်ဖတ်ပေးပါ။';
+  if (status >= 500) return 'ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ ခဏနားပြီး အချက်အလက် ပြန်ဖတ်ပေးပါ။';
+  if (s.includes('password')) return 'စကားဝှက် သတ်မှတ်ချက် ပြန်စစ်ပေးပါ။';
+  if (s.includes('email')) return 'အီးမေးလ်လိပ်စာ ပြန်စစ်ပေးပါ။';
+  if (s.includes('amount') || s.includes('balance')) return 'ပမာဏနှင့် လက်ကျန်ငွေကို ပြန်စစ်ပေးပါ။';
+  if (s.includes('date') || s.includes('range') || s.includes('time')) return 'ရက်စွဲနှင့် အချိန်အပိုင်းအခြားကို ပြန်စစ်ပေးပါ။';
+  if (status === 409 || s.includes('already') || s.includes('pending')) return 'အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်းကို ပြန်ဖတ်ပြီး ဆက်လုပ်ပေးပါ။';
+  return 'လောလောဆယ် ဆောင်ရွက်မရသေးပါ။ အချက်အလက် ပြန်စစ်ပြီး ထပ်စမ်းပေးပါ။';
+}
+
+export function adminRequestError(error) {
+  const status = error?.response?.status ?? error?.status;
+  const text = error?.response?.data?.detail ?? error?.response?.data?.message ?? error?.data?.detail ?? error?.data?.message ?? error?.message;
+  const method = String(error?.config?.method || '').toUpperCase();
+  if (method && !['GET', 'HEAD', 'OPTIONS'].includes(method) && (!error.response || status >= 500)) {
+    return 'ဆောင်ရွက်မှု အောင်မြင်ပြီး/မပြီး အတည်မပြုနိုင်သေးပါ။ ထပ်မပို့မီ စာရင်းနှင့် လုပ်ဆောင်မှုမှတ်တမ်းကို ပြန်ဖတ်ပြီး စစ်ဆေးပေးပါ။';
+  }
+  if (['ECONNABORTED', 'ETIMEDOUT'].includes(error?.code)) return 'အချက်အလက်ရယူရန် အချိန်ကြာနေပါသည်။ ချိတ်ဆက်မှုစစ်ပြီး ပြန်စမ်းပေးပါ။';
+  return adminError(text, status ?? (error?.request ? 0 : undefined));
+}
 export const actionLabel=v=>({set_payment_service:'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ပြောင်းလဲ',staff_created:'ဝန်ထမ်းအကောင့်ဖွင့်',account_updated:'အကောင့်ပြင်ဆင်',create_admin:'စီမံခန့်ခွဲသူအကောင့်ဖွင့်',update_admin:'စီမံခန့်ခွဲသူအကောင့်ပြင်',delete_admin:'စီမံခန့်ခွဲသူ ဖယ်ရှား',user_account_updated:'ကစားသူအကောင့်ပြင်',freeze_user:'ကစားသူအကောင့်ပိတ်',unfreeze_user:'ကစားသူအကောင့်ပြန်ဖွင့်',adjust_balance:'လက်ကျန်ပြင်',send_bonus:'ဆုကြေးပေး',send_notification:'အသိပေးစာပို့',test_round:'ပွဲရလဒ်ပေး',test_new:'ပွဲစဉ်သစ်ဖွင့်',test_restart:'ပွဲပြန်စ',close:'လောင်းကြေးပိတ်',draw:'အလုံးစဆွဲ',start_draw:'အလုံးစဆွဲ',result:'ရလဒ်ပေး',settle:'ရလဒ်ပေး',finish:'ပွဲရပ်',restart:'ပွဲပြန်စ',cancel:'ပယ်ဖျက်',claim:'ကိုင်တွယ်မှုယူ',release:'ကိုင်တွယ်မှုရပ်',resolve:'ဖြေရှင်းပြီး',reply:'ပြန်စာပို့',wallet_review:'ငွေစာရင်းစစ်',wallet_result:'ငွေစာရင်းဆောင်ရွက်',hold:'ခဏဆိုင်း',verify:'စစ်ဆေးအတည်ပြု',freeze:'အကောင့်ပိတ်',note:'မှတ်ချက်ရေး',notify:'အသိပေးစာပို့',update_settings:'သတ်မှတ်ချက်ပြင်',risk_review:'သတိပေးချက်စစ်'})[v]||'မှတ်တမ်းတင်ထားသော ဆောင်ရွက်ချက်';

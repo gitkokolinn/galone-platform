@@ -3,11 +3,12 @@ import { CheckCircle2, LoaderCircle } from 'lucide-react'
 import { mmk, timeAgo } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import { pick } from '../lib/pick'
+import QueryError from './QueryError'
 
 // Read-only companion to RequestQueue: the pending queue is what admins act
 // on, this is the audit trail of what already went through. Deliberately has
 // no action buttons — completed transactions aren't reversible from here.
-export default function CompletedTable({ items = [], isLoading, isError, error, accent = 'jade' }) {
+export default function CompletedTable({ items = [], isLoading, isError, error, retry, isFetching, accent = 'jade' }) {
   const { t } = useI18n()
   const accentText = accent === 'jade' ? 'text-jade' : 'text-gold'
 
@@ -20,13 +21,7 @@ export default function CompletedTable({ items = [], isLoading, isError, error, 
   }
 
   if (isError) {
-    return (
-      <div className="rounded-xl border border-line bg-panel p-8 text-center">
-        <p className="text-[12.5px] text-coral">
-          {error?.data?.detail || "လတ်တလောမှတ်တမ်း ဖတ်မရသေးပါ"}
-        </p>
-      </div>
-    )
+    return <QueryError error={error} retry={retry} busy={isFetching} />
   }
 
   if (!items.length) {

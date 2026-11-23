@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { ArrowLeft, Radio, LoaderCircle } from 'lucide-react'
 import { useGetDrawingDetailQuery, useGetDrawingBetsQuery } from '../services/adminApi'
+import QueryError from '../components/QueryError'
 import { selectIsLive } from '../features/socket/socketSlice'
 import { mmk, dateTime } from '../lib/format'
 import { pick, drawingResults, isLiveStatus } from '../lib/pick'
@@ -25,7 +26,7 @@ export default function DrawingDetail() {
   const [animal, setAnimal] = useState('all')
   const [betStatus, setBetStatus] = useState('all')
 
-  const { data: drawing, isLoading, isError, error } = useGetDrawingDetailQuery(id, {
+  const { data: drawing, isLoading, isFetching, isError, error, refetch } = useGetDrawingDetailQuery(id, {
     pollingInterval: socketLive ? 0 : 8000, // fallback only — the socket normally pushes updates
   })
   const bets = useGetDrawingBetsQuery(
@@ -53,8 +54,8 @@ export default function DrawingDetail() {
   if (isError || !drawing) {
     return (
       <div className="rounded-xl border border-coral/25 bg-coral/5 p-10 text-center max-w-xl">
-        <p className="text-[13px] text-coral">{error?.status === 404 ? `Drawing #${id} doesn't exist.` : "ပွဲစဉ် ဖတ်မရသေးပါ"}</p>
-        <p className="text-[12px] text-text-faint mt-1">{error?.data?.detail}</p>
+        <p className="text-[13px] text-coral">{error?.status === 404 ? `ပွဲစဉ် #${id} ကို မတွေ့ပါ။` : "ပွဲစဉ် ဖတ်မရသေးပါ"}</p>
+        <QueryError error={error} retry={refetch} busy={isFetching} />
         <button onClick={() => navigate('/drawings')} className="mt-4 text-[12.5px] text-text-dim hover:text-text">← {t('all_drawings')}</button>
       </div>
     )
@@ -187,7 +188,7 @@ export default function DrawingDetail() {
               </tr>
             ))}
             {bets.isError && (
-              <tr><td colSpan={6} className="py-10 text-center text-[12.5px] text-coral">{bets.error?.data?.detail || "လောင်းကြေးများ ဖတ်မရသေးပါ"}</td></tr>
+              <tr><td colSpan={6} className="p-3"><QueryError error={bets.error} retry={bets.refetch} busy={bets.isFetching} /></td></tr>
             )}
             {!bets.isLoading && !bets.isError && rows.map(b => (
               <tr key={b.id} className={`border-b border-line last:border-0 hover:bg-panel-raised/50 transition-colors ${fresh.has(b.id) ? 'row-flash' : ''}`}>

@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { selectIsLive } from '../features/socket/socketSlice'
-import { Pencil, Search, ShieldCheck, LoaderCircle } from 'lucide-react'
+import { Pencil, Search, ShieldCheck, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useGetUsersQuery } from '../services/adminApi'
 import { mmk } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import Pagination from '../components/Pagination'
-import { useToast } from '../lib/useToast'
+import QueryError from '../components/QueryError'
 
 const PAGE_SIZE = 8
 
@@ -19,11 +19,10 @@ export default function Users() {
   const navigate = useNavigate()
   const socketLive = useSelector(selectIsLive)
 
-  const { data, isLoading, isFetching } = useGetUsersQuery(
+  const { data, error, isLoading, isFetching, refetch } = useGetUsersQuery(
     { page, limit: PAGE_SIZE, q, filter },
     { pollingInterval: socketLive ? 30000 : 10000 } // online dots have no per-row socket event yet, so keep a slow poll even while live
   )
-  const toast = useToast()
 
   function updateQuery(v) { setQ(v); setPage(1) }
   function updateFilter(v) { setFilter(v); setPage(1) }
@@ -33,7 +32,7 @@ export default function Users() {
   const totalPages = data?.total_pages || 1
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-admin-users-state={error ? 'error' : isLoading ? 'loading' : users.length ? 'ready' : 'empty'}>
       <div className="users-toolbar flex flex-wrap items-center gap-3">
         <div className="relative flex-1 max-w-sm">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-faint" />
@@ -41,6 +40,7 @@ export default function Users() {
             value={q}
             onChange={e => updateQuery(e.target.value)}
             placeholder={t('filter_placeholder')}
+            aria-label={t('filter_placeholder')}
             className="w-full h-9 pl-9 pr-3 rounded-lg bg-panel border border-line text-[13px] placeholder:text-text-faint focus:outline-none focus:border-gold-dim"
           />
         </div>
@@ -62,9 +62,13 @@ export default function Users() {
           ))}
         </div>
 
-        {isFetching && <LoaderCircle size={14} className="animate-spin text-text-faint" />}
-        <span className="text-[12px] text-text-faint tnum">{data?.total ?? 0} {t('users').toLowerCase()}</span>
+        <button type="button" className="oc-button" aria-label="ကစားသူစာရင်း ပြန်ဖတ်ရန်" onClick={refetch} disabled={isFetching}>
+          {isFetching ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}
+        </button>
+        {data && <span className="text-[12px] text-text-faint tnum">{data.total ?? 0} {t('users').toLowerCase()}</span>}
       </div>
+
+      {error && <QueryError error={error} retry={refetch} busy={isFetching} />}
 
       <div className="rounded-xl border border-line bg-panel overflow-hidden">
         <table className="w-full text-[13px]">
@@ -115,6 +119,7 @@ export default function Users() {
                       onClick={(e) => { e.stopPropagation(); navigate(`/users/${u.id}`) }}
                       className="w-7 h-7 rounded-md flex items-center justify-center text-text-faint hover:text-gold hover:bg-gold/10 transition-colors"
                       title={t('edit')}
+                      aria-label={`${u.name} အချက်အလက် ကြည့်ရန်`}
                     >
                       <Pencil size={13} />
                     </button>
@@ -123,7 +128,7 @@ export default function Users() {
                 </td>
               </tr>
             ))}
-            {!isLoading && users.length === 0 && (
+            {!isLoading && !error && users.length === 0 && (
               <tr>
                 <td colSpan={7} className="py-10 text-center text-text-faint text-[12.5px]">{t('no_results')}</td>
               </tr>

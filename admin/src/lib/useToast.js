@@ -1,10 +1,11 @@
 import { useDispatch } from 'react-redux'
 import { useMemo } from 'react'
 import { toastPushed } from '../features/toast/toastSlice'
+import { adminRequestError } from './adminText'
 
 // const toast = useToast();  toast.success('Saved'); toast.error(err)
 export function errorMessage(err, fallback = "ဆောင်ရွက်မရသေးပါ။ ပြန်စမ်းပေးပါ။") {
-  return err?.data?.detail || err?.data?.message || err?.message || fallback
+  return err ? adminRequestError(err) : fallback
 }
 
 export function useToast() {

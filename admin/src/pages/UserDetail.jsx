@@ -1,7 +1,11 @@
 import DialogSurface from '../components/DialogSurface';
+import QueryError from '../components/QueryError';
 import {statusLabel} from '../lib/format';
 import {OwnerUserControl} from './OwnerControl';
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
+import { selectCurrentAdmin } from '../features/auth/authSlice'
+import {loadManualIntent,prepareManualIntent,markManualIntentUnknown,completeManualIntent} from '../lib/manualActionIntent'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Snowflake, LogOut, Gift, Bell, Wallet, ShieldCheck, LoaderCircle
@@ -26,12 +30,23 @@ export default function UserDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { t } = useI18n()
-  const { data: user, isLoading } = useGetUserDetailQuery(id)
+  const actor = useSelector(selectCurrentAdmin)
+  const actorId = String(actor?.admin_id ?? actor?.id ?? '')
+  const validId = /^[1-9][0-9]*$/.test(id || '')
+  const { currentData: user, isLoading, isFetching, error, refetch } = useGetUserDetailQuery(id, { skip: !validId })
   const [tab, setTab] = useState('Recharge')
   const [historyPage, setHistoryPage] = useState(1)
   const [modal, setModal] = useState(null)
   const [freezing, setFreezing] = useState(false)
+  const [manualTick, setManualTick] = useState(0)
   const toast = useToast()
+  useEffect(()=>{setModal(null);setFreezing(false);setHistoryPage(1);setTab('Recharge')},[id])
+  useEffect(()=>{const change=()=>setManualTick(n=>n+1);window.addEventListener('storage',change);return()=>window.removeEventListener('storage',change)},[])
+  let unresolved = [], manualReadError = ''
+  if (validId && actorId) {
+    try { unresolved=['bonus','adjust'].map(kind=>loadManualIntent(actorId,kind,id)).filter(Boolean) }
+    catch(error) { manualReadError=error.message }
+  }
 
   const [freezeUser] = useFreezeUserMutation()
   const [unfreezeUser] = useUnfreezeUserMutation()
@@ -41,13 +56,17 @@ export default function UserDetail() {
   const [approveWithdraw] = useApproveWithdrawMutation()
   const [rejectWithdraw] = useRejectWithdrawMutation()
 
-  if (isLoading || !user) {
+  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+
+  if (!user && (isLoading || isFetching)) {
     return (
-      <div className="flex items-center justify-center h-64 text-text-faint">
+      <div role="status" className="flex items-center justify-center gap-2 h-64 text-text-faint">
         <LoaderCircle size={20} className="animate-spin" />
+        အကောင့်အချက်အလက် ဖတ်နေပါသည်…
       </div>
     )
   }
+  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   const hasPending = user.pendingRecharge.length > 0 || user.pendingWithdraw.length > 0
 
@@ -71,14 +90,14 @@ export default function UserDetail() {
     },
     Notifications: {
       items: user.notificationHistory,
-      render: n => ({ left: n.message, right: n.read ? 'Read' : 'Unread', sub: dateShort(n.created_at), status: n.read ? 'completed' : 'pending' }),
+      render: n => ({ left: n.message, right: n.read ? 'ဖတ်ပြီး' : 'မဖတ်ရသေး', sub: dateShort(n.created_at), status: n.read ? 'completed' : 'pending' }),
     },
     Bets: {
       items: user.betHistory,
       render: b => {
         const animal = b.result || `${b.resultOne} / ${b.resultTwo}`
         return {
-          left: `${animal} bet`,
+          left: `${animal} လောင်းကြေး`,
           right: mmk(b.amount),
           sub: dateShort(b.created_at),
           status: b.status === 'won' ? 'completed' : b.status === 'lost' ? 'failed' : 'pending',
@@ -123,6 +142,7 @@ export default function UserDetail() {
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
+      {error && <QueryError error={error} retry={refetch} busy={isFetching}/>}
       <button
         onClick={() => navigate('/users')}
         className="flex items-center gap-1.5 text-[12.5px] text-text-dim hover:text-text w-fit transition-colors"
@@ -141,7 +161,7 @@ export default function UserDetail() {
             <h2 className="font-display font-semibold text-[19px]">{user.name}</h2>
             {user.isAgent && (
               <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-jade/15 text-jade">
-                <ShieldCheck size={11} /> Agent
+                <ShieldCheck size={11} /> အေးဂျင့်
               </span>
             )}
             {user.isFrozen && (
@@ -155,32 +175,7 @@ export default function UserDetail() {
           )}
         </div>
 
-        <div className="flex gap-6">
-          <div>
-            <div className="text-[11.5px] text-text-dim mb-1">{t('balance')}</div>
-            <div className="font-display font-semibold text-[21px] tnum">{mmk(user.balance)}</div>
-          </div>
-          <div>
-            <div className="text-[11.5px] text-text-dim mb-1">{t('commission')}</div>
-            <div className="font-display font-semibold text-[21px] tnum text-jade">{mmk(user.commissionBalance)}</div>
-          </div>
-          {(user.vipLevel ?? user.vip_level) != null && (
-            <div>
-              <div className="text-[11.5px] text-text-dim mb-1">အထူးအဆင့်</div>
-              <div className="font-display font-semibold text-[21px] tnum text-gold">အဆင့် {user.vipLevel ?? user.vip_level}</div>
-              <div className="text-[11px] text-text-faint tnum mt-0.5">
-                စုစုပေါင်း ငွေသွင်းပမာဏ {mmk(user.lifetimeDeposit ?? user.lifetime_deposit ?? 0)}
-              </div>
-            </div>
-          )}
-          {Number(user.withdrawHold ?? user.withdraw_hold ?? 0) > 0 && (
-            <div>
-              <div className="text-[11.5px] text-text-dim mb-1">ခေတ္တစောင့်ဆိုင်းထားသော ငွေထုတ်</div>
-              <div className="font-display font-semibold text-[21px] tnum text-gold">{mmk(user.withdrawHold ?? user.withdraw_hold)}</div>
-              <div className="text-[11px] text-text-faint mt-0.5">လောင်းကြေးတင်ရန် သုံးနိုင်သောလက်ကျန်ထဲ မပါပါ</div>
-            </div>
-          )}
-        </div>
+        <UserWalletSummary user={user}/>
       </div>
 
       {/* pending requests — always on top */}
@@ -215,15 +210,21 @@ export default function UserDetail() {
       )}
 
       <OwnerUserControl user={user}/>
+      {manualReadError && <div role="alert" className="rounded-xl border border-gold/40 bg-gold/5 p-4 text-[12px] leading-relaxed text-gold">{manualReadError}</div>}
+      {unresolved.length>0 && <section data-owner-pending-manual data-version={manualTick} className="rounded-xl border border-gold/40 bg-gold/5 p-4 text-[12px] leading-relaxed text-gold">
+        <p className="font-medium">အဖြေပြန်စစ်ရန် လိုအပ်သော တောင်းဆိုချက်ရှိပါသည်</p>
+        <p className="mt-1">တောင်းဆိုချက်အသစ် မတင်ခင် မူလတောင်းဆိုချက်၏ ရလဒ်ကို ပြန်စစ်ပေးပါ။ ပြန်စစ်ခြင်းက ထပ်မံပေးပို့ခြင်း မဖြစ်စေရန် ကာကွယ်ထားပါသည်။</p>
+        <div className="mt-2 flex flex-wrap gap-2">{unresolved.map(intent=><button type="button" key={intent.client_request_id} onClick={()=>setModal({type:intent.kind,userId:id})} className="oc-button">{intent.kind==='bonus'?'ဆုကြေး':'လက်ကျန်ချိန်ညှိမှု'} {mmk(intent.amount)} · မူလတောင်းဆိုချက် ပြန်စစ်မည်</button>)}</div>
+      </section>}
       {/* quick actions */}
       <div className="flex flex-wrap gap-2">
-        <ActionButton icon={Gift} label={t('send_bonus')} onClick={() => setModal('bonus')} accent="gold" />
-        <ActionButton icon={Bell} label={t('send_notification')} onClick={() => setModal('notification')} accent="neutral" />
-        <ActionButton icon={Wallet} label={t('adjust_balance')} onClick={() => setModal('adjust')} accent="jade" />
+        <ActionButton icon={Gift} label={t('send_bonus')} onClick={() => setModal({type:'bonus',userId:id})} accent="gold" />
+        <ActionButton icon={Bell} label={t('send_notification')} onClick={() => setModal({type:'notification',userId:id})} accent="neutral" />
+        <ActionButton icon={Wallet} label={t('adjust_balance')} onClick={() => setModal({type:'adjust',userId:id})} accent="jade" />
         <ActionButton
           icon={Snowflake}
           label={user.isFrozen ? t('unfreeze_account') : t('freeze_account')}
-          onClick={() => (user.isFrozen ? handleUnfreeze() : setFreezing(true))}
+          onClick={() => (user.isFrozen ? handleUnfreeze() : setFreezing(id))}
           accent="coral"
         />
         <ActionButton icon={LogOut} label={t('force_logout')} onClick={handleForceLogout} accent="neutral" />
@@ -255,9 +256,9 @@ export default function UserDetail() {
         )}
       </div>
 
-      {modal && <ActionModal type={modal} onClose={() => setModal(null)} userId={id} userName={user.name} />}
+      {modal?.userId===id && <ActionModal key={`${actorId}:${id}:${modal.type}`} actorId={actorId} type={modal.type} onClose={() => {setModal(null);setManualTick(n=>n+1)}} onIntentChange={()=>setManualTick(n=>n+1)} userId={id} userName={user.name} />}
 
-      {freezing && (
+      {freezing===id && (
         <ConfirmDialog
           title={`${user.name} အကောင့်ကို ပိတ်မလား။`}
           body="ဒီအကောင့်သည် လောင်းကြေးတင်ခြင်းနှင့် ငွေထုတ်ခြင်း မလုပ်နိုင်တော့ပါ။"
@@ -270,6 +271,35 @@ export default function UserDetail() {
       )}
     </div>
   )
+}
+
+function UserWalletSummary({user}) {
+  const turnover = user.turnover ?? user.withdrawalEligibility?.turnover
+  const eligibility = user.withdrawalEligibility
+  const amount = value => value == null ? '—' : mmk(value)
+  const level = user.vipLevel ?? user.vip_level
+  const reasons = eligibility?.reasons ?? []
+  const labels = {
+    payment_closed:'ငွေထုတ်ဝန်ဆောင်မှု ပိတ်ထားသည်', pending_withdraw:'ငွေထုတ်တောင်းဆိုချက် စောင့်ဆိုင်းဆဲ',
+    bet_unsettled:'ရလဒ်မပြီးသေးသော လောင်းကြေးရှိသည်', turnover_not_met:'လိုအပ်သောကစားပမာဏ မပြည့်သေးပါ',
+    no_qualifying_deposit:'သတ်မှတ်ထားသော ငွေသွင်းမှတ်တမ်း မပြည့်သေးပါ',
+  }
+  return <section data-owner-wallet-summary className="w-full min-w-0 border-t border-line pt-4">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {[
+        ['လက်ကျန်ငွေ',amount(user.balance)], ['မိတ်ဆက်ခလက်ကျန်',amount(user.commissionBalance)],
+        ['VIP အဆင့်',level==null?'—':`VIP ${level}`], ['ငွေသွင်းစုစုပေါင်း',amount(user.lifetimeDeposit ?? user.lifetime_deposit)],
+        ['ခေတ္တထိန်းထားသော ငွေထုတ်',amount(user.withdrawHold ?? user.withdraw_hold)],
+        ['လိုအပ်သေးသော ကစားပမာဏ',amount(turnover?.remaining)],
+      ].map(([label,value])=><div key={label} className="min-w-0 rounded-lg border border-line bg-panel-raised/40 p-3"><dt className="text-[11.5px] leading-relaxed text-text-dim">{label}</dt><dd className="mt-1 break-words text-[16px] font-semibold tnum">{value}</dd></div>)}
+    </dl>
+    {turnover && <p data-owner-turnover className="mt-3 text-[12px] leading-relaxed text-text-dim">လိုအပ်ပမာဏ {amount(turnover.required)} · ကစားပြီး {amount(turnover.done)} · {turnover.met?'သတ်မှတ်ချက် ပြည့်မီပြီးပါပြီ':'သတ်မှတ်ချက် မပြည့်သေးပါ'}</p>}
+    {eligibility && <div data-owner-withdrawal-status className={`mt-3 rounded-lg border p-3 text-[12px] leading-relaxed ${eligibility.can_withdraw?'border-jade/30 text-jade':'border-gold/30 text-gold'}`}>
+      <p className="font-medium">{eligibility.can_withdraw?'လက်ရှိ ငွေထုတ်စည်းမျဉ်းများ ပြည့်မီပါသည်':'ငွေထုတ်မရသေးသည့် အကြောင်းအရင်း'}</p>
+      {reasons.length>0 && <ul className="mt-1 list-disc pl-4">{reasons.map(code=><li key={code}>{eligibility.messages?.[code]?.my ?? labels[code] ?? 'ငွေထုတ်သတ်မှတ်ချက် ပြန်စစ်ရန်လိုသည်'}</li>)}</ul>}
+      <p className="mt-1 text-text-faint">ထုတ်မည့်ပမာဏနှင့် လက်ကျန်ကို တောင်းဆိုချိန်တွင် ထပ်စစ်ပါမည်။</p>
+    </div>}
+  </section>
 }
 
 function PendingRow({ label, amount, time, t, onApprove, onReject }) {
@@ -294,14 +324,14 @@ function PendingRow({ label, amount, time, t, onApprove, onReject }) {
       <span className="tnum font-semibold text-[14px]">{mmk(amount)}</span>
       <button
         disabled={busy}
-        onClick={() => run(onApprove, 'Approved')}
+        onClick={() => run(onApprove, 'အတည်ပြုပြီးပါပြီ')}
         className="text-[12px] px-3 py-1.5 rounded-md bg-jade/15 text-jade hover:bg-jade/25 disabled:opacity-40 transition-colors"
       >
         {t('approve')}
       </button>
       <button
         disabled={busy}
-        onClick={() => run(onReject, 'Rejected')}
+        onClick={() => run(onReject, 'ငြင်းပယ်ပြီးပါပြီ')}
         className="text-[12px] px-3 py-1.5 rounded-md bg-coral/15 text-coral hover:bg-coral/25 disabled:opacity-40 transition-colors"
       >
         {t('reject')}
@@ -357,13 +387,22 @@ function StatusPill({ status }) {
   return <span className={`text-[10.5px] px-2 py-0.5 rounded-full capitalize ${map[status] || 'bg-panel-raised text-text-dim'}`}>{statusLabel(status)}</span>
 }
 
-function ActionModal({ type, onClose, userId, userName }) {
+function ActionModal({ type, onClose, onIntentChange, actorId, userId, userName }) {
   const { t } = useI18n()
   const [sendBonus, { isLoading: bonusLoading }] = useSendUserBonusMutation()
   const [sendNotification, { isLoading: notifLoading }] = useSendUserNotificationMutation()
   const [adjustBalance, { isLoading: adjustLoading }] = useAdjustUserBalanceMutation()
 
-  const isLoading = bonusLoading || notifLoading || adjustLoading
+  const manual = type === 'bonus' || type === 'adjust'
+  const [initial] = useState(()=>{
+    try { return {intent:manual?loadManualIntent(actorId,type,userId):null,error:''} }
+    catch(error) { return {intent:null,error:error.message} }
+  })
+  const [intent,setIntent] = useState(initial.intent)
+  const [localBusy,setLocalBusy] = useState(false)
+  const [feedback,setFeedback] = useState(initial.error?{error:true,text:initial.error}:null)
+  const sending = useRef(false)
+  const isLoading = localBusy || bonusLoading || notifLoading || adjustLoading
   const toast = useToast()
 
   const config = {
@@ -372,35 +411,65 @@ function ActionModal({ type, onClose, userId, userName }) {
     adjust: { title: t('adjust_balance'), fields: [{ key: 'amount', label: "ပေါင်းထည့် / နုတ်မည့် ပမာဏ (ကျပ်)", type: 'number' }, { key: 'reason', label: 'အကြောင်းအရင်း', type: 'text' }] },
   }[type]
 
-  const [form, setForm] = useState({})
+  const [form, setForm] = useState(initial.intent?{amount:initial.intent.amount,reason:initial.intent.reason}:{})
 
   async function handleSubmit() {
+    if (sending.current || isLoading || initial.error) return
+    sending.current=true;setLocalBusy(true);setFeedback(null)
+    let submitted = intent
     try {
-      if (type === 'bonus') {
-        await sendBonus({ id: userId, amount: Number(form.amount), reason: form.reason }).unwrap()
+      if (manual) {
+        // Keep an already submitted identity even if another tab resolves and
+        // removes its storage entry. A stale dialog must never invent a new key.
+        submitted = intent || prepareManualIntent(actorId,type,userId,{amount:form.amount,reason:form.reason})
+        setIntent(submitted);onIntentChange()
+        const payload={id:userId,amount:submitted.amount,reason:submitted.reason,client_request_id:submitted.client_request_id}
+        const result=await (type==='bonus'?sendBonus(payload):adjustBalance(payload)).unwrap()
+        if(!result?.success || result.client_request_id!==submitted.client_request_id)
+          throw new Error('တောင်းဆိုချက်၏ အဖြေကို အတည်မပြုနိုင်သေးပါ။ မူလတောင်းဆိုချက်ကို ပြန်စစ်ပေးပါ။')
+        completeManualIntent(actorId,type,userId,submitted.client_request_id)
+        setIntent(null);onIntentChange()
       } else if (type === 'notification') {
         await sendNotification({ id: userId, title: form.title, message: form.message }).unwrap()
-      } else if (type === 'adjust') {
-        await adjustBalance({ id: userId, amount: Number(form.amount), reason: form.reason }).unwrap()
       }
       toast.success({ bonus: "ဆုကြေး ပေးပို့ပြီးပါပြီ", notification: "အသိပေးစာ ပို့ပြီးပါပြီ", adjust: "လက်ကျန် ပြင်ဆင်ပြီးပါပြီ" }[type], userName)
       onClose()
     } catch (err) {
-      toast.error(err, "ဆောင်ရွက်မရသေးပါ")
+      if (manual && submitted) {
+        if(err?.data?.action_rejected===true && err.data.client_request_id===submitted.client_request_id) {
+          try {
+            completeManualIntent(actorId,type,userId,submitted.client_request_id)
+            setIntent(null);onIntentChange()
+            setFeedback({error:true,text:err.data.detail || 'မူလတောင်းဆိုချက်ကို လက်မခံပါ။ အချက်အလက်ပြင်ပြီး အသစ်တင်နိုင်ပါသည်။'})
+          } catch(error) { setFeedback({error:true,text:error.message}) }
+        } else {
+          try { markManualIntentUnknown(actorId,type,userId,submitted.client_request_id) } catch { /* The original durable identity remains the only retry key. */ }
+          setIntent({...submitted,state:'unknown'});onIntentChange()
+          setFeedback({error:true,text:'လုပ်ဆောင်ပြီး/မပြီးကို အတည်မပြုနိုင်သေးပါ။ ပမာဏနှင့် အကြောင်းအရင်းကို မပြောင်းဘဲ မူလတောင်းဆိုချက် ပြန်စစ်မည်ကို နှိပ်ပေးပါ။ ထပ်မံချိန်ညှိ/ပေးပို့ခြင်း မဖြစ်စေရန် ကာကွယ်ထားပါသည်။'})
+        }
+      } else setFeedback({error:true,text:err?.data?.detail || err.message || 'ဆောင်ရွက်မရသေးပါ။ အချက်အလက် ပြန်စစ်ပေးပါ။'})
+    } finally {
+      sending.current=false;setLocalBusy(false)
     }
   }
 
   return (
     <DialogSurface onClose={onClose} busy={isLoading} label={config.title}>
-      <div onClick={e => e.stopPropagation()} className="w-full max-w-sm rounded-xl bg-panel border border-line p-5">
+      <div data-owner-action={type} onClick={e => e.stopPropagation()} className="w-full max-w-sm rounded-xl bg-panel border border-line p-5">
         <h3 className="font-display font-semibold text-[16px] mb-1">{config.title}</h3>
         <p className="text-[12px] text-text-faint mb-4">အတွက် {userName}</p>
+        {intent && <p data-manual-intent role="status" className="mb-3 rounded-lg border border-gold/35 bg-gold/5 p-3 text-[12px] leading-relaxed text-gold">မူလတောင်းဆိုချက်၏ ရလဒ်ကို ပြန်စစ်ရန် ဖြစ်ပါသည်။ အချက်အလက်အသစ်ဖြင့် ထပ်ပို့မည် မဟုတ်ပါ။</p>}
+        {feedback && <p role="alert" className="mb-3 rounded-lg border border-coral/35 bg-coral/5 p-3 text-[12px] leading-relaxed text-coral">{feedback.text}</p>}
         <div className="flex flex-col gap-3">
           {config.fields.map(f => (
             <div key={f.key}>
-              <label className="text-[11.5px] text-text-dim block mb-1">{f.label}</label>
+              <label htmlFor={`owner-action-${type}-${f.key}`} className="text-[11.5px] text-text-dim block mb-1">{f.label}</label>
               <input
+                id={`owner-action-${type}-${f.key}`}
                 type={f.type}
+                step={f.type==='number'?'0.01':undefined}
+                maxLength={f.key==='reason'?1000:f.key==='title'?200:2000}
+                disabled={isLoading || manual&&(!!intent || !!initial.error)}
                 value={form[f.key] || ''}
                 onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))}
                 className="w-full h-9 px-3 rounded-lg bg-panel-raised border border-line text-[13px] focus:outline-none focus:border-gold-dim"
@@ -414,10 +483,10 @@ function ActionModal({ type, onClose, userId, userName }) {
           </button>
           <button
             onClick={handleSubmit}
-            disabled={isLoading}
-            className="flex-1 h-9 rounded-lg bg-gold text-ink text-[12.5px] font-medium hover:bg-gold/90 disabled:opacity-50 transition-colors"
+            disabled={isLoading || !!initial.error}
+            className="flex-1 min-h-10 rounded-lg bg-gold px-2 py-2 text-ink text-[12.5px] leading-relaxed font-medium hover:bg-gold/90 disabled:opacity-50 transition-colors"
           >
-            {isLoading ? '…' : t('send')}
+            {isLoading ? 'အဖြေ စောင့်နေပါသည်…' : intent?'မူလတောင်းဆိုချက် ပြန်စစ်မည်':t('send')}
           </button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import RequestQueue from '../components/RequestQueue'
 import CompletedTable from '../components/CompletedTable'
 import Pagination from '../components/Pagination'
 import PaymentControl from '../components/PaymentControl'
+import QueryError from '../components/QueryError'
 import {
   useGetRechargeQuery, useApproveRechargeMutation, useRejectRechargeMutation,
   useGetSuccessRechargesQuery, useGetDashboardQuery, useSupervisorApproveRechargeMutation,
@@ -15,7 +16,7 @@ const PAGE_SIZE = 6
 export default function RechargeRequests() {
   const { t } = useI18n()
   const [page, setPage] = useState(1)
-  const { data, isLoading } = useGetRechargeQuery({ page, limit: PAGE_SIZE, status: 'pending' })
+  const { data, error, isLoading, isFetching, refetch } = useGetRechargeQuery({ page, limit: PAGE_SIZE, status: 'pending' })
   const { data: dash } = useGetDashboardQuery() // cached/shared with Dashboard page — gives the full pending total, not just this page
   const completed = useGetSuccessRechargesQuery()
   const [approveRecharge] = useApproveRechargeMutation()
@@ -35,7 +36,7 @@ export default function RechargeRequests() {
           <span className="w-px h-3 bg-line" />
           <span>{t('total')} <span className="tnum font-medium text-jade">{mmk(dash?.pending_recharge?.amount ?? 0)}</span></span>
         </div>
-        {isLoading ? (
+        {error ? <QueryError error={error} retry={refetch} busy={isFetching} /> : isLoading ? (
           <div className="rounded-xl border border-line bg-panel p-12 text-center text-text-faint text-[13px]">ဖတ်နေသည်…</div>
         ) : (
           <RequestQueue
@@ -63,6 +64,8 @@ export default function RechargeRequests() {
           isLoading={completed.isLoading}
           isError={completed.isError}
           error={completed.error}
+          retry={completed.refetch}
+          isFetching={completed.isFetching}
           accent="jade"
         />
       </section>

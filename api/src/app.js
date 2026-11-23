@@ -1,6 +1,7 @@
 import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
 import {ensurePaymentSubmissions} from './services/paymentSubmissions.js';
+import {ensureAdminManualActions} from './services/adminManualActions.js';
 import {runtimeHealth} from '../../preview/health-state.mjs';
 import '../runtime/boot.js';
 import {runtimeInfo} from './services/runtime.js';
@@ -113,6 +114,7 @@ await fastify.register(multipart)
 await fastify.register(envPlugin)
 await fastify.register(dbPlugin)
 await ensurePaymentSubmissions(fastify.mysql)
+await ensureAdminManualActions(fastify.mysql)
 await ensureNotificationReads(fastify.mysql)
 await ensureMainAdmin(fastify.mysql)
 await ensureAuthSessions(fastify.mysql)

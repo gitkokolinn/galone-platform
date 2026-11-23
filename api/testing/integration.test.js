@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import WebSocket from 'ws';
 
 // Run against an already started local testing backend only. No external requests.
@@ -81,7 +82,7 @@ test('local account, wallet, game and live-update flow',{timeout:60000},async t=
     const round=(await post('/testing/drawings/new',{},a)).id;
     await post('/bet/one',{user_id:'1',play_id:round,animal:'ကျား',amount:1000},u,403);
     // The isolated test user receives only dummy funds through the admin balance tool.
-    await post(`/admin/users/${id}/adjust-balance`,{amount:100000,reason:'Local test balance'},a);
+    await post(`/admin/users/${id}/adjust-balance`,{amount:100000,reason:'Local test balance',client_request_id:randomUUID()},a);
     await post('/bet/one',{user_id:id,play_id:round,animal:'ဆင်',amount:50000},u);
     await post(`/testing/drawings/${round}/close`,{},a);
     await post(`/testing/drawings/${round}/settle`,{results:['ဆင်','ကျား','ငါး']},a);
