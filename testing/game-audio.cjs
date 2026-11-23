@@ -34,6 +34,7 @@ fs.mkdirSync(out,{recursive:true});
     const snapshot=()=>({...drawing,server_time:iso()});
     const bets=()=>({drawing_id:drawing.id,bets:{one:[],two:[]},total_bets:0});
     await c.addInitScript(({language,member,key})=>{
+     if(window!==window.top)return; // Third-party fake player frames have no app storage.
      localStorage.setItem('language',language);
      if(localStorage.getItem('animal_draw_muted')===null)localStorage.setItem('animal_draw_muted','false');
      if(member)localStorage.setItem('token','audio-fixture-no-real-account');
