@@ -379,6 +379,7 @@ const WS_URL = TEST_WS_BASE;
 
 export interface Drawing {
   server_time?: string;
+  closing_requested?: boolean;
   tilted_video?: import('../utils/replayMedia').TiltedEvidence | null;
   cancel_reason?: 'manual' | 'an_sao' | 'timeout' | null;
   game_paused?: boolean;

@@ -20,14 +20,51 @@
       
     <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://galonegalone.com/#website", "url": "https://galonegalone.com/", "name": "ဂလုံးဂလုံး", "inLanguage": "my", "description": "ငွေသွင်းငွေထုတ်စိတ်ချရပြီး တိုက်ရိုက်Liveကြည့်ကစားရမယ့် ဂလုံးဂလုံး (ခြောက်ကောင်ဂိမ်း)"}, {"@type": "Organization", "@id": "https://galonegalone.com/#organization", "url": "https://galonegalone.com/", "name": "ဂလုံးဂလုံး", "logo": {"@type": "ImageObject", "url": "https://galonegalone.com/galonegalone.png"}}, {"@type": "WebPage", "@id": "https://galonegalone.com/#webpage", "url": "https://galonegalone.com/", "name": "ဂလုံးဂလုံး", "description": "ငွေသွင်းငွေထုတ်စိတ်ချရပြီး တိုက်ရိုက်Liveကြည့်ကစားရမယ့် ဂလုံးဂလုံး (ခြောက်ကောင်ဂိမ်း)", "inLanguage": "my", "isPartOf": {"@id": "https://galonegalone.com/#website"}, "about": {"@id": "https://galonegalone.com/#organization"}}]}</script>
     <title>ဂလုံးဂလုံး</title>
+    <style>
+      #app-bootstrap[hidden]{display:none}#app-bootstrap{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:20px;background:#100d10;color:#e8e1d1;font-family:system-ui,sans-serif}#app-bootstrap section{box-sizing:border-box;width:min(100%,440px);padding:24px;border:1px solid #776125;border-radius:18px;background:#1b1718;text-align:center}#app-bootstrap h1{margin:0;font-size:20px;line-height:1.8;color:#dfc56d}#app-bootstrap p{font-size:15px;line-height:1.9}#app-bootstrap section>div{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#app-bootstrap button{min-height:44px;padding:10px 16px;border:1px solid #a68a37;border-radius:12px;background:transparent;color:#f2dd98;font:inherit}#app-bootstrap button:disabled{opacity:.5}#app-bootstrap button:focus-visible{outline:2px solid #f2dd98;outline-offset:3px}
+    </style>
+    <script>
+      // Runs before the module entry so even a failed first download has controls.
+      (() => {
+        let failed = false, bound = false, done = false;
+        const copy = {
+          my: {title:'စာမျက်နှာ ဖွင့်မရသေးပါ',slow:'ချိတ်ဆက်မှု ကြာနေပါတယ်။ အင်တာနက်ကို စစ်ပြီး ပြန်ကြိုးစားနိုင်ပါတယ်။',help:'ချိတ်ဆက်မှု ပြတ်တောက်သွားနိုင်ပါတယ်။ ပြန်ကြိုးစားပါ သို့မဟုတ် ပင်မစာမျက်နှာသို့ ပြန်သွားပါ။',offline:'အင်တာနက် ပြတ်နေပါတယ်',offlineHelp:'အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပေးပါ။ ချိတ်ဆက်မှု ပြန်ရရင် ပြန်ကြိုးစားနိုင်ပါတယ်။',retry:'ပြန်ကြိုးစားမည်',home:'ပင်မစာမျက်နှာသို့'},
+          ch: {title:'暂时无法打开页面',slow:'连接较慢，请检查网络后重试。',help:'连接可能已中断。请重试或返回首页。',offline:'网络连接已断开',offlineHelp:'请检查网络连接，恢复连接后可以重试。',retry:'重试',home:'返回首页'}
+        };
+        const text = (id, value) => {const node=document.getElementById(id);if(node&&node.textContent!==value)node.textContent=value;};
+        const finish = () => {
+          done=true;clearTimeout(timer);observer.disconnect();
+          window.removeEventListener('error',onError,true);window.removeEventListener('online',show);window.removeEventListener('offline',show);
+          document.getElementById('app-bootstrap')?.remove();
+        };
+        function show() {
+          if(done)return;
+          const root=document.getElementById('root'),panel=document.getElementById('app-bootstrap');
+          if(root?.hasChildNodes()){finish();return;}
+          if(!root||!panel)return;
+          let language='my';try{if(localStorage.getItem('language')==='ch')language='ch';}catch{}
+          const t=copy[language],online=navigator.onLine!==false;
+          text('bootstrap-title',online?t.title:t.offline);text('bootstrap-help',online?(failed?t.help:t.slow):t.offlineHelp);text('bootstrap-retry',t.retry);text('bootstrap-home',t.home);
+          const retry=document.getElementById('bootstrap-retry'),home=document.getElementById('bootstrap-home');
+          retry.disabled=!online;home.disabled=!online;
+          if(!bound){bound=true;retry.addEventListener('click',()=>{if(navigator.onLine!==false)location.reload();});home.addEventListener('click',()=>{if(navigator.onLine!==false)location.assign(location.pathname==='/'?'/preview':'/');});}
+          panel.hidden=false;
+        }
+        function onError(event) {if((event.target?.tagName==='SCRIPT'&&event.target.type==='module')||event.error){failed=true;show();}}
+        const observer=new MutationObserver(()=>{if(document.getElementById('root')?.hasChildNodes())finish();else if(failed)show();});
+        const timer=setTimeout(show,12000);
+        observer.observe(document.documentElement,{childList:true,subtree:true});
+        window.addEventListener('error',onError,true);window.addEventListener('online',show);window.addEventListener('offline',show);
+      })();
+    </script>
   </head>
 
   <body>
     <div id="root"></div>
+    <main id="app-bootstrap" data-bootstrap-recovery hidden role="status" aria-live="polite">
+      <section><h1 id="bootstrap-title">စာမျက်နှာ ဖွင့်မရသေးပါ</h1><p id="bootstrap-help">အင်တာနက်ကို စစ်ပြီး ပြန်ကြိုးစားနိုင်ပါတယ်။</p><div><button id="bootstrap-retry" data-bootstrap-retry type="button">ပြန်ကြိုးစားမည်</button><button id="bootstrap-home" type="button">ပင်မစာမျက်နှာသို့</button></div></section>
+    </main>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-
-      </script>
 
   </body>
 </html>

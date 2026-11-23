@@ -19,7 +19,7 @@ import PaymentRequestStatus, {
   latestPaymentRequest,
   type PaymentRequestView,
 } from "../components/paymentRequestStatus";
-import { normalizePaymentDigits } from "../utils/paymentInput";
+import { normalizePaymentDigits, normalizePaymentPhone, validPaymentPhone } from "../utils/paymentInput";
 import { useLanguage, translate } from "../i18n";
 import { TEST_API_BASE } from "../config";
 import { apiErrorText, apiErrorCode } from "../utils/api";
@@ -217,11 +217,24 @@ const RechargePage = () => {
     if (serviceStatus?.open === false && !loading) setReview(null);
   }, [serviceStatus?.open, loading]);
   const [submissionError, setSubmissionError] = useState("");
+  const [uncertainSubmission, setUncertainSubmission] = useState(false);
+  const [checkingSubmission, setCheckingSubmission] = useState(false);
+  const [submissionCheckFailed, setSubmissionCheckFailed] = useState(false);
+  const submissionCheckGuard = useRef(false);
+  const submissionFeedbackGeneration = useRef(0);
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] =
     useState<PaymentRequestView | null>(null);
 
   const [hasPendingRecharge, setHasPendingRecharge] = useState(false);
+
+  useEffect(() => {
+    if (uncertainSubmission && game.pendingRecharges?.length) {
+      submissionFeedbackGeneration.current += 1;
+      setUncertainSubmission(false);
+      setSubmissionCheckFailed(false);
+    }
+  }, [uncertainSubmission, game.pendingRecharges]);
 
   const [recipient, setRecipient] = useState<DepositRecipient | null>(null);
   const [recipientLoading, setRecipientLoading] = useState(true);
@@ -326,7 +339,7 @@ const RechargePage = () => {
             new Date(b.created_at ?? 0).getTime() -
             new Date(a.created_at ?? 0).getTime(),
         )
-        .map((r) => r.acc_number)
+        .map((r) => normalizePaymentPhone(r.acc_number))
         .filter(Boolean),
     ),
   ).slice(0, 5);
@@ -351,7 +364,9 @@ const RechargePage = () => {
     const normalized =
       name === "accountHolderName"
         ? value
-        : normalizePaymentDigits(value).replace(
+        : name === "phoneNumber"
+          ? ((e.nativeEvent as InputEvent).isComposing ? value : normalizePaymentPhone(value))
+          : normalizePaymentDigits(value).replace(
             name === "amount" ? /[,\s]/g : /[\s-]/g,
             "",
           );
@@ -373,11 +388,10 @@ const RechargePage = () => {
       isValid = false;
     }
 
-    const phoneRegex = /^(09|\+?95)[0-9]{7,9}$/;
     if (!formData.phoneNumber.trim()) {
       newErrors.phoneNumber = t("error_phone_required");
       isValid = false;
-    } else if (!phoneRegex.test(formData.phoneNumber.trim())) {
+    } else if (!validPaymentPhone(formData.phoneNumber)) {
       newErrors.phoneNumber = t("error_phone_invalid");
       isValid = false;
     }
@@ -478,6 +492,8 @@ const RechargePage = () => {
       void game.refreshRechargeHistory();
 
       setReceipt({ type: "success", request });
+      setUncertainSubmission(false);
+      setSubmissionCheckFailed(false);
 
       setFormData({
         accountHolderName: "",
@@ -496,14 +512,14 @@ const RechargePage = () => {
           : error?.message || t("error_default");
 
       setReview(null);
-      setSubmissionError(
-        error?.request && !error?.response
-          ? t("wallet_uncertain_submit")
-          : errorMessage,
-      );
+      const uncertain = !!(error?.request && !error?.response);
+      submissionFeedbackGeneration.current += 1;
+      if (uncertain) setUncertainSubmission(true);
+      setSubmissionCheckFailed(false);
+      setSubmissionError(uncertain ? "" : errorMessage);
       setReceipt({
         type: "error",
-        uncertain: !!(error?.request && !error?.response),
+        uncertain,
         message:
           error?.request && !error?.response
             ? t("wallet_uncertain_submit")
@@ -544,19 +560,49 @@ const RechargePage = () => {
       amount: Number(formData.amount),
       method,
       name: formData.accountHolderName.trim(),
-      phone: formData.phoneNumber,
+      phone: normalizePaymentPhone(formData.phoneNumber),
       transactionId: formData.transactionId,
       recipient: recipient
         ? { phone: recipient.phone, name: recipient.name }
         : undefined,
     });
   };
-  const refreshRequests = async () =>
-    Promise.all([
+  const refreshRequests = async () => {
+    const generation = submissionFeedbackGeneration.current;
+    const results = await Promise.all([
       game.refreshPendingRecharges(),
       game.refreshRechargeHistory(),
       game.refreshBalance(),
     ]);
+    if (
+      !results.some((result) => result === false) &&
+      generation === submissionFeedbackGeneration.current
+    ) {
+      setUncertainSubmission(false);
+      setSubmissionCheckFailed(false);
+    }
+    return results;
+  };
+  const checkSubmissionStatus = async () => {
+    if (submissionCheckGuard.current) return;
+    submissionCheckGuard.current = true;
+    const generation = submissionFeedbackGeneration.current;
+    setCheckingSubmission(true);
+    setSubmissionCheckFailed(false);
+    try {
+      const results = await refreshRequests();
+      if (generation === submissionFeedbackGeneration.current) {
+        setSubmissionCheckFailed(results.some((result) => result === false));
+      }
+    } catch {
+      if (generation === submissionFeedbackGeneration.current) {
+        setSubmissionCheckFailed(true);
+      }
+    } finally {
+      submissionCheckGuard.current = false;
+      setCheckingSubmission(false);
+    }
+  };
   const latestRequest = latestPaymentRequest(
     game.pendingRecharges ?? [],
     game.rechargeHistory ?? [],
@@ -633,6 +679,27 @@ const RechargePage = () => {
       />
       <div className="wallet-body">
         {!hasPendingRecharge && serviceStatusKnown && !paymentClosed && <PaymentSteps t={t} />}
+        {uncertainSubmission && !receipt && (
+          <div
+            role="status"
+            className="wallet-alert"
+            data-wallet-submission-status="uncertain"
+            aria-busy={checkingSubmission}
+          >
+            <span>{t("wallet_uncertain_status")}</span>{" "}
+            <button
+              type="button"
+              data-wallet-submission-check
+              disabled={checkingSubmission}
+              onClick={() => void checkSubmissionStatus()}
+            >
+              {t(checkingSubmission ? "wallet_checking_status" : "wallet_check_status")}
+            </button>
+            {submissionCheckFailed && (
+              <p role="alert" data-wallet-submission-check-failed>{t("wallet_status_failed")}</p>
+            )}
+          </div>
+        )}
         {submissionError && (
           <div role="alert" className="wallet-alert error">
             {submissionError}
@@ -760,6 +827,10 @@ const RechargePage = () => {
                         : undefined
                     }
                     value={formData.phoneNumber}
+                    onCompositionEnd={event => {
+                      const phoneNumber = normalizePaymentPhone(event.currentTarget.value);
+                      setFormData(previous => ({...previous, phoneNumber}));
+                    }}
                     onChange={handleInputChange}
                     disabled={isFormDisabled}
                     placeholder="09xxxxxxxx"
@@ -778,7 +849,7 @@ const RechargePage = () => {
                         onClick={() => {
                           setFormData((previous) => ({
                             ...previous,
-                            phoneNumber: phone,
+                            phoneNumber: normalizePaymentPhone(phone),
                           }));
                           setErrors((previous) => ({
                             ...previous,

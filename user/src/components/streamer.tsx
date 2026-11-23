@@ -1,3 +1,4 @@
+import {usePresentationAudio} from '../hooks/usePresentationAudio';
 import {createRoundNoticeClock} from "../utils/roundNoticeClock";
 import TiltedReplayPanel from "./tiltedReplayPanel";
 import LivePlayer from "./livePlayer";
@@ -2078,7 +2079,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const videoId = streamUrl.split("/embed/")[1]?.split("?")[0] ?? "";
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
-  if(currentDrawing?.tilted_video&&currentDrawing.tilted_video.status!=="complete")return <TiltedReplayPanel key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>;
+  const hasTiltedPresentation=!!currentDrawing?.tilted_video&&currentDrawing.tilted_video.status!=="complete";
 
 
 
@@ -2087,7 +2088,19 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const cancelledRound = drawingStatus === "cancelled_refund";
   const waitingAfterCancellation = cancelledRound && !!currentDrawing?.id && noticeDeadline.hasExpired(currentDrawing.id,currentDrawing.ended_at,currentDrawing.server_time);
   const explicitlyPaused = currentDrawing?.game_paused || drawingStatus === "game_paused";
-  if ((waitingAfterCancellation || (explicitlyPaused && !cancelledRound)) && !showResults && !showCancelled) return <PausedScreen />;
+  const pausedPresentation=(waitingAfterCancellation || (explicitlyPaused && !cancelledRound)) && !showResults && !showCancelled;
+  // Overlay state can outlive its old round for one commit after a new
+  // snapshot; never announce that stale card as the new round.
+  const audioPhase=hasTiltedPresentation?'cancelled'
+    :pausedPresentation?'paused'
+    :showClosed?(drawingStatus==='closed_for_today'?'ended':'waiting')
+    :showResults?(results.includes('refund')?'cancelled':'result')
+    :showCancelled?(cancelledRound?'cancelled':'waiting')
+    :canBet?'open'
+    :['betting_closed','betting_closed_no_results','betting_closed_no_result'].includes(drawingStatus??'')?'closed':'waiting';
+  usePresentationAudio(showResults&&!hasTiltedPresentation?drawingId:currentDrawing?.id,audioPhase,!!currentDrawing?.closing_requested);
+  if(hasTiltedPresentation&&currentDrawing?.tilted_video)return <TiltedReplayPanel key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>;
+  if(pausedPresentation)return <PausedScreen />;
   if (showClosed) return <EndedScreen t={t} />;
 
   return (

@@ -1,5 +1,6 @@
 import { translate,useLanguage } from '../i18n';
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { PageBoundary, PageLoading } from "../components/pageRecovery";
 import { Outlet, useSearchParams } from "react-router-dom";
 import BackHome from "../components/backHome";
 import {useLocation} from "react-router-dom";
@@ -74,7 +75,7 @@ export default function Preview() {
         />
 
         {location.pathname !== "/preview" && <BackHome guest/>}
-        <main className="preview-route flex min-h-0 flex-col"><Outlet context={{ openLogin, openRegister } satisfies PreviewOutletContext} /></main>
+        <main className="preview-route flex min-h-0 flex-col"><PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={{ openLogin, openRegister } satisfies PreviewOutletContext} /></Suspense></PageBoundary></main>
       </div>
 
       {modalMounted && (
