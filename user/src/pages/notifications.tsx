@@ -1,6 +1,7 @@
 import { moneyWording, formatDate as localizedDate, useLanguage, translate, readableError } from "../i18n";
 import { normalizeStatus, statusText, pickText } from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
+import '../auth.css';
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import type { useGame, PrivateNotification, Bonus, SystemNotification } from "../hooks/useGame";
@@ -131,11 +132,11 @@ const PrivateNotifCard = ({item,t,lang,onMarkSeen,busy,onOpen,expanded,game}: {i
 
 const BonusCard = ({bonus,isClaiming,onClaim,t,lang}: {bonus:Bonus;isClaiming:boolean;onClaim:(id:number)=>void;t:(key:string)=>string;lang:Language}) => {
   const pending=bonus.status==="pending",claimed=bonus.status==="claimed";
-  return <article data-bonus-id={bonus.id} className={`inbox-bonus ${pending?"pending":""}`}>
+  return <article data-bonus-id={bonus.id} className={`inbox-bonus ${pending?"pending":""} ${bonus.bonus_type==='register'?'registration-bonus':''}`}>
     <div className="inbox-bonus-heading"><span className="inbox-row-icon" aria-hidden="true">{bonus.bonus_type==="register"?<MdCelebration/>:<FaGift/>}</span><div><h2>{t(bonus.bonus_type==="register"?"register_bonus":"system_bonus")}</h2><strong className="inbox-bonus-amount">{bonus.amount.toLocaleString("en-US")} <small>{t("currency_short")}</small></strong></div>{claimed&&<span className="inbox-read"><FaCheckCircle aria-hidden="true"/>{t("claimed")}</span>}</div>
-    {bonus.description&&<p className="inbox-bonus-description">{moneyWording(bonus.description)}</p>}
+    {bonus.bonus_type==='register'?<p className="inbox-bonus-description">{t(claimed?'auth_reward_success_intro':'auth_reward_inbox_note')}</p>:bonus.description&&<p className="inbox-bonus-description">{moneyWording(bonus.description)}</p>}
     <div className="inbox-bonus-footer"><div><time dateTime={bonus.created_at}>{formatRelativeTime(bonus.created_at,lang)}</time>{claimed&&bonus.claimed_at&&<span>{t("claimed_on")} {formatRelativeTime(bonus.claimed_at,lang)}</span>}</div>{pending&&<button type="button" disabled={isClaiming} onClick={()=>onClaim(bonus.id)}>{isClaiming?<FaSync className="animate-spin" aria-hidden="true"/>:<FaGift aria-hidden="true"/>}{t(isClaiming?"claiming":"ui_claim_bonus")}</button>}</div>
-    {pending&&<p className="inbox-bonus-note">{t("ui_bonus_claim_note")}</p>}
+    {pending&&<p className="inbox-bonus-note">{t(bonus.bonus_type==='register'?'auth_reward_condition':'ui_bonus_claim_note')}</p>}
   </article>;
 };
 
