@@ -19,7 +19,7 @@ import PaymentRequestStatus, {
   latestPaymentRequest,
   type PaymentRequestView,
 } from "../components/paymentRequestStatus";
-import { normalizePaymentDigits } from "../utils/paymentInput";
+import { normalizePaymentDigits, normalizePaymentPhone, validPaymentPhone } from "../utils/paymentInput";
 import { useLanguage, translate } from "../i18n";
 import { TEST_API_BASE } from "../config";
 import { apiErrorText } from "../utils/api";
@@ -188,12 +188,18 @@ const WithdrawPage = () => {
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<PaymentReviewData | null>(null);
   const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
+  const [receiptTab, setReceiptTab] = useState<Tab>("balance");
   // An unsubmitted review cannot remain actionable after service closes.
   // Keep in-flight acknowledgements and drafts intact.
   useEffect(() => {
     if (serviceStatus?.open === false && !loading) setReview(null);
   }, [serviceStatus?.open, loading]);
   const [submissionError, setSubmissionError] = useState("");
+  const [uncertainSubmissions, setUncertainSubmissions] = useState<Partial<Record<Tab, boolean>>>({});
+  const [checkingSubmission, setCheckingSubmission] = useState<Tab | null>(null);
+  const [submissionCheckFailures, setSubmissionCheckFailures] = useState<Partial<Record<Tab, boolean>>>({});
+  const submissionCheckGuard = useRef(false);
+  const submissionFeedbackGeneration = useRef<Record<Tab, number>>({ balance: 0, commission: 0 });
   const submitting = useRef(false);
   const [submittedRequest, setSubmittedRequest] = useState<{
     kind: Tab;
@@ -213,6 +219,17 @@ const WithdrawPage = () => {
 
   const [hasPendingWithdrawal, setHasPendingWithdrawal] = useState(false);
   const [hasPendingCommission, setHasPendingCommission] = useState(false);
+
+  useEffect(() => {
+    for (const kind of ["balance", "commission"] as const) {
+      const pending = kind === "balance" ? game.pendingWithdrawals : game.pendingCommissionWithdrawals;
+      if (uncertainSubmissions[kind] && pending?.length) {
+        submissionFeedbackGeneration.current[kind] += 1;
+        setUncertainSubmissions((previous) => ({ ...previous, [kind]: false }));
+        setSubmissionCheckFailures((previous) => ({ ...previous, [kind]: false }));
+      }
+    }
+  }, [uncertainSubmissions, game.pendingWithdrawals, game.pendingCommissionWithdrawals]);
 
   const [eligibility, setEligibility] =
     useState<WithdrawEligibility>(DEFAULT_ELIGIBILITY);
@@ -309,7 +326,7 @@ const WithdrawPage = () => {
             new Date(b.created_at ?? 0).getTime() -
             new Date(a.created_at ?? 0).getTime(),
         )
-        .map((w) => w.acc_number)
+        .map((w) => normalizePaymentPhone(w.acc_number))
         .filter(Boolean),
     ),
   ).slice(0, 3);
@@ -322,7 +339,7 @@ const WithdrawPage = () => {
             new Date(b.created_at ?? 0).getTime() -
             new Date(a.created_at ?? 0).getTime(),
         )
-        .map((w) => w.acc_number)
+        .map((w) => normalizePaymentPhone(w.acc_number))
         .filter(Boolean),
     ),
   ).slice(0, 3);
@@ -370,7 +387,9 @@ const WithdrawPage = () => {
     const normalized =
       name === "accountHolderName"
         ? value
-        : normalizePaymentDigits(value).replace(
+        : name === "phoneNumber"
+          ? ((e.nativeEvent as InputEvent).isComposing ? value : normalizePaymentPhone(value))
+          : normalizePaymentDigits(value).replace(
             name === "amount" ? /[,\s]/g : /[\s-]/g,
             "",
           );
@@ -384,13 +403,9 @@ const WithdrawPage = () => {
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const { name, value } = e.target;
-    setCommissionFormData((prev) => ({
-      ...prev,
-      [name]:
-        name === "phoneNumber"
-          ? normalizePaymentDigits(value).replace(/[\s-]/g, "")
-          : value,
-    }));
+    const normalized = name === "phoneNumber" && !(e.nativeEvent as InputEvent).isComposing
+      ? normalizePaymentPhone(value) : value;
+    setCommissionFormData((prev) => ({ ...prev, [name]: normalized }));
     if (commissionErrors[name as keyof CommissionFormErrors]) {
       setCommissionErrors((prev) => ({ ...prev, [name]: undefined }));
     }
@@ -398,10 +413,10 @@ const WithdrawPage = () => {
 
   const applyRecentPhone = (phone: string) => {
     if (activeTab === "balance") {
-      setFormData((prev) => ({ ...prev, phoneNumber: phone }));
+      setFormData((prev) => ({ ...prev, phoneNumber: normalizePaymentPhone(phone) }));
       setErrors((prev) => ({ ...prev, phoneNumber: undefined }));
     } else {
-      setCommissionFormData((prev) => ({ ...prev, phoneNumber: phone }));
+      setCommissionFormData((prev) => ({ ...prev, phoneNumber: normalizePaymentPhone(phone) }));
       setCommissionErrors((prev) => ({ ...prev, phoneNumber: undefined }));
     }
   };
@@ -418,11 +433,10 @@ const WithdrawPage = () => {
       isValid = false;
     }
 
-    const phoneRegex = /^(09|\+?95)[0-9]{7,9}$/;
     if (!formData.phoneNumber.trim()) {
       newErrors.phoneNumber = t("error_phone_required");
       isValid = false;
-    } else if (!phoneRegex.test(formData.phoneNumber.trim())) {
+    } else if (!validPaymentPhone(formData.phoneNumber)) {
       newErrors.phoneNumber = t("error_phone_invalid");
       isValid = false;
     }
@@ -472,11 +486,10 @@ const WithdrawPage = () => {
       isValid = false;
     }
 
-    const phoneRegex = /^(09|\+?95)[0-9]{7,9}$/;
     if (!commissionFormData.phoneNumber.trim()) {
       newErrors.phoneNumber = t("error_phone_required");
       isValid = false;
-    } else if (!phoneRegex.test(commissionFormData.phoneNumber.trim())) {
+    } else if (!validPaymentPhone(commissionFormData.phoneNumber)) {
       newErrors.phoneNumber = t("error_phone_invalid");
       isValid = false;
     }
@@ -540,6 +553,7 @@ const WithdrawPage = () => {
 
     submitting.current = true;
     setSubmissionError("");
+    setReceiptTab(activeTab);
 
     setLoading(true);
     try {
@@ -569,6 +583,8 @@ const WithdrawPage = () => {
           request,
           heldAmount: Number(result.held_amount || 0),
         });
+        setUncertainSubmissions((previous) => ({ ...previous, balance: false }));
+        setSubmissionCheckFailures((previous) => ({ ...previous, balance: false }));
         game.refreshBalance();
         setFormData({ accountHolderName: "", phoneNumber: "", amount: "" });
         setErrors({});
@@ -592,6 +608,8 @@ const WithdrawPage = () => {
         };
         setSubmittedRequest({ kind: "commission", request });
         setReceipt({ type: "success", request });
+        setUncertainSubmissions((previous) => ({ ...previous, commission: false }));
+        setSubmissionCheckFailures((previous) => ({ ...previous, commission: false }));
         setHasPendingCommission(true);
         setReview(null);
         void game.refreshPendingCommissionWithdrawals();
@@ -602,12 +620,16 @@ const WithdrawPage = () => {
     } catch (error: any) {
       const msg = apiErrorText(error, t("error_default"));
       setReview(null);
-      setSubmissionError(
-        error?.request && !error?.response ? t("wallet_uncertain_submit") : msg,
-      );
+      const uncertain = !!(error?.request && !error?.response);
+      submissionFeedbackGeneration.current[activeTab] += 1;
+      if (uncertain) {
+        setUncertainSubmissions((previous) => ({ ...previous, [activeTab]: true }));
+      }
+      setSubmissionCheckFailures((previous) => ({ ...previous, [activeTab]: false }));
+      setSubmissionError(uncertain ? "" : msg);
       setReceipt({
         type: "error",
-        uncertain: !!(error?.request && !error?.response),
+        uncertain,
         message:
           error?.request && !error?.response
             ? t("wallet_uncertain_submit")
@@ -649,12 +671,13 @@ const WithdrawPage = () => {
           : (game.user.commission_balance ?? 0),
       method,
       name: form.accountHolderName.trim(),
-      phone: form.phoneNumber,
+      phone: normalizePaymentPhone(form.phoneNumber),
     });
   };
-  const refreshRequests = async () =>
-    Promise.all(
-      activeTab === "balance"
+  const refreshRequests = async (kind: Tab = activeTab) => {
+    const generation = submissionFeedbackGeneration.current[kind];
+    const results = await Promise.all(
+      kind === "balance"
         ? [
             game.refreshPendingWithdrawals(),
             game.refreshWithdrawHistory(),
@@ -667,6 +690,36 @@ const WithdrawPage = () => {
             game.refreshBalance(),
           ],
     );
+    if (
+      !results.some((result) => result === false) &&
+      generation === submissionFeedbackGeneration.current[kind]
+    ) {
+      setUncertainSubmissions((previous) => ({ ...previous, [kind]: false }));
+      setSubmissionCheckFailures((previous) => ({ ...previous, [kind]: false }));
+    }
+    return results;
+  };
+  const checkSubmissionStatus = async () => {
+    if (submissionCheckGuard.current) return;
+    submissionCheckGuard.current = true;
+    const kind = activeTab;
+    const generation = submissionFeedbackGeneration.current[kind];
+    setCheckingSubmission(kind);
+    setSubmissionCheckFailures((previous) => ({ ...previous, [kind]: false }));
+    try {
+      const results = await refreshRequests(kind);
+      if (generation === submissionFeedbackGeneration.current[kind]) {
+        setSubmissionCheckFailures((previous) => ({ ...previous, [kind]: results.some((result) => result === false) }));
+      }
+    } catch {
+      if (generation === submissionFeedbackGeneration.current[kind]) {
+        setSubmissionCheckFailures((previous) => ({ ...previous, [kind]: true }));
+      }
+    } finally {
+      submissionCheckGuard.current = false;
+      setCheckingSubmission(null);
+    }
+  };
   const latestRequest = latestPaymentRequest(
     activeTab === "balance"
       ? (game.pendingWithdrawals ?? [])
@@ -794,8 +847,9 @@ const WithdrawPage = () => {
             );
           }}
           onCheck={async () => {
-            const results = await refreshRequests();
+            const results = await refreshRequests(receiptTab);
             if (results.some((result) => result === false)) return false;
+            setActiveTab(receiptTab);
             setReceipt(null);
             requestAnimationFrame(() => {
               const card = document.getElementById("wallet-latest-request");
@@ -836,6 +890,28 @@ const WithdrawPage = () => {
             {t("commission_withdraw")}
           </button>
         </div>
+        {uncertainSubmissions[activeTab] && !receipt && (
+          <div
+            role="status"
+            className="wallet-alert"
+            data-wallet-submission-status="uncertain"
+            data-wallet-submission-service={activeTab}
+            aria-busy={checkingSubmission === activeTab}
+          >
+            <span>{t("wallet_uncertain_status")}</span>{" "}
+            <button
+              type="button"
+              data-wallet-submission-check
+              disabled={checkingSubmission !== null}
+              onClick={() => void checkSubmissionStatus()}
+            >
+              {t(checkingSubmission === activeTab ? "wallet_checking_status" : "wallet_check_status")}
+            </button>
+            {submissionCheckFailures[activeTab] && (
+              <p role="alert" data-wallet-submission-check-failed>{t("wallet_status_failed")}</p>
+            )}
+          </div>
+        )}
         {submissionError && (
           <div role="alert" className="wallet-alert error">
             {submissionError}
@@ -963,6 +1039,11 @@ const WithdrawPage = () => {
                     dir="ltr"
                     autoComplete="tel"
                     value={currentForm.phoneNumber}
+                    onCompositionEnd={event => {
+                      const phoneNumber = normalizePaymentPhone(event.currentTarget.value);
+                      if (activeTab === "balance") setFormData(previous => ({...previous, phoneNumber}));
+                      else setCommissionFormData(previous => ({...previous, phoneNumber}));
+                    }}
                     aria-invalid={!!currentErrors.phoneNumber}
                     aria-describedby={
                       currentErrors.phoneNumber

@@ -1,5 +1,8 @@
+import {setGameAudioMuted} from './roundAudio';
+export function readMutePreference(){try{return localStorage.getItem('animal_draw_muted')==='true'}catch{return false}}
 // A deliberate audio click updates the current player without reloading the live stream.
 export function muteLivePlayers(muted:boolean){
+ setGameAudioMuted(muted);
  for(const frame of document.querySelectorAll<HTMLIFrameElement>('iframe[data-live-player]')){
   try{
    const url=new URL(frame.src);

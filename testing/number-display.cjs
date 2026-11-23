@@ -5,8 +5,10 @@ const test = require("node:test"),
   vm = require("node:vm");
 const ts = require("../user/node_modules/typescript"),
   root = path.resolve(__dirname, "..");
+const {createRequire}=require("node:module");
 const nativeDigits = "၀၁၂၃၄၅၆၇၈၉";
 function load(file, language = "my") {
+  const moduleRequire=createRequire(path.join(root,file));
   const exports = {},
     source = fs.readFileSync(path.join(root, file), "utf8");
   const code = ts.transpileModule(source, {
@@ -31,7 +33,7 @@ function load(file, language = "my") {
                   "utf8",
                 ),
               )
-            : require(name),
+            : moduleRequire(name),
       localStorage: { getItem: () => language },
       Intl,
       Date,

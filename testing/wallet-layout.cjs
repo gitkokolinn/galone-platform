@@ -43,6 +43,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         eligibilityFailed = false,
         blocked = false,
         postFailure = "",
+        statusReadFailed = false,
+        paymentAttempts = 0,
         deposit = [],
         withdraw = [],
         commission = [];
@@ -94,6 +96,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         if (!p.startsWith("/api/")) return route.continue();
         const json = (data, status = 200) =>
           route.fulfill({ status, json: data });
+        if (statusReadFailed && req.method() === "GET" && /^\/api\/(recharge|withdraw)\/(commission\/)?(pending|history)\//.test(p))
+          return json({detail:"fixture status outage"},503);
         if (p === "/api/payment/status") {
           if(paymentGate)await paymentGate;
           if(independentServices){
@@ -162,6 +166,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
             "/api/withdraw/commission",
           ].includes(p)
         ) {
+          paymentAttempts++;
           const body = req.postDataJSON();
           if (postFailure) {
             const failure = postFailure;
@@ -382,6 +387,96 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           independentServices.deposit=splitState(true);independentServices.withdraw=splitState(true);publishSplit();await p.goto(base+'/recharge');await p.locator('#recharge-form').waitFor();let releasePaymentResponse;paymentResponseHeld=false;paymentResponseGate=new Promise(resolve=>{releasePaymentResponse=resolve});holdNextPaymentResponse=true;publishSplit();for(let i=0;i<80&&!paymentResponseHeld;i++)await pause(25);assert(paymentResponseHeld,'old payment status read is held');independentServices.deposit=splitState(false);publishSplit(!sameRevision);await expectServiceClosed('deposit');releasePaymentResponse();paymentResponseGate=null;await pause(200);assert.equal(await p.locator('#recharge-form').count(),0,'older '+(sameRevision?'snapshot time':'revision')+' cannot reopen a closed service');
         }
         assert.deepEqual(errors,[]);assert.deepEqual(writes,[],'service status tests submit no payment requests');assert.deepEqual(unexpected,[]);await c.close();console.log(`PASS ${language}: scheduled/manual service closure replaces deposit/balance/commission forms, no initial form flash, pending priority/history, four sizes, socket reopening, draft preservation and open-review closure; independent deposit/withdraw states other-service review isolation and stale revision/time protection; no payment actions`);continue;
+      }
+
+      if (["phone", "feedback", "phone-feedback"].includes(process.env.WALLET_FOCUS)) {
+        const kinds = ["deposit", "balance", "commission"], focus=process.env.WALLET_FOCUS;
+        const openKind = async kind => {
+          deposit=[];withdraw=[];commission=[];statusReadFailed=false;postFailure="";
+          await p.goto(base+(kind==="deposit"?"/recharge":"/withdraw"));
+          if(kind==="commission")await p.getByRole("button",{name:t.commission_withdraw,exact:true}).click();
+          try {await p.locator(kind==="deposit"?"#recharge-form":"#withdraw-form").waitFor();}
+          catch(error){console.error({kind,errors,body:(await p.locator("body").innerText()).slice(0,2200)});throw error;}
+          if(kind==="deposit")await fillDeposit();
+          else{
+            await p.locator("#withdraw-accountHolderName").fill(language==="my"?"မောင်မောင်":"测试用户");
+            await p.locator("#withdraw-phoneNumber").fill("09123456789");
+            if(kind==="balance")await p.locator("#withdraw-amount").fill("5000");
+          }
+        };
+        const reviewDialog=()=>p.getByRole("dialog",{name:t.wallet_review_title,exact:true});
+        if(focus!=="feedback")for(const kind of kinds){
+          await openKind(kind);
+          const field=p.locator(kind==="deposit"?"#recharge-phoneNumber":"#withdraw-phoneNumber");
+          for(const [input,expected] of [
+            ["零九一二三四五六七八九","09123456789"],
+            ["〇九一两三四五六七八九","09123456789"],
+            ["၀၉၁၂၃၄၅၆၇၈၉","09123456789"],
+            ["０９１２３４５６７８９","09123456789"],
+            ["09（123） 456—789","09123456789"],
+            ["＋９５（９１２）３４５６７８","+95912345678"],
+          ]){await field.fill(input);assert.equal(await field.inputValue(),expected,kind+" normalizes "+input);}
+          const composed="零九一二三四五六七八九";
+          await field.evaluate((el,value)=>{
+            el.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,value);
+            el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertCompositionText",data:value,isComposing:true}));
+          },composed);
+          assert.equal(await field.inputValue(),composed,"IME composition is not rewritten mid-entry");
+          await field.dispatchEvent("compositionend",{data:composed});
+          assert.equal(await field.inputValue(),"09123456789","IME commit normalizes phone digits");
+          const prefix=kind==="deposit"?"recharge":"withdraw";
+          for(const input of ["零九一abc二三四五六七八九","123456789","零九一"]){
+            await field.fill(input);await submit().click();
+            await p.locator("#"+prefix+"-phoneNumber-error").waitFor();
+            assert.equal(await p.getByRole("dialog",{name:t.wallet_review_title,exact:true}).count(),0,"invalid payment phone cannot enter review");
+            const notice=p.locator("[data-submission-notice]");if(await notice.count())await notice.getByRole("button",{name:t.notice_close,exact:true}).click();
+          }
+          await field.fill(composed);await submit().click();const dialog=await reviewDialog();await dialog.waitFor();
+          assert((await dialog.innerText()).includes("09123456789"),"review uses normalized phone");
+          await dialog.getByRole("button",{name:t.wallet_send_request,exact:true}).click();
+          await p.locator("[data-payment-receipt]").waitFor();
+          assert.equal(writes.at(-1).body.acc_number,"09123456789","submitted payment phone uses canonical digits");
+          await p.locator("[data-payment-receipt] footer").getByRole("button",{name:t.close,exact:true}).click();
+        }
+        if(focus!=="phone")for(const kind of kinds){
+          await openKind(kind);const before=paymentAttempts;postFailure="offline";
+          await submit().click();const dialog=await reviewDialog();await dialog.waitFor();
+          await dialog.getByRole("button",{name:t.wallet_send_request,exact:true}).click();
+          const receipt=p.locator("[data-payment-receipt]");await receipt.waitFor();
+          assert.equal(await p.getByText(t.wallet_uncertain_submit,{exact:true}).count(),1,"unknown submission has one full warning only");
+          assert.equal(await p.locator('.wallet-body .wallet-alert').filter({hasText:t.wallet_uncertain_submit}).count(),0,"full warning is not duplicated behind the receipt");
+          assert.equal(paymentAttempts,before+1);
+          for(const size of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
+            await p.setViewportSize(size);const box=await receipt.boundingBox();assert(box.y>=0&&box.y+box.height<=size.height+1,"receipt fits viewport");
+          }
+          await p.setViewportSize({width:390,height:844});
+          if(kind==="deposit")await p.screenshot({path:`/tmp/galone-wallet-uncertain-dialog-${language}.png`});
+          await receipt.locator("footer").getByRole("button",{name:t.close,exact:true}).click();
+          const status=p.locator('[data-wallet-submission-status="uncertain"]');await status.waitFor();
+          if(kind==="deposit")await p.screenshot({path:`/tmp/galone-wallet-uncertain-status-${language}.png`});
+          assert((await status.innerText()).includes(t.wallet_uncertain_status));
+          assert(!(await status.innerText()).includes(t.wallet_uncertain_submit));
+          assert.equal(await p.locator("[data-payment-receipt]").count(),0);
+          const prefix=kind==="deposit"?"recharge":"withdraw";
+          assert.equal(await p.locator("#"+prefix+"-phoneNumber").inputValue(),"09123456789","uncertain submission preserves draft");
+          statusReadFailed=true;await status.locator("[data-wallet-submission-check]").click();
+          await p.locator("[data-wallet-submission-check-failed]").waitFor();assert.equal(paymentAttempts,before+1,"status retry never resends a payment");
+          statusReadFailed=false;await status.locator("[data-wallet-submission-check]").click();await status.waitFor({state:"detached"});
+          assert.equal(paymentAttempts,before+1);
+          postFailure="offline";await submit().click();const retryReview=await reviewDialog();await retryReview.getByRole("button",{name:t.wallet_send_request,exact:true}).click();await receipt.waitFor();
+          await receipt.locator("footer").getByRole("button",{name:t.close,exact:true}).click();await status.waitFor();
+          const row={id:88001,amount:5000,method:"kpay",acc_name:"Fixture",acc_number:"09123456789",status:"pending",created_at:new Date().toISOString()};
+          if(kind==="deposit"){deposit=[row];emit("recharge_updated");}
+          else if(kind==="balance"){withdraw=[row];emit("withdraw_updated");}
+          else{commission=[row];emit("commission_updated");}
+          // Reconcile through the visible status action; all reads stay mocked.
+          await status.locator("[data-wallet-submission-check]").click();await expectPending();await status.waitFor({state:"detached"});
+          assert.equal(paymentAttempts,before+2);
+          await p.screenshot({path:`/tmp/galone-wallet-feedback-${kind}-${language}.png`});
+        }
+        assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);await c.close();
+        console.log(`PASS ${language}: ${focus} wallet checks; native/Han/fullwidth phones, IME, invalid phone guards, normalized review/submission; single full uncertainty warning, concise retry, failed read recovery, retained drafts, pending reconciliation, four widths; all API/WS mutations mocked`);continue;
       }
 
       await p.goto(base + "/recharge");

@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useDialogFocus} from '../hooks/useDialogFocus';
 import {translate, useLanguage} from '../i18n';
+import {PageBoundary, PageLoading} from './pageRecovery';
 import type {useGame} from '../hooks/useGame';
 const Content = lazy(() => import('../pages/notifications').then(module => ({default: module.NotificationContent})));
 
@@ -22,7 +23,7 @@ export default function NotificationDrawer({game}: {game: ReturnType<typeof useG
         <button type="button" aria-label={t('close')} onClick={close} className="h-11 w-11 rounded-xl text-2xl text-white/80 hover:bg-white/10">×</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{paddingBottom: 'env(safe-area-inset-bottom, 0px)'}}>
-        <Suspense fallback={<p role="status" className="p-6 text-sm text-white">{t('notification_refreshing')}</p>}><Content game={game} embedded/></Suspense>
+        <PageBoundary><Suspense fallback={<PageLoading/>}><Content game={game} embedded/></Suspense></PageBoundary>
       </div>
     </div>
   </div>, document.body);

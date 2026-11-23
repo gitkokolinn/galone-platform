@@ -1,3 +1,4 @@
+import {setGameAudioMuted} from '../utils/roundAudio';
 import {preferDrawing} from '../utils/replayMedia';
 import { readableError, translate, useLanguage } from '../i18n';
 import { TEST_API_BASE, TEST_WS_BASE } from "../config";
@@ -520,20 +521,6 @@ const parseCurrentBets = (data: any): DrawingBetsUpdate => {
   };
 };
 
-const playSound = (src: string, volume = 0.9) => {
-  try {
-    const lang = getLanguage();
-    let finalSrc = src;
-    if (lang === 'my') {
-      const filename = src.split('/').pop();
-      finalSrc = `/myanmarSongs/${filename}`;
-    }
-    
-    const audio = new Audio(finalSrc);
-    audio.volume = volume;
-    audio.play().catch(() => {});
-  } catch {}
-};
 const useGameInternal = () => {
   const [uiLanguage] = useLanguage();
   const [user, setUser] = useState<User | null>(null);
@@ -604,7 +591,6 @@ const useGameInternal = () => {
   useEffect(() => { userRef.current = user; }, [user]);
   const isAuthenticatedRef = useRef<boolean>(false);
   const authCheckRef = useRef<Promise<boolean> | null>(null);
-  const isMutedRef = useRef<boolean>(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const connectTimeoutRef = useRef<number | null>(null);
   const lastMessageAtRef = useRef<number>(Date.now());
@@ -1094,24 +1080,20 @@ const useGameInternal = () => {
         break;
       case 'betting_closed':
         refreshDrawing();
-        if (!isMutedRef.current) playSound('/songs/close.mp3');
         break;
       case 'drawing_cancelled':
         refreshDrawing();
         refreshBalance() 
-        if (!isMutedRef.current) playSound('/songs/cancelled.mp3');
         break;
       case 'closed_for_today':
         setTimeout(() => {
           refreshDrawing();
-          if (!isMutedRef.current) playSound('/songs/end.mp3');
         }, 8000);
         break;
       case 'betting_opened':
         
         refreshDrawing();
         setDrawingBets(null);
-        if (!isMutedRef.current) playSound('/songs/start.mp3');
         break;
       case 'drawing_bets_update': {
         const now = Date.now();
@@ -1144,7 +1126,6 @@ const useGameInternal = () => {
             }
           };
         });
-        if (!isMutedRef.current) playSound('/songs/resultsOpened.mp3');
         refreshDrawing(); refreshBets(); refreshDrawingHistory();
         setTimeout(() => refreshResultsWithStatus(), 3000);
         break;
@@ -1758,7 +1739,7 @@ const useGameInternal = () => {
   };
 
   const setMuted = (muted: boolean) => {
-    isMutedRef.current = muted;
+    setGameAudioMuted(muted);
   };
 
   const clearPersonalResult = () => setPersonalResult(null);

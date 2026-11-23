@@ -1,4 +1,4 @@
-import {PageLoading} from './pageRecovery';
+import {PageBoundary, PageError, PageLoading} from './pageRecovery';
 import {loginUrl} from '../utils/loginDestination';
 import { useLanguage, translate } from '../i18n';
 import { useEffect, useState, useRef, Suspense } from "react";
@@ -32,9 +32,14 @@ const Commoner = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const panelOpen = new URLSearchParams(location.search).has("notice");
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState<boolean>(() => {
+    try { return localStorage.getItem('animal_draw_muted') === 'true'; }
+    catch { return false; }
+  });
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const [authFailure, setAuthFailure] = useState(false);
+  const [authAttempt, setAuthAttempt] = useState(0);
   const [showFreezeModal, setShowFreezeModal] = useState<boolean>(false);
   const [freezeReason, setFreezeReason] = useState<string>("");
   const [language] = useLanguage();
@@ -95,14 +100,20 @@ const Commoner = () => {
     let timeoutId: number | undefined;
     
     const checkAuthAndProtect = async () => {
-      const status = await game.checkAuth();
-      if (!active) return;
-      setAuthChecked(true);
-      
-      if (!status) {
-        timeoutId = window.setTimeout(() => {
-          navigate(location.pathname==="/"?"/preview":loginUrl(location));
-        }, 100);
+      try {
+        const status = await game.checkAuth();
+        if (!active) return;
+        setAuthChecked(true);
+        setAuthFailure(false);
+
+        if (!status) {
+          timeoutId = window.setTimeout(() => {
+            navigate(location.pathname==="/"?"/preview":loginUrl(location));
+          }, 100);
+        }
+      } catch {
+        // An initialization failure is not proof that the saved login ended.
+        if (active) setAuthFailure(true);
       }
     };
     
@@ -114,52 +125,23 @@ const Commoner = () => {
         clearTimeout(timeoutId);
       }
     };
-  }, []);
+  }, [authAttempt]);
 
   const handleLogout = async () => {
     await game.logout();
     navigate("/preview");
   };
 
-  if (!authChecked || game.loading) {
-    return (
-      <div className="fixed inset-0 bg-black flex items-center justify-center">
-        <div className="flex flex-col items-center gap-5">
-          <div className="relative">
-            {/* Outer ring */}
-            <div className="w-20 h-20 rounded-full border-2 border-[var(--gold)]/20 animate-pulse"></div>
-            
-            {/* Middle spinning ring */}
-            <div className="absolute top-0 left-0 w-20 h-20 rounded-full border-2 border-t-[var(--gold)] border-r-[var(--gold)]/40 border-b-[var(--gold)]/10 border-l-[var(--gold)]/40 animate-spin"></div>
-            
-            {/* Inner reverse spinning ring */}
-            <div className="absolute top-1 left-1 w-[72px] h-[72px] rounded-full border border-[var(--gold)]/30 border-t-transparent border-r-[var(--gold)]/60 border-b-transparent border-l-[var(--gold)]/60 animate-spin" style={{ animationDirection: 'reverse', animationDuration: '1.5s' }}></div>
-            
-            {/* Center dot with glow */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-[var(--gold)] rounded-full shadow-lg shadow-[var(--gold)]/50 animate-pulse"></div>
-            
-            {/* Orbiting particle */}
-            <div className="absolute top-1/2 left-1/2 w-full h-full">
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 bg-[var(--gold)] rounded-full animate-spin" style={{ animationDuration: '2s' }}></div>
-            </div>
-          </div>
-          
-          <div className="flex flex-col items-center gap-2">
-            <div className="text-[var(--gold)] text-xl font-semibold tracking-wider animate-pulse">
-              {t("loading")}
-            </div>
-            <div className="flex gap-1.5">
-              <div className="w-2 h-2 bg-[var(--gold)] rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
-              <div className="w-2 h-2 bg-[var(--gold)] rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
-              <div className="w-2 h-2 bg-[var(--gold)] rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const retryAuth = () => {
+    setAuthFailure(false);
+    setAuthChecked(false);
+    setAuthAttempt((attempt) => attempt + 1);
+  };
 
-  if (!game.isAuthenticated) return null;
+  if (authFailure) return <PageError onRetry={retryAuth} homePath="/preview"/>;
+  if (!authChecked || game.loading || !game.isAuthenticated) {
+    return <PageLoading onRetry={retryAuth} homePath="/preview"/>;
+  }
 
   return (
     <>
@@ -263,7 +245,7 @@ const Commoner = () => {
             game={game}
           />
           {location.pathname !== "/" && <BackHome/>}
-          <Suspense fallback={<PageLoading/>}>
+          <PageBoundary><Suspense fallback={<PageLoading/>}>
           <main id="main-content" key={location.pathname} className="route-fade flex-1 min-h-0 flex flex-col" tabIndex={-1}>
           <Outlet context={{
             game,
@@ -276,7 +258,7 @@ const Commoner = () => {
             setIsFullscreen,
           }} />
           </main>
-          </Suspense>
+          </Suspense></PageBoundary>
         </div>
       </div>
       {panelOpen && <NotificationDrawer game={game}/>}

@@ -1,4 +1,4 @@
-import {PageBoundary,PageLoading,PageNotFound} from './components/pageRecovery';
+import {AppBoundary,PageBoundary,PageLoading,PageNotFound} from './components/pageRecovery';
 import {loginUrl} from './utils/loginDestination';
 import ViewportEffects from './components/ViewportEffects';
 import NotificationBridge from './components/notificationBridge';
@@ -47,6 +47,7 @@ const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );
 root.render(
+  <AppBoundary>
   <Provider store={store}>
     <LanguageEffects />
     <ViewportEffects />
@@ -85,6 +86,7 @@ root.render(
       </BrowserRouter>
     </GameProvider>
   </Provider>
+  </AppBoundary>
 );
 
 if ('serviceWorker' in navigator) {

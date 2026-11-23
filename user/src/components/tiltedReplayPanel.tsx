@@ -1,3 +1,4 @@
+import {stopGameAudio} from '../utils/roundAudio';
 import {useState} from 'react';
 import {useLanguage,translate} from '../i18n';
 import {uploadedReplayUrl} from '../utils/replayMedia';
@@ -16,7 +17,7 @@ export default function TiltedReplayPanel({round,evidence}:{round:number;evidenc
    <p className="tilted-replay-note">{t('tilted_next_after_video')}</p>
   </div>:src?<div className="tilted-replay-media">
    <p className="tilted-replay-refunded"><FaCheckCircle aria-hidden="true"/>{t('cancel_refund_body')}</p>
-   {failed?<div role="alert" className="tilted-replay-error"><p>{t('tilted_video_error')}</p><div><button onClick={()=>{setFailed(false);setAttempt(n=>n+1)}}><FaRedo aria-hidden="true"/>{t('retry')}</button><a href={src} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true"/>{t('open_in_new_window')}</a></div></div>:<video key={src+attempt} data-tilted-video src={src} aria-label={`${t('view_replay')} #${round}`} controls autoPlay muted playsInline preload="auto" onError={()=>setFailed(true)}/>}
+   {failed?<div role="alert" className="tilted-replay-error"><p>{t('tilted_video_error')}</p><div><button onClick={()=>{setFailed(false);setAttempt(n=>n+1)}}><FaRedo aria-hidden="true"/>{t('retry')}</button><a href={src} target="_blank" rel="noopener noreferrer"><FaExternalLinkAlt aria-hidden="true"/>{t('open_in_new_window')}</a></div></div>:<video key={src+attempt} data-tilted-video src={src} aria-label={`${t('view_replay')} #${round}`} controls autoPlay muted playsInline preload="auto" onVolumeChange={event=>{if(!event.currentTarget.muted&&event.currentTarget.volume>0)stopGameAudio()}} onError={()=>setFailed(true)}/>}
    <p role="status" className="tilted-replay-note">{t('tilted_showing_video')}</p>
   </div>:<p role="alert" className="tilted-replay-error">{t('tilted_video_error')}</p>}
  </section>;
