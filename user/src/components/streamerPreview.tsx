@@ -236,7 +236,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   }
 // };
 
-// const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
+// const Streamer = ({isRegistered,routeActive=true}: { isRegistered: boolean;routeActive?:boolean }) => {
 //   useEffect(() => { injectKeyframes(); }, []);
 
 //   // Safely get context
@@ -1585,7 +1585,7 @@ export const OnlineCount = () => {
   }
 };
 
-const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
+const Streamer = ({isRegistered,routeActive=true}: { isRegistered: boolean;routeActive?:boolean }) => {
   useEffect(() => { injectKeyframes(); }, []);
 
   // Safely get context
@@ -1657,8 +1657,8 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
   const [noticeDeadline] = useState(createRoundNoticeClock);
   const bettingIntervalRef    = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
-    if (showResults || showCancelled) containerRef.current?.scrollIntoView({block: "start", behavior: "auto"});
-  }, [showResults, showCancelled]);
+    if (routeActive&&(showResults || showCancelled)) containerRef.current?.scrollIntoView({block: "start", behavior: "auto"});
+  }, [showResults, showCancelled,routeActive]);
   const prevPausedRef         = useRef(isStreamPaused);
   const BASE_URL = TEST_SERVER_ORIGIN;
 
@@ -1767,22 +1767,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
 
 
 
-  // Returning from another app: nudge the player to resume instead of reloading anything.
-  useEffect(() => {
-    const resumeStream = () => {
-      if (document.visibilityState !== "visible" || iframeRef.current?.dataset.liveCovered==='true') return;
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "command", func: "playVideo", args: [] }),
-        "*"
-      );
-    };
-    document.addEventListener("visibilitychange", resumeStream);
-    window.addEventListener("pageshow", resumeStream);
-    return () => {
-      document.removeEventListener("visibilitychange", resumeStream);
-      window.removeEventListener("pageshow", resumeStream);
-    };
-  }, []);
+
 
   // Live feed (same as the streamer): public notifications arriving over the WebSocket
   useEffect(() => {
@@ -1920,7 +1905,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
     :showCancelled?(cancelledRound?'cancelled':'waiting')
     :canBet?'open'
     :['betting_closed','betting_closed_no_results','betting_closed_no_result'].includes(drawingStatus??'')?'closed':'waiting';
-  usePresentationAudio(showResults&&!hasTiltedPresentation?drawingId:currentDrawing?.id,audioPhase,!!currentDrawing?.closing_requested);
+  usePresentationAudio(showResults&&!hasTiltedPresentation?drawingId:currentDrawing?.id,audioPhase,!!currentDrawing?.closing_requested,routeActive);
   const liveCovered=hasTiltedPresentation||pausedPresentation||showClosed;
 
   return (
@@ -1937,7 +1922,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
           <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
             {!isStreamPaused && streamUrl && (
 
-              <LivePlayer covered={liveCovered} pauseWhileCovered={showClosed&&!hasTiltedPresentation&&!pausedPresentation} key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
+              <LivePlayer routeActive={routeActive} covered={liveCovered} pauseWhileCovered={showClosed&&!hasTiltedPresentation&&!pausedPresentation} key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
             )}
   {!isStreamPaused && !streamUrl && <LiveLoadingNotice t={t} />}
   {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}
@@ -1982,7 +1967,7 @@ const Streamer = ({isRegistered}: { isRegistered: boolean }) => {
       </div>
       </div>
       {liveCovered&&<div data-live-cover className="absolute inset-0 z-[80] flex flex-col bg-[#09090b]">
-        <div className="relative min-h-0 flex-1">{hasTiltedPresentation&&currentDrawing?.tilted_video?<TiltedReplayPanel embedded key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>:pausedPresentation?<PausedScreen embedded/>:showClosed?<EndedScreen embedded t={t}/>:null}</div>
+        <div className="relative min-h-0 flex-1">{hasTiltedPresentation&&currentDrawing?.tilted_video?<TiltedReplayPanel active={routeActive} embedded key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>:pausedPresentation?<PausedScreen embedded/>:showClosed?<EndedScreen embedded t={t}/>:null}</div>
         {isFullscreen&&<div className="flex shrink-0 justify-end border-t border-white/10 bg-[#09090b] px-3 py-2"><LiveFullscreenExit inline label={t('exit_fullscreen')} text={t('exit_fullscreen_short')} onExit={toggleFullscreen}/></div>}
       </div>}
     </div>

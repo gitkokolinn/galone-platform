@@ -1,7 +1,7 @@
 import {PageBoundary, PageError, PageLoading} from './pageRecovery';
 import {loginUrl} from '../utils/loginDestination';
 import { useLanguage, translate } from '../i18n';
-import { useEffect, useState, useRef, Suspense } from "react";
+import { lazy, useEffect, useState, useRef, Suspense } from "react";
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
 import Header from "./header";
 import BackHome from "./backHome";
@@ -10,6 +10,9 @@ import NotificationToast from "./notificationToast";
 import TickerBar from "./tickerBar";
 import PushPrompt from "./pushPrompt";
 import { useGame } from "../hooks/useGame";
+import PersistentHome from './persistentHome';
+
+const Home = lazy(() => import('../App'));
 
 interface GameResult {
   id: number;
@@ -44,6 +47,7 @@ const Commoner = () => {
   const [freezeReason, setFreezeReason] = useState<string>("");
   const [language] = useLanguage();
   const game = useGame();
+  const homeActive = location.pathname === '/';
 
   // Get translation function
   const t = (key: string): string => {
@@ -142,6 +146,17 @@ const Commoner = () => {
   if (!authChecked || game.loading || !game.isAuthenticated) {
     return <PageLoading onRetry={retryAuth} homePath="/preview"/>;
   }
+  const pageContext = {
+    game,
+    gameHistory: EMPTY_HISTORY,
+    isMuted,
+    isFullscreen,
+    countdown: STATIC_COUNTDOWN,
+    viewerCount: STATIC_VIEWERS,
+    isSpinning: false,
+    setIsFullscreen,
+    routeActive: homeActive,
+  };
 
   return (
     <>
@@ -245,20 +260,14 @@ const Commoner = () => {
             game={game}
           />
           {location.pathname !== "/" && <BackHome/>}
-          <PageBoundary><Suspense fallback={<PageLoading/>}>
-          <main id="main-content" key={location.pathname} className="route-fade flex-1 min-h-0 flex flex-col" tabIndex={-1}>
-          <Outlet context={{
-            game,
-            gameHistory: EMPTY_HISTORY,
-            isMuted,
-            isFullscreen,
-            countdown: STATIC_COUNTDOWN,
-            viewerCount: STATIC_VIEWERS,
-            isSpinning: false,
-            setIsFullscreen,
-          }} />
-          </main>
-          </Suspense></PageBoundary>
+          <div className="route-stage">
+            <PersistentHome active={homeActive} ownerKey={String(game.user?.user_id ?? '')} homePath="/" context={pageContext}>
+              <Home routeActive={homeActive}/>
+            </PersistentHome>
+            {!homeActive && <main id="main-content" key={location.pathname} className="route-foreground route-fade flex-1 min-h-0 flex flex-col" tabIndex={-1}>
+              <PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={pageContext}/></Suspense></PageBoundary>
+            </main>}
+          </div>
         </div>
       </div>
       {panelOpen && <NotificationDrawer game={game}/>}

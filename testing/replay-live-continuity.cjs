@@ -51,10 +51,10 @@ fs.mkdirSync(out,{recursive:true});
       const id=pathname.split('/embed/')[1]?.split('/')[0]||'';
       ytLoads.push({id,at:Date.now()});
       return route.fulfill({contentType:'text/html',body:`<!doctype html><body style="margin:0;background:#163724"><script>
-       const id=${JSON.stringify(id)},doc=id+':'+Math.random();let muted=true,state=1,live=true,resumeMode='instant',position=998,duration=1000;
-       const status=(kind,command,args)=>parent.postMessage(JSON.stringify({fixture:'replay-continuity',kind,command,args,id,doc,muted,state,live,resumeMode,position,duration,at:Date.now()}),${JSON.stringify(origin)});
+       const id=${JSON.stringify(id)},doc=id+':'+Math.random();let muted=true,state=1,live=true,resumeMode='instant',position=998,duration=1000;let readySent=false;
+       const status=(kind,command,args)=>parent.postMessage(JSON.stringify({fixture:'replay-continuity',info:{},kind,command,args,id,doc,muted,state,live,resumeMode,position,duration,at:Date.now()}),${JSON.stringify(origin)});
        const emit=()=>{status('telemetry');parent.postMessage(JSON.stringify({event:'infoDelivery',info:{playerState:state,currentTime:position,duration,videoData:{video_id:id,isLive:live}}}),${JSON.stringify(origin)})};
-       addEventListener('message',event=>{let message;try{message=typeof event.data==='string'?JSON.parse(event.data):event.data}catch{return}if(message?.fixtureControl){if(typeof message.state==='number')state=message.state;if(typeof message.live==='boolean')live=message.live;if(typeof message.resumeMode==='string')resumeMode=message.resumeMode;if(typeof message.currentTime==='number')position=message.currentTime;if(typeof message.duration==='number')duration=message.duration;emit();return}if(message.event==='listening'){parent.postMessage(JSON.stringify({event:'onReady'}),${JSON.stringify(origin)});emit()}if(message.event==='command'){if(message.func==='mute')muted=true;if(message.func==='unMute')muted=false;if(message.func==='playVideo')state=resumeMode==='buffer'?3:1;if(message.func==='pauseVideo')state=2;if(message.func==='seekTo'&&typeof message.args?.[0]==='number')position=message.args[0];status('command',message.func,message.args);emit()}});
+       addEventListener('message',event=>{let message;try{message=typeof event.data==='string'?JSON.parse(event.data):event.data}catch{return}if(message?.fixtureControl){if(typeof message.state==='number')state=message.state;if(typeof message.live==='boolean')live=message.live;if(typeof message.resumeMode==='string')resumeMode=message.resumeMode;if(typeof message.currentTime==='number')position=message.currentTime;if(typeof message.duration==='number')duration=message.duration;emit();return}if(message.event==='listening'){if(!readySent){readySent=true;parent.postMessage(JSON.stringify({event:'onReady'}),${JSON.stringify(origin)})}emit()}if(message.event==='command'){if(message.func==='mute')muted=true;if(message.func==='unMute')muted=false;if(message.func==='playVideo')state=resumeMode==='buffer'?3:1;if(message.func==='pauseVideo')state=2;if(message.func==='seekTo'&&typeof message.args?.[0]==='number')position=message.args[0];status('command',message.func,message.args);emit()}});
        setInterval(emit,150);emit();
       </script></body>`});
      }
@@ -111,8 +111,8 @@ fs.mkdirSync(out,{recursive:true});
     try{
      await page.goto(origin+(member?'/':'/preview'),{waitUntil:'domcontentloaded'});await page.locator('[data-player-phase="playing"]').waitFor();await stable();
      const frame=await page.locator('iframe[data-live-player]').elementHandle(),loads=ytLoads.length;assert.equal(loads,1,'one initial YouTube document');
-     // Deliberate menu clicks establish both the saved and actual unmuted state.
-     await setMuted(true);await setMuted(false);await waitMuted(false);
+     // Menu clicks change announcement preferences; YouTube Live remains muted.
+     await setMuted(true);await setMuted(false);await waitMuted(true);
      await page.getByRole('button',{name:labels[language].fullscreen,exact:true}).click();await page.waitForFunction(()=>!!document.fullscreenElement);await assertIdentity(frame,loads,'enter Live fullscreen');
      if(!marginChecked){
       marginChecked=true;const publishAt=Date.now()+10000,queuedClip=evidence('showing');
@@ -126,11 +126,11 @@ fs.mkdirSync(out,{recursive:true});
      await assertFullscreenLayout();await page.getByRole('button',{name:labels[language].exit_fullscreen,exact:true}).click();await page.waitForFunction(()=>!document.fullscreenElement);await assertIdentity(frame,loads,'click replay fullscreen exit');
      // Sound toggles during evidence update the preference without leaking Live.
      await setMuted(true);await setMuted(false);await waitMuted(true);assert((await page.evaluate(index=>window.__ytCommands.slice(index),replayCommands)).every(row=>row.command!=='unMute'),'changing saved preference never unmutes underlying Live during evidence');
-     await finishReplay(frame,loads,true);await waitMuted(false);
-     console.log('PASS '+language+' '+(member?'member':'guest')+': original iframe/document retained through replay/complete/paused and Live return; no loading flash, native replay isolation and latest unmuted preference restored');
+     await finishReplay(frame,loads,true);await waitMuted(true);
+     console.log('PASS '+language+' '+(member?'member':'guest')+': original iframe/document retained through replay/complete/paused and Live return; no loading flash, native replay isolation and announcement preference preserved with Live always muted');
      // Night/game-only cards also cover the stream without changing its URL.
      Object.assign(drawing,{status:'closed',operation:'break',ended_at:iso(),betting_state:{type:'closed_for_today',can_bet:false,results:[]}});update();await page.locator('[data-game-ended]').waitFor();await assertIdentity(frame,loads,'night/game-only cover');await waitMuted(true);
-     drawing=fresh();update();send({type:'betting_opened',drawing_id:drawing.id});await page.locator('[data-player-phase="playing"]').waitFor();await stable();await assertIdentity(frame,loads,'night cover return');await waitMuted(false);
+     drawing=fresh();update();send({type:'betting_opened',drawing_id:drawing.id});await page.locator('[data-player-phase="playing"]').waitFor();await stable();await assertIdentity(frame,loads,'night cover return');await waitMuted(true);
      // A mobile browser may pause the covered iframe. Keep it without automatic
      // play/reload attempts; resume the same document when the cover goes away.
      await setMuted(true);publicReplay('waiting');await page.locator('[data-replay-waiting]').waitFor();await waitMuted(true);await assertIdentity(frame,loads,'second waiting replay');
@@ -158,7 +158,7 @@ fs.mkdirSync(out,{recursive:true});
      drawing=fresh();update();send({type:'betting_opened',drawing_id:drawing.id});await stable();assert.equal(await page.locator('iframe[data-live-player]').count(),0,'night return never revives a genuinely ended document');assert.equal(ytLoads.length,loads+1,'night ending does not cause a hidden same-stream reload');
      // Recorded/non-live signals also remain effective after replacement.
      settings.video='https://www.youtube.com/embed/CONTINUITYC';send({type:'stream_changed',video:settings.video});await page.locator('iframe[data-live-player][src*="CONTINUITYC"]').waitFor();await page.locator('[data-player-phase="playing"]').waitFor();await control({state:1,live:false});await page.locator('[data-live-auto-stopped="not_live"]').waitFor();assert.equal(await page.locator('iframe[data-live-player]').count(),0,'recorded/non-live stream is not retained as Live');
-     assert.deepEqual(errors,[]);assert(requests.filter(row=>row.method!=='GET').every(row=>row.path==='/api/user/change-language'),'no business actions submitted');
+     assert.deepEqual(errors,[]);assert((await page.evaluate(()=>window.__ytCommands)).every(row=>row.command!=='unMute'),'USER/GUEST YouTube Live never receives an unMute command');assert(requests.filter(row=>row.method!=='GET').every(row=>row.path==='/api/user/change-language'),'no business actions submitted');
      const result={language,member,ytLoads,fullscreenLayouts,commands:await page.evaluate(()=>window.__ytCommands),requests,errors};fs.writeFileSync(path.join(out,language+'-'+(member?'member':'guest')+'.json'),JSON.stringify(result,null,2));await page.screenshot({path:path.join(out,language+'-'+(member?'member':'guest')+'.png')});
      report.cases.push({language,member,documentLoads:ytLoads.length,fullscreenLayouts:fullscreenLayouts.length,errors:0});console.log('PASS '+language+' '+(member?'member':'guest')+': covered pause/resume retains identity and saved mute; real stream change, offline buffering, ended and recorded checks remain effective');
     }catch(error){fs.writeFileSync(path.join(out,language+'-'+(member?'member':'guest')+'-failure.json'),JSON.stringify({error:error.stack,ytLoads,requests,errors,state:await ytState().catch(()=>null),commands:await page.evaluate(()=>window.__ytCommands).catch(()=>[])},null,2));await page.screenshot({path:path.join(out,language+'-'+(member?'member':'guest')+'-failure.png')}).catch(()=>{});throw error}

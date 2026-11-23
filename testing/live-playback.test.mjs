@@ -4,26 +4,106 @@ import {createLiveEdgeSync} from '../shared/livePlayback.js';
 import {liveResultDelaySeconds} from '../api/src/services/liveResultTiming.js';
 import {roundReminder} from '../admin/live-staff/roundReminders.js';
 
-test('confirmed Live catches drift without seeking healthy or recorded video',()=>{
-  let now=1000;const sync=createLiveEdgeSync(()=>now);
-  const info={playerState:1,currentTime:80,duration:100,videoData:{isLive:true}};
-  assert.equal(sync.observe({...info,videoData:{}}),null);
-  assert.equal(sync.observe({...info,playerState:3}),null);
-  assert.equal(sync.observe(info),98);
-  now+=1000;assert.equal(sync.observe(info),null,'rate limit seeks');
-  now+=15000;assert.equal(sync.observe({...info,currentTime:98}),null);
-  assert.equal(sync.observe({...info,videoData:{isLive:false}}),null);
-  assert.equal(sync.observe({...info,videoData:{liveBroadcastDetails:{isLiveNow:true}}}),98);
+const sample=(overrides={})=>({playerState:1,currentTime:90,duration:100,videoData:{isLive:true},...overrides});
+const clock=()=>{let at=1000;return {sync:createLiveEdgeSync(()=>at),advance:ms=>{at+=ms}}};
+
+test('confirmed Live corrects drift above2.5seconds to one second behind the reported edge',()=>{
+  const {sync}=clock();
+  assert.equal(sync.observe(sample({currentTime:97.5})),null,'the healthy boundary is inclusive');
+  assert.equal(sync.isCurrent(),true);
+  assert.equal(sync.observe(sample({currentTime:97.49})),99,'small accumulated drift is corrected');
+  assert.equal(sync.isCurrent(),false,'issuing a seek does not assume playback already reached it');
+  assert.equal(sync.observe(sample({currentTime:99})),null);
+  assert.equal(sync.isCurrent(),true,'fresh playback acknowledgement confirms the current edge');
 });
-test('invalid/stale telemetry and paused/ended video cannot cause a Live seek',()=>{
-  let now=100;const sync=createLiveEdgeSync(()=>now);
-  const live={videoData:{isLive:true},duration:100,playerState:1};
-  assert.equal(sync.observe({...live,currentTime:NaN}),null);
-  now+=5001;assert.equal(sync.observe({currentTime:1}),null);
-  for(const currentTime of [-1,101,Infinity,'1',null])assert.equal(sync.observe({...live,currentTime}),null);
-  for(const playerState of [0,2,3,-1,5])assert.equal(sync.observe({...live,currentTime:1,playerState}),null);
-  assert.equal(sync.observe({...live,currentTime:1}),98);
+
+test('duplicate drift samples are limited to one seek per4000milliseconds',()=>{
+  const {sync,advance}=clock();
+  assert.equal(sync.observe(sample()),99);
+  assert.equal(sync.observe(sample()),null);
+  advance(3999);assert.equal(sync.observe(sample()),null);
+  advance(1);assert.equal(sync.observe(sample()),99);
 });
+
+test('only explicit boolean Live confirmation can authorize a seek',()=>{
+  for(const videoData of [{},{isLive:false},{isLive:'true'},{isLive:1},null,{isLive:false,liveBroadcastDetails:{isLiveNow:true}}]){
+    const {sync}=clock();assert.equal(sync.observe(sample({videoData})),null,JSON.stringify(videoData));assert.equal(sync.isCurrent(),false);
+  }
+  const {sync}=clock();
+  assert.equal(sync.observe(sample({videoData:{liveBroadcastDetails:{isLiveNow:true}}})),99);
+  assert.equal(sync.observe(sample({videoData:{isLive:false}})),null,'recorded/VOD information invalidates prior Live confirmation');
+  assert.equal(sync.isCurrent(),false);
+});
+
+test('malformed explicit fields and nonplaying states invalidate previously healthy cached telemetry',()=>{
+  const cases=[
+    ...[0,2,3,-1,5,NaN,'1',null].map(playerState=>({playerState})),
+    ...[0,-1,NaN,Infinity,'100',null].map(duration=>({duration})),
+    ...[-1,101,NaN,Infinity,'1',null].map(currentTime=>({currentTime})),
+    ...[{isLive:'true'},{isLive:null},null].map(videoData=>({videoData})),
+  ];
+  for(const invalid of cases){
+    const {sync}=clock();assert.equal(sync.observe(sample({currentTime:99})),null);assert.equal(sync.isCurrent(),true);
+    assert.equal(sync.observe(sample({...invalid,currentTime:Object.hasOwn(invalid,'currentTime')?invalid.currentTime:90})),null,JSON.stringify(invalid));
+    assert.equal(sync.isCurrent(),false,JSON.stringify(invalid));
+  }
+  const {sync}=clock();for(const value of [null,undefined,false,0,'not metadata',[]])assert.equal(sync.observe(value),null);
+});
+
+test('Live, player state, duration and position each need their own fresh evidence',()=>{
+  const specs=[
+    {ttl:1500,refresh:()=>({duration:100,playerState:1,videoData:{isLive:true}})},
+    {ttl:2500,refresh:()=>({currentTime:99,playerState:1,videoData:{isLive:true}})},
+    {ttl:2500,refresh:()=>({currentTime:99,duration:100,videoData:{isLive:true}})},
+    {ttl:15000,refresh:()=>({currentTime:99,duration:100,playerState:1})},
+  ];
+  for(const {ttl,refresh}of specs){
+    const {sync,advance}=clock();sync.observe(sample({currentTime:99}));advance(ttl);assert.equal(sync.observe(refresh()),null);assert.equal(sync.isCurrent(),true,'freshness boundary'+ttl);
+    advance(1);assert.equal(sync.observe(refresh()),null);assert.equal(sync.isCurrent(),false,'expired evidence'+ttl);
+    assert.equal(sync.observe(sample({currentTime:99})),null);assert.equal(sync.isCurrent(),true,'fresh complete telemetry recovers');
+  }
+  const {sync,advance}=clock();sync.observe(sample({currentTime:99}));advance(2501);
+  assert.equal(sync.observe({currentTime:90,playerState:1,videoData:{isLive:true}}),null,'stale duration cannot correct a live edge');
+});
+
+test('fresh display evidence can omit Live flag while seeking still requires confirmation',()=>{
+  const {sync}=clock();
+  assert.equal(sync.observe(sample({currentTime:99,videoData:{}})),null);
+  assert.equal(sync.hasFreshFrame(),true,'fresh healthy timeline avoids a false route-return spinner');
+  assert.equal(sync.isCurrent(),false,'display readiness does not authorize a Live-edge seek');
+  assert.equal(sync.observe({currentTime:90}),null,'missing Live confirmation cannot seek');
+  assert.equal(sync.observe(sample({currentTime:99,videoData:{isLive:false}})),null);
+  assert.equal(sync.hasFreshFrame(),false,'explicit recorded/VOD metadata blocks display readiness');
+  sync.requestFresh();assert.equal(sync.hasFreshFrame(),false,'resume clears old display evidence too');
+  const {sync:display,advance}=clock();display.observe(sample({currentTime:99,videoData:{}}));advance(1501);
+  display.observe({duration:100,playerState:1});assert.equal(display.hasFreshFrame(),false,'stale position cannot reveal a cached frame');
+  display.observe({currentTime:99});assert.equal(display.hasFreshFrame(),true);
+  display.observe({duration:0});assert.equal(display.hasFreshFrame(),false,'malformed timeline blocks display readiness');
+  display.observe(sample({currentTime:101,videoData:{}}));assert.equal(display.hasFreshFrame(),false,'position beyond reported edge is invalid');
+});
+
+test('covered/offline observations update evidence without queuing a deferred seek',()=>{
+  const {sync}=clock();
+  assert.equal(sync.observe(sample(),{allowSeek:false}),null);
+  assert.equal(sync.observe({}),null,'uncovering alone does not replay the old position');
+  assert.equal(sync.observe({playerState:1}),null,'state-only delivery cannot trigger a queued correction');
+  assert.equal(sync.observe({currentTime:90}),99,'a new valid position may correct fresh confirmed Live');
+  const {sync:blocked}=clock();blocked.observe(sample({currentTime:99}));
+  assert.equal(blocked.observe(sample({videoData:{isLive:false}}),{allowSeek:false}),null);
+  assert.equal(blocked.observe({currentTime:90}),null,'a false Live flag received while covered remains effective');
+});
+
+test('fresh resume invalidates old eligibility and bypasses cooldown once until acknowledged current',()=>{
+  const {sync}=clock();assert.equal(sync.observe(sample()),99);
+  sync.requestFresh();assert.equal(sync.isCurrent(),false);
+  for(const partial of [{currentTime:90},{duration:100},{playerState:1},{videoData:{isLive:true}}])assert.equal(sync.observe(partial),null,'fresh metadata alone is not a new seek position');
+  assert.equal(sync.observe({currentTime:90}),99,'fresh full eligibility allows one immediate resume catch-up');
+  sync.requestFresh();assert.equal(sync.observe(sample()),null,'repeated resume requests cannot defeat cooldown before acknowledgement');
+  assert.equal(sync.observe(sample({currentTime:99})),null);assert.equal(sync.isCurrent(),true);
+  sync.requestFresh();assert.equal(sync.observe({currentTime:90}),null,'a new resume boundary again requires fresh metadata');
+  assert.equal(sync.observe(sample()),99,'a later genuine resume may correct new fresh drift');
+});
+
 test('result viewing margin is bounded and missing-result reminders stop after acceptance',()=>{
   for(const value of [undefined,'','invalid','-1','121','1.5'])assert.equal(liveResultDelaySeconds({LIVE_RESULT_DELAY_SECONDS:value}),10);
   for(const value of ['0','15','30','120'])assert.equal(liveResultDelaySeconds({LIVE_RESULT_DELAY_SECONDS:value}),Number(value));

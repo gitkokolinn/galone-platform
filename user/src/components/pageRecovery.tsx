@@ -53,9 +53,14 @@ function RecoveryCard({mode, onRetry, homePath}: {mode: RecoveryMode} & Recovery
 
 // This boundary also works above the router/providers, so an initialization or
 // provider render error cannot remove every recovery control from the root.
-export class AppBoundary extends Component<{children: ReactNode}, {failed: boolean; error: unknown}> {
+export class AppBoundary extends Component<{children: ReactNode; resetKey?: string}, {failed: boolean; error: unknown}> {
   state: {failed: boolean; error: unknown} = {failed: false, error: null};
   static getDerivedStateFromError(error: unknown) { return {failed: true, error}; }
+  componentDidUpdate(previous: Readonly<{children: ReactNode; resetKey?: string}>) {
+    if (previous.resetKey !== this.props.resetKey && this.state.failed) {
+      this.setState({failed: false, error: null});
+    }
+  }
   private retry = () => {
     // Browsers/React cache rejected lazy imports. An explicit online retry gets
     // the current manifest; ordinary render failures can recover locally.
@@ -69,7 +74,7 @@ export class AppBoundary extends Component<{children: ReactNode}, {failed: boole
 
 export function PageBoundary({children}: {children: ReactNode}) {
   const location = useLocation();
-  return <AppBoundary key={location.pathname}>{children}</AppBoundary>;
+  return <AppBoundary resetKey={location.pathname}>{children}</AppBoundary>;
 }
 export const PageLoading = (props: RecoveryOptions) => <RecoveryCard mode="loading" {...props}/>;
 export const PageError = (props: RecoveryOptions) => <RecoveryCard mode="error" {...props}/>;

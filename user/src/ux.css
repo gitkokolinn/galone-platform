@@ -22,6 +22,7 @@ body { margin: 0; }
 }
 
 .preview-route { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.route-stage{position:relative;isolation:isolate;display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:#100d10}.persistent-home{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden}.persistent-home-active{position:relative;z-index:1}.persistent-home-background{position:absolute;inset:0;z-index:0;pointer-events:none}.route-foreground{position:relative;z-index:2;isolation:isolate;width:100%;background:#100d10}
 
 /* Full viewport, without the retired top notice. */
 :root { --test-notice-height: 0px; }
@@ -142,10 +143,10 @@ body:has([role=dialog],.game-live-region:fullscreen) .preview-bet-action{display
 .lobby-tab{height:44px;padding-inline:0}
 [data-lobby-tabs]{grid-template-columns:.88fr 1fr 1fr 1.25fr}
 .notice-stack{bottom:calc(12px + env(safe-area-inset-bottom,0px));max-height:min(112px,calc(var(--app-viewport-height,100dvh) - 100px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-body:has([data-bet-dock]) .notice-stack{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+body:has([data-persistent-home][data-home-active=true] [data-betting-form]) .notice-stack{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 body:has([data-notification-drawer]) .notice-stack{display:none}
 .compact-action-notice{flex-shrink:0}
-@media(min-width:1024px){body:has([data-live-region]) .notice-stack{left:calc(45vw + 12px)}}
+@media(min-width:1024px){body:has([data-persistent-home][data-home-active=true] [data-live-region]) .notice-stack{left:calc(45vw + 12px)}}
 .game-live-region [data-live-indicator]{font-size:10px}
 @keyframes waiting-hourglass{0%,22%{transform:rotate(0)}48%,72%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
 .draw-wait-icon{animation:waiting-hourglass 2.4s ease-in-out infinite}

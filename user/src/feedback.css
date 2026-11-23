@@ -1,5 +1,5 @@
 /* User action feedback shares one clear visual hierarchy. */
-body:not(:has(.game-live-region)) .notice-stack {
+body:not(:has([data-persistent-home][data-home-active=true] .game-live-region)) .notice-stack {
   top: calc(66px + env(safe-area-inset-top, 0px));
   bottom: auto;
   max-height: min(184px, calc(var(--app-viewport-height, 100dvh) - 96px));

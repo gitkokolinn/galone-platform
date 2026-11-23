@@ -11,7 +11,6 @@ import './feedback.css';
 import './inbox.css';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Preview from './pages/preview';
-import AppPreview from './pages/AppPreview';
 import { Provider } from 'react-redux';
 import { store } from './store';
 import { GameProvider } from './hooks/useGame';
@@ -20,7 +19,6 @@ import LanguageEffects from './components/LanguageEffects';
 const loadCommoner=()=>import('./components/commoner');
 const loadLobby=()=>import('./App');
 const Commoner=lazy(loadCommoner);
-const App=lazy(loadLobby);
 function hasSavedSession(){try{return Boolean(localStorage.getItem('token'))}catch{return false}}
 function SessionLayout(){
   const location=useLocation();
@@ -28,7 +26,7 @@ function SessionLayout(){
 }
 // Public preview has no dependent chunk waterfall. Saved sessions warm the
 // protected code in parallel; Commoner still validates them with the server.
-if(hasSavedSession()){void loadCommoner().catch(()=>{});void loadLobby().catch(()=>{})}
+if(hasSavedSession()){void loadCommoner().catch(()=>{});if(window.location.pathname==='/')void loadLobby().catch(()=>{})}
 const VipPage = lazy(() => import("./pages/vip"));
 const ProfilePage = lazy(() => import('./pages/profile'));
 const HowToPlayPage = lazy(() => import('./pages/how'));
@@ -58,7 +56,7 @@ root.render(
         <PageBoundary><Suspense fallback={<PageLoading/>}>
           <Routes>
             <Route path="/" element={<SessionLayout />} >
-              <Route index element={<App />} />
+              <Route index element={null} />
               <Route path="/vip" element={<VipPage />} />
               <Route path='/profile' element={<ProfilePage />} />
               <Route path='/notifications' element={<NotificationsAndBonuses />} />
@@ -74,7 +72,7 @@ root.render(
             <Route path='/register' element={<RegisterPage />} />
             <Route path="/login" element={<LoginPage />}/>
             <Route path="/preview" element={<Preview />} >
-              <Route index element={<AppPreview />} />
+              <Route index element={null} />
               <Route path="customer-service-preview" element={<CustomerService />} />
               <Route path="agent-info-preview" element={<AgentInfo />} />
               <Route path="how-to-play-preview" element={<HowToPlayPage />} />

@@ -1,5 +1,5 @@
 import { translate,useLanguage } from '../i18n';
-import { Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { PageBoundary, PageLoading } from "../components/pageRecovery";
 import { Outlet, useSearchParams } from "react-router-dom";
 import BackHome from "../components/backHome";
@@ -10,6 +10,9 @@ import { FaTimes } from "react-icons/fa";
 import LoginCard from "../components/cards/loginCard";
 import RegisterCard from "../components/cards/registerCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import PersistentHome from '../components/persistentHome';
+
+const Home = lazy(() => import('./AppPreview'));
 
 type AuthView = "login" | "register" | null;
 
@@ -21,6 +24,8 @@ export interface PreviewOutletContext {
 export default function Preview() {
   useLanguage();
   const location = useLocation();
+  const homeActive = location.pathname.replace(/\/+$/, '') === '/preview';
+  const previousPath = useRef(location.pathname);
   const [isMuted,setIsMuted]=useState(false);
   const [searchParams] = useSearchParams();
   const [authView, setAuthView] = useState<AuthView>(null);
@@ -31,6 +36,14 @@ export default function Preview() {
   const openRegister = () => setAuthView("register");
   const closeAuth = () => setAuthView(null);
   const dialogRef = useDialogFocus(modalMounted, closeAuth);
+  useEffect(() => {
+    if (previousPath.current !== location.pathname) {
+      setAuthView(null);
+      setModalVisible(false);
+      setModalMounted(false);
+    }
+    previousPath.current = location.pathname;
+  }, [location.pathname]);
 
   useEffect(() => {
     const invite = searchParams.get("ref") ?? searchParams.get("invite");
@@ -75,7 +88,14 @@ export default function Preview() {
         />
 
         {location.pathname !== "/preview" && <BackHome guest/>}
-        <main className="preview-route flex min-h-0 flex-col"><PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={{ openLogin, openRegister } satisfies PreviewOutletContext} /></Suspense></PageBoundary></main>
+        <div className="route-stage">
+          <PersistentHome active={homeActive} ownerKey="guest" homePath="/preview" context={{openLogin, openRegister}}>
+            <Home routeActive={homeActive} actions={{openLogin, openRegister}}/>
+          </PersistentHome>
+          {!homeActive && <main id="main-content" key={location.pathname} tabIndex={-1} className="route-foreground preview-route flex min-h-0 flex-col">
+            <PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={{ openLogin, openRegister } satisfies PreviewOutletContext}/></Suspense></PageBoundary>
+          </main>}
+        </div>
       </div>
 
       {modalMounted && (

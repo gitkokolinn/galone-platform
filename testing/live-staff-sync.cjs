@@ -61,7 +61,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
     await p.goto(base+'/live-staff/',{waitUntil:'domcontentloaded'});
     const frame=await(await p.locator('iframe[src*="youtube.com/embed"]').elementHandle()).contentFrame();
-    try{await frame.waitForFunction(()=>window.commands?.some(c=>c.func==='seekTo'&&c.args[0]===998&&c.args[1]===true),null,{timeout:12000});}
+    try{await frame.waitForFunction(()=>window.commands?.some(c=>c.func==='seekTo'&&c.args[0]===999&&c.args[1]===true),null,{timeout:12000});}
     catch(error){console.error({errors,commands:await frame.evaluate(()=>window.commands),body:(await p.locator('body').innerText()).slice(0,800)});throw error;}
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),1);
     await p.evaluate(()=>window.__frame=document.querySelector('iframe'));

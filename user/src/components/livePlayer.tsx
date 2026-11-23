@@ -1,5 +1,4 @@
 import {canAutoResumeLive,keepWarmLiveFrame,LIVE_REVEAL_GRACE_MS} from '../utils/livePlaybackCover';
-import {readMutePreference} from '../utils/liveAudio';
 import useLiveSafety from "../utils/useLiveSafety";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {createPortal} from 'react-dom';
@@ -17,6 +16,7 @@ type Phase =
   | "ended"
   | "error";
 type Props = {
+  routeActive?: boolean;
   covered?: boolean;
   pauseWhileCovered?: boolean;
   coverHostRef?: RefObject<HTMLDivElement | null>;
@@ -35,6 +35,7 @@ export default function LivePlayer({
   reloadToken = 0,
   onPlayingChange,
   coverHostRef,
+  routeActive = true,
   covered = false,
   pauseWhileCovered = false,
 }: Props) {
@@ -51,17 +52,22 @@ export default function LivePlayer({
     id = "galone-player-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const embedSrc=liveEmbedUrl(src);
   const [phase, setPhase] = useState<Phase>(embedSrc?"connecting":"error"),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),[freshnessPending,setFreshnessPending]=useState(false);
   const safety = useLiveSafety(
     iframeRef,
     src,
     src + ":" + reloadToken + ":" + reload,
   );
-  useLayoutEffect(()=>{onPlayingChange?.(phase==='playing'&&!safety.checking&&!safety.reason)},[phase,safety.checking,safety.reason,onPlayingChange]);
+  useLayoutEffect(()=>{onPlayingChange?.(phase==='playing'&&!freshnessPending&&!safety.checking&&!safety.reason)},[phase,freshnessPending,safety.checking,safety.reason,onPlayingChange]);
   // Coverage changes audio/visibility, never the iframe generation or handshake.
-  const coveredRef=useRef(covered),pauseCoveredRef=useRef(pauseWhileCovered),wasCovered=useRef(false),restoreAudio=useRef(false),playedFrame=useRef(false);
+  const coveredRef=useRef(covered||!routeActive),nativeOwnerRef=useRef(covered&&routeActive||pauseWhileCovered),pauseCoveredRef=useRef(pauseWhileCovered),playedFrame=useRef(false);
+  const previousRoute=useRef(routeActive),wasUsable=useRef(routeActive&&!covered),phaseRef=useRef(phase),safetyRef=useRef(safety);
+  const syncRef=useRef<ReturnType<typeof createLiveEdgeSync>|null>(null),refreshRef=useRef<(gate?:boolean)=>void>(()=>{}),lastMute=useRef(-Infinity),knownMuted=useRef(false),freshnessFailed=useRef(false);
   const [warmExpired,setWarmExpired]=useState(false),[warmPause,setWarmPause]=useState(false);
-  useLayoutEffect(()=>{coveredRef.current=covered;pauseCoveredRef.current=pauseWhileCovered},[covered,pauseWhileCovered]);
+  useLayoutEffect(()=>{
+    coveredRef.current=covered||!routeActive;nativeOwnerRef.current=covered&&routeActive||pauseWhileCovered;pauseCoveredRef.current=pauseWhileCovered;
+    phaseRef.current=phase;safetyRef.current=safety;
+  },[covered,pauseWhileCovered,routeActive,phase,safety]);
   const lastState = useRef<number | null>(null),
     ready = useRef(false),
     lastStart = useRef(0),
@@ -98,7 +104,8 @@ export default function LivePlayer({
     if (!canAutoResumeLive({covered:coveredRef.current,playing:lastState.current===1,visible:document.visibilityState==='visible',online:navigator.onLine!==false,elapsed:Date.now()-lastStart.current})) return;
     lastStart.current = Date.now();
     // Muting before every automatic start also recovers browsers which refused
-    // an earlier playback attempt. User audio controls still work once playing.
+    // an earlier playback attempt. Live stays muted; announcement sounds have
+    // their own preference.
     send("command", "mute");
     send("command", "playVideo");
   }, [send]);
@@ -111,7 +118,7 @@ export default function LivePlayer({
   }, []);
   useLayoutEffect(() => {
     ready.current = false;
-    playedFrame.current=false;
+    playedFrame.current=false;knownMuted.current=false;lastMute.current=-Infinity;freshnessFailed.current=false;
     lastState.current = null;
     lastStart.current = 0;
     // The iframe generation changed; reset only its external playback state.
@@ -120,6 +127,14 @@ export default function LivePlayer({
     clearReveal();
     if(!embedSrc)return;
     const liveEdge = createLiveEdgeSync();
+    syncRef.current=liveEdge;
+    const refresh=(gate=true)=>{
+      if(freshnessFailed.current||coveredRef.current||navigator.onLine===false||document.visibilityState!=='visible'||safetyRef.current.reason||safetyRef.current.checking||['error','ended'].includes(phaseRef.current))return;
+      if(gate&&!liveEdge.hasFreshFrame()){liveEdge.requestFresh();setFreshnessPending(true);}
+      send('command','mute');send('listening');
+      startAutomatically();
+    };
+    refreshRef.current=refresh;
     const onMessage = (event: MessageEvent) => {
       const frame = iframeRef.current;
       if (
@@ -140,10 +155,11 @@ export default function LivePlayer({
       if (videoId && videoId !== embedSrc.split("/embed/")[1]?.split("?")[0]) return;
       if (data.event === "onReady" && !ready.current) {
         ready.current = true;
-        if(coveredRef.current){send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo")}
+        send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo");
         startAutomatically();
       }
       if (data.event === "onError") {
+        setFreshnessPending(false);
         setWarmPause(false);
         ready.current = true;
         clearReveal();
@@ -151,6 +167,7 @@ export default function LivePlayer({
         return;
       }
       if (data.event === "onAutoplayBlocked") {
+        if(freshnessFailed.current)return;
         ready.current = true;
         lastState.current = null;
         clearReveal();
@@ -164,10 +181,14 @@ export default function LivePlayer({
           : ["infoDelivery", "initialDelivery"].includes(data.event)
             ? data.info?.playerState
             : undefined;
-      if (!coveredRef.current && document.visibilityState === 'visible' && navigator.onLine !== false) {
-        const seek = liveEdge.observe(typeof data.info === 'object' ? data.info : {playerState: state});
-        if (seek !== null) send('command', 'seekTo', [seek, true]);
-      }
+      const info=typeof data.info==='object'&&data.info?data.info:data.event==='onStateChange'?{playerState:data.info}:{};
+      if(typeof info.muted==='boolean')knownMuted.current=info.muted;
+      if((info.muted===false||Number(info.volume)>0&&!knownMuted.current)&&Date.now()-lastMute.current>=250){lastMute.current=Date.now();send('command','mute');}
+      const allowSeek=!freshnessFailed.current&&!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false&&!safetyRef.current.reason&&!safetyRef.current.checking&&!['error','ended'].includes(phaseRef.current);
+      const seek=liveEdge.observe(info,{allowSeek});
+      if(seek!==null){send('command','mute');send('command','seekTo',[seek,true]);}
+      if(liveEdge.hasFreshFrame())setFreshnessPending(false);
+      if(freshnessFailed.current)return;
       if (typeof state !== "number" || state === lastState.current) return;
       // Some embeds deliver their initial state after the one-shot onReady
       // event. That state must also complete the handshake and start playback.
@@ -175,9 +196,10 @@ export default function LivePlayer({
       lastState.current = state;
       clearReveal();
       if (state === 1) {
-        if(coveredRef.current){send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo")}
+        send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo");
         reveal.current = setTimeout(() => {
           reveal.current = null;
+          if(freshnessFailed.current)return;
           reconnectAttempt.current = 0;
           playedFrame.current=true;setWarmPause(false);
           setPhase("playing");
@@ -196,33 +218,63 @@ export default function LivePlayer({
     const handshake = setInterval(() => {
       if (!ready.current && lastState.current === null) listen();
     }, 500);
+    // Ask for fresh timeline metadata without adding SDK event subscriptions
+    // or changing the iframe source. Healthy background Live stays current.
+    const telemetry=setInterval(()=>{if(!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false)send('listening')},5000);
     return () => {
-      clearInterval(handshake);
+      clearInterval(handshake);clearInterval(telemetry);
+      if(syncRef.current===liveEdge){syncRef.current=null;refreshRef.current=()=>{}};
       clearReveal();
       window.removeEventListener("message", onMessage);
     };
   }, [src, embedSrc, reload, reloadToken, iframeRef, send, listen, clearReveal, startAutomatically]);
   useLayoutEffect(()=>{
-    const revealing=wasCovered.current&&!covered;
-    wasCovered.current=covered;
-    if(covered){
-      restoreAudio.current=false;
-      send('command','mute');
-      if(pauseWhileCovered&&phase!=='ended'&&phase!=='error')send('command','pauseVideo');
+    const usable=routeActive&&!covered,returning=routeActive&&!previousRoute.current,revealing=usable&&!wasUsable.current;
+    previousRoute.current=routeActive;wasUsable.current=usable;
+    send('command','mute');
+    if(pauseWhileCovered&&phase!=='ended'&&phase!=='error')send('command','pauseVideo');
+    if(!usable){
+      // This synchronizes a retained background player; no route-away cover is
+      // carried into the visible page before fresh return telemetry arrives.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFreshnessPending(false);
       return;
     }
-    if(revealing)restoreAudio.current=true;
-    if(!restoreAudio.current||safety.reason||safety.checking)return;
-    if(phase==='playing'){
-      send('command',readMutePreference()?'mute':'unMute');
-      restoreAudio.current=false;
-    }else if(phase==='connecting'||phase==='buffering'){
-      // Native replay can pause YouTube on phones. Resume the existing iframe;
-      // its live-edge observer corrects drift once playback telemetry returns.
-      startAutomatically();
-    }
-  },[covered,pauseWhileCovered,phase,safety.reason,safety.checking,send,startAutomatically]);
-  const warmFrame=keepWarmLiveFrame({covered,eligible:warmPause,phase,expired:warmExpired,online:navigator.onLine!==false,blocked:!!safety.reason||safety.checking});
+    if(returning||revealing)refreshRef.current(returning);
+  },[routeActive,covered,pauseWhileCovered,phase,send]);
+  useEffect(()=>{
+    const resume=()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false)refreshRef.current(true)};
+    document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume);window.addEventListener('online',resume);
+    return()=>{document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume);window.removeEventListener('online',resume)};
+  },[]);
+  useEffect(()=>{
+    if(!freshnessPending||!routeActive||covered)return;
+    const timer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false)send('listening')},1000);
+    return()=>clearInterval(timer);
+  },[freshnessPending,routeActive,covered,send]);
+  useEffect(()=>{
+    if(!freshnessPending||!routeActive||covered)return;
+    // Spend this budget only while the viewer can actually watch Live. A
+    // missing/limited edge must reach Retry instead of checking forever.
+    let remaining=15000,started:number|null=null,timer:ReturnType<typeof setTimeout>|undefined;
+    const time=()=>performance.now();
+    const fail=()=>{
+      freshnessFailed.current=true;clearReveal();
+      setFreshnessPending(false);setWarmPause(false);setPhase('error');
+    };
+    const schedule=()=>{
+      clearTimeout(timer);
+      if(started!==null){remaining=Math.max(0,remaining-(time()-started));started=null;}
+      if(coveredRef.current||document.visibilityState!=='visible'||navigator.onLine===false)return;
+      if(remaining<=0){fail();return;}
+      started=time();timer=setTimeout(schedule,remaining);
+    };
+    document.addEventListener('visibilitychange',schedule);
+    window.addEventListener('online',schedule);window.addEventListener('offline',schedule);
+    schedule();
+    return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);window.removeEventListener('online',schedule);window.removeEventListener('offline',schedule)};
+  },[freshnessPending,routeActive,covered,clearReveal]);
+  const warmFrame=keepWarmLiveFrame({covered:covered||!routeActive,eligible:warmPause,phase,expired:warmExpired,online:navigator.onLine!==false,blocked:!!safety.reason||safety.checking});
   useEffect(()=>{
     if(!warmFrame)return;
     const expire=()=>setWarmExpired(true),timer=setTimeout(expire,LIVE_REVEAL_GRACE_MS);
@@ -230,7 +282,7 @@ export default function LivePlayer({
     return()=>{clearTimeout(timer);window.removeEventListener('offline',expire)};
   },[warmFrame]);
   useEffect(() => {
-    if (covered || (phase !== "connecting" && phase !== "buffering") || safety.reason || safety.checking) return;
+    if (!routeActive || covered || (phase !== "connecting" && phase !== "buffering") || safety.reason || safety.checking) return;
     const resume = () => {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
       if (!ready.current) listen();
@@ -261,7 +313,7 @@ export default function LivePlayer({
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [covered,phase, reload, src, reloadToken, safety.reason, safety.checking, listen, startAutomatically]);
+  }, [routeActive,covered,phase, reload, src, reloadToken, safety.reason, safety.checking, listen, startAutomatically]);
   const load = () => {
     if (!livePlayerOrigin(iframeRef.current?.src || "")) return;
     // YouTube can report playback before the iframe load event. Keep that
@@ -271,6 +323,7 @@ export default function LivePlayer({
     onFrameLoad();
   };
   const retry = () => {
+    freshnessFailed.current=false;setFreshnessPending(false);
     clearReveal();setWarmPause(false);setWarmExpired(false);
     setPhase("connecting");
     setReload((value) => value + 1);
@@ -290,7 +343,7 @@ export default function LivePlayer({
     );
     return coverHost?createPortal(stopped,coverHost):stopped;
   }
-  const cover = (phase !== 'playing'&&!warmFrame) || safety.checking ? (
+  const cover = freshnessPending || (phase !== 'playing'&&!warmFrame) || safety.checking ? (
     phase === 'error' && !safety.checking ? (
         <div data-player-cover data-live-error className="live-player-cover absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 overflow-auto bg-[#09090b] px-4 py-3 text-center text-white">
             <span aria-hidden="true" className="text-xl text-[var(--gold)]"><FaExclamationTriangle/></span>
@@ -298,10 +351,10 @@ export default function LivePlayer({
             <button type="button" onClick={retry} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--gold)]/40 px-3 py-2 text-xs font-bold text-[var(--gold)]"><FaRedo aria-hidden="true"/>{t('retry')}</button>
             {watchId&&<a href={watchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-white/75 underline">{t('player_open_youtube')}</a>}
         </div>
-    ) : <LiveLoadingNotice t={t} state={safety.checking || phase === 'ended' ? 'checking' : phase === 'buffering' ? 'buffering' : 'connecting'}/>
+    ) : <LiveLoadingNotice t={t} state={freshnessPending || safety.checking || phase === 'ended' ? 'checking' : phase === 'buffering' ? 'buffering' : 'connecting'}/>
   ) : null;
   return (
-    <div data-live-player-container className="relative flex h-full w-full items-center justify-center">
+    <div data-live-player-container data-live-freshness-pending={freshnessPending||undefined} className="relative flex h-full w-full items-center justify-center">
     <div
       data-live-player-shell
       data-player-phase={phase}
@@ -312,7 +365,7 @@ export default function LivePlayer({
         id={id}
         ref={iframeRef}
         data-live-player
-        data-live-covered={covered?'true':undefined}
+        data-live-covered={covered||!routeActive?'true':undefined}
         title={title}
         referrerPolicy="strict-origin-when-cross-origin"
         tabIndex={-1}
