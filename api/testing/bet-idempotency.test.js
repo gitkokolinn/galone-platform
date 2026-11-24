@@ -31,7 +31,7 @@ test('bet receipts survive concurrent/lost responses, closed rounds and changed 
     assert.equal((await fetch(`http://127.0.0.1:4000/api/bet/submission/${body.client_request_id}`,{headers:{Authorization:'Bearer '+token(direct)}})).status,404,'receipt is private to its authenticated owner');
     const rejected={...body,client_request_id:randomUUID()};const denial=await send(user,'one',rejected);assert.equal(denial.status,400);
     await db.query("UPDATE drawing SET status='active',operation='start' WHERE id=?",[play_id]);assert.deepEqual(await send(user,'one',rejected),denial,'a rejected old intent cannot silently become a fresh bet');
-    for(const amount of [500.5,'10000.500','1000',0,-500,100001])assert.equal((await send(user,'one',{...body,amount,client_request_id:randomUUID()})).status,400);
+    for(const amount of [500.5,'10000.500','1000',0,-500,Number.MAX_SAFE_INTEGER])assert.equal((await send(user,'one',{...body,amount,client_request_id:randomUUID()})).status,400);
     assert.equal((await send(user,'one',{...body,client_request_id:undefined})).status,400);
     for(const kind of ['two','three']){
       await db.query('UPDATE users SET balance=10000.01 WHERE user_id=?',[user]);

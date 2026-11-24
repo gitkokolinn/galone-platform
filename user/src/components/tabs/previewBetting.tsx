@@ -1,6 +1,6 @@
 import AmountFeedback from '../amountFeedback';
 import BetActionButton from '../betActionButton';
-import {MIN_BET,MAX_BET} from "../../utils/betLimits";
+import {MIN_BET,validBetAmount} from "../../utils/betLimits";
 import {useEffect,useRef,useState} from 'react';
 import {FaCoins} from 'react-icons/fa';
 import {useLanguage,translate,animalLabel} from '../../i18n';
@@ -10,12 +10,12 @@ const ANIMALS=[{id:1,name:'ကျား',image:'tiger.webp',selectedImage:'premi
 interface Props{routeActive?:boolean;toggleAnimal:(id:number)=>void;selectedAnimals:number[];betAmount:string;setBetAmount:(amount:string)=>void;moneyAmounts:number[];balance:number;onOpenLogin?:()=>void;onOpenRegister?:()=>void}
 export default function PreviewBetting({routeActive=true,toggleAnimal,selectedAnimals,betAmount,setBetAmount,onOpenLogin}:Props){
  const game=usePreviewGame(),[language]=useLanguage(),[toast,setToast]=useState<string|null>(null),[editingAmount,setEditingAmount]=useState(false),inputRef=useRef<HTMLInputElement>(null);const t=(key:string)=>translate(key,language);const canBet=game.canBet&&game.bettingSystemOpen,amount=Number(betAmount),isThree=selectedAnimals.length===3,total=isThree?amount*3:amount;const chosen=ANIMALS.filter(a=>selectedAnimals.includes(a.id));
- const error=betAmount&&(!Number.isSafeInteger(amount)||amount<=0)?t('invalid_amount'):amount>0&&amount<MIN_BET?`${t('min_bet')} ${MIN_BET.toLocaleString('en-US')} ${t('currency_short')}`:amount>MAX_BET?`${t('max_bet')} ${MAX_BET.toLocaleString('en-US')} ${t('currency_short')}`:null;
+ const error=betAmount&&(!Number.isSafeInteger(amount)||amount<=0)?t('invalid_amount'):amount>0&&amount<MIN_BET?`${t('min_bet')} ${MIN_BET.toLocaleString('en-US')} ${t('currency_short')}`:betAmount&&!validBetAmount(amount,selectedAnimals.length||1)?t('invalid_amount'):null;
  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(null),2000);return()=>clearTimeout(timer)},[toast]);
  useEffect(()=>{if(!routeActive||!canBet||!selectedAnimals.length){setToast(null);return}if(selectedAnimals.length)setToast(translate(selectedAnimals.length===1?'single_bet':selectedAnimals.length===2?'double_bet':'triple_bet',language))},[selectedAnimals,canBet,language,routeActive]);
  useEffect(()=>{if(!routeActive)setEditingAmount(false)},[routeActive]);
  const select=(id:number)=>{if(!routeActive||!canBet)return;if(!selectedAnimals.includes(id)&&selectedAnimals.length>=3){setToast(t('max_animals_selected'));return}toggleAnimal(id)};
- const disabled=!canBet||!selectedAnimals.length||!Number.isSafeInteger(amount)||amount<MIN_BET||amount>MAX_BET;
+ const disabled=!canBet||!selectedAnimals.length||!validBetAmount(amount,selectedAnimals.length);
  return <div data-betting-form data-bet-controls className="betting-form relative flex flex-col">
   {game.drawingResults.length>0&&<div className="mb-1 flex items-center justify-between gap-2 rounded border border-[var(--gold)]/30 p-2"><span className="text-xs text-white/70">{t('drawing_results')}</span><span className="text-xs text-[var(--gold)]">{game.drawingResults.map(a=>animalLabel(a,language)).join(' • ')}</span></div>}
   <div className="space-y-1"><div><h3 className="relative mb-1 inline-block pl-2 text-xs font-black uppercase text-[var(--gold)]">{t('select_animals')}{selectedAnimals.length>0&&<span className="ml-2 rounded-full bg-[var(--gold)] px-1.5 py-0.5 text-[10px] text-[var(--casino-dark-red)]">{selectedAnimals.length}/3</span>}</h3><div className="grid grid-cols-6 gap-0.5">{ANIMALS.map(a=><button type="button" key={a.id} aria-label={animalLabel(a.name,language)} aria-pressed={selectedAnimals.includes(a.id)} onClick={()=>select(a.id)} disabled={!canBet} className={`flex aspect-square items-center justify-center overflow-hidden rounded border-2 transition-all duration-200 ${!canBet?'cursor-not-allowed opacity-50':selectedAnimals.includes(a.id)?'scale-98 border-[var(--gold)] bg-gradient-to-b from-[var(--casino-dark-red)] to-[var(--casino-dark-red)] shadow-lg':'border-[var(--casino-green)] bg-gradient-to-b from-[var(--bg-secondary)] to-[var(--bg-primary)]'}`}><img loading="lazy" decoding="async" src={'/'+(selectedAnimals.includes(a.id)?a.selectedImage:a.image)} alt={animalLabel(a.name,language)} className="h-full w-full object-cover"/></button>)}</div></div>

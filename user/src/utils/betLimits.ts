@@ -1,3 +1,2 @@
-// Public amount limits shared by guest and signed-in betting forms.
-export const MIN_BET=500;
-export const MAX_BET=100000;
+// Guest, signed-in forms and the API use the same whole-amount policy.
+export {MIN_BET,validBetAmount} from '../../../shared/betAmounts.js';

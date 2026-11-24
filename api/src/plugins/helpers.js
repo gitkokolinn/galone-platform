@@ -1,4 +1,5 @@
 import {boundedInteger} from '../lib/pagination.js'
+import {validBetAmount} from '../services/betAmounts.js'
 import {AGENT_PROGRAM} from '../services/agentProgram.js'
 import {evidenceView} from '../services/tiltedVideo.js'
 import {addWelcomeTurnover} from '../services/turnover.js'
@@ -384,8 +385,8 @@ async function fetchSystemNotifications(conn, userId, limit = 20, {unreadOnly=fa
 }
 
 // throws { statusCode, message } — controllers catch and translate to reply.code().send()
-async function validateDrawingForBet(conn, playId, amount) {
-  if (!Number.isSafeInteger(amount) || amount < 500 || amount > 100000) {
+async function validateDrawingForBet(conn, playId, amount, selections=1) {
+  if (!validBetAmount(amount,selections)) {
     const err = new Error('min_bet_amount'); err.statusCode = 400; throw err
   }
   const [rows] = await conn.query(`
@@ -398,12 +399,6 @@ async function validateDrawingForBet(conn, playId, amount) {
   const allNone = drawing.resultOne === 'none' && drawing.resultTwo === 'none' && drawing.resultThree === 'none'
   if (drawing.status !== 'active' || !allNone || drawing.operation === 'break' || (drawing.betting_deadline_at && Date.now() >= new Date(drawing.betting_deadline_at).getTime())) {
     const err = new Error('betting_not_allowed'); err.statusCode = 400; throw err
-  }
-  if (amount < 500) {
-    const err = new Error('min_bet_amount'); err.statusCode = 400; throw err
-  }
-  if (amount > 10000000000000000) {
-    const err = new Error('max_bet_amount'); err.statusCode = 400; throw err
   }
   return drawing
 }

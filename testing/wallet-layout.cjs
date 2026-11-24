@@ -724,7 +724,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await expectBlocked();
       await p.locator("[data-wallet-withdraw-state=blocked] ul").waitFor();
       const reasons = p.locator("[data-wallet-withdraw-state=blocked] li");
-      assert.equal(await reasons.count(), 3);
+      assert.equal(await reasons.count(), 2);
+      assert(!(await reasons.allInnerTexts()).includes(t.wallet_block_round),'pending results do not block unrelated cleared cash');
       for (const reason of await reasons.all())
         assert(await reason.isVisible());
       assert((await reasons.allInnerTexts()).join(" ").includes("5,000"));

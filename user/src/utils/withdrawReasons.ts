@@ -42,7 +42,6 @@ export function withdrawalReasons({
   if (!commission && data) {
     if (data.minRechargeHistoryMet === false)
       codes.add("no_qualifying_deposit");
-    if (data.hasUnsettledBet) codes.add("bet_unsettled");
     if (data.hasPendingWithdraw) codes.add("pending_withdraw");
     if (data.turnover?.met === false && !codes.has('cleared_below_minimum') && (!data.canWithdraw || (data.withdrawableAmount ?? 0) < 5000)) codes.add("turnover_not_met");
   }

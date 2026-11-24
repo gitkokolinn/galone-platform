@@ -24,7 +24,7 @@ export async function fraudCheckTransaction(fastify, args) {
 }
 
 // POST /withdraw
-// Rules (Task 06): payment open · no unsettled bet · turnover met · no pending withdraw · balance enough.
+// Rules: payment open · sufficient cleared funds · no pending withdraw · balance enough.
 // On success the requested amount is moved from balance into withdraw_hold (cannot be bet or withdrawn again).
 export async function createWithdrawRequest(request, reply) {
   const fastify = request.server

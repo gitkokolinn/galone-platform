@@ -67,13 +67,50 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
   });
   await t.test('a previously cleared pending return stays cleared after a new deposit opens another cycle',async()=>{
    const u=await qualified(),d=await round(),receipt=await bet(u,d,1000);await deposit(u);
-   const pending=await eligibility(u);assert.equal(pending.clearedAmount,19000);assert(pending.reasons.includes('bet_unsettled'));
+   const pending=await eligibility(u);assert.equal(pending.clearedAmount,19000);assert(pending.hasUnsettledBet);assert(pending.canWithdraw);assert(!pending.reasons.includes('bet_unsettled'));
    await api('/bet/clear',u,{user_id:u.user_id,play_id:d,bet_type:'one',bet_id:receipt.bet_id});await split(u,30000,20000,10000,10000);await settleRound(app,d,{reason:'manual'});
   });
   await t.test('concurrent withdrawals never reserve more than cleared cash',async()=>{
    const u=await qualified();await deposit(u);
    const requests=await Promise.all([1,2].map(()=>fetch(base+'/withdraw',{method:'POST',headers:{Authorization:'Bearer '+u.token,'Content-Type':'application/json'},body:JSON.stringify(withdrawBody(u,15000))})));
    assert.equal(requests.filter(r=>r.status===200).length,1);assert(requests.every(r=>[200,400].includes(r.status)));await split(u,15000,5000,10000,10000);
+  });
+  await t.test('cleared cash can be paid before a pending result; only later settlement credits its winnings',async()=>{
+   for(const kind of ['one','two','three']){
+    const u=await qualified(),d=await round();await bet(u,d,kind==='three'?1000:5000,{kind});
+    const remaining=kind==='three'?17000:15000,e=await split(u,remaining,remaining,0,0);
+    assert(e.canWithdraw);assert(e.hasUnsettledBet);assert.equal(e.withdrawableAmount,remaining);assert(!e.reasons.includes('bet_unsettled'));
+    const denied=await api('/withdraw',u,withdrawBody(u,remaining+1),400);assert.equal(denied.code,'insufficient_balance');
+    const body=withdrawBody(u,remaining),receipt=await api('/withdraw',u,body);assert.equal((await api('/withdraw',u,body)).withdraw_id,receipt.withdraw_id);
+    const held=await split(u,0,0,0,0);assert.equal(held.heldAmount,remaining);assert(held.hasUnsettledBet);
+    assert.equal((await completeWithdraw(app,{id:receipt.withdraw_id,actor:'local pending-result check',requireVerified:false,checkClaim:false})).result,'completed');
+    assert.equal((await eligibility(u)).balance,0,'no pending winnings credited when payment completes');
+    await settle(d,true);const paid=await eligibility(u);assert(!paid.hasUnsettledBet);assert(paid.balance>0);assert.equal(paid.withdrawableAmount,paid.balance);
+   }
+  });
+  await t.test('a pending restricted stake cannot meet wagering or unlock a new deposit, while old cleared cash remains available',async()=>{
+   const u=await qualified();await deposit(u);const d=await round();await bet(u,d,1000);
+   let e=await split(u,29000,20000,9000,10000);assert(e.canWithdraw);assert(e.hasUnsettledBet);assert.equal(e.withdrawableAmount,20000);
+   assert.equal((await api('/withdraw',u,withdrawBody(u,20001),400)).code,'withdrawable_exceeded');
+   const receipt=await api('/withdraw',u,withdrawBody(u,20000));e=await split(u,9000,0,9000,10000);assert.equal(e.heldAmount,20000);
+   await settle(d);await split(u,9000,0,9000,9000);
+   await cancelWithdraw(app,{id:receipt.withdraw_id,reason:'local pending stake rollback',actor:'local',checkClaim:false});await split(u,29000,20000,9000,9000);
+  });
+  await t.test('round refund and withdrawal cancellation restore their own funds once while a hold exists',async()=>{
+   const u=await qualified(),d=await round();await bet(u,d,5000);const receipt=await api('/withdraw',u,withdrawBody(u,15000));
+   await settleRound(app,d,{reason:'manual'});let e=await split(u,5000,5000,0,0);assert.equal(e.heldAmount,15000);
+   await assert.rejects(()=>settleRound(app,d,{reason:'manual'}),e=>e.statusCode===409);await split(u,5000,5000,0,0);
+   await cancelWithdraw(app,{id:receipt.withdraw_id,reason:'local independent refunds',actor:'local',checkClaim:false});await split(u,20000,20000,0,0);
+   assert.equal((await cancelWithdraw(app,{id:receipt.withdraw_id,reason:'local retry',actor:'local',checkClaim:false})).result,'already_processed');await split(u,20000,20000,0,0);
+  });
+  await t.test('a concurrent bet and withdrawal cannot spend the same cleared cash',async()=>{
+   const u=await qualified(),d=await round();const results=await Promise.all([
+    fetch(base+'/withdraw',{method:'POST',headers:{Authorization:'Bearer '+u.token,'Content-Type':'application/json'},body:JSON.stringify(withdrawBody(u,15000))}),
+    fetch(base+'/bet/one',{method:'POST',headers:{Authorization:'Bearer '+u.token,'Content-Type':'application/json'},body:JSON.stringify({user_id:u.user_id,play_id:d,amount:10000,animal:'ကျား',client_request_id:randomUUID()})})
+   ]);
+   assert.equal(results.filter(r=>r.status===200).length,1);assert(results.every(r=>[200,400].includes(r.status)));
+   const e=await eligibility(u),[[stake]]=await db.query('SELECT COALESCE(SUM(amount),0) amount FROM requestone WHERE user_id=? AND play_id=?',[u.user_id,d]);
+   assert.equal(e.balance+e.heldAmount+Number(stake.amount),20000);assert(e.balance>=0);assert(e.clearedAmount>=0);
   });
   await t.test('cleared cash below the existing 5,000 minimum is explained without unlocking restricted money',async()=>{
    const u=await qualified();await db.query('UPDATE users SET balance=3000 WHERE user_id=?',[u.user_id]);await eligibility(u);await deposit(u);

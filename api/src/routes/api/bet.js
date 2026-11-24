@@ -1,4 +1,5 @@
 import {getBetSubmission} from '../../services/betSubmissions.js';
+import {validBetAmount} from '../../services/betAmounts.js';
 import { placeOneNumberBet, placeTwoNumberBet, placeThreeNumberBet, clearBet, clearAllBets, getUserRecentBets, checkBetResult} from "../../controllers/api/bet.js"
 export default async function betRoutes(fastify, opts) {
   fastify.addHook('preValidation', async (request, reply) => {
@@ -7,8 +8,8 @@ export default async function betRoutes(fastify, opts) {
     const animals = [b.animal, b.animal1, b.animal2, b.animal3].filter(v => v !== undefined);
     const valid = ['ကြက်','ငါး','ကျား','ဆင်','လိပ်','ပုဇွန်'];
     const expected = request.url.split('?')[0].endsWith('/one') ? 1 : request.url.split('?')[0].endsWith('/two') ? 2 : 3;
-    if (!Number.isSafeInteger(b.amount) || b.amount < 500 || b.amount > 100000 || animals.length !== expected || animals.some(v => !valid.includes(v)) || new Set(animals).size !== expected) {
-      return reply.code(400).send({ detail:'လောင်းကြေးကို 500 မှ 100,000 အတွင်း ဂဏန်းပြည့်ဖြင့် ထည့်ပြီး မတူညီသော အကောင်များကို ရွေးပါ။' });
+    if (!validBetAmount(b.amount,expected) || animals.length !== expected || animals.some(v => !valid.includes(v)) || new Set(animals).size !== expected) {
+      return reply.code(400).send({ detail:'လောင်းကြေးကို အနည်းဆုံး 500 ကျပ် ဂဏန်းပြည့်ဖြင့် ထည့်ပြီး မတူညီသော အကောင်များကို ရွေးပါ။' });
     }
   });
   fastify.get('/bet/submission/:id',{preHandler:[fastify.authenticate]},getBetSubmission);

@@ -996,7 +996,7 @@ const WithdrawPage = () => {
                   label={t("amount_label")}
                   icon={<CoinIcon />}
                   error={errors.amount}
-                  help={!errors.amount && <span data-withdraw-available className="text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>}
+                  help={!errors.amount && <><span data-withdraw-available className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>{eligibility.hasUnsettledBet&&<span data-withdraw-pending-note className="mt-1 block text-xs leading-relaxed text-white/60">{t("wallet_pending_bets_excluded")}</span>}</>}
                 >
                   <input
                     id="withdraw-amount"

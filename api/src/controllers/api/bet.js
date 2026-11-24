@@ -45,7 +45,7 @@ async function placeBet(request,reply,kind) {
     if(previous){await conn.commit();return reply.code(previous.status).send(previous.body)}
     reserved=true;
     // Replays above remain recoverable after the round closes or settles.
-    await validateDrawingForBet(conn,play_id,amount);
+    await validateDrawingForBet(conn,play_id,amount,animals.length);
     const bettor=await loadBettorOrThrow(conn,user_id);
     if(bettor.balance<totalAmount)throw Object.assign(Error('insufficient_balance'),{statusCode:400});
     await prepareUserTurnover(conn,user_id);

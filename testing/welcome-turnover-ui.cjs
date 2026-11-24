@@ -4,7 +4,7 @@ const base=process.env.WELCOME_UI_BASE||'http://127.0.0.1:4201',origin=new URL(b
 assert(['localhost','127.0.0.1'].includes(new URL(base).hostname));
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});let cases=0;
 try{for(const language of ['my','ch']){
- const t=require('../user/src/locales/'+language+'.json'),errors=[],writes=[];let met=false,partial=false,minimum=false,completed=false,large=false;
+ const t=require('../user/src/locales/'+language+'.json'),errors=[],writes=[];let met=false,partial=false,minimum=false,completed=false,large=false,pendingBet=false;
  const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
  await c.addInitScript(language=>{localStorage.setItem('language',language);localStorage.setItem('token','welcome-ui-fixture')},language);
  await c.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));
@@ -20,7 +20,7 @@ try{for(const language of ['my','ch']){
   if(p==='/api/auth/me'||p==='/api/user/42'||p.startsWith('/api/user/profile/'))return json(user);
   if(p==='/api/push/prompt')return json({should_ask:false,subscribed:false});
   if(p==='/api/payment/status')return json({open:true,mode:'AUTO',timezone:'Asia/Yangon'});
-  if(p.startsWith('/api/withdraw/eligibility/'))return json({hasCompletedWithdrawal:completed,canWithdraw:!minimum&&(met||partial),minRechargeHistoryMet:true,hasUnsettledBet:false,hasPendingWithdraw:false,reasons:minimum?['cleared_below_minimum']:met||partial?[]:['turnover_not_met'],messages:minimum?{cleared_below_minimum:{my:'ထုတ်ခွင့်ရငွေ 3,000 ကျပ်။ အနည်းဆုံး 5,000 ကျပ် လိုပါတယ်။',ch:'已满足条件的余额3,000缅元，最低提现5,000缅元。'}}:{},turnover:{required:large?2234567890:minimum?20000:15000,done:large?1234567890:minimum?10000:met?15000:8000,remaining:large?1000000000:minimum?10000:met?0:7000,met:minimum?false:met},wageringProgress:met?100:8000/15000*100,withdrawableAmount:minimum?0:partial?20000:met?10000:0,clearedAmount:minimum?3000:partial?20000:met?10000:0,restrictedAmount:minimum||partial?10000:met?0:10000});
+  if(p.startsWith('/api/withdraw/eligibility/'))return json({hasCompletedWithdrawal:completed,canWithdraw:!minimum&&(met||partial),minRechargeHistoryMet:true,hasUnsettledBet:pendingBet,hasPendingWithdraw:false,reasons:minimum?['cleared_below_minimum']:met||partial?[]:['turnover_not_met'],messages:minimum?{cleared_below_minimum:{my:'ထုတ်ခွင့်ရငွေ 3,000 ကျပ်။ အနည်းဆုံး 5,000 ကျပ် လိုပါတယ်။',ch:'已满足条件的余额3,000缅元，最低提现5,000缅元。'}}:{},turnover:{required:large?2234567890:minimum?20000:15000,done:large?1234567890:minimum?10000:met?15000:8000,remaining:large?1000000000:minimum?10000:met?0:7000,met:minimum?false:met},wageringProgress:met?100:8000/15000*100,withdrawableAmount:minimum?0:partial?20000:met?10000:0,clearedAmount:minimum?3000:partial?20000:met?10000:0,restrictedAmount:minimum||partial?10000:met?0:10000});
   if(p.startsWith('/api/init/'))return json({...empty,user,settings,drawing,recent_bets:empty,drawing_history:[],current_bets:{drawing_id:drawing.id,bets:{one:[],two:[]},total_bets:0},private_notifications:[],public_notifications:[],unread_notification_count:0,unclaimed_bonus_count:0,system_notifications:[],system_notifications_unread_count:0});
   if(p==='/api/settings')return json(settings);if(p==='/api/drawing/current')return json(drawing);
   if(p==='/api/live-display')return json({mode:'youtube',video_status:'pause',live_ended:true});
@@ -80,6 +80,13 @@ try{for(const language of ['my','ch']){
  const fill=async amount=>{await p.locator('#withdraw-accountHolderName').fill('Local Receiver');await p.locator('#withdraw-phoneNumber').fill('09123456789');await p.locator('#withdraw-amount').fill(amount);await p.locator('.wallet-submit button').click()};
  await fill('25000');assert.equal(await p.locator('#withdraw-amount-error').innerText(),t.wallet_available_limit.replace('{amount}','20,000'));assert.equal(await p.getByRole('dialog',{name:t.wallet_review_title,exact:true}).count(),0);cases++;
  await p.reload();await p.locator('#withdraw-form').waitFor();await fill('20000');const review=p.getByRole('dialog',{name:t.wallet_review_title,exact:true});await review.waitFor();assert((await review.innerText()).includes('20,000'));await review.getByRole('button',{name:t.notice_close,exact:true}).click();cases++;
+ pendingBet=true;await p.reload();await p.locator('#withdraw-form').waitFor();
+ for(const[width,height]of[[320,568],[390,844],[768,1024]]){
+  await p.setViewportSize({width,height});assert.equal(await p.locator('[data-wallet-withdraw-state]').count(),0,'pending bet does not block cleared cash');
+  const note=p.locator('[data-withdraw-pending-note]');assert.equal(await note.innerText(),t.wallet_pending_bets_excluded);assert((await p.locator('[data-withdraw-available]').innerText()).includes('20,000'));
+  assert.equal(await p.getByText(t.wallet_block_round,{exact:true}).count(),0);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));cases++;
+ }
+ await p.setViewportSize({width:390,height:844});await fill('20000');await review.waitFor();await review.getByRole('button',{name:t.notice_close,exact:true}).click();pendingBet=false;cases++;
  minimum=true;await p.reload();await p.locator('[data-wallet-withdraw-state="blocked"]').waitFor();
  assert.equal(await p.locator('#withdraw-form').count(),0);const minimumReasons=p.locator('[data-wallet-withdraw-state] li');assert.equal(await minimumReasons.count(),1);const minimumText=await minimumReasons.innerText();assert(minimumText.includes('3,000')&&minimumText.includes('5,000'));cases++;
  minimum=false;
