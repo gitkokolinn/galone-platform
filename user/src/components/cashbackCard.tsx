@@ -18,15 +18,15 @@ export const CashbackCard = ({
   const [claimedTotal, setClaimedTotal] = useState(0);
   const [showHistory, setShowHistory] = useState(false);
   const [reading,setReading]=useState(true),[readFailed,setReadFailed]=useState(false);
-  const readSequence=useRef(0);
+  const readSequence=useRef(0),owner=useRef(userId);owner.current=userId;
   const busy = useRef(false); // synchronous guard: state updates are too slow for a fast double-tap
 
   const load = useCallback(async ():Promise<boolean> => {
-    if (!userId) return false;
+    if (!userId||owner.current!==userId) return false;
     const sequence=++readSequence.current;setReading(true);setReadFailed(false);
-    try {const result=await getCashback(userId);if(sequence===readSequence.current)setInfo(result);return true}
-    catch {if(sequence===readSequence.current)setReadFailed(true);return false}
-    finally {if(sequence===readSequence.current)setReading(false)}
+    try {const result=await getCashback(userId);if(sequence===readSequence.current&&owner.current===userId)setInfo(result);return true}
+    catch {if(sequence===readSequence.current&&owner.current===userId)setReadFailed(true);return false}
+    finally {if(sequence===readSequence.current&&owner.current===userId)setReading(false)}
   }, [userId]);
   useEffect(()=>{setInfo(null);setPhase('idle');setMsg('');return()=>{++readSequence.current}},[userId]);
   useEffect(() => {void load();return()=>{++readSequence.current}}, [load, tick]);
@@ -39,6 +39,7 @@ export const CashbackCard = ({
     setMsg("");
     try {
       const r = await claimAllCashback();
+      if(owner.current!==userId)return;
       if (r?.status === "success" || r?.claimed) {
         setClaimedTotal(Number(r.total_claimed ?? 0));
         setMsg(pickText(r.message));
@@ -49,6 +50,7 @@ export const CashbackCard = ({
         setPhase(r?.already_claimed ? "already" : "nothing");
       }
     } catch (err: any) {
+      if(owner.current!==userId)return;
       setMsg(apiErrorText(err, t("error_default")));
       setPhase("error");
     } finally {

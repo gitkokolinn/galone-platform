@@ -4,10 +4,11 @@ import {TEST_API_BASE} from '../config';
 const storageKey='session:logout-pending';
 export const logoutEvent='galone:logout-confirmation';
 const transport=axios.create({timeout:6000,withCredentials:true});
+let memoryPending:{userId:string}|null=null;
 let oldToken:string|null=null,inFlight:Promise<boolean>|null=null;
-export function logoutPending(){try{return JSON.parse(localStorage.getItem(storageKey)||'null') as {userId:string}|null}catch{return null}}
-export function clearLogoutConfirmation(){localStorage.removeItem(storageKey);oldToken=null;window.dispatchEvent(new Event(logoutEvent))}
-export function beginLogout(userId:string,token:string|null){oldToken=token;localStorage.setItem(storageKey,JSON.stringify({userId}));window.dispatchEvent(new Event(logoutEvent))}
+export function logoutPending(){try{return JSON.parse(localStorage.getItem(storageKey)||'null') as {userId:string}|null||memoryPending}catch{return memoryPending}}
+export function clearLogoutConfirmation(){try{localStorage.removeItem(storageKey)}catch{}memoryPending=null;oldToken=null;window.dispatchEvent(new Event(logoutEvent))}
+export function beginLogout(userId:string,token:string|null){oldToken=token;memoryPending={userId};try{localStorage.setItem(storageKey,JSON.stringify(memoryPending))}catch{}window.dispatchEvent(new Event(logoutEvent))}
 
 export function confirmLogout():Promise<boolean>{
   if(inFlight)return inFlight;
