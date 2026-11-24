@@ -4,6 +4,7 @@ import {
   type WithdrawalStatusData,
 } from "../utils/withdrawReasons";
 import type { Lang } from "../utils/api";
+import WithdrawRequirements from './withdrawRequirements';
 export default function WithdrawStatus({
   data,
   checking = false,
@@ -105,18 +106,7 @@ export default function WithdrawStatus({
         </button>
       )}
       {!commission && !checking && !failed && data?.turnover && data.turnover.remaining>0 && (
-        <div className="wallet-turnover-summary" data-withdraw-turnover>
-          <h3>{t('withdraw_turnover_title')}</h3>
-          <dl>
-            <div><dt>{t('withdraw_turnover_done')}</dt><dd>{data.turnover.done.toLocaleString('en-US')} {t('currency_short')}</dd></div>
-            <div><dt>{t('withdraw_turnover_left')}</dt><dd>{data.turnover.remaining.toLocaleString('en-US')} {t('currency_short')}</dd></div>
-          </dl>
-          <div className="wallet-condition-progress" role="progressbar" aria-label={t('withdraw_turnover_title')} aria-valuemin={0} aria-valuemax={Math.max(1,data.turnover.required)} aria-valuenow={Math.min(data.turnover.done,Math.max(1,data.turnover.required))}>
-            <div style={{width:`${data.turnover.required>0?Math.min(100,Math.max(0,data.turnover.done/data.turnover.required*100)):100}%`}}/>
-          </div>
-          <p>{t('withdraw_turnover_total')} {data.turnover.required.toLocaleString('en-US')} {t('currency_short')}</p>
-          <details><summary>{t('wallet_conditions_details')}</summary><p>{t('withdraw_turnover_rule')}</p><p>{t('turnover_explained')}</p></details>
-        </div>
+        <WithdrawRequirements data={data} t={t} onRefresh={onRefresh} mode="status"/>
       )}
       <dl className="wallet-metrics">
         <div>

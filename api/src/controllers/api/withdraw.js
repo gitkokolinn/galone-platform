@@ -186,9 +186,10 @@ export async function checkEligibility(request, reply) {
   }
 
   const t = gate.turnover
-  const [lastRows] = await fastify.mysql.query(
-    `SELECT amount FROM recharge_requests WHERE user_id = ? AND status = 'completed' ORDER BY updated_at DESC LIMIT 1`, [user_id])
-  const lastRechargeAmount = lastRows[0] ? Number(lastRows[0].amount) : 0
+  const [[history]] = await fastify.mysql.query(`SELECT
+    (SELECT amount FROM recharge_requests WHERE user_id=? AND status='completed' ORDER BY updated_at DESC LIMIT 1) AS last_recharge_amount,
+    EXISTS(SELECT 1 FROM withdraw_requests WHERE user_id=? AND status='completed') AS has_completed_withdrawal`, [user_id,user_id])
+  const lastRechargeAmount = Number(history.last_recharge_amount) || 0
   const messages = gateMessages(gate, lang)
 
   return {
@@ -204,6 +205,7 @@ export async function checkEligibility(request, reply) {
     requiredWagering: t.required,
     wageringProgress: t.required > 0 ? Math.min((t.done / t.required) * 100, 100) : 100,
     lastRechargeAmount,
+    hasCompletedWithdrawal: Boolean(Number(history.has_completed_withdrawal)),
     // new
     turnover: t,
     remainingTurnover: t.remaining,

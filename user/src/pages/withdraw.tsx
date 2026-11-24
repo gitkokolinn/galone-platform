@@ -2,6 +2,7 @@ import {wholeKyat} from '../i18n';
 import {paymentServiceStatus} from "../utils/api";
 import { withdrawalReasons } from "../utils/withdrawReasons";
 import WithdrawStatus from "../components/withdrawStatus";
+import WithdrawRequirements from '../components/withdrawRequirements';
 import PaymentReceipt, {
   type PaymentReceiptData,
 } from "../components/paymentReceipt";
@@ -89,6 +90,7 @@ interface WithdrawEligibility {
   heldAmount?: number;
   restrictedAmount?: number;
   clearedAmount?: number;
+  hasCompletedWithdrawal?: boolean;
 }
 
 interface OutletContext {
@@ -289,6 +291,7 @@ const WithdrawPage = () => {
       const data: WithdrawEligibility = {
         ...raw,
         canWithdraw: !!(raw.canWithdraw ?? raw.can_withdraw),
+        hasCompletedWithdrawal: raw.hasCompletedWithdrawal===true,
         turnover,
         minRechargeHistoryMet: raw.minRechargeHistoryMet ?? true,
         wageringRequirementMet: turnover.met,
@@ -899,15 +902,7 @@ const WithdrawPage = () => {
             {activeTab === "balance" && Number(eligibility.restrictedAmount ?? 0)>0 && (
               <details className="wallet-disclosure" data-wallet-conditions>
                 <summary>{t("wallet_conditions_details")}</summary>
-                <div className="wallet-disclosure-content">
-                  <p><strong>{t("wallet_restricted_funds").replace("{amount}",Math.floor(Number(eligibility.restrictedAmount)).toLocaleString("en-US"))}</strong></p>
-                  <p>{t("wallet_partial_explained")}</p>
-                  <p>{t("wallet_funding_explained")}</p>
-                  <p>{t("withdraw_turnover_done")}: {Math.floor(eligibility.turnover?.done ?? 0).toLocaleString("en-US")} {t("currency_short")}</p>
-                  <p>{t("withdraw_turnover_left")}: {Math.ceil(eligibility.turnover?.remaining ?? 0).toLocaleString("en-US")} {t("currency_short")}</p>
-                  <p>{t("withdraw_turnover_rule")}</p>
-                  <button type="button" onClick={()=>void fetchEligibility()} className="min-h-11 text-[var(--gold)]">{t("refresh")}</button>
-                </div>
+                <WithdrawRequirements data={eligibility} t={t} onRefresh={()=>void fetchEligibility()}/>
               </details>
             )}
           </div>}
