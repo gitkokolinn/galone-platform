@@ -120,11 +120,11 @@ export async function listCommissionWithdraw(request, reply) {
   )
   const [rows] = await fastify.mysql.query(`
     SELECT c.id, c.user_id, u.username, u.phone, c.amount, c.method,
-           c.acc_name, c.acc_number, c.status, c.created_at
+           c.acc_name, c.acc_number, c.status, c.created_at,c.updated_at
     FROM commission_withdraw_requests c
     JOIN users u ON u.user_id = c.user_id
     WHERE c.status = ?
-    ORDER BY c.created_at ASC
+    ORDER BY ${status==='pending'?'c.created_at':'COALESCE(c.updated_at,c.created_at)'} ${status==='pending'?'ASC':'DESC'},c.id ${status==='pending'?'ASC':'DESC'}
     LIMIT ? OFFSET ?
   `, [status, limit, offset])
 
@@ -138,7 +138,8 @@ export async function listCommissionWithdraw(request, reply) {
     accName: r.acc_name,
     accNumber: r.acc_number,
     status: r.status,
-    createdAt: r.created_at ? r.created_at.toISOString() : null
+    createdAt: r.created_at ? r.created_at.toISOString() : null,
+    updatedAt:r.updated_at?r.updated_at.toISOString():null
   }))
 
   return paginated(data, total, page, limit)
@@ -214,3 +215,10 @@ export async function rejectCommissionWithdraw(request, reply) {
   return { success: true }
 }
 
+
+export async function getCommissionWithdraw(request,reply){
+ const id=Number(request.params.id);if(!Number.isSafeInteger(id)||id<1)return reply.code(400).send({detail:'တောင်းဆိုချက်အမှတ် မမှန်ပါ။'});
+ const[[r]]=await request.server.mysql.query('SELECT c.*,u.username,u.phone FROM commission_withdraw_requests c JOIN users u ON u.user_id=c.user_id WHERE c.id=?',[id]);
+ if(!r)return reply.code(404).send({detail:'တောင်းဆိုချက်ကို ရှာမတွေ့ပါ။'});
+ return{id:r.id,userId:r.user_id,userName:r.username,phone:r.phone,amount:Number(r.amount),method:r.method,accName:r.acc_name,accNumber:r.acc_number,status:r.status,createdAt:r.created_at?.toISOString(),updatedAt:r.updated_at?.toISOString()||null};
+}

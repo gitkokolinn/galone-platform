@@ -22,6 +22,13 @@ await db.query('UPDATE users SET turnover_done=turnover_required WHERE user_id=?
 const withdraw=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;
 const [second]=await db.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'finance_staff')",['Test staff 2','finance_second_'+suffix,await bcrypt.hash(password,4)]);staff2id=second.insertId;const other=await login('finance_second_'+suffix,password);
 await act(staff,'withdraw',withdraw,'claim');await act(other,'withdraw',withdraw,'claim',{},409);await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix},409);
+await act(other,'withdraw',withdraw,'release',{},409);
+await act(staff,'withdraw',withdraw,'verify',{amount:5000});
+const releaseReview=await get('/requests/withdraw/'+withdraw,staff),releaseBody={operation_id:randomUUID(),review_token:releaseReview.review_token};
+const released=await api(`/finance-staff/requests/withdraw/${withdraw}/release`,{method:'POST',staff,body:releaseBody});assert.equal(released.data.result,'released');
+assert.equal((await api(`/finance-staff/requests/withdraw/${withdraw}/release`,{method:'POST',staff,body:releaseBody})).data.duplicate,true);
+const afterRelease=await get('/requests/withdraw/'+withdraw,staff);assert.equal(afterRelease.request.claimed_by,null);assert.equal(afterRelease.verification,null);assert.equal(await balance(),credited-5000);
+await act(other,'withdraw',withdraw,'claim');await act(staff,'withdraw',withdraw,'claim',{},409);await act(other,'withdraw',withdraw,'release');await act(staff,'withdraw',withdraw,'claim');
 await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'hold',{reason:'Review again'});await act(staff,'withdraw',withdraw,'release-hold',{reason:'Checked again'});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix},409);await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix});assert.equal(await balance(),credited-5000);
 const cancelId=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;await act(staff,'withdraw',cancelId,'cancel',{reason_key:'player_request'});assert.equal(await balance(),credited-5000);
 for(const action of ['unfreeze','password','bonus','balance'])await api(`/finance-staff/users/${uid}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID()},status:403});

@@ -4,7 +4,7 @@ import { useSelector } from 'react-redux'
 import { Check, X, LoaderCircle, ChevronRight, ShieldAlert, UserRound } from 'lucide-react'
 import { selectCurrentAdmin } from '../features/auth/authSlice'
 import { pick } from '../lib/pick'
-import { mmk, timeAgo } from '../lib/format'
+import { mmk, timeAgo, dateTime } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import { useToast } from '../lib/useToast'
 import { useNewIds } from '../lib/useNewIds'
@@ -65,6 +65,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
   const isSuper = useSelector(selectCurrentAdmin)?.role === 'super_admin'
   const [busy, setBusy] = useState(false)
   const [rejecting, setRejecting] = useState(false)
+  const [approving,setApproving]=useState(false)
   const [supervisorAction, setSupervisorAction] = useState(null) // 'approve' | 'deny'
 
   // extra metadata from the deposit/withdraw update (camelCase or snake_case)
@@ -80,13 +81,14 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
   const openReview = () => navigate(reviewPath, { state: { request: r } })
 
   async function approve(e) {
-    e.stopPropagation()
+    e?.stopPropagation()
     setBusy(true)
     try {
       await onApprove(r.id)
-      toast.success('Approved', `${r.userName} · ${mmk(r.amount)}`)
+      toast.success('အတည်ပြုပြီးပါပြီ', `${r.userName} · ${mmk(r.amount)}`)
     } catch (err) {
       toast.error(err, "အတည်ပြုမရသေးပါ")
+      throw err
     } finally {
       setBusy(false)
     }
@@ -95,7 +97,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
   async function reject(reason) {
     try {
       await onReject(r.id, reason)
-      toast.success('Cancelled', `${r.userName} · ${mmk(r.amount)}`)
+      toast.success('ပယ်ဖျက်ပြီးပါပြီ', `${r.userName} · ${mmk(r.amount)}`)
     } catch (err) {
       toast.error(err, "ပယ်ဖျက်မရသေးပါ")
       throw err // keeps the dialog open
@@ -117,7 +119,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
     <>
       <tr
         onClick={openReview}
-        onKeyDown={(e) => { if (e.key === 'Enter') openReview() }}
+        onKeyDown={(e) => { if (e.target===e.currentTarget&&(e.key === 'Enter'||e.key===' ')){e.preventDefault();openReview()} }}
         tabIndex={0}
         className={`border-b border-line last:border-0 hover:bg-panel-raised/50 cursor-pointer transition-colors focus:outline-none focus:bg-panel-raised/60 ${isNew ? 'row-flash' : ''}`}
       >
@@ -159,7 +161,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
             </div>
           )}
         </td>
-        <td className="py-3 px-4 text-text-faint text-[12px]" data-label="တောင်းဆိုချိန်">{timeAgo(r.createdAt)}</td>
+        <td className="py-3 px-4 text-text-faint text-[12px]" data-label="တောင်းဆိုချိန်"><time dateTime={r.createdAt} title={dateTime(r.createdAt)}>{dateTime(r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.createdAt)}</small></td>
         <td className="py-3 px-4" data-label="ဆောင်ရွက်ရန်">
           <div className="flex items-center justify-end gap-1.5">
             {busy ? (
@@ -187,7 +189,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
                   )
                 ) : (
                   <button
-                    onClick={approve}
+                    onClick={e=>{e.stopPropagation();setApproving(true)}}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-jade/15 text-jade text-[12px] hover:bg-jade/25 transition-colors"
                   >
                     <Check size={12} /> {t('approve')}
@@ -205,6 +207,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
           </div>
         </td>
       </tr>
+      {approving&&<ConfirmDialog title="ဒီတောင်းဆိုချက်ကို အတည်ပြုမလား။" body={`${r.userName} · ${mmk(r.amount)} · ${r.method} · ${r.accNumber||r.transactionNumber||'—'}။ ငွေလွှဲမှတ်တမ်းနှင့် အကောင့်ကို တိုက်စစ်ပြီးမှ ဆောင်ရွက်ပေးပါ။`} confirmLabel={t('approve')} tone="jade" onConfirm={()=>approve()} onClose={()=>setApproving(false)}/>}
       {rejecting && (
         <ConfirmDialog
           title="ဒီတောင်းဆိုချက်ကို ပယ်ဖျက်မလား။"
@@ -220,7 +223,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
       {supervisorAction && (
         <ConfirmDialog
           title={supervisorAction === 'deny' ? "ဒီပြင်ဆင်မှုကို ငြင်းပယ်မလား။" : "ပမာဏပြင်ဆင်မှုကို ခွင့်ပြုမလား။"}
-          body={`${r.userName} · ${mmk(pendingEdit)}${originalAmount != null ? ` (user asked ${mmk(originalAmount)})` : ''}`}
+          body={`${r.userName} · ${mmk(pendingEdit)}${originalAmount != null ? ` (မူလတောင်းဆိုပမာဏ ${mmk(originalAmount)})` : ''}`}
           confirmLabel={supervisorAction === 'deny' ? "ပြင်ဆင်မှု ငြင်းပယ်မည်" : "ပမာဏပြင်ဆင်မှု ခွင့်ပြုမည်"}
           tone={supervisorAction === 'deny' ? 'coral' : 'gold'}
           onConfirm={supervise}

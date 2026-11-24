@@ -207,6 +207,7 @@ export const adminApi = createApi({
     // ── withdraw (commission) ─────────────────────────────
     // separate table and separate balance field (commisionBalance) —
     // deliberately not sharing cache tags with regular withdrawals.
+    getCommissionWithdrawDetail:builder.query({query:id=>({url:`/admin/withdraw/commission/${id}`}),providesTags:['CommissionWithdraw']}),
     getCommissionWithdraw: builder.query({
       query: ({ page = 1, limit = 10, status = 'pending' } = {}) => ({
         url: '/admin/withdraw/commission', params: { page, limit, status },
@@ -454,7 +455,7 @@ export const {
   useApproveWithdrawMutation,
   useRejectWithdrawMutation,
   useGetSuccessWithdrawsQuery,
-  useGetCommissionWithdrawQuery,
+  useGetCommissionWithdrawQuery, useGetCommissionWithdrawDetailQuery,
   useApproveCommissionWithdrawMutation,
   useRejectCommissionWithdrawMutation,
 
