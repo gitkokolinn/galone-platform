@@ -56,28 +56,8 @@ export async function createRechargeRequest(request, reply) {
   let recipient;
   try{recipient=request.body.recipient_token?verifyRecipient(request.body.recipient_token,user_id,method):await resolveDepositReceiver(fastify.mysql,method)}catch(error){if(error.public_code)return reply.code(error.statusCode).send({code:error.public_code,detail:getTranslation(lang,error.public_code)});throw error}
 
-  // block recharging while the user has pending bets on a still-open drawing (existing rule, unchanged)
-  const [latestDrawingRows] = await fastify.mysql.query(
-    'SELECT id, resultOne, resultTwo, resultThree FROM drawing ORDER BY id DESC LIMIT 1'
-  )
-  if (latestDrawingRows[0]) {
-    const d = latestDrawingRows[0]
-    const hasResults = d.resultOne !== 'none' && d.resultTwo !== 'none' && d.resultThree !== 'none'
-    if (!hasResults) {
-      const [[{ cnt }]] = await fastify.mysql.query(`
-        SELECT COUNT(*) AS cnt FROM (
-          SELECT id FROM requestone WHERE user_id = ? AND play_id = ? AND status = 'pending'
-          UNION ALL
-          SELECT id FROM requesttwo WHERE user_id = ? AND play_id = ? AND status = 'pending'
-        ) t
-      `, [user_id, d.id, user_id, d.id])
-      if (cnt > 0) {
-        return reply.code(400).send({
-          detail: getTranslation(lang, 'pending_bets_message', { drawing_id: d.id, count: cnt })
-        })
-      }
-    }
-  }
+  // Deposit requests are independent of pending game results. Only approval
+  // credits the deposit and opens its own wagering requirement.
 
   const day=mmtDayBounds()
   const [[{ v: todayBet }]] = await fastify.mysql.query(`
