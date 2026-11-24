@@ -1362,5 +1362,15 @@
   "auth_preview_offer_action": "注册并领取2,000缅币欢迎奖励",
   "push_prompt_step_one": "请先点击“开启”。",
   "push_prompt_step_two": "浏览器弹出权限提示时，选择“允许（Allow）”，然后开始游戏。",
-  "signup_gift_message": "注册新账号，领取{amount}欢迎奖励！"
+  "signup_gift_message": "注册新账号，领取{amount}欢迎奖励！",
+  "bet_outcome_unknown": "暂时无法确认投注是否提交成功。再次投注前，请先核对原请求。",
+  "bet_pending_first": "请先核对上一次投注结果，尚未发送新的投注。",
+  "bet_check_retry": "核对原投注",
+  "bet_intent_storage_failed": "无法安全保存请求，因此尚未发送投注。请允许浏览器存储数据后重试。",
+  "cashback_read_failed": "暂时无法读取亏损返现记录，请重试。",
+  "cashback_reading": "正在读取亏损返现记录…",
+  "push_connect_retry": "通知服务暂时无法连接。已允许的权限无需再次选择，请重试。",
+  "logout_server_unconfirmed": "已退出此设备上的账号，但尚未确认服务器是否撤销登录，请再次核对。",
+  "logout_verify": "核对退出状态",
+  "bet_recovered_success": "已确认原投注提交成功，没有重复扣款。"
 }

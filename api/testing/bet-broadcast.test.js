@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import './guard.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {broadcastDrawingBets} from '../src/plugins/broadcast-helpers.js';
@@ -12,7 +13,10 @@ test('busy bet snapshots coalesce, flush the final change and detect equal-total
 });
 test('a bet publishes its public notice only after a successful commit',async()=>{
  for(const fail of [false,true]){
-  const events=[];const conn={beginTransaction:async()=>{},rollback:async()=>events.push('rollback'),release(){},commit:async()=>{if(fail)throw Error('fixture commit failure');events.push('commit')},query:async sql=>{
+  let fingerprint;const events=[];const conn={beginTransaction:async()=>{},rollback:async()=>events.push('rollback'),release(){},commit:async()=>{if(fail)throw Error('fixture commit failure');events.push('commit')},query:async (sql,args)=>{
+   if(sql.includes('INSERT INTO bet_submissions')){fingerprint=args[2];return[{}]}
+   if(sql.includes('FROM bet_submissions'))return[[{fingerprint,response:null}]];
+   if(sql.startsWith('SELECT balance FROM users'))return[[{balance:'1500.00'}]];
    if(sql.includes('FROM drawing')){assert(sql.includes('FOR SHARE'));return[[{status:'active',resultOne:'none',resultTwo:'none',resultThree:'none'}]]}
    if(sql.includes('SELECT balance'))return[[{balance:2000,username:'fixture',verified_recharge_amount:0,language:'my'}]];
    if(sql.includes('SELECT inviter_id'))return[[{inviter_id:null}]];
@@ -20,7 +24,7 @@ test('a bet publishes its public notice only after a successful commit',async()=
   }};
   const app={mysql:{getConnection:async()=>conn,query:async()=>[[]]},queueBetPublicNotification:()=>events.push('public'),broadcastToUser(){},broadcastToAdmins(){},broadcastToAll(){},log:{info(){},error(){}}};
   let code=200;const reply={code(value){code=value;return this},send(value){return value}};
-  const result=await placeOneNumberBet({server:app,currentUser:{user_id:3},body:{user_id:3,play_id:9,animal:'ကျား',amount:500}},reply);
+  const result=await placeOneNumberBet({server:app,currentUser:{user_id:3},body:{user_id:3,play_id:9,animal:'ကျား',amount:500,client_request_id:randomUUID()}},reply);
   if(fail){assert.equal(code,500);assert(!events.includes('public'))}else{assert.equal(result.new_balance,1500);assert.deepEqual(events,['commit','public'])}
  }
  await delay(350);

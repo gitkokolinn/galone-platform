@@ -27,8 +27,11 @@ export function translate(key: string, language: AppLanguage = getLanguage()): s
   const dictionary = (language === 'ch' ? ch : my) as Record<string, string>;
   return dictionary[key] ?? (language === 'ch' ? '暂无信息' : 'မရရှိသေးပါ');
 }
+export function wholeKyat(amount:unknown) {
+  const value=Number(amount||0);return Math.trunc(Number.isFinite(value)?value:0).toLocaleString('en-US');
+}
 export function formatMoney(amount: number, language: AppLanguage = getLanguage()) {
-  return `${Number(amount || 0).toLocaleString(language === 'ch' ? 'zh-CN' : 'en-US')} ${translate('currency_short', language)}`;
+  return `${wholeKyat(amount)} ${translate('currency_short', language)}`;
 }
 export function formatDate(value: string | number | Date, mode: 'date' | 'time' | 'datetime' = 'datetime') {
   const date = new Date(value);

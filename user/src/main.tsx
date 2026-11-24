@@ -1,3 +1,4 @@
+import LogoutConfirmation from './components/logoutConfirmation';
 import {AppBoundary,PageBoundary,PageLoading,PageNotFound} from './components/pageRecovery';
 import {loginUrl} from './utils/loginDestination';
 import ViewportEffects from './components/ViewportEffects';
@@ -51,6 +52,7 @@ root.render(
     <ViewportEffects />
     <GameProvider>
       <NoticeHost/>
+      <LogoutConfirmation/>
       <BrowserRouter>
         <NotificationBridge/>
         <PageBoundary><Suspense fallback={<PageLoading/>}>

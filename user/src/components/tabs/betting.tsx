@@ -602,10 +602,11 @@ const BettingTab = ({
               aria-describedby={amountError?"bet-amount-feedback":undefined}
               ref={inputRef}
               aria-label={t("bet_amount")}
-              type="number"
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={betAmount}
-              onChange={(e) => setBetAmount(e.target.value)}
+              onChange={(e) => {if(/^[0-9]*$/.test(e.target.value))setBetAmount(e.target.value)}}
               onFocus={()=>setEditingAmount(true)}
               onBlur={()=>setEditingAmount(false)}
               onKeyDown={(e) => {

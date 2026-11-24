@@ -1,3 +1,4 @@
+import {wholeKyat} from '../i18n';
 import {paymentServiceStatus} from "../utils/api";
 import PaymentReceipt, {
   type PaymentReceiptData,
@@ -673,7 +674,7 @@ const RechargePage = () => {
         label={t("current_balance")}
         balance={
           game.user
-            ? `${game.user.balance.toLocaleString("en-US")} ${t("currency_short")}`
+            ? `${wholeKyat(game.user.balance)} ${t("currency_short")}`
             : undefined
         }
       />

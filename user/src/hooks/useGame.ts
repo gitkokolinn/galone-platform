@@ -1,3 +1,5 @@
+import {beginLogout,confirmLogout,clearLogoutConfirmation} from '../utils/logoutConfirmation';
+import {submitBet,retryBet,usePendingBet} from '../utils/betSubmission';
 import {setGameAudioMuted} from '../utils/roundAudio';
 import {preferDrawing} from '../utils/replayMedia';
 import { readableError, translate, useLanguage } from '../i18n';
@@ -539,6 +541,8 @@ const useGameInternal = () => {
   const [ticker, setTicker] = useState<TickerInfo | null>(null);
   // bumped by websocket events so pages (VIP / cashback / wallet) know to re-read their endpoint
   const [vipTick, setVipTick] = useState(0);
+  const balanceSequence=useRef(0);
+  const pendingBet=usePendingBet(user?.user_id);
   const [cashbackTick, setCashbackTick] = useState(0);
   const [walletTick, setWalletTick] = useState(0);
   const [currentDrawing, setCurrentDrawing] = useState<Drawing | null>(null);
@@ -659,48 +663,9 @@ const useGameInternal = () => {
       const response = await axios.get(`${API_BASE_URL_PORT}/bets/recent/${id}?limit=${limit}`);
       return response.data;
     },
-    placeOneNumberBet: async (userId: string, playId: number, animal: string, amount: number) => {
-      try {
-        const response = await axios.post(`${API_BASE_URL_PORT}/bet/one`, { user_id: userId, play_id: playId, animal, amount });
-        return response.data;
-      } catch (error: any) {
-        console.error('Bet placement error details:', {
-          message: error.message,
-          response: error.response?.data,
-          status: error.response?.status
-        });
-        console.error('Bet placement error:', error);
-        throw new Error(betErrorMessage(error));
-      }
-    },
-    placeTwoNumberBet: async (userId: string, playId: number, animal1: string, animal2: string, amount: number) => {
-      try{ 
-        const response = await axios.post(`${API_BASE_URL_PORT}/bet/two`, { user_id: userId, play_id: playId, animal1, animal2, amount });
-        return response.data;
-      } catch (error: any) {
-        console.error('Bet placement error details:', {
-          message: error.message,
-          response: error.response?.data,
-          status: error.response?.status
-        });
-        console.error('Bet placement error:', error);
-        throw new Error(betErrorMessage(error));
-      }
-    },
-    placeThreeNumberBet: async (userId: string, playId: number, animal1: string, animal2: string, animal3: string, amount: number) => {
-      try {
-        const response = await axios.post(`${API_BASE_URL_PORT}/bet/three`, { user_id: userId, play_id: playId, animal1, animal2, animal3, amount });
-        return response.data;
-      } catch (error: any) {
-        console.error('Bet placement error details:', {
-          message: error.message,
-          response: error.response?.data,
-          status: error.response?.status
-        });
-        console.error('Bet placement error:', error);
-        throw new Error(betErrorMessage(error));
-      }
-    },
+    placeOneNumberBet: (userId:string,playId:number,animal:string,amount:number)=>submitBet('one',{user_id:String(userId),play_id:playId,animal,amount}),
+    placeTwoNumberBet: (userId:string,playId:number,animal1:string,animal2:string,amount:number)=>submitBet('two',{user_id:String(userId),play_id:playId,animal1,animal2,amount}),
+    placeThreeNumberBet: (userId:string,playId:number,animal1:string,animal2:string,animal3:string,amount:number)=>submitBet('three',{user_id:String(userId),play_id:playId,animal1,animal2,animal3,amount}),
     checkBetResult: async (betId: number, betType: 'one' | 'two') => {
       const response = await axios.get(`${API_BASE_URL_PORT}/bet/check/${betType}/${betId}`);
       return response.data;
@@ -778,15 +743,21 @@ const useGameInternal = () => {
     },
   };
 
-  const applyInitData = (data: InitDataResponse) => {
-    setUser({
+  const applyInitData = (data: InitDataResponse, sequence=balanceSequence.current) => {
+    const fresh = {
       ...data.user,
       total_wagered: (data.user as any).verified_betting_amount ?? 0,
       last_recharge_amount: (data.user as any).last_recharge_amount ?? 0,
       verified_recharge_amount: (data.user as any).verified_recharge_amount ?? 0,
       is_frozen: (data.user as any).is_frozen ?? false,
       freeze_reason: (data.user as any).freeze_reason ?? null,
-    });
+    };
+    if(sequence!==balanceSequence.current&&String(userRef.current?.user_id)===String(fresh.user_id)){
+      for(const field of ['balance','commission_balance','withdraw_hold','verified_recharge_amount'] as const){
+        const value=userRef.current?.[field];if(value!==undefined)fresh[field]=value;
+      }
+    }
+    userRef.current=fresh;setUser(fresh);
     setCurrentDrawing(previous=>preferDrawing(previous,data.drawing));
     setRecentBets(data.recent_bets);
     setDrawingHistory(data.drawing_history);
@@ -852,15 +823,13 @@ const useGameInternal = () => {
   const login = async (username: string, password: string, rememberMe = false) => {
     setLoading(true); setError(null);
     try {
+      clearLogoutConfirmation();
       const response = await api.login({ username, password, rememberMe });
+      const initSequence=balanceSequence.current;
       const initData = await api.getInitData(response.user_id);
-      applyInitData(initData);
+      applyInitData(initData,initSequence);
       setIsAuthenticated(true);
-      userRef.current = {
-        ...initData.user,
-        total_wagered: (initData.user as any).verified_betting_amount ?? 0,
-        last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
-      };
+
       isAuthenticatedRef.current = true;
       return response;
     } catch (err: any) {
@@ -872,15 +841,13 @@ const useGameInternal = () => {
   const register = async (username: string, phone: string, password: string, inviteCode?: string) => {
     setLoading(true); setError(null);
     try {
+      clearLogoutConfirmation();
       const response = await api.register({ username, phone, password, inviteCode });
+      const initSequence=balanceSequence.current;
       const initData = await api.getInitData(response.user_id);
-      applyInitData(initData);
+      applyInitData(initData,initSequence);
       setIsAuthenticated(true);
-      userRef.current = {
-        ...initData.user,
-        total_wagered: (initData.user as any).verified_betting_amount ?? 0,
-        last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
-      };
+
       isAuthenticatedRef.current = true;
       return response;
     } catch (err: any) {
@@ -890,11 +857,11 @@ const useGameInternal = () => {
   };
 
   const logout = async () => {
-    const token = localStorage.getItem('token');
-    try { await api.logout(); } catch (err) { console.error('Logout error:', err); }
-    finally {
-      if(localStorage.getItem('token')===token){localStorage.removeItem('token');localStorage.removeItem('user');disconnectUser();}
-    }
+    const token=localStorage.getItem('token'),id=String(userRef.current?.user_id||'');
+    if(id)beginLogout(id,token);
+    localStorage.removeItem('token');localStorage.removeItem('user');disconnectUser();
+    // Local privacy takes effect immediately; confirmation continues on Preview.
+    void confirmLogout();
   };
 
   const checkAuth = (): Promise<boolean> => {
@@ -1078,6 +1045,7 @@ const useGameInternal = () => {
         setCurrentDrawing(previous=>preferDrawing(previous,message.data));
         break;
       case 'balance_update':
+        ++balanceSequence.current;
         setUser(prev => {
           if (!prev) return prev;
           const updatedUser = {
@@ -1248,6 +1216,7 @@ const useGameInternal = () => {
         );
         setUnclaimedBonusCount(prev => Math.max(0, prev - 1));
         if (message.new_balance !== undefined) {
+          ++balanceSequence.current;
           setUser(prev => prev ? { ...prev, balance: message.new_balance } : null);
         }
         // window.location.reload();
@@ -1345,14 +1314,11 @@ const useGameInternal = () => {
     if (!userRef.current) setLoading(true);
     setError(null);
     try {
+      const initSequence=balanceSequence.current;
       const initData = await api.getInitData(id);
-      applyInitData(initData);
+      applyInitData(initData,initSequence);
       setIsAuthenticated(true);
-      userRef.current = {
-        ...initData.user,
-        total_wagered: (initData.user as any).verified_betting_amount ?? 0,
-        last_recharge_amount: (initData.user as any).last_recharge_amount ?? 0,
-      };
+
       isAuthenticatedRef.current = true;
       connectWebSocket(id);
     } catch (err) {
@@ -1362,6 +1328,7 @@ const useGameInternal = () => {
 
   const disconnectUser = () => {
     disconnectWebSocket();
+    ++balanceSequence.current;
     userRef.current = null;
     isAuthenticatedRef.current = false;
     hasConnectedRef.current = false;
@@ -1406,7 +1373,6 @@ const useGameInternal = () => {
     catch (err) { console.error('Failed to refresh current drawing bets:', err); }
   };
 
-  const balanceSequence=useRef(0);
   const refreshBalance = useCallback(async():Promise<boolean> => {
     const id=String(userRef.current?.user_id??'');if(!id)return false;
     const sequence=++balanceSequence.current;
@@ -1521,6 +1487,7 @@ const useGameInternal = () => {
     });
 
     if (message.user) {
+      ++balanceSequence.current;
       setUser(prev => {
         if (!prev) return prev;
         const updated = {
@@ -1599,12 +1566,16 @@ const useGameInternal = () => {
     if (claimingBonusId !== null) throw new Error(t("claiming_bonus_wait"));
     setClaimingBonusId(bonusId);
     try {
+      const sequence=balanceSequence.current,owner=String(userRef.current.user_id);
       const result = await api.claimBonus(bonusId);
       setBonuses(prev =>
         prev.map(b => b.id === bonusId ? { ...b, status: 'claimed', claimed_at: new Date().toISOString() } : b)
       );
       setUnclaimedBonusCount(prev => Math.max(0, prev - 1));
-      setUser(prev => prev ? { ...prev, balance: result.new_balance } : null);
+      if(sequence===balanceSequence.current&&String(userRef.current?.user_id)===owner){
+        ++balanceSequence.current;
+        setUser(prev=>prev&&String(prev.user_id)===owner?{...prev,balance:result.new_balance}:prev);
+      }
       return result;
     } finally {
       setClaimingBonusId(null);
@@ -1644,8 +1615,12 @@ const useGameInternal = () => {
 
   const createCommissionWithdrawRequest = async (data: Omit<CommissionWithdrawRequest, 'user_id'>): Promise<CommissionWithdrawResponse> => {
     if (!userRef.current) throw new Error(t("user_not_connected"));
+    const sequence=balanceSequence.current,owner=String(userRef.current.user_id);
     const result = await api.createCommissionWithdrawRequest({ ...data, user_id: userRef.current.user_id });
-    setUser(prev => prev ? { ...prev, commission_balance: result.new_commission_balance } : null);
+    if(sequence===balanceSequence.current&&String(userRef.current?.user_id)===owner){
+      ++balanceSequence.current;
+      setUser(prev=>prev&&String(prev.user_id)===owner?{...prev,commission_balance:result.new_commission_balance}:prev);
+    }
     await refreshPendingCommissionWithdrawals();
     return result;
   };
@@ -1751,6 +1726,11 @@ const useGameInternal = () => {
       console.error('Bet placement error:', error);
       throw new Error(betErrorMessage(error));
     }
+  };
+
+  const reconcilePendingBet=async()=>{
+    if(!pendingBet||String(userRef.current?.user_id)!==pendingBet.body.user_id)return;
+    try{return await retryBet(pendingBet)}catch(error){throw new Error(betErrorMessage(error))}finally{void refreshBalance();void refreshBets()}
   };
 
   const checkBetWin = async (betId: number, betType: 'one' | 'two') => {
@@ -1898,7 +1878,7 @@ const useGameInternal = () => {
     statusMessage: t(({betting_open:'betting_open',betting_closed_no_results:'betting_closed',results_announced:'results_announced',cancelled_refund:'round_cancelled',closed_for_today:'closed_for_today',game_paused:'pause_title'} as Record<string,string>)[currentDrawing?.betting_state?.type ?? ''] ?? 'loading'),
     statusIcon: currentDrawing?.betting_state?.icon ?? '\u2753',
     drawingResults: currentDrawing?.betting_state?.results ?? [],
-    placeOneNumberBet, placeTwoNumberBet, placeThreeNumberBet,
+    placeOneNumberBet, placeTwoNumberBet, placeThreeNumberBet, pendingBet, reconcilePendingBet,
     checkBetWin, refreshBets, clearPersonalResult, personalResult,
     getWinningBets, getDrawingBets, getBetsByAnimal, getTotalAmountForAnimal,
     pendingWithdrawals, withdrawHistory,

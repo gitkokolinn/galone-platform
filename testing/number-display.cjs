@@ -45,7 +45,10 @@ function load(file, language = "my") {
 test("Myanmar and Chinese money, dates and Yangon midnight always use 0–9", () => {
   for (const language of ["my", "ch"]) {
     const f = load("user/src/i18n.ts", language);
-    assert.match(f.formatMoney(1234567.5, language), /1,234,567.5/);
+    assert.equal(f.formatMoney(1234567.5, language), '1,234,567 '+f.translate('currency_short',language));
+    assert.equal(f.wholeKyat(10000.75),'10,000');
+    assert.equal(f.wholeKyat(9500.75),'9,500');
+    assert.equal(f.wholeKyat(NaN),'0');
     assert.equal(f.formatDate("2026-11-20T17:30:00Z", "time"), "00:00");
     assert.equal(f.formatDate("2026-11-20T17:29:00Z", "time"), "23:59");
     assert.equal(

@@ -1,3 +1,4 @@
+import {getBetSubmission} from '../../services/betSubmissions.js';
 import { placeOneNumberBet, placeTwoNumberBet, placeThreeNumberBet, clearBet, clearAllBets, getUserRecentBets, checkBetResult} from "../../controllers/api/bet.js"
 export default async function betRoutes(fastify, opts) {
   fastify.addHook('preValidation', async (request, reply) => {
@@ -10,6 +11,7 @@ export default async function betRoutes(fastify, opts) {
       return reply.code(400).send({ detail:'လောင်းကြေးကို 500 မှ 100,000 အတွင်း ဂဏန်းပြည့်ဖြင့် ထည့်ပြီး မတူညီသော အကောင်များကို ရွေးပါ။' });
     }
   });
+  fastify.get('/bet/submission/:id',{preHandler:[fastify.authenticate]},getBetSubmission);
   fastify.post('/bet/one', { preHandler: [fastify.authenticate] }, placeOneNumberBet );
   fastify.post('/bet/two', { preHandler: [fastify.authenticate] }, placeTwoNumberBet);
   fastify.post('/bet/three', { preHandler: [fastify.authenticate] }, placeThreeNumberBet);

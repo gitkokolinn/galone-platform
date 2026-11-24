@@ -1,9 +1,10 @@
+import {randomUUID} from 'node:crypto';
 import './guard.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {getPool} from '../src/lib/db.js';
 import {ensureRoundLifecycleSchema,createRound,closeRound,startDraw,settleRound,lifecycleTick,requestDayClose} from '../src/services/roundLifecycle.js';
 const messages=[];const db=getPool();const app={mysql:db,wsConnections:new Map(),log:{info(){},error(){}},broadcastToAll(message){messages.push(message)},broadcastToAdmins(){},broadcastToUser(){}};let user;
-async function api(path,body,status=200){const response=await fetch('http://127.0.0.1:4000/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(user?{Authorization:'Bearer '+user.token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();assert.equal(response.status,status,JSON.stringify(data));return data;}
+async function api(path,body,status=200){if(/^\/bet\/(one|two|three)$/.test(path))body={...body,client_request_id:body.client_request_id||randomUUID()};const response=await fetch('http://127.0.0.1:4000/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(user?{Authorization:'Bearer '+user.token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();assert.equal(response.status,status,JSON.stringify(data));return data;}
 async function one(sql,args=[]){const[[value]]=await db.query(sql,args);return value;}
 const row=id=>one('SELECT * FROM drawing WHERE id=?',[id]);const state=()=>one('SELECT * FROM game_control WHERE id=1');
 const balance=async()=>Number((await one('SELECT balance FROM users WHERE user_id=?',[user.user_id])).balance);

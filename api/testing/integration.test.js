@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 // Run against an already started local testing backend only. No external requests.
 const base='http://127.0.0.1:4000/api';
 async function request(path,{token,body,method='GET',status=200}={}) {
+  if(/^\/bet\/(one|two|three)$/.test(path)&&body)body={...body,client_request_id:body.client_request_id||randomUUID()};
   const r=await fetch(base+path,{method,headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
   const data=await r.json();
   assert.equal(r.status,status,`${method} ${path}: ${JSON.stringify(data)}`);

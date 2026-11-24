@@ -1,3 +1,4 @@
+import {wholeKyat} from '../i18n';
 import {paymentServiceStatus} from "../utils/api";
 import { withdrawalReasons } from "../utils/withdrawReasons";
 import WithdrawStatus from "../components/withdrawStatus";
@@ -869,7 +870,7 @@ const WithdrawPage = () => {
         label={t(activeTab === "balance" ? "balance" : "commission")}
         balance={
           game.user
-            ? `${Number(activeTab === "balance" ? game.user.balance : (game.user.commission_balance ?? 0)).toLocaleString("en-US")} ${t("currency_short")}`
+            ? `${wholeKyat(activeTab === "balance" ? game.user.balance : game.user.commission_balance)} ${t("currency_short")}`
             : undefined
         }
       />

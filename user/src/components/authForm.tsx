@@ -75,7 +75,7 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
  return <section data-auth-panel={mode} className={`auth-panel ${embedded?'auth-panel-embedded':''}`}>
   {embedded&&<div className="auth-panel-tools"><AuthLanguageMenu/></div>}
   <header className="auth-heading">
-   <img data-brand-logo className="auth-panel-logo" src={t('logo_src')} alt={t('brand_name')} width={56} height={56}/>
+   <img data-brand-logo className="auth-panel-logo" src={t('logo_src').replace('.webp','-96.webp')} srcSet={`${t('logo_src').replace('.webp','-96.webp')} 96w, ${t('logo_src').replace('.webp','-192.webp')} 192w`} sizes="56px" alt={t('brand_name')} width={56} height={56}/>
    <span className="auth-eyebrow">{t('brand_name')}</span>
    <h1>{t(signup?'auth_register_title':'auth_login_title')}</h1>
    <p>{t(signup?'auth_register_intro':'auth_login_intro')}</p>

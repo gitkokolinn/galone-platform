@@ -2,7 +2,7 @@ import { moneyWording, formatDate as localizedDate, useLanguage, translate, read
 import { normalizeStatus, statusText, pickText } from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
 import '../auth.css';
-import { useState, useMemo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useState, useMemo, useCallback,useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import type { useGame, PrivateNotification, Bonus, SystemNotification } from "../hooks/useGame";
 import { FaBell, FaGift, FaBullhorn, FaWallet, FaDice, FaTrophy, FaCheckCircle, FaSync, FaInfoCircle, FaExclamationTriangle, FaStar, FaChevronDown, FaChevronUp } from "react-icons/fa";
@@ -179,7 +179,9 @@ export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeo
  const privateRows=onlyNew?sortedPrivate.filter(n=>!n.read||selected==='private:'+n.id):sortedPrivate,systemRows=onlyNew?sortedSystem.filter(n=>!n.read||selected==='system:'+n.id):sortedSystem,bonusRows=onlyNew?sortedBonuses.filter(b=>b.status==='pending'):sortedBonuses;
  const sysUnread=sortedSystem.filter(n=>!n.read).length;
  const activeUnread=activeTab==='private'?game.unreadNotificationCount:activeTab==='system'?sysUnread:game.unclaimedBonusCount;
- const refresh=async()=>{if(refreshGuard.current)return;refreshGuard.current=true;setIsRefreshing(true);setError('');try{const results=await Promise.all([game.refreshPrivateNotifications(),game.refreshBonuses(),game.refreshSystemNotifications()]);if(results.some(r=>r===false))setError(t('notification_refresh_failed'));if(requestedId&&requestedTab!=='bonus')await game.loadNotification(requestedTab,requestedId)}catch{setError(t('notification_refresh_failed'))}finally{refreshGuard.current=false;setIsRefreshing(false)}};
+ const cashbackRefresh=useRef<(()=>Promise<boolean>)|null>(null);
+ const registerCashbackRefresh=useCallback((read:(()=>Promise<boolean>)|null)=>{cashbackRefresh.current=read},[]);
+ const refresh=async()=>{if(refreshGuard.current)return;refreshGuard.current=true;setIsRefreshing(true);setError('');try{const results=await Promise.all([game.refreshPrivateNotifications(),game.refreshBonuses(),game.refreshSystemNotifications(),cashbackRefresh.current?.()??Promise.resolve(true)]);if(results.some(r=>r===false))setError(t('notification_refresh_failed'));if(requestedId&&requestedTab!=='bonus')await game.loadNotification(requestedTab,requestedId)}catch{setError(t('notification_refresh_failed'))}finally{refreshGuard.current=false;setIsRefreshing(false)}};
  useEffect(()=>{if(game.user?.user_id)void refresh()},[game.user?.user_id,requestedId,requestedTab]);
  const mark=async(kind:'private'|'system',id?:number)=>{if(markGuard.current)return;markGuard.current=true;const key=kind+':'+(id??'all');setMarking(key);setError('');try{const ok=kind==='private'?(id===undefined?await game.markAllNotificationsAsRead():await game.markPrivateNotificationSeen(id)):(id===undefined?await game.markAllSystemNotificationsSeen():await game.markSystemNotificationSeen(id));if(ok===false)throw Error('read')}catch{setError(t('notification_save_failed'))}finally{markGuard.current=false;setMarking(null)}};
  useEffect(()=>{if(claimSuccess===null)return;const timer=window.setTimeout(()=>setClaimSuccess(null),6000);return()=>clearTimeout(timer)},[claimSuccess]);
@@ -208,7 +210,7 @@ export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeo
   <section aria-label={t(activeTab==='private'?'notifications_tab':activeTab==='bonus'?'bonuses_tab':'announcements_tab')} className="inbox-list">
    {activeTab==='private'&&(privateRows.length?privateRows.map(item=><PrivateNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('private',id)} game={game} expanded={selected==='private:'+item.id} onOpen={()=>openRow('private',item.id)}/>):<EmptyState icon={<FaBell/>} message={t(onlyNew?'notification_no_unread':'no_notifications')}/>)}
    {activeTab==='system'&&(systemRows.length?systemRows.map(item=><SysNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('system',id)} expanded={selected==='system:'+item.id} onOpen={()=>openRow('system',item.id)}/>):<EmptyState icon={<FaBullhorn/>} message={t(onlyNew?'notification_no_unread':'no_announcements')}/>)}
-   {activeTab==='bonus'&&<><CashbackCard userId={game.user?.user_id} tick={game.cashbackTick} t={t} onClaimed={()=>{void game.refreshBalance();void game.refreshPrivateNotifications()}}/>{bonusRows.length?bonusRows.map(bonus=><BonusCard key={bonus.id} bonus={bonus} isClaiming={game.claimingBonusId!==null} onClaim={id=>void claim(id)} t={t} lang={language}/>):<EmptyState icon={<FaGift/>} message={t(onlyNew?'notification_no_bonus':'no_bonuses')}/>}</>}
+   {activeTab==='bonus'&&<><CashbackCard userId={game.user?.user_id} tick={game.cashbackTick} t={t} registerRefresh={registerCashbackRefresh} onClaimed={()=>{void game.refreshBalance();void game.refreshPrivateNotifications()}}/>{bonusRows.length?bonusRows.map(bonus=><BonusCard key={bonus.id} bonus={bonus} isClaiming={game.claimingBonusId!==null} onClaim={id=>void claim(id)} t={t} lang={language}/>):<EmptyState icon={<FaGift/>} message={t(onlyNew?'notification_no_bonus':'no_bonuses')}/>}</>}
   </section>
   <FooterStats total={activeTab==='private'?sortedPrivate.length:activeTab==='system'?sortedSystem.length:sortedBonuses.length} unread={activeUnread} label={t(activeTab==='private'?'notifications':activeTab==='bonus'?'bonuses':'announcements')} unreadLabel={t(activeTab==='bonus'?'unclaimed':'unread')}/>
 

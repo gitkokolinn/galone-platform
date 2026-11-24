@@ -50,8 +50,10 @@ export default fp(async function (fastify, opts) {
         if(upgraded)reply.header('X-Session-Token',upgraded.token).header('Cache-Control','no-store')
         request.currentUser=upgraded?.identity||identity
       }
-    } catch {
-      // ignore — optional
+    } catch (err) {
+      // Invalid credentials are optional; database failures cannot be reported
+      // as a successful session revocation.
+      if(!['JsonWebTokenError','NotBeforeError','TokenExpiredError'].includes(err.name))throw err;
     }
   })
   fastify.decorate('wsConnections', new Map())
