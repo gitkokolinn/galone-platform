@@ -1,5 +1,6 @@
 import {ensureAuthSessions} from '../src/services/authSessions.js';
 import {ensureWelcomeTurnoverSchema} from '../src/services/turnover.js';
+import {ensureWithdrawalWalletSchema} from '../src/services/withdrawalWallet.js';
 import {ensureDepositReceiverSchema} from '../src/services/depositReceivers.js';
 import './guard.js';
 import mysql from 'mysql2/promise';
@@ -18,6 +19,7 @@ try {
   await ensureAuthSessions(db);
   await ensureDepositReceiverSchema(db);
   await ensureWelcomeTurnoverSchema(db);
+  await ensureWithdrawalWalletSchema(db);
   // Idempotent demo seeds: never reset existing balances or overwrite passwords.
   if(process.env.SEED_DEMO_DATA!=='false'){
   await db.execute(`INSERT IGNORE INTO users (user_id,username,phone,password,balance,verified_recharge_amount,verified_total_recharge_amount,language)

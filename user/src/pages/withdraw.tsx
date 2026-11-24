@@ -70,7 +70,7 @@ interface WithdrawEligibility {
   lastRechargeAmount: number;
   requiredWagering: number;
   wageringProgress: number;
-  // from the server (1x turnover rules)
+  // from the server: cleared funds and outstanding wagering are separate
   reasons?: string[];
   messages?: Record<string, any>;
   message?: any;
@@ -87,6 +87,8 @@ interface WithdrawEligibility {
   hasPendingWithdraw?: boolean;
   withdrawableAmount?: number;
   heldAmount?: number;
+  restrictedAmount?: number;
+  clearedAmount?: number;
 }
 
 interface OutletContext {
@@ -453,8 +455,8 @@ const WithdrawPage = () => {
     } else if (amount < 5000) {
       newErrors.amount = t("error_amount_min_withdraw");
       isValid = false;
-    } else if (game.user && amount > game.user.balance) {
-      newErrors.amount = t("error_insufficient_balance");
+    } else if (amount > Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))) {
+      newErrors.amount = t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"));
       isValid = false;
     }
 
@@ -771,41 +773,6 @@ const WithdrawPage = () => {
               language={language}
             />);
 
-  const RequirementRow = ({
-    met,
-    label,
-    detail,
-  }: {
-    met: boolean;
-    label: string;
-    detail?: string;
-  }) => (
-    <div
-      className={`flex items-start gap-3 py-2.5 border-b border-white/5 last:border-0`}
-    >
-      <div
-        className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-black
-          ${met ? "bg-[var(--casino-green)] text-black" : "bg-white/10 text-white/30"}`}
-      >
-        {met ? "✓" : "✗"}
-      </div>
-      <div className="flex-1 min-w-0">
-        <p
-          className={`text-xs font-bold ${met ? "text-white" : "text-white/50"}`}
-        >
-          {label}
-        </p>
-        {detail && (
-          <p
-            className={`text-[11px] mt-0.5 ${met ? "text-white/60" : "text-white/30"}`}
-          >
-            {detail}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-
   const currentForm = activeTab === "balance" ? formData : commissionFormData;
   const currentErrors = activeTab === "balance" ? errors : commissionErrors;
   const updateForm =
@@ -923,69 +890,23 @@ const WithdrawPage = () => {
         )}
         <div className="wallet-layout">
           {!isPending && serviceStatusKnown && !showBlocked && <div className="wallet-side">
-            {withdrawalStatus}
             <WalletMethods
               method={method}
               onChange={setMethod}
               disabled={isFormDisabled}
               t={t}
             />
-            {activeTab === "balance" && (
+            {activeTab === "balance" && Number(eligibility.restrictedAmount ?? 0)>0 && (
               <details className="wallet-disclosure" data-wallet-conditions>
                 <summary>{t("wallet_conditions_details")}</summary>
                 <div className="wallet-disclosure-content">
-                  <div className="wallet-condition-list">
-                    <RequirementRow
-                      met={!!eligibility.turnover?.met}
-                      label={
-                        eligibility.turnover?.met
-                          ? t("turnover_met")
-                          : t("turnover_remaining").replace(
-                              "{amount}",
-                              (
-                                eligibility.turnover?.remaining ??
-                                eligibility.remainingTurnover ??
-                                0
-                              ).toLocaleString("en-US"),
-                            )
-                      }
-                      detail={`${t("turnover_progress")}: ${(eligibility.turnover?.done ?? 0).toLocaleString("en-US")} / ${(eligibility.turnover?.required ?? 0).toLocaleString("en-US")} ${t("currency_short")}`}
-                    />
-                    <RequirementRow
-                      met={!eligibility.hasUnsettledBet}
-                      label={t(
-                        eligibility.hasUnsettledBet
-                          ? "bet_unsettled_block"
-                          : "no_unsettled_bet",
-                      )}
-                    />
-                    <RequirementRow
-                      met={!paymentClosed}
-                      label={t(
-                        paymentClosed
-                          ? "payment_closed_short"
-                          : "payment_open_short",
-                      )}
-                    />
-                  </div>
-                  <div className="wallet-condition-progress">
-                    <div
-                      style={{
-                        width: `${Math.min(100, Math.max(0, eligibility.wageringProgress))}%`,
-                      }}
-                    />
-                  </div>
-                  <p>
-                    {t("completed")} {eligibility.wageringProgress.toFixed(1)}%
-                  </p>
-                  <p>{t("turnover_explained")}</p>
-                  <button
-                    type="button"
-                    onClick={() => void fetchEligibility()}
-                    className="min-h-11 text-[var(--gold)]"
-                  >
-                    {t("refresh")}
-                  </button>
+                  <p><strong>{t("wallet_restricted_funds").replace("{amount}",Math.floor(Number(eligibility.restrictedAmount)).toLocaleString("en-US"))}</strong></p>
+                  <p>{t("wallet_partial_explained")}</p>
+                  <p>{t("wallet_funding_explained")}</p>
+                  <p>{t("withdraw_turnover_done")}: {Math.floor(eligibility.turnover?.done ?? 0).toLocaleString("en-US")} {t("currency_short")}</p>
+                  <p>{t("withdraw_turnover_left")}: {Math.ceil(eligibility.turnover?.remaining ?? 0).toLocaleString("en-US")} {t("currency_short")}</p>
+                  <p>{t("withdraw_turnover_rule")}</p>
+                  <button type="button" onClick={()=>void fetchEligibility()} className="min-h-11 text-[var(--gold)]">{t("refresh")}</button>
                 </div>
               </details>
             )}
@@ -1080,7 +1001,7 @@ const WithdrawPage = () => {
                   label={t("amount_label")}
                   icon={<CoinIcon />}
                   error={errors.amount}
-                  help={t("amount_note_withdraw")}
+                  help={!errors.amount && <span data-withdraw-available className="text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>}
                 >
                   <input
                     id="withdraw-amount"
@@ -1123,51 +1044,16 @@ const WithdrawPage = () => {
             </>}
           </div>
         </div>
-        <details className="wallet-disclosure" data-wallet-help>
+        {activeTab === "commission" && <details className="wallet-disclosure" data-wallet-help>
           <summary>{t("wallet_help_label")}</summary>
           <div className="wallet-disclosure-content">
-            <h3>
-              {t(
-                activeTab === "balance" ? "withdraw_rules" : "commission_rules",
-              )}
-            </h3>
-            {activeTab === "commission" && (
-              <>
-                <p>{t("commission_withdraw_desc")}</p>
-                <p>{t("commission_settlement_note")}</p>
-              </>
-            )}
-            <ul>
-              {(activeTab === "balance"
-                ? [
-                    "rule_recharge_required",
-                    "rule_min_withdraw",
-                    "rule_wagering_required",
-                    "rule_arrival_time",
-                    "rule_name_match",
-                  ]
-                : [
-                    "rule_commission_full",
-                    "rule_commission_min",
-                    "rule_arrival_time",
-                    "rule_name_match",
-                  ]
-              ).map((key) => (
-                <li key={key}>
-                  {t(key)}
-                  {key === "rule_wagering_required" && (
-                    <>
-                      {" "}
-                      <strong>{t("twice_last_recharge")}</strong>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <p>{t("phone_number_note")}</p>
-            <p>{t("account_name_note")}</p>
+            <h3>{t("commission_rules")}</h3>
+            <p>{t("commission_withdraw_desc")}</p>
+            <p>{t("commission_settlement_note")}</p>
+            <ul>{["rule_commission_full","rule_commission_min","rule_arrival_time","rule_name_match"].map(key=><li key={key}>{t(key)}</li>)}</ul>
+            <p>{t("phone_number_note")}</p><p>{t("account_name_note")}</p>
           </div>
-        </details>
+        </details>}
         <WalletHistory
           rows={
             activeTab === "balance"

@@ -4,6 +4,8 @@ import {livePayload} from './announcements.js';
 import {fetchDrawing, revokeCommission} from '../plugins/helpers.js';
 import {setDrawWait, clearWaitState} from '../plugins/broadcast-helpers.js';
 import {liveResultDelaySeconds} from './liveResultTiming.js';
+import {prepareUserTurnover,recordSettledTurnover} from './turnover.js';
+import {settleBetFunding,withdrawalWallet} from './withdrawalWallet.js';
 
 export const RESULT_SECONDS=10;
 export const DRAW_TIMEOUT_SECONDS=180;
@@ -135,16 +137,22 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
   const values=reason?['refund','refund','refund']:results;
   // Lock users in one order across one/two-animal bets; each pending bet is paid/refunded exactly once.
   const[userIds]=await conn.query('SELECT user_id FROM requestone WHERE play_id=? UNION SELECT user_id FROM requesttwo WHERE play_id=? ORDER BY user_id',[id,id]);
-  for(const u of userIds)await conn.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[u.user_id]);
+  for(const u of userIds){
+    await conn.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[u.user_id]);
+    await prepareUserTurnover(conn,u.user_id);
+  }
   for(const table of ['requestone','requesttwo']){
    const[bets]=await conn.query(`SELECT * FROM ${table} WHERE play_id=? AND status='pending' ORDER BY user_id,id FOR UPDATE`,[id]);
    for(const bet of bets){const occurrences=reason?0:values.filter(a=>a===bet.resultOne).length;const payout=reason?Number(bet.amount):table==='requestone'?(occurrences?Number(bet.amount)*(occurrences+1):0):(occurrences&&values.includes(bet.resultTwo)?Number(bet.amount)*6:0);
     await conn.query(`UPDATE ${table} SET status=?,commision=? WHERE id=?`,[reason?'refund':payout>0?'true':'false',payout,bet.id]);
+    await settleBetFunding(conn,bet.user_id,table==='requestone'?'one':'two',bet.id,Number(bet.amount),payout,{refund:!!reason});
     if(payout)await conn.query('UPDATE users SET balance=balance+? WHERE user_id=?',[payout,bet.user_id]);
+    if(!reason)await recordSettledTurnover(conn,bet.user_id,table==='requestone'?'one':'two',bet.id,Number(bet.amount));
     if(reason)await revokeCommission(conn,bet.user_id,Number(bet.amount));affected.push(String(bet.user_id));
    }
   }
   await conn.query("UPDATE drawing SET status='closed',resultOne=?,resultTwo=?,resultThree=?,cancel_reason=?,refund_type=?,operation=?,ended_at=? WHERE id=?",[...values,reason,reason==='manual'?'cancelled':reason,reason==='timeout'?'long_refund':'continue',now,id]);
+  for(const u of userIds)await withdrawalWallet(conn,u.user_id);
   if(releaseQueued)await conn.query('DELETE FROM pending_round_results WHERE drawing_id=?',[id]);
   if(reason==='an_sao'){
    assertTestingReplay();

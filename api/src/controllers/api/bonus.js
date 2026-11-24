@@ -3,7 +3,8 @@ import {boundedInteger} from '../../lib/pagination.js'
 
 import { getTranslation } from '../../plugins/translations.js'
 import { fetchUserBonuses, fetchUnclaimedBonusCount } from '../../plugins/helpers.js'
-import {addWelcomeTurnover, syncUserTurnover} from '../../services/turnover.js'
+import {addWelcomeTurnover, syncUserTurnover, prepareUserTurnover} from '../../services/turnover.js'
+import {withdrawalWallet} from '../../services/withdrawalWallet.js'
 export async function getUserBonuses(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
@@ -49,7 +50,8 @@ export async function claimBonus(request, reply) {
 
     amount = Number(bonus.amount)
     description = bonus.description
-    if (bonus.bonus_type === 'register') await syncUserTurnover(conn, userId)
+    if(bonus.bonus_type==='register')await syncUserTurnover(conn,userId)
+    else await prepareUserTurnover(conn,userId)
 
     const [updateResult] = await conn.query(
       `UPDATE bonuses SET status = 'claimed', claimed_at = NOW() WHERE id = ? AND status = 'pending'`,
@@ -68,6 +70,7 @@ export async function claimBonus(request, reply) {
     )
     const [[balRow]] = await conn.query('SELECT balance FROM users WHERE user_id = ?', [userId])
     newBalance = Number(balRow.balance)
+    await withdrawalWallet(conn,userId)
 
     // The claim response, balance event and bonus history are the receipt.
 

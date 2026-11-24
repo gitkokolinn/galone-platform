@@ -13,6 +13,7 @@ import { checkBonusAbuse } from './risk.js'
 import { refreshRequestMessage } from './requestMessages.js'
 import { vipForDeposit, vipConfig } from '../plugins/vip.js'
 import { applyDepositToTurnover, syncUserTurnover } from './turnover.js'
+import {debitCleared,restoreCleared,withdrawalWallet} from './withdrawalWallet.js'
 import { mmtDateStr } from '../lib/time.js'
 import { getTranslation, publicNotificationTexts } from '../plugins/translations.js'
 
@@ -165,6 +166,7 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
 
     const texts=tBoth(bonus.granted?'notif_deposit_completed_with_bonus':'notif_deposit_completed',{amount:amount.toLocaleString('en-US'),bonus:Number(bonus.amount||0).toLocaleString('en-US')});
     await enqueueUserPush(conn,req.user_id,`deposit:${id}`,{title:getTranslation(user.language||'my','push_title'),body:pickText(texts,user.language||'my'),language:user.language||'my',icon:'/brand-myanmar.webp',data:{type:'recharge',request_id:id,url:'/recharge'}});
+    await withdrawalWallet(conn,req.user_id)
     await audit(conn, 'deposit', id, 'completed', actor, { amount, bonus: bonus.amount, vip: newLevel })
     await conn.commit()
 
@@ -402,6 +404,10 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
       await conn.query('UPDATE users SET withdraw_hold = GREATEST(0, withdraw_hold - ?) WHERE user_id = ?', [amount, row.user_id])
     } else if (row.hold_state === 'none') { // request created before the hold feature existed
       if (Number(user.balance) < amount) { await conn.rollback(); return { ok: false, result: 'insufficient_balance', staff_message: '⚠️ User ၏ လက်ကျန်ငွေ မလုံလောက်တော့ပါ။' } }
+      await syncUserTurnover(conn,row.user_id)
+      const wallet=await withdrawalWallet(conn,row.user_id)
+      if(amount>wallet.cleared){await conn.rollback();return{ok:false,result:'insufficient_withdrawable',staff_message:`ယခုထုတ်နိုင်သောငွေမှာ ${Math.floor(wallet.cleared).toLocaleString('en-US')} ကျပ်သာ ဖြစ်ပါတယ်။ တောင်းဆိုထားသောပမာဏကို အတည်မပြုနိုင်သေးပါ။`}}
+      await debitCleared(conn,row.user_id,amount)
       await conn.query('UPDATE users SET balance = balance - ? WHERE user_id = ?', [amount, row.user_id])
     } else { // finalized / released — must never be touched twice
       await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone }
@@ -457,7 +463,9 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
     }
     await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
     if (row.hold_state === 'held') {
+      await syncUserTurnover(conn,row.user_id)
       await conn.query('UPDATE users SET balance = balance + ?, withdraw_hold = GREATEST(0, withdraw_hold - ?) WHERE user_id = ?', [row.amount, row.amount, row.user_id])
+      await restoreCleared(conn,row.user_id,Number(row.amount))
     } // legacy ('none'): nothing was held, nothing to give back
     const [upd] = await conn.query(
       `UPDATE withdraw_requests SET status = 'cancelled', cancel_reason = ?, hold_state = IF(hold_state = 'held', 'released', hold_state), completed_by = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`,

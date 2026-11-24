@@ -283,6 +283,7 @@ function UserWalletSummary({user}) {
     payment_closed:'ငွေထုတ်ဝန်ဆောင်မှု ပိတ်ထားသည်', pending_withdraw:'ငွေထုတ်တောင်းဆိုချက် စောင့်ဆိုင်းဆဲ',
     bet_unsettled:'ရလဒ်မပြီးသေးသော လောင်းကြေးရှိသည်', turnover_not_met:'လိုအပ်သောကစားပမာဏ မပြည့်သေးပါ',
     no_qualifying_deposit:'သတ်မှတ်ထားသော ငွေသွင်းမှတ်တမ်း မပြည့်သေးပါ',
+    cleared_below_minimum:'ထုတ်ခွင့်ရပြီးသားငွေ အနည်းဆုံး 5,000 ကျပ် မပြည့်သေးပါ',
   }
   return <section data-owner-wallet-summary className="w-full min-w-0 border-t border-line pt-4">
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
