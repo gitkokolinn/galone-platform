@@ -187,15 +187,18 @@ export default function LivePlayer({
             ? data.info?.playerState
             : undefined;
       const info=typeof data.info==='object'&&data.info?data.info:data.event==='onStateChange'?{playerState:data.info}:{};
-      // A timeout describes the connection at that moment. A later authentic
-      // playing report must recover the existing frame without another click.
-      if(state===1&&freshnessFailed.current){freshnessFailed.current=false;phaseRef.current='playing';setPhase('playing');playedFrame.current=true;setFreshnessPending(true);}
       if(typeof info.muted==='boolean')knownMuted.current=info.muted;
       if((info.muted===false||Number(info.volume)>0&&!knownMuted.current)&&Date.now()-lastMute.current>=250){lastMute.current=Date.now();send('command','mute');}
-      const allowSeek=!freshnessFailed.current&&!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false&&!safetyRef.current.reason&&!safetyRef.current.checking&&!['error','ended'].includes(phaseRef.current);
+      const allowSeek=!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false&&!safetyRef.current.reason&&!safetyRef.current.checking&&phaseRef.current!=='ended';
       const seek=liveEdge.observe(info,{allowSeek});
       if(seek!==null){send('command','mute');send('command','seekTo',[seek,true]);}
-      if(liveEdge.hasFreshFrame())setFreshnessPending(false);
+      // A timeout is a recoverable UI state. Keep checking the same document;
+      // a genuine current frame can arrive late or acknowledge a delayed seek.
+      if(liveEdge.hasFreshFrame()){
+        if(freshnessFailed.current){freshnessFailed.current=false;phaseRef.current='playing';setPhase('playing');playedFrame.current=true;}
+        setFreshnessPending(false);
+      }
+      if(freshnessFailed.current&&[-1,2,5].includes(state as number))startAutomatically();
       if(freshnessFailed.current)return;
       if (typeof state !== "number" || state === lastState.current) return;
       // Some embeds deliver their initial state after the one-shot onReady
