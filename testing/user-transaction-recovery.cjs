@@ -22,7 +22,7 @@ fs.mkdirSync(out,{recursive:true});
  async function setup(member=true,language='my',fault={}){
   const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',ignoreHTTPSErrors:true,reducedMotion:'reduce',isMobile:true,hasTouch:true});
   const errors=[],requests=[],release=[],sockets=[],receipts=new Map();let debits=0;let codeRequests=0;
-  await c.addInitScript(({member,language})=>{localStorage.setItem('language',language);if(member)localStorage.setItem('token','read-only-audit-fixture');},{member,language});
+  await c.addInitScript(({member,language})=>{localStorage.setItem('language',language);if(member&&!localStorage.getItem('fixture:initialized')){localStorage.setItem('token','read-only-audit-fixture');localStorage.setItem('fixture:initialized','1')}},{member,language});
   await c.routeWebSocket('**/ws/**',ws=>{sockets.push(ws);ws.onMessage(()=>{})});
   await c.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url()),p=u.pathname;
@@ -106,7 +106,9 @@ fs.mkdirSync(out,{recursive:true});
    }finally{await balance.close()}
    const lFault={frozen:true,logoutError:true},logout=await setup(true,language,lFault);try{
     await logout.p.goto(base+'/');await logout.p.getByRole('button',{name:labels[language].logout,exact:true}).click();await logout.p.waitForURL('**/preview');assert.equal(await logout.p.evaluate(()=>localStorage.getItem('token')),null);const notice=logout.p.locator('[data-logout-confirmation]');await notice.waitFor();assert((await notice.innerText()).includes(labels[language].logout_server_unconfirmed));
-    await logout.p.waitForTimeout(250);await logout.p.reload();await notice.waitFor();lFault.logoutError=false;await notice.getByRole('button').click();await notice.waitFor({state:'detached'});assert(logout.requests.some(x=>x.path==='/api/auth/me'));assert.deepEqual(logout.errors,[]);report.checks.push({language,case:'local logout plus visible server failure; reload and canonical retry confirm revocation',passed:true});
+    await logout.p.waitForTimeout(250);await logout.p.reload();await notice.waitFor();assert.equal(await logout.p.evaluate(()=>localStorage.getItem('token')),null);
+    await logout.p.goto(base+'/login');await logout.p.locator('input[name=identifier]').fill('09123456789');await logout.p.locator('input[name=password]').fill('Disposable fixture password');await logout.p.locator('.auth-submit').click();await logout.p.locator('[data-auth-panel=login]').getByRole('alert').waitFor();assert.equal(logout.requests.filter(x=>x.path==='/api/auth/login').length,0,'a new login cannot discard unconfirmed old revocation');assert(await logout.p.evaluate(()=>!!localStorage.getItem('session:logout-pending')));
+    lFault.logoutError=false;await notice.getByRole('button').click();await notice.waitFor({state:'detached'});assert(logout.requests.some(x=>x.path==='/api/auth/me'));assert.deepEqual(logout.errors,[]);report.checks.push({language,case:'local logout plus visible server failure; reload and canonical retry confirm revocation',passed:true});
    }finally{await logout.close()}
   }
   for(const [width,height] of [[390,844],[768,1024]]){
