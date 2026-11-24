@@ -1,4 +1,6 @@
 {
+  "account_review_title": "账户资金正在核查",
+  "account_review_message": "资金核查期间暂时无法投注或提现，您仍可查看记录。请联系客服协助处理。",
   "registerTitle": "注册账号",
   "title": "注册",
   "title_gold": "创建账号",

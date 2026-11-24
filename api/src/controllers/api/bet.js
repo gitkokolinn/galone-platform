@@ -16,12 +16,13 @@ import { broadcastDrawingBets } from "../../plugins/broadcast-helpers.js"
 // Shared player lock and balance snapshot used by all 3 bet routes.
 export async function loadBettorOrThrow(conn, userId) {
   const [rows] = await conn.query(
-    'SELECT balance, username, verified_recharge_amount, language FROM users WHERE user_id = ? FOR UPDATE', [userId]
+    'SELECT balance, username, verified_recharge_amount, language,account_restricted FROM users WHERE user_id = ? FOR UPDATE', [userId]
   )
   const user = rows[0]
   if (!user) {
     const err = new Error('user_not_found'); err.statusCode = 404; throw err
   }
+  if(Number(user.account_restricted))throw Object.assign(Error('account_review'),{statusCode:403});
   const balance = Number(user.balance)
   const verifiedRechargeAmount = Math.trunc(Number(user.verified_recharge_amount))
   const lang = user.language || 'ch'

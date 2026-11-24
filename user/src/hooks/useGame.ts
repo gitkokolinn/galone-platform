@@ -41,6 +41,8 @@ export interface User {
   total_wagered: number;
   last_recharge_amount: number;
   verified_recharge_amount?: number; 
+  account_restricted?: boolean;
+  account_review_version?: number;
   is_frozen?: boolean;
   freeze_reason?: string | null;
   role: string;
@@ -395,6 +397,8 @@ export interface FullProfile {
   vip_level?: number;
   lifetime_deposit?: number;
   withdraw_hold?: number;
+  account_restricted?: boolean;
+  account_review_version?: number;
   is_frozen?: boolean;
   freeze_reason?: string;
   verified_betting_amount?: number;
@@ -754,6 +758,7 @@ const useGameInternal = () => {
       is_frozen: (data.user as any).is_frozen ?? false,
       freeze_reason: (data.user as any).freeze_reason ?? null,
     };
+    if(String(userRef.current?.user_id)===String(fresh.user_id)&&Number(userRef.current?.account_review_version||0)>Number(fresh.account_review_version||0)){fresh.account_restricted=userRef.current?.account_restricted;fresh.account_review_version=userRef.current?.account_review_version}
     if(sequence!==balanceSequence.current&&String(userRef.current?.user_id)===String(fresh.user_id)){
       for(const field of ['balance','commission_balance','withdraw_hold','verified_recharge_amount'] as const){
         const value=userRef.current?.[field];if(value!==undefined)fresh[field]=value;
@@ -1046,6 +1051,11 @@ const useGameInternal = () => {
       case 'drawing_update':
         setCurrentDrawing(previous=>preferDrawing(previous,message.data));
         break;
+      case 'account_review': {
+        const data=message.data as {account_restricted:boolean;account_review_version?:number};
+        const apply=(prev:User|null)=>!prev||Number(prev.account_review_version||0)>Number(data.account_review_version||0)?prev:{...prev,account_restricted:!!data.account_restricted,account_review_version:Number(data.account_review_version||0)};
+        userRef.current=apply(userRef.current);setUser(apply);break;
+      }
       case 'balance_update':
         ++balanceSequence.current;
         setUser(prev => {
@@ -1674,14 +1684,15 @@ const useGameInternal = () => {
   const isUserFrozen = useCallback((): { frozen: boolean; reason: string | null } => {
     if (!user) return { frozen: false, reason: null };
     return {
-      frozen: user.is_frozen === true,
-      reason: user.freeze_reason || null
+      frozen: user.is_frozen === true||!!user.account_restricted,
+      reason: user.account_restricted?t("account_review_message"):user.freeze_reason || null
     };
   }, [user]);
 
   const placeOneNumberBet = async (animal: string, amount: number) => {
     try {
       if (!userRef.current) throw new Error(t("user_not_connected"));
+      if(userRef.current.account_restricted)throw new Error(t("account_review_message"));
       if (!currentDrawing?.betting_state?.can_bet) throw new Error(t("betting_not_allowed"));
       const result = await api.placeOneNumberBet(userRef.current.user_id, currentDrawing.id, animal, amount);
       refreshBalance();
@@ -1700,6 +1711,7 @@ const useGameInternal = () => {
   const placeTwoNumberBet = async (animal1: string, animal2: string, amount: number) => {
     try {
       if (!userRef.current) throw new Error(t("user_not_connected"));
+      if(userRef.current.account_restricted)throw new Error(t("account_review_message"));
       if (!currentDrawing?.betting_state?.can_bet) throw new Error(t("betting_not_allowed"));
       const result = await api.placeTwoNumberBet(userRef.current.user_id, currentDrawing.id, animal1, animal2, amount);
       refreshBalance();
@@ -1718,6 +1730,7 @@ const useGameInternal = () => {
   const placeThreeNumberBet = async (animal1: string, animal2: string, animal3: string, amount: number) => {
     try {
       if (!userRef.current) throw new Error(t("user_not_connected"));
+      if(userRef.current.account_restricted)throw new Error(t("account_review_message"));
       if (!currentDrawing?.betting_state?.can_bet) throw new Error(t("betting_not_allowed"));
       const result = await api.placeThreeNumberBet(userRef.current.user_id, currentDrawing.id, animal1, animal2, animal3, amount);
       refreshBalance();
@@ -1937,8 +1950,8 @@ const useGameInternal = () => {
 videoStatus: settings.video_status,   // <-- add
     bettingSystemOpen: settings.betting_status === "open",
     refreshSettings, isUserFrozen,
-    userFrozen: user?.is_frozen ?? false,
-    userFreezeReason: user?.freeze_reason ?? null,
+    userFrozen: !!user?.is_frozen||!!user?.account_restricted,
+    userFreezeReason: user?.account_restricted?t("account_review_message"):user?.freeze_reason ?? null,
   };
 };
 

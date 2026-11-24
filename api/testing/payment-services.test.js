@@ -36,7 +36,7 @@ test('deposit and withdrawal controls isolate new submissions, preserve queued w
   const login=await request('/finance-staff/login',{method:'POST',body:{username:process.env.TEST_FINANCE_STAFF_USERNAME,password:process.env.TEST_FINANCE_STAFF_PASSWORD}}),finance={cookie:login.response.headers.get('set-cookie').split(';')[0],csrf:login.data.csrf};
   const support=await request('/support-staff/login',{method:'POST',body:{username:process.env.TEST_SUPPORT_STAFF_USERNAME,password:process.env.TEST_SUPPORT_STAFF_PASSWORD}}),supportCookie=support.response.headers.get('set-cookie').split(';')[0];
   const global=async mode=>(await request('/admin/payment',{method:'POST',token:admin,body:{mode}})).data;
-  const set=async(service,mode,asFinance=false)=>(await request(asFinance?'/finance-staff/payment':'/admin/payment',{method:'POST',...(asFinance?finance:{token:admin}),body:{service,mode}})).data;
+  const set=async(service,mode,asFinance=false)=>{const expected_revision=asFinance?(await request('/finance-staff/payment',finance)).data.revision:undefined;return(await request(asFinance?'/finance-staff/payment':'/admin/payment',{method:'POST',...(asFinance?finance:{token:admin}),body:{service,mode,expected_revision}})).data};
   const view=async path=>(await request(path)).data;
   await request('/finance-staff/payment',{status:401});await request('/admin/payment',{status:401});
   await request('/finance-staff/payment',{cookie:supportCookie,status:401});
@@ -88,8 +88,9 @@ test('deposit and withdrawal controls isolate new submissions, preserve queued w
   const pending=(await request('/withdraw/pending/'+uid,{token})).data;assert.equal(pending.pending_withdrawals.length,0);
   const history=(await request('/withdraw/history/'+uid,{token})).data;assert(history.history.some(row=>Number(row.id)===Number(withdraw)&&row.status==='completed'));
   const depositHistory=(await request('/recharge/history/'+uid,{token})).data;assert(depositHistory.history.some(row=>Number(row.id)===Number(recharge)&&row.status==='completed'));
+  const staleRevision=(await request('/finance-staff/payment',finance)).data.revision;await set('deposit','closed');await request('/finance-staff/payment',{method:'POST',...finance,body:{service:'deposit',mode:'open',expected_revision:staleRevision},status:409});assert.equal((await request('/finance-staff/payment',finance)).data.services.deposit.open,false);
   const revisionBefore=Number((await request('/admin/payment',{token:admin})).data.revision);
-  await Promise.all([set('deposit','open'),set('withdraw','closed',true)]);state=(await request('/admin/payment',{token:admin})).data;
+  await Promise.all([set('deposit','open'),set('withdraw','closed')]);state=(await request('/admin/payment',{token:admin})).data;
   assert.equal(state.services.deposit.open,true);assert.equal(state.services.withdraw.open,false);assert.equal(Number(state.revision),revisionBefore+2,'concurrent independent updates retain both values under a row lock');
   state=await set('deposit','closed');
   const depositStillClosed=unchanged(state.services.deposit),eventStart=userWs.events.length;

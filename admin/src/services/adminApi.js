@@ -109,6 +109,10 @@ export const adminApi = createApi({
       query: (id) => ({ url: `/admin/users/${id}/unfreeze`, method: 'POST' }),
       invalidatesTags: (result, error, id) => [{ type: 'User', id }, 'UserList'],
     }),
+    changeAccountReview: builder.mutation({
+      query: ({id,...body}) => ({url:`/admin/users/${id}/account-review`,method:'POST',body}),
+      invalidatesTags: (result,error,{id}) => [{type:'User',id},'UserList'],
+    }),
     // → { success, sockets_closed }
     forceLogoutUser: builder.mutation({
       query: (id) => ({ url: `/admin/users/${id}/force-logout`, method: 'POST' }),
@@ -440,6 +444,7 @@ export const {
   useDeleteUserMutation,
   useFreezeUserMutation,
   useUnfreezeUserMutation,
+  useChangeAccountReviewMutation,
   useForceLogoutUserMutation,
   useAdjustUserBalanceMutation,
   useSendUserBonusMutation,

@@ -1,4 +1,5 @@
 import './guard.js';
+import {snapshotPaymentOverrides,restorePaymentOverrides,setAllPaymentOverrides} from './payment-state-fixture.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import bcrypt from 'bcrypt';import {getPool} from '../src/lib/db.js';
 const base='http://127.0.0.1:4000/api';
 async function api(path,{method='GET',body,token,staff,status=200,headers={}}={}){const r=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});const d=await r.json();assert.equal(r.status,status,`${path}: ${JSON.stringify(d)}`);return{data:d,response:r}}
@@ -6,8 +7,9 @@ async function login(username=process.env.TEST_FINANCE_STAFF_USERNAME,password=p
 const get=(path,staff)=>api('/finance-staff'+path,{staff}).then(r=>r.data);
 const act=async(staff,type,id,action,body={},status=200)=>{const d=await get(`/requests/${type}/${id}`,staff);return api(`/finance-staff/requests/${type}/${id}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID(),review_token:d.review_token,risk_checked:true,...body},status}).then(r=>r.data)};
 test('original User API and Finance Staff share a local-only test ledger',{timeout:60000},async()=>{
-const db=getPool(),staff=await login(),suffix=Date.now().toString().slice(-9),password='TestFinanceShared#2026';let uid,staff2id;
+const db=getPool(),savedPayment=await snapshotPaymentOverrides(db),staff=await login(),suffix=Date.now().toString().slice(-9),password='TestFinanceShared#2026';let uid,staff2id;
 try{
+await setAllPaymentOverrides(db);
 assert.equal((await get('/config',staff)).real_money,false);assert.equal((await get('/summary',staff)).environment,'testing');await api('/finance-staff/summary',{status:401});
 const u=(await api('/auth/register',{method:'POST',body:{username:'fshared_'+String(suffix).slice(-4),phone:'09'+suffix,password,language:'my'}})).data;uid=u.user_id;const token=u.token;
 const balance=async()=>Number((await db.query('SELECT balance FROM users WHERE user_id=?',[uid]))[0][0].balance);
@@ -30,10 +32,10 @@ assert.equal((await api(`/finance-staff/requests/withdraw/${withdraw}/release`,{
 const afterRelease=await get('/requests/withdraw/'+withdraw,staff);assert.equal(afterRelease.request.claimed_by,null);assert.equal(afterRelease.verification,null);assert.equal(await balance(),credited-5000);
 await act(other,'withdraw',withdraw,'claim');await act(staff,'withdraw',withdraw,'claim',{},409);await act(other,'withdraw',withdraw,'release');await act(staff,'withdraw',withdraw,'claim');
 await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'hold',{reason:'Review again'});await act(staff,'withdraw',withdraw,'release-hold',{reason:'Checked again'});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix},409);await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix});assert.equal(await balance(),credited-5000);
-const cancelId=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;await act(staff,'withdraw',cancelId,'cancel',{reason_key:'player_request'});assert.equal(await balance(),credited-5000);
+const cancelId=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;await act(staff,'withdraw',cancelId,'hold',{reason:'Local cancellation hold'});await act(staff,'withdraw',cancelId,'cancel',{reason_key:'player_request'});assert.equal((await get('/requests/withdraw/'+cancelId,staff)).request.on_hold,false);const[[closedHold]]=await db.query("SELECT on_hold FROM finance_request_holds WHERE request_type='withdraw' AND request_id=?",[cancelId]);assert.equal(closedHold.on_hold,0);assert.equal(await balance(),credited-5000);
 for(const action of ['unfreeze','password','bonus','balance'])await api(`/finance-staff/users/${uid}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID()},status:403});
 const body={operation_id:randomUUID(),template:'review'};await api(`/finance-staff/users/${uid}/notify`,{method:'POST',staff,body});await api(`/finance-staff/users/${uid}/notify`,{method:'POST',staff,body});const profile=await get('/users/'+uid,staff);assert.equal(profile.notifications.length,1);assert(!('password' in profile.user));assert(!('auth_version' in profile.user));
 await api(`/finance-staff/users/${uid}/freeze`,{method:'POST',staff,body:{operation_id:randomUUID(),reason:'Local fixture freeze'}});await api('/auth/me',{token,status:401});
 console.log('Verified original-user requests reach Finance Staff; duplicate protection, holds, claim ownership, verification, refunds, permissions and notifications.');
-}finally{if(uid){for(const table of ['finance_user_notes','notifications','fraud_alerts'])await db.query(`DELETE FROM ${table} WHERE user_id=?`,[uid]);}if(staff2id)await db.query('DELETE FROM staff_accounts WHERE id=?',[staff2id]);await db.end()}
+}finally{await restorePaymentOverrides(db,savedPayment);if(uid){for(const table of ['finance_user_notes','notifications','fraud_alerts'])await db.query(`DELETE FROM ${table} WHERE user_id=?`,[uid]);}if(staff2id)await db.query('DELETE FROM staff_accounts WHERE id=?',[staff2id]);await db.end()}
 });

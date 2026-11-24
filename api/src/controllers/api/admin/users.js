@@ -1,3 +1,4 @@
+import {setAccountReview,reviewState,publishAccountReview} from '../../../services/accountReview.js';
 'use strict'
 import {
   fetchPendingWithdrawals, fetchWithdrawHistory,
@@ -73,7 +74,7 @@ export async function getUserDetail(request, reply) {
     await conn.beginTransaction()
     const [rows] = await conn.query(`
     SELECT user_id, username, phone, balance, commisionBalance, commision,
-           inviter_id, second_inviter_id, is_agent, is_frozen, freeze_reason,
+           inviter_id, second_inviter_id, is_agent, is_frozen, freeze_reason,account_restricted,account_restriction_reason,account_restriction_by,account_restriction_at,account_review_version,
            verified_betting_amount, vip_level, lifetime_deposit, withdraw_hold, created_at
     FROM users WHERE user_id = ? FOR UPDATE
   `, [id])
@@ -108,6 +109,7 @@ export async function getUserDetail(request, reply) {
     commissionBalance: Number(u.commisionBalance) || 0,
     allTimeCommission: Number(u.commision) || 0,
     isAgent: Boolean(u.is_agent),
+    accountReview:reviewState(u),
     isFrozen: u.is_frozen === 'true',
     freezeReason: u.freeze_reason || null,
     verifiedBettingAmount: Number(u.verified_betting_amount) || 0,
@@ -149,6 +151,19 @@ export async function updateUser(request, reply) {
   await logAdminAction(fastify, request.currentAdmin.admin_id, 'update_user', 'user', id, { username, phone })
   fastify.broadcastToAdmins('user_updated', { user_id: Number(id) })
   return { success: true }
+}
+
+// A financial review never revokes login or blocks customer service.
+export async function changeAccountReview(request,reply){
+ const app=request.server,{restricted,reason:rawReason,expected_version}=request.body||{},reason=typeof rawReason==='string'?rawReason.trim():'';
+ if(typeof restricted!=='boolean'||!reason||reason.length>1000||!Number.isSafeInteger(expected_version)||expected_version<0)return reply.code(400).send({detail:'အကြောင်းရင်းနှင့် လက်ရှိကန့်သတ်မှုအခြေအနေကို ပြန်စစ်ပေးပါ။'});
+ const key=manualActionIdentity(request,'account_review',{restricted,reason,expected_version}),conn=await app.mysql.getConnection();
+ try{
+  await conn.beginTransaction();const prior=await reserveManualAction(conn,key);if(prior){await conn.commit();return reply.code(prior.status).send(prior.body)}
+  const result=await setAccountReview(conn,key.userId,restricted,reason,'admin#'+key.adminId,expected_version);
+  await conn.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail,created_at) VALUES(?,?,'user',?,?,NOW())",[key.adminId,restricted?'restrict_account_review':'release_account_review',key.userId,JSON.stringify({...result,reason,client_request_id:key.id})]);
+  const body={success:true,account_review:result.after,client_request_id:key.id};await rememberManualAction(conn,key,200,body);await conn.commit();publishAccountReview(app,key.userId,result.after);return body;
+ }catch(error){await conn.rollback().catch(()=>{});throw error}finally{conn.release()}
 }
 
 // DELETE /api/admin/users/:id
@@ -276,7 +291,7 @@ export async function adjustBalance(request, reply) {
       ]
     )
     await conn.query(`INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail,created_at)
-      VALUES(?,'adjust_balance','user',?,?,NOW())`,[key.adminId,id,JSON.stringify({amount:Number(exactAmount),reason,new_balance:newBalance,client_request_id:key.id})])
+      VALUES(?,'adjust_balance','user',?,?,NOW())`,[key.adminId,id,JSON.stringify({amount:Number(exactAmount),reason,old_balance:Number(decimalMoney(current)),new_balance:newBalance,client_request_id:key.id})])
     const response={success:true,new_balance:newBalance,client_request_id:key.id}
     await rememberManualAction(conn,key,200,response)
     await conn.commit()

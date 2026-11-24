@@ -308,6 +308,7 @@ export async function cancelDeposit(fastify, { id, reason, actor, before }) {
     if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.depositAlreadyDone } }
     if (before) await before(conn, row)
     await conn.query(`UPDATE recharge_requests SET status = 'cancelled', cancel_reason = ?, pending_edit_amount = NULL, updated_at = NOW(), completed_by = ? WHERE id = ?`, [why, actorName(actor), id])
+    await conn.query("UPDATE finance_request_holds SET on_hold=0,updated_at=UTC_TIMESTAMP(3) WHERE request_type='deposit' AND request_id=?",[id])
     await audit(conn, 'deposit', id, 'cancelled', actor, { reason: why })
     await conn.commit()
     req = row
@@ -395,8 +396,9 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
       await conn.rollback(); return { ok: true, result: 'not_verified', staff_message: STAFF.withdrawNotVerified }
     }
     const amount = Number(row.amount)
-    const [[user]] = await conn.query('SELECT username, balance, withdraw_hold, is_frozen FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
+    const [[user]] = await conn.query('SELECT username, balance, withdraw_hold, is_frozen,account_restricted FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
     if (!user) { await conn.rollback(); return { ok: false, result: 'user_not_found' } }
+    if(Number(user.account_restricted)){await conn.rollback();return{ok:false,result:'account_review',staff_message:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားသောကြောင့် ငွေထုတ်အတည်ပြု၍ မရပါ။'}}
     if (user.is_frozen === 'true') { await conn.rollback(); return {ok:false,result:'account_frozen',staff_message:'အကောင့်ကို ယာယီပိတ်ထားသဖြင့် ငွေထုတ်အတည်ပြုမရပါ။'} }
     userName = user.username
 
@@ -471,6 +473,7 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
       `UPDATE withdraw_requests SET status = 'cancelled', cancel_reason = ?, hold_state = IF(hold_state = 'held', 'released', hold_state), completed_by = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`,
       [why, name, id])
     if (upd.affectedRows !== 1) { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
+    await conn.query("UPDATE finance_request_holds SET on_hold=0,updated_at=UTC_TIMESTAMP(3) WHERE request_type='withdraw' AND request_id=?",[id])
     await audit(conn, 'withdraw', id, 'cancelled', actor, { reason: why })
     await conn.commit()
     w = row

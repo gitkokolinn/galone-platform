@@ -1,3 +1,4 @@
+import AccountReviewNotice from './accountReviewNotice';
 import {PageBoundary, PageError, PageLoading} from './pageRecovery';
 import {loginUrl} from '../utils/loginDestination';
 import { useLanguage, translate } from '../i18n';
@@ -264,6 +265,7 @@ const Commoner = () => {
             setIsMuted={setIsMuted}
             game={game}
           />
+          <AccountReviewNotice active={!!game.user?.account_restricted} t={t}/>
           <BetRecovery/>
           {location.pathname !== "/" && <BackHome/>}
           <div className="route-stage">

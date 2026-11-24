@@ -8,6 +8,7 @@ const NETWORK_TEXT='ဆာဗာနှင့် ချိတ်ဆက်မရ�
 
 export function useFinance(){
  const alerts=useAlerts(),sound=alerts.enabled;
+ const[startupError,setStartupError]=useState(''),[sessionAttempt,setSessionAttempt]=useState(0);
  const[session,setSession]=useState(null),[ready,setReady]=useState(false),[summary,setSummary]=useState(null),[config,setConfig]=useState(null),[connected,setConnected]=useState(false),[notice,setNotice]=useState(null),[loggingOut,setLoggingOut]=useState(false),[logoutError,setLogoutError]=useState(''),[summaryError,setSummaryError]=useState(''),[configError,setConfigError]=useState(''),[refreshing,setRefreshing]=useState(false);
  const epoch=useRef(0),csrf=useRef(''),lastGood=useRef(0),audio=useRef(null),initialCounts=useRef(null),polling=useRef(false),noticeTimer=useRef(null),mounted=useRef(true),logoutFlight=useRef(null);
  const tell=useCallback((text,error=false)=>{if(!mounted.current)return;setNotice({text,error});clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(null),error?8000:3500)},[]);
@@ -39,16 +40,16 @@ export function useFinance(){
   }
  },[clearSession]);
  useEffect(()=>{
-  mounted.current=true;const abort=new AbortController();
-  void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal}).then(d=>{if(abort.signal.aborted)return;if(d){csrf.current=d.csrf;alerts.enable();setSession(d.staff)}setReady(true)});
+  mounted.current=true;setStartupError('');const abort=new AbortController();
+  void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal,maxRetryMs:30000,onRetry:()=>{if(!abort.signal.aborted)setStartupError('ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ ဝင်ထားသောအကောင့်ကို ဆက်ထိန်းထားပြီး အလိုအလျောက် ပြန်စစ်နေပါတယ်။')}}).then(d=>{if(abort.signal.aborted)return;if(d){csrf.current=d.csrf;alerts.enable();setSession(d.staff)}setReady(true)});
   return()=>{mounted.current=false;epoch.current++;abort.abort();clearTimeout(noticeTimer.current);audio.current?.pause()};
- },[request]);
+ },[request,sessionAttempt]);
  const refresh=useCallback(async()=>{
   if(polling.current)return;polling.current=true;const generation=epoch.current;setRefreshing(true);
   try{
    const data=await request('/summary');if(!mounted.current||generation!==epoch.current)return;
    setSummary(data);setSummaryError('');setConnected(true);lastGood.current=Date.now();
-   const counts=[data.deposit.pending_count,data.withdraw.pending_count];
+   const counts=[data.deposit,data.withdraw].map(r=>Number(r.latest_request_id??r.pending_count));
    if(initialCounts.current&&counts.some((n,i)=>n>initialCounts.current[i]))alerts.play();initialCounts.current=counts;
   }catch(error){if(mounted.current&&generation===epoch.current){setConnected(false);setSummaryError(error.message)}}finally{polling.current=false;if(mounted.current&&generation===epoch.current)setRefreshing(false)}
  },[request,sound]);
@@ -95,7 +96,7 @@ export function useFinance(){
    if(logoutFlight.current===owner){logoutFlight.current=null;if(mounted.current)setLoggingOut(false)}
   }
  }
- return{session,ready,summary,config,connected,notice,sound,alerts,tell,request,refresh,refreshConfig,refreshing,summaryError,configError,dismissNotice:()=>setNotice(null),login,logout,loggingOut,logoutError,canAct:!loggingOut&&connected&&Date.now()-lastGood.current<15000};
+ return{session,ready,startupError,retrySession:()=>setSessionAttempt(n=>n+1),summary,config,connected,notice,sound,alerts,tell,request,refresh,refreshConfig,refreshing,summaryError,configError,dismissNotice:()=>setNotice(null),login,logout,loggingOut,logoutError,canAct:!loggingOut&&connected&&Date.now()-lastGood.current<15000};
 }
 
 export function useResource(request,path,tick=0){

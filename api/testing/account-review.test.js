@@ -1,0 +1,47 @@
+import './guard.js';
+import test from 'node:test';import assert from 'node:assert/strict';import jwt from 'jsonwebtoken';import {randomUUID} from 'node:crypto';import WebSocket from 'ws';
+import {getPool} from '../src/lib/db.js';import {snapshotPaymentOverrides,restorePaymentOverrides,setAllPaymentOverrides} from './payment-state-fixture.js';import {settleRound} from '../src/services/roundLifecycle.js';
+const base='http://127.0.0.1:4000/api';
+async function api(path,{token,staff,body,status=200}={}){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});const data=await r.json();assert.equal(r.status,status,path+': '+JSON.stringify(data));return{data,r}}
+
+test('financial review preserves sessions/support while restricting all new stakes and payouts until an audited owner release',{timeout:60000},async()=>{
+ const db=getPool(),prior=await snapshotPaymentOverrides(db),stamp=String(Date.now()).slice(-8),[[owner]]=await db.query("SELECT id,role,session_version FROM admin_users WHERE role IN ('super_admin','admin') ORDER BY id LIMIT 1"),ownerToken=jwt.sign({admin_id:owner.id,version:owner.session_version},process.env.ADMIN_JWT_SECRET);let uid,round,socket;
+ const quiet=()=>{},app={mysql:db,wsConnections:new Map(),log:{info:quiet,error:quiet,warn:quiet},broadcastToUser:quiet,broadcastToAll:quiet,broadcastToAdmins:quiet,broadcastPublicNotification:quiet,emitAdminTx:async()=>{},sendPrivateNotification:async()=>{}};
+ try{
+  await setAllPaymentOverrides(db);const u=(await api('/auth/register',{body:{username:'review'+stamp.slice(-5),phone:'098'+stamp,password:'AccountReview#2026',language:'my'}})).data;uid=u.user_id;const token=u.token;
+  await db.query('UPDATE users SET balance=40000,verified_recharge_amount=5000,commisionBalance=5000 WHERE user_id=?',[uid]);
+  const login=await api('/finance-staff/login',{body:{username:process.env.TEST_FINANCE_STAFF_USERNAME,password:process.env.TEST_FINANCE_STAFF_PASSWORD}}),staff={cookie:login.r.headers.get('set-cookie').split(';')[0],csrf:login.data.csrf};
+  const account={user_id:uid,method:'kpay',acc_name:'LOCAL REVIEW TEST',acc_number:'09000000000'};
+  const commission=(await api('/withdraw/commission',{token,body:{...account,amount:1000}})).data.withdraw_id;
+  const wid=(await api('/withdraw',{token,body:{...account,amount:5000}})).data.withdraw_id;
+  async function act(action,body={},status=200){const d=(await api('/finance-staff/requests/withdraw/'+wid,{staff})).data;return(await api('/finance-staff/requests/withdraw/'+wid+'/'+action,{staff,body:{operation_id:randomUUID(),review_token:d.review_token,risk_checked:true,...body},status})).data}
+  await act('claim');await act('verify',{amount:5000});
+  const events=[];socket=new WebSocket('ws://127.0.0.1:4000/ws/'+uid+'?token='+encodeURIComponent(token));socket.on('message',x=>events.push(JSON.parse(String(x))));await new Promise((resolve,reject)=>{socket.once('open',resolve);socket.once('error',reject)});
+  for(let n=0;n<100&&!events.some(e=>e.type==='online_count');n++)await new Promise(r=>setTimeout(r,10));assert.equal(socket.readyState,WebSocket.OPEN);
+  const operation_id=randomUUID(),restriction={operation_id,reason:'Local test incorrect credit review'};
+  const first=(await api('/finance-staff/users/'+uid+'/restrict',{staff,body:restriction})).data;assert.equal(first.account_review.active,true);
+  assert.equal((await api('/finance-staff/users/'+uid+'/restrict',{staff,body:restriction})).data.duplicate,true);
+  await new Promise(r=>setTimeout(r,100));assert(events.some(e=>e.type==='account_review'&&e.data.account_restricted));assert(!events.some(e=>e.type==='force_logout'));assert.equal(socket.readyState,WebSocket.OPEN);
+  assert.equal((await api('/init/'+uid,{token})).data.user.account_restricted,true);await api('/auth/me',{token});
+  const chat=(await api('/support/chat/messages',{token,body:{owner_id:uid,text:'Local review test: support stays available',client_id:randomUUID()}})).data;
+  const csLogin=await api('/support-staff/login',{body:{username:process.env.TEST_SUPPORT_STAFF_USERNAME,password:process.env.TEST_SUPPORT_STAFF_PASSWORD}}),cs={cookie:csLogin.r.headers.get('set-cookie').split(';')[0],csrf:csLogin.data.csrf};assert.equal(Number((await api('/support-staff/conversations/'+chat.conversation_id+'/messages',{staff:cs})).data.conversation.account_restricted),1);
+
+  for(const kind of ['one','two','three'])await api('/bet/'+kind,{token,body:{user_id:uid,play_id:1,amount:500,...(kind==='one'?{animal:'ကျား'}:kind==='two'?{animal1:'ကျား',animal2:'ဆင်'}:{animal1:'ကျား',animal2:'ဆင်',animal3:'ငါး'}),client_request_id:randomUUID()},status:403});
+  assert((await api('/withdraw/eligibility/'+uid,{token})).data.reasons.includes('account_review'));
+  await api('/withdraw',{token,body:{...account,amount:5000},status:403});await api('/withdraw/commission',{token,body:{...account,amount:1000},status:403});await act('complete',{bank_checked:true,transfer_reference:'LOCAL-RESTRICTED-'+stamp},409);
+  await api('/finance-staff/users/'+uid+'/unrestrict',{staff,body:{operation_id:randomUUID(),reason:'Not authorized'} ,status:403});
+  await api('/admin/withdraw/commission/'+commission+'/approve',{token:ownerToken,body:{},status:403});await api('/admin/withdraw/'+wid+'/approve',{token:ownerToken,body:{},status:400});
+  let detail=(await api('/admin/users/'+uid,{token:ownerToken})).data;assert(detail.accountReview.active);const observed=detail.accountReview.version;const refreshed=(await api('/finance-staff/users/'+uid+'/restrict',{staff,body:{operation_id:randomUUID(),reason:'Additional local review before owner release'}})).data;assert(refreshed.account_review.version>observed);await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:{restricted:false,reason:'Stale owner decision',expected_version:observed,client_request_id:randomUUID()},status:409});detail=(await api('/admin/users/'+uid,{token:ownerToken})).data;
+  const adjust={amount:-5000,reason:'Local test credit correction',client_request_id:randomUUID()};await api('/admin/users/'+uid+'/adjust-balance',{token:ownerToken,body:adjust});await api('/admin/users/'+uid+'/adjust-balance',{token:ownerToken,body:adjust});
+  let [[row]]=await db.query('SELECT balance,auth_version,account_restricted FROM users WHERE user_id=?',[uid]);assert.equal(Number(row.balance),30000);assert.equal(Number(row.account_restricted),1);
+  const release={restricted:false,reason:'Local test reconciliation completed',expected_version:detail.accountReview.version,client_request_id:randomUUID()};
+  await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:{...release,expected_version:0},status:409});
+  const released=(await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:release})).data;assert.equal(released.account_review.active,false);await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:release});
+  assert.equal(Number((await api('/support-staff/conversations/'+chat.conversation_id+'/messages',{staff:cs})).data.conversation.account_restricted),0);assert.equal((await api('/init/'+uid,{token})).data.user.account_restricted,false);await api('/auth/me',{token});
+  await act('complete',{bank_checked:true,transfer_reference:'LOCAL-REVIEW-DONE-'+stamp});
+  const[d]=await db.query("INSERT INTO drawing(status,operation,resultOne,resultTwo,resultThree,betting_deadline_at) VALUES('active','continue','none','none','none',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 5 MINUTE))");round=d.insertId;
+  await api('/bet/one',{token,body:{user_id:uid,play_id:round,amount:500,animal:'ကျား',client_request_id:randomUUID()}});
+  const[[audit]]=await db.query("SELECT COUNT(*) n FROM admin_audit_log WHERE target_type='user' AND target_id=? AND action='release_account_review'",[uid]);assert.equal(Number(audit.n),1);
+  console.log('Restricted account keeps its socket, token and support; all stake shapes and withdrawal channels blocked, correction once, stale owner release blocked, explicit release restores play.');
+ }finally{socket?.close();if(round)await settleRound(app,round,{reason:'manual'}).catch(()=>{});await restorePaymentOverrides(db,prior);await db.end()}
+});

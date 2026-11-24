@@ -1,3 +1,4 @@
+import AccountReviewControl from '../components/AccountReviewControl';
 import DialogSurface from '../components/DialogSurface';
 import QueryError from '../components/QueryError';
 import {statusLabel} from '../lib/format';
@@ -178,6 +179,7 @@ export default function UserDetail() {
         <UserWalletSummary user={user}/>
       </div>
 
+      <AccountReviewControl key={id} user={user}/>
       {/* pending requests — always on top */}
       {hasPending && (
         <div className="rounded-xl border border-coral/30 bg-coral/5 p-5">
