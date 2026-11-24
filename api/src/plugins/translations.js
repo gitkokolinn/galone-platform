@@ -3,6 +3,8 @@ import { EXTRA } from './translations-extra.js'
 
 const TRANSLATIONS = {
   ch: {
+    bet_request_identity_required:'请重新打开页面后再提交投注。',
+    bet_request_conflict:'此请求与原投注不一致，请先核对原投注。',
     password_length_invalid: '密码至少需要 6 个字符。',
     deposit_recipient_unavailable:'暂时无法获取收款账号，请重试或联系客服。',
     deposit_recipient_expired:'收款账号已过期，请重新获取。如已转账，请联系客服。',
@@ -75,6 +77,8 @@ const TRANSLATIONS = {
     pub_type_two: '双号'
   },
   my: {
+    bet_request_identity_required:'စာမျက်နှာကို ပြန်ဖွင့်ပြီးမှ လောင်းကြေး ပြန်တင်ပေးပါ။',
+    bet_request_conflict:'မူလလောင်းကြေးနဲ့ အချက်အလက် မတူပါ။ မူလတောင်းဆိုချက်ကို အရင်ပြန်စစ်ပေးပါ။',
     password_length_invalid: 'စကားဝှက် အနည်းဆုံး 6 လုံး ထည့်ပေးပါ။',
     deposit_recipient_unavailable:'လက်ခံအကောင့် မရသေးပါ။ ပြန်ယူပါ သို့မဟုတ် ဝန်ဆောင်မှုဌာနကို ဆက်သွယ်ပေးပါ။',
     deposit_recipient_expired:'လက်ခံနံပါတ် သက်တမ်းကုန်ပါပြီ။ ငွေမလွှဲရသေးပါက နံပါတ်အသစ်ယူပါ။ လွှဲပြီးသားဆို ဝန်ဆောင်မှုဌာနကို ဆက်သွယ်ပေးပါ။',

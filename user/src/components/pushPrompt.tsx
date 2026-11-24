@@ -10,6 +10,9 @@ type Translate = (key: string) => string;
 export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: boolean; t: Translate; userId?: string | number; onOpenChange?:(open:boolean)=>void }) => {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed,setFailed]=useState(false);
+  const alive=useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
   const submitting=useRef(false),id=useId();
   useEffect(()=>{onOpenChange?.(open);return()=>onOpenChange?.(false)},[open,onOpenChange]);
 
@@ -33,12 +36,14 @@ export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: bool
 
   const accept = async () => {
     if (submitting.current) return;
-    submitting.current=true;setBusy(true);
+    submitting.current=true;setBusy(true);setFailed(false);
     try {
       const ok = await subscribeToPush();
       if (ok) localStorage.setItem("pushSubscribed", "true");
       await answerPushPrompt(ok ? "accepted" : Notification.permission === "granted" ? "accepted_without_delivery" : "denied").catch(() => {});
-    } finally { submitting.current=false;setBusy(false);setOpen(false); }
+      if(alive.current)setOpen(false);
+    } catch {if(alive.current)setFailed(true)}
+    finally {submitting.current=false;if(alive.current)setBusy(false)}
   };
   const dialog=useDialogFocus(open,()=>{});
   if (!open) return null;
@@ -49,9 +54,10 @@ export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: bool
         <div className="text-3xl mb-2" aria-hidden>🔔</div>
         <h2 id={id+'-title'} className="text-sm text-white/90 font-bold leading-loose [text-wrap:balance]">{t("push_prompt_question")}</h2>
         <div id={id+'-steps'} className="mt-3 space-y-2 text-xs leading-loose text-white/75 [text-wrap:pretty]"><p>{t("push_prompt_step_one")}</p><p>{t("push_prompt_step_two")}</p></div>
+        {failed&&<p role="alert" className="mt-3 text-xs leading-loose text-amber-200">{t("push_connect_retry")}</p>}
         <div className="mt-5 flex gap-3">
           <button type="button" onClick={accept} disabled={busy} className="hit-area min-h-11 flex-1 rounded-lg bg-[var(--gold)] py-2.5 text-sm font-black text-black disabled:opacity-60">
-            {t("push_prompt_enable")}
+            {t(busy?"account_push_connecting":failed?"retry":"push_prompt_enable")}
           </button>
         </div>
       </div>

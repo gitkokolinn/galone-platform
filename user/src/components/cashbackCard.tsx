@@ -10,21 +10,27 @@ type Phase = "idle" | "claiming" | "claimed" | "nothing" | "already" | "error";
 // No confirm dialog; the button is disabled while processing; the server credits all pending days in one
 // transaction, so a double click / retry can never pay twice. Cashback adds no turnover.
 export const CashbackCard = ({
-  userId, tick, t, onClaimed,
-}: { userId: string | undefined; tick: number; t: Translate; onClaimed?: () => void }) => {
+  userId, tick, t, onClaimed, registerRefresh,
+}: { userId: string | undefined; tick: number; t: Translate; onClaimed?: () => void; registerRefresh?:(refresh:(()=>Promise<boolean>)|null)=>void }) => {
   const [info, setInfo] = useState<CashbackInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState("");
   const [claimedTotal, setClaimedTotal] = useState(0);
   const [showHistory, setShowHistory] = useState(false);
+  const [reading,setReading]=useState(true),[readFailed,setReadFailed]=useState(false);
+  const readSequence=useRef(0),owner=useRef(userId);owner.current=userId;
   const busy = useRef(false); // synchronous guard: state updates are too slow for a fast double-tap
 
-  const load = useCallback(async () => {
-    if (!userId) return;
-    try { setInfo(await getCashback(userId)); } catch { /* keep last */ }
+  const load = useCallback(async ():Promise<boolean> => {
+    if (!userId||owner.current!==userId) return false;
+    const sequence=++readSequence.current;setReading(true);setReadFailed(false);
+    try {const result=await getCashback(userId);if(sequence===readSequence.current&&owner.current===userId)setInfo(result);return true}
+    catch {if(sequence===readSequence.current&&owner.current===userId)setReadFailed(true);return false}
+    finally {if(sequence===readSequence.current&&owner.current===userId)setReading(false)}
   }, [userId]);
-
-  useEffect(() => { load(); }, [load, tick]);
+  useEffect(()=>{setInfo(null);setPhase('idle');setMsg('');return()=>{++readSequence.current}},[userId]);
+  useEffect(() => {void load();return()=>{++readSequence.current}}, [load, tick]);
+  useEffect(()=>{registerRefresh?.(load);return()=>registerRefresh?.(null)},[load,registerRefresh]);
 
   const handleClaim = async () => {
     if (busy.current || phase === "claiming") return;
@@ -33,6 +39,7 @@ export const CashbackCard = ({
     setMsg("");
     try {
       const r = await claimAllCashback();
+      if(owner.current!==userId)return;
       if (r?.status === "success" || r?.claimed) {
         setClaimedTotal(Number(r.total_claimed ?? 0));
         setMsg(pickText(r.message));
@@ -43,6 +50,7 @@ export const CashbackCard = ({
         setPhase(r?.already_claimed ? "already" : "nothing");
       }
     } catch (err: any) {
+      if(owner.current!==userId)return;
       setMsg(apiErrorText(err, t("error_default")));
       setPhase("error");
     } finally {
@@ -60,6 +68,8 @@ export const CashbackCard = ({
 
   return (
     <div data-cashback-card className="rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/5 p-4 space-y-3">
+      {readFailed&&<div role="alert" className="payment-inline-error"><p>{t('cashback_read_failed')}</p><button type="button" disabled={reading} onClick={()=>void load()} className="min-h-11 underline">{t('retry')}</button></div>}
+      {reading&&<p role="status" className="text-xs text-white/70">{t('cashback_reading')}</p>}
       {hasUnclaimed ? (
         <>
           <p className="text-sm font-black text-[#D4AF37] leading-snug">
@@ -78,7 +88,7 @@ export const CashbackCard = ({
 
           <button
             onClick={handleClaim}
-            disabled={claiming}
+            disabled={claiming||reading||readFailed}
             className={`hit-area w-full rounded-lg py-2.5 text-sm font-black text-black bg-[#D4AF37] transition ${claiming ? "opacity-60 cursor-not-allowed animate-pulse" : "active:scale-[0.98]"}`}
           >
             {claiming ? t("cashback_claiming") : t("cashback_claim_all")}
@@ -88,11 +98,11 @@ export const CashbackCard = ({
         <p role="status" className="payment-inline-success">
           {msg || t("cashback_claimed_done").replace("{total}", claimedTotal.toLocaleString('en-US'))}
         </p>
-      ) : (
+      ) : info&&!readFailed&&!reading ? (
         <p className="text-sm text-white/60 leading-snug">
           {phase === "already" ? (msg || t("cashback_already_claimed")) : t("cashback_none")}
         </p>
-      )}
+      ) : null}
 
       {phase === "claiming" && !hasUnclaimed && <p className="text-xs text-white/50">{t("cashback_claiming")}</p>}
       {phase === "error" && msg && <p role="alert" className="payment-inline-error">{msg}</p>}

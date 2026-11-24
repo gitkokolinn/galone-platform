@@ -11,6 +11,7 @@ import TickerBar from "./tickerBar";
 import PushPrompt from "./pushPrompt";
 import { useGame } from "../hooks/useGame";
 import PersistentHome from './persistentHome';
+import BetRecovery from './betRecovery';
 import WelcomeBonus,{useRegistrationWelcome} from './welcomeBonus';
 
 const Home = lazy(() => import('../App'));
@@ -263,6 +264,7 @@ const Commoner = () => {
             setIsMuted={setIsMuted}
             game={game}
           />
+          <BetRecovery/>
           {location.pathname !== "/" && <BackHome/>}
           <div className="route-stage">
             <PersistentHome active={homeActive} ownerKey={String(game.user?.user_id ?? '')} homePath="/" context={pageContext}>

@@ -1,3 +1,4 @@
+import {betIdentity,reserveBet,rememberBet} from '../../services/betSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 
@@ -19,7 +20,7 @@ export async function loadBettorOrThrow(conn, userId) {
   if (!user) {
     const err = new Error('user_not_found'); err.statusCode = 404; throw err
   }
-  const balance = Math.trunc(Number(user.balance))
+  const balance = Number(user.balance)
   const verifiedRechargeAmount = Math.trunc(Number(user.verified_recharge_amount))
   const lang = user.language || 'ch'
 
@@ -29,180 +30,68 @@ export async function loadBettorOrThrow(conn, userId) {
   return { balance, username: user.username, verifiedRechargeAmount, lang }
 }
 
-// POST /bet/one
-export async function placeOneNumberBet(request, reply) {
-  const fastify = request.server
-  const { user_id, play_id, animal, amount } = request.body
-  if (String(user_id) !== String(request.currentUser.user_id)) {
-    return reply.code(403).send({ detail: '不能替他人投注' })
-  }
-
-  let afterCommit
-  const conn = await fastify.mysql.getConnection()
-  let newBalance, betId, lang
+// All bet shapes share one transaction and one durable outcome per user intent.
+async function placeBet(request,reply,kind) {
+  const fastify=request.server,b=request.body,{user_id,play_id,amount}=b;
+  if(String(user_id)!==String(request.currentUser.user_id))return reply.code(403).send({detail:'不能替他人投注'});
+  let key;
+  const lang=request.currentUser.language||'my';
+  try{key=betIdentity(request,kind)}catch(err){return reply.code(err.statusCode||400).send({detail:getTranslation(lang,err.message)})}
+  const animals=kind==='one'?[b.animal]:kind==='two'?[b.animal1,b.animal2]:[b.animal1,b.animal2,b.animal3];
+  const totalAmount=amount*(kind==='three'?3:1),conn=await fastify.mysql.getConnection();
+  let response,publish,notice,reserved=false;
   try {
-    await conn.beginTransaction()
-    await validateDrawingForBet(conn, play_id, amount)
-    const bettor = await loadBettorOrThrow(conn, user_id)
-    lang = bettor.lang
-
-    if (bettor.balance < amount) {
-      await conn.rollback()
-      return reply.code(400).send({ detail: getTranslation(lang, 'insufficient_balance') })
+    await conn.beginTransaction();
+    const previous=await reserveBet(conn,key);
+    if(previous){await conn.commit();return reply.code(previous.status).send(previous.body)}
+    reserved=true;
+    // Replays above remain recoverable after the round closes or settles.
+    await validateDrawingForBet(conn,play_id,amount);
+    const bettor=await loadBettorOrThrow(conn,user_id);
+    if(bettor.balance<totalAmount)throw Object.assign(Error('insufficient_balance'),{statusCode:400});
+    const ids=[];
+    if(kind==='one') {
+      const [r]=await conn.query("INSERT INTO requestone (user_id,play_id,resultOne,amount,status,created_at) VALUES (?,?,?,?,'pending',NOW())",[user_id,play_id,animals[0],amount]);
+      ids.push(r.insertId);
+    } else {
+      const combinations=kind==='three'?[[animals[0],animals[1]],[animals[1],animals[2]],[animals[0],animals[2]]]:[animals];
+      for(const [a1,a2] of combinations) {
+        const [r]=await conn.query("INSERT INTO requesttwo (user_id,play_id,resultOne,resultTwo,amount,commision,status,created_at) VALUES (?,?,?,?,?,?,'pending',NOW())",[user_id,play_id,a1,a2,amount,amount*6]);
+        ids.push(r.insertId);
+      }
     }
-
-    const [result] = await conn.query(`
-      INSERT INTO requestone (user_id, play_id, resultOne, amount, status, created_at)
-      VALUES (?, ?, ?, ?, 'pending', NOW())
-    `, [user_id, play_id, animal, amount])
-    betId = result.insertId
-
-    newBalance = bettor.balance - amount
-    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [newBalance, user_id])
-    await awardCommission(conn, user_id, amount)
-
-    const emoji = getAnimalEmoji(animal)
-    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: emoji, amount: amount.toLocaleString('en-US') })
-    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
-    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
-
-    await conn.commit()
-  } catch (err) {
-    await conn.rollback()
-    if (err.statusCode) return reply.code(err.statusCode).send({ detail: getTranslation(err.lang || lang || 'ch', err.message) })
-    fastify.log.error(err, 'Error placing one-number bet')
-    return reply.code(500).send({ detail: 'Internal Server Error' })
-  } finally {
-    conn.release()
-  }
-
-  afterCommit?.()
-  fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance } })
-  fastify.broadcastToAdmins('bet_placed', { drawing_id: play_id, bet_id: betId, user_id, amount: Number(amount), bet_type: 'one' })
-  await broadcastDrawingBets(fastify, play_id)
-
-  return { status: 'success', bet_id: betId, new_balance: newBalance, message: getTranslation(lang, 'bet_success') }
-}
-
-// POST /bet/two
-export async function placeTwoNumberBet(request, reply) {
-  const fastify = request.server
-  const { user_id, play_id, animal1, animal2, amount } = request.body
-  if (String(user_id) !== String(request.currentUser.user_id)) {
-    return reply.code(403).send({ detail: '不能替他人投注' })
-  }
-
-  let afterCommit
-  const conn = await fastify.mysql.getConnection()
-  let newBalance, betId, lang
+    // Whole-kyat stakes must never truncate an existing ledger remainder.
+    await conn.query('UPDATE users SET balance = balance - ? WHERE user_id = ?',[totalAmount,user_id]);
+    const [[wallet]]=await conn.query('SELECT balance FROM users WHERE user_id=?',[user_id]);
+    const newBalance=Number(wallet.balance);
+    await awardCommission(conn,user_id,totalAmount);
+    notice=publicNotificationTexts('pub_bet',{username:bettor.username,animals:animals.map(getAnimalEmoji).join(''),amount:totalAmount.toLocaleString('en-US')});
+    publish=await insertPublicNotification(fastify,conn,user_id,notice.message,'bet',notice.myanmar_message,true);
+    response={status:'success',...(kind==='three'?{bet_ids:ids,total_amount:totalAmount}:{bet_id:ids[0]}),new_balance:newBalance,message:getTranslation(bettor.lang,'bet_success')};
+    await rememberBet(conn,key,200,response);
+    await conn.commit();
+  } catch(err) {
+    if(reserved&&err.statusCode&&err.statusCode<500&&err.message!=='bet_request_conflict') {
+      const body={detail:getTranslation(err.lang||lang,err.message),action_rejected:true};
+      try{await rememberBet(conn,key,err.statusCode,body);await conn.commit();return reply.code(err.statusCode).send(body)}catch(saveError){fastify.log.error(saveError,'Bet rejection receipt failed')}
+    }
+    await conn.rollback();
+    if(err.statusCode)return reply.code(err.statusCode).send({detail:getTranslation(lang,err.message)});
+    fastify.log.error(err,'Error placing bet');
+    return reply.code(500).send({detail:'Internal Server Error'});
+  } finally {conn.release()}
+  // Post-commit delivery failure cannot turn a committed bet into a failed one.
   try {
-    await conn.beginTransaction()
-    await validateDrawingForBet(conn, play_id, amount)
-    const bettor = await loadBettorOrThrow(conn, user_id)
-    lang = bettor.lang
-
-    if (bettor.balance < amount) {
-      await conn.rollback()
-      return reply.code(400).send({ detail: getTranslation(lang, 'insufficient_balance') })
-    }
-
-    const [result] = await conn.query(`
-      INSERT INTO requesttwo (user_id, play_id, resultOne, resultTwo, amount, commision, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW())
-    `, [user_id, play_id, animal1, animal2, amount, amount * 6])
-    betId = result.insertId
-
-    newBalance = bettor.balance - amount
-    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [newBalance, user_id])
-    await awardCommission(conn, user_id, amount)
-
-    const e1 = getAnimalEmoji(animal1), e2 = getAnimalEmoji(animal2)
-    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}`, amount: amount.toLocaleString('en-US') })
-    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
-    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
-
-    await conn.commit()
-  } catch (err) {
-    await conn.rollback()
-    if (err.statusCode) return reply.code(err.statusCode).send({ detail: getTranslation(err.lang || lang || 'ch', err.message) })
-    fastify.log.error(err, 'Error placing two-number bet')
-    sendTelegram(GROUPS.FRAUD, `🚨 <b>Bet Error</b>\n❌ ${String(err).slice(0, 100)}\n👤 User: ${user_id}`)
-    return reply.code(500).send({ detail: 'Internal Server Error' })
-  } finally {
-    conn.release()
-  }
-
-  afterCommit?.()
-  fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance } })
-  fastify.broadcastToAdmins('bet_placed', { drawing_id: play_id, bet_id: betId, user_id, amount: Number(amount), bet_type: 'two' })
-  await broadcastDrawingBets(fastify, play_id)
-
-  return { status: 'success', bet_id: betId, new_balance: newBalance, message: getTranslation(lang, 'bet_success') }
+    publish?.();sendTelegram(GROUPS.FEED,notice.message);
+    fastify.broadcastToUser(user_id,{type:'balance_update',data:{balance:response.new_balance}});
+    for(const id of response.bet_ids||[response.bet_id])fastify.broadcastToAdmins('bet_placed',{drawing_id:play_id,bet_id:id,user_id,amount,bet_type:kind==='one'?'one':'two'});
+    await broadcastDrawingBets(fastify,play_id);
+  }catch(err){fastify.log.error(err,'Bet committed; delivery failed')}
+  return response;
 }
-
-// POST /bet/three  — 3 combinations of the 3 animals picked, each stored as a "two" bet
-export async function placeThreeNumberBet(request, reply) {
-  const fastify = request.server
-  const { user_id, play_id, animal1, animal2, animal3, amount } = request.body
-  if (String(user_id) !== String(request.currentUser.user_id)) {
-    return reply.code(403).send({ detail: '不能替他人投注' })
-  }
-
-  const totalAmount = amount * 3
-  let afterCommit
-  const conn = await fastify.mysql.getConnection()
-  let newBalance, betIds, lang
-  try {
-    await conn.beginTransaction()
-    await validateDrawingForBet(conn, play_id, amount)
-    const bettor = await loadBettorOrThrow(conn, user_id)
-    lang = bettor.lang
-
-    if (bettor.balance < totalAmount) {
-      await conn.rollback()
-      return reply.code(400).send({ detail: getTranslation(lang, 'insufficient_balance') })
-    }
-
-    const combinations = [[animal1, animal2], [animal2, animal3], [animal1, animal3]]
-    betIds = []
-    for (const [a1, a2] of combinations) {
-      const [result] = await conn.query(`
-        INSERT INTO requesttwo (user_id, play_id, resultOne, resultTwo, amount, commision, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', NOW())
-      `, [user_id, play_id, a1, a2, amount, amount * 6])
-      betIds.push(result.insertId)
-    }
-
-    newBalance = bettor.balance - totalAmount
-    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [newBalance, user_id])
-    await awardCommission(conn, user_id, totalAmount)
-
-    const e1 = getAnimalEmoji(animal1), e2 = getAnimalEmoji(animal2), e3 = getAnimalEmoji(animal3)
-    const pub = publicNotificationTexts('pub_bet', { username: bettor.username, animals: `${e1}${e2}${e3}`, amount: totalAmount.toLocaleString('en-US') })
-    const publish = await insertPublicNotification(fastify, conn, user_id, pub.message, 'bet', pub.myanmar_message, true)
-    afterCommit = () => { publish(); sendTelegram(GROUPS.FEED, pub.message) }
-
-    await conn.commit()
-  } catch (err) {
-    await conn.rollback()
-    if (err.statusCode) return reply.code(err.statusCode).send({ detail: getTranslation(err.lang || lang || 'ch', err.message) })
-    fastify.log.error(err, 'Error placing three-number bet')
-    return reply.code(500).send({ detail: 'Internal Server Error' })
-  } finally {
-    conn.release()
-  }
-
-  afterCommit?.()
-  fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: newBalance } })
-  // three-animal bet = 3 requesttwo rows; the panel gets one event per row
-  for (const id of betIds) fastify.broadcastToAdmins('bet_placed', { drawing_id: play_id, bet_id: id, user_id, amount: Number(amount), bet_type: 'two' })
-  await broadcastDrawingBets(fastify, play_id)
-
-  return {
-    status: 'success', bet_ids: betIds, total_amount: totalAmount,
-    new_balance: newBalance, message: getTranslation(lang, 'bet_success')
-  }
-}
+export const placeOneNumberBet=(request,reply)=>placeBet(request,reply,'one');
+export const placeTwoNumberBet=(request,reply)=>placeBet(request,reply,'two');
+export const placeThreeNumberBet=(request,reply)=>placeBet(request,reply,'three');
 
 // POST /bet/clear — clears a single bet (by id) or all pending bets of one type for a drawing
 export  async function clearBet(request, reply) {
