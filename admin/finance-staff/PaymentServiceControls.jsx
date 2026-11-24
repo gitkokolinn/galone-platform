@@ -16,7 +16,8 @@ function paymentState(data){
 const activeMode=state=>state?.mode==='AUTO'?'auto':state?.mode==='MANUAL'?(state.open?'open':'closed'):null;
 const requestError=(error,fallback)=>typeof error?.message==='string'&&/[\u1000-\u109f]/.test(error.message)?error.message:fallback;
 
-export default function PaymentServiceControls({finance,allowed}){
+export default function PaymentServiceControls({finance,allowed,compact=false}){
+ const [expanded,setExpanded]=useState(!compact);
  const titleId=useId(),[data,setData]=useState(null),[reading,setReading]=useState(true),[error,setError]=useState(''),[success,setSuccess]=useState(''),[confirmation,setConfirmation]=useState(null),[saving,setSaving]=useState(false);
  const live=useRef(true),generation=useRef(0),readBusy=useRef(false),saveBusy=useRef(false),readAbort=useRef(null),latest=useRef({revision:-1,time:-Infinity});
  const request=finance.request;
@@ -61,9 +62,10 @@ export default function PaymentServiceControls({finance,allowed}){
  const service=confirmation&&SERVICES.find(s=>s.key===confirmation.service),mode=confirmation&&MODES.find(m=>m.key===confirmation.mode),confirmationLabel=mode?.key==='auto'?'အချိန်အလိုက် ပြန်ထားမည်':mode?.label;
  return <section className="finance-payment-controls" data-finance-payment-controls aria-labelledby={titleId}>
   <div className="fpc-heading"><div><h2 id={titleId}>ဝန်ဆောင်မှု ဖွင့် / ပိတ်</h2><p>တောင်းဆိုချက်အသစ်များအတွက်သာ ဖြစ်ပါတယ်။ တင်ထားပြီးသားစာရင်းများကို ဆက်လက်စစ်ဆေးနိုင်ပါတယ်။</p></div><button type="button" className="fpc-refresh" aria-label="ဝန်ဆောင်မှုအခြေအနေ ပြန်စစ်ရန်" disabled={reading||saving} aria-busy={reading} onClick={()=>void refresh()}><RefreshCw size={16}/><span>{reading?'စစ်ဆေးနေသည်…':'ပြန်စစ်မည်'}</span></button></div>
+  {compact&&<div className="fpc-compact-status">{SERVICES.map(({key,name})=><span key={key} className={'fpc-state '+(data?.services?.[key]?(data.services[key].open?'open':'closed'):'unknown')}>{name} · {data?.services?.[key]?(data.services[key].open?'ဖွင့်ထားသည်':'ပိတ်ထားသည်'):'စစ်ဆေးနေသည်'}</span>)}<button type="button" data-finance-service-expand aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'အတိုချုပ်ပြမည်':'ဖွင့် / ပိတ် ပြောင်းရန်'}</button></div>}
   {error&&<div className="fpc-feedback error" role="alert"><LockKeyhole size={17}/><span>{error}</span><button type="button" disabled={reading||saving} onClick={()=>void refresh()}>ပြန်စစ်မည်</button></div>}
   {success&&!error&&<div className="fpc-feedback success" role="status"><CheckCircle2 size={17}/><span>{success}</span></div>}
-  <div className="fpc-grid">{SERVICES.map(({key,name,Icon})=>{
+  <div className="fpc-content" hidden={compact&&!expanded}><div className="fpc-grid">{SERVICES.map(({key,name,Icon})=>{
    const state=data?.services?.[key],active=activeMode(state),boundary=dateTime(state?.open?state.closes_at:state?.next_open_at);
    return <article key={key} className="fpc-card" data-finance-payment-service={key} data-payment-open={state?String(state.open):'unknown'} data-payment-mode={state?.mode||'unknown'}>
     <div className="fpc-card-title"><span className="fpc-icon" aria-hidden="true"><Icon size={19}/></span><h3>{name}ဝန်ဆောင်မှု</h3><span className={'fpc-state '+(state?(state.open?'open':'closed'):'unknown')}><span aria-hidden="true"/>{state?(state.open?'ဖွင့်ထားသည်':'ပိတ်ထားသည်'):(reading?'စစ်ဆေးနေသည်':'အတည်မပြုရသေး')}</span></div>
@@ -73,6 +75,7 @@ export default function PaymentServiceControls({finance,allowed}){
   })}</div>
   <p className="fpc-schedule"><Clock3 size={14} aria-hidden="true"/>အလိုအလျောက်အချိန်ဇယား · နေ့လယ် 11:30 — နောက်နေ့ ည 12:30 (မြန်မာစံတော်ချိန်)</p>
   {!allowed&&known&&!error&&<p className="fpc-note" role="status">ချိတ်ဆက်မှုနှင့် ဝင်ခွင့်ကို အတည်ပြုပြီးမှ ဖွင့်/ပိတ် ဆောင်ရွက်နိုင်ပါမယ်။</p>}
+  </div>
   {confirmation&&<Modal title={`${service.name}ဝန်ဆောင်မှု ${confirmationLabel}`} busy={saving} onClose={()=>{if(!saveBusy.current)setConfirmation(null)}} footer={<><button type="button" disabled={saving} onClick={()=>setConfirmation(null)}>မလုပ်တော့ပါ</button><button type="button" className="primary" data-finance-payment-confirm disabled={!canChange} onClick={()=>void confirm()}>{saving?'သိမ်းနေသည်…':`${service.name}ဝန်ဆောင်မှု ${confirmationLabel}`}</button></>}><p className="fpc-confirm-service"><strong>{service.name}ဝန်ဆောင်မှုတစ်ခုတည်းကိုသာ ပြောင်းပါမယ်။</strong></p><p>{confirmation.mode==='auto'?'နေ့စဉ် နေ့လယ် 11:30 မှ နောက်နေ့ ည 12:30 အထိ မြန်မာစံတော်ချိန်အတိုင်း အလိုအလျောက် ဖွင့်/ပိတ်ပါမယ်။':confirmation.mode==='open'?'ယခုမှစ၍ တောင်းဆိုချက်အသစ်များကို လက်ခံပါမယ်။':'ယခုမှစ၍ တောင်းဆိုချက်အသစ်များကို လက်မခံတော့ပါ။'}</p><p className="fpc-confirm-note">တင်ထားပြီးသား တောင်းဆိုချက်များနှင့် အခြားဝန်ဆောင်မှုကို မပြောင်းပါ။ စစ်ဆေးခြင်း၊ အတည်ပြုခြင်းတို့ကို ဆက်လုပ်နိုင်ပါတယ်။</p></Modal>}
  </section>;
 }

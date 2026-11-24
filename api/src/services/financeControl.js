@@ -1,3 +1,4 @@
+import {refreshRequestMessage} from './requestMessages.js';
 import crypto from 'node:crypto';
 import {financeFail,equal} from './financeAuth.js';
 import {TABLES,actorOf,idOf,textOf,fingerprint,digest,auditFinance,kindOf} from './financeData.js';
@@ -54,7 +55,17 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
  if(action==='hold'||action==='release-hold'){
   const reason=textOf(body.reason);return financeOperation(app,staff,body.operation_id,action,type,id,{reason},async conn=>{const r=await lockedRequest(conn,type,id);checkReview(secret,staff,type,r,body.review_token);await conn.query('INSERT INTO finance_request_holds(request_type,request_id,on_hold,reason,staff_id,updated_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE on_hold=VALUES(on_hold),reason=VALUES(reason),staff_id=VALUES(staff_id),updated_at=VALUES(updated_at)',[type,id,action==='hold'?1:0,reason,staff.id]);if(type==='withdraw'){await conn.query('UPDATE withdraw_requests SET amount_verified_at=NULL WHERE id=?',[id]);await conn.query('DELETE FROM finance_withdraw_checks WHERE request_id=?',[id])}await conn.query('INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES(?,?,?,?,?)',[type,id,action==='hold'?'finance_hold':'finance_release_hold',actor,JSON.stringify({reason})]);return{ok:true,result:action}});
  }
- if(type==='withdraw'&&action==='release')return financeOperation(app,staff,body.operation_id,action,type,id,{},async conn=>{const r=await lockedRequest(conn,type,id);checkReview(secret,staff,type,r,body.review_token);if(r.claimed_by&&r.claimed_by!==actor)financeFail('တစ်ခြားဝန်ထမ်း ကိုင်ထားသော တောင်းဆိုချက်ကို ဖြေလွှတ်ခွင့်မရှိပါ။',409);await conn.query('UPDATE withdraw_requests SET claimed_by=NULL,claimed_at=NULL,amount_verified_at=NULL WHERE id=?',[id]);await conn.query('DELETE FROM finance_withdraw_checks WHERE request_id=?',[id]);await conn.query("INSERT INTO request_audit(request_type,request_id,action,actor) VALUES('withdraw',?,'finance_release',?)",[id,actor]);return{ok:true,result:'released'}});
+ if(type==='withdraw'&&action==='release'){
+  const result=await financeOperation(app,staff,body.operation_id,action,type,id,{},async conn=>{
+   const r=await lockedRequest(conn,type,id);checkReview(secret,staff,type,r,body.review_token);
+   if(r.claimed_by!==actor)financeFail('မိမိကိုင်တွယ်ထားသော ငွေထုတ်ကိုသာ ပြန်လွှတ်နိုင်ပါတယ်။',409);
+   await conn.query('UPDATE withdraw_requests SET claimed_by=NULL,claimed_at=NULL,amount_verified_at=NULL WHERE id=?',[id]);
+   await conn.query('DELETE FROM finance_withdraw_checks WHERE request_id=?',[id]);
+   await conn.query("INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES('withdraw',?,'finance_release',?,?)",[id,actor,JSON.stringify({previous_claim:r.claimed_by})]);
+   return{ok:true,result:'released',id};
+  });
+  if(!result.duplicate)refreshRequestMessage(app,'withdraw',id).catch(()=>{});app.broadcastToAdmins?.('withdraw_updated',{id});return result;
+ }
  if(type==='withdraw'&&action==='verify'){
   const amount=Number(body.amount);if(!Number.isSafeInteger(amount)||amount<=0)financeFail('ပမာဏကို ကျပ်အပြည့်ဖြင့် ထည့်ပေးပါ။');
   return financeOperation(app,staff,body.operation_id,action,type,id,{amount},async conn=>{const r=await lockedRequest(conn,type,id);await reviewGuard(app,staff,secret,type,body,{risk:true,claim:true})(conn,r);if(amount!==Number(r.amount))financeFail('ထည့်ထားသောပမာဏနှင့် တောင်းဆိုချက်ပမာဏ မတူပါ။ ပြန်စစ်ပေးပါ။',409);await conn.query('UPDATE withdraw_requests SET amount_verified_at=UTC_TIMESTAMP() WHERE id=?',[id]);await conn.query('INSERT INTO finance_withdraw_checks(request_id,staff_id,fingerprint,verified_at) VALUES(?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE staff_id=VALUES(staff_id),fingerprint=VALUES(fingerprint),verified_at=VALUES(verified_at)',[id,staff.id,fingerprint(type,r)]);await conn.query("INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES('withdraw',?,'finance_verified',?,?)",[id,actor,JSON.stringify({amount})]);return{ok:true,result:'amount_ok'}});

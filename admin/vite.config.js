@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
       : process.env.VITE_PUBLIC_PREVIEW === "true"
         ? "/owner-testing/"
         : "/",
-    plugins: [react(), ...(finance && process.env.VITE_FINANCE_SHARED_TEST === 'true' ? [{name:'shared-test-csp',transformIndexHtml(html){return html.replace("connect-src 'none'", "connect-src 'self'").replace("GALONE — Staff Demo", "GALONE — ငွေစာရင်းဝန်ထမ်း TEST")}}] : [])],
+    plugins: [react(), ...(finance && process.env.VITE_FINANCE_SHARED_TEST === 'true' ? [{name:'shared-test-csp',transformIndexHtml(html){return html.replace("connect-src 'none'", "connect-src 'self'").replace("GALONE — Staff Demo", "ဂလုံးဂလုံး — ငွေစာရင်း စီမံခန့်ခွဲရေး")}}] : [])],
     server: {
       host: "127.0.0.1",
       port: support ? 5177 : finance ? 5176 : staff ? 5175 : 5174,

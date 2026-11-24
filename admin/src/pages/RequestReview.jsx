@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, X, LoaderCircle, ExternalLink, AlertCircle } from 'lucide-react'
 import {
-  useGetUserDetailQuery,
+  useGetUserDetailQuery,useGetCommissionWithdrawDetailQuery,
   useApproveRechargeMutation, useRejectRechargeMutation,
   useApproveWithdrawMutation, useRejectWithdrawMutation,
   useApproveCommissionWithdrawMutation, useRejectCommissionWithdrawMutation,
 } from '../services/adminApi'
-import { mmk, dateTime, timeAgo } from '../lib/format'
+import { mmk, ledgerTime, timeAgo } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import { useToast } from '../lib/useToast'
 import StatusPill from '../components/StatusPill'
@@ -17,7 +17,7 @@ import QueryError from '../components/QueryError'
 const KIND = {
   recharge: { label: 'ငွေသွင်း', accent: 'text-jade', back: '/recharge' },
   withdraw: { label: 'ငွေထုတ်', accent: 'text-gold', back: '/withdraw' },
-  commission: { label: 'ကော်မရှင်ထုတ်', accent: 'text-gold', back: '/withdraw' },
+  commission: { label: 'မိတ်ဆက်ခ ငွေထုတ်', accent: 'text-gold', back: '/withdraw' },
 }
 
 // Pending rows come back in two shapes: the queue lists use camelCase, the
@@ -55,7 +55,9 @@ export default function RequestReview() {
   const [rejectCommission] = useRejectCommissionWithdrawMutation()
 
   const [busy, setBusy] = useState(false)
+  const commissionDetail=useGetCommissionWithdrawDetailQuery(requestId,{skip:kind!=='commission',refetchOnMountOrArgChange:true});
   const [rejecting, setRejecting] = useState(false)
+  const [approving,setApproving]=useState(false)
 
   const { recharges, withdrawals, request, stillPending } = useMemo(() => {
     if (!user) return { recharges: [], withdrawals: [], request: null, stillPending: false }
@@ -71,11 +73,11 @@ export default function RequestReview() {
     return {
       recharges,
       withdrawals,
-      request: normaliseRequest(found || fromState),
-      // commission withdrawals aren't in the user payload, so trust the queue row we came from
-      stillPending: found ? true : kind === 'commission' && Boolean(fromState),
+      request: normaliseRequest(kind==='commission'?commissionDetail.data:found || fromState),
+      // Commission status comes from its canonical detail endpoint, including direct reloads.
+      stillPending:kind==='commission'?commissionDetail.data?.status==='pending':Boolean(found),
     }
-  }, [user, kind, requestId, state])
+  }, [user, kind, requestId, state,commissionDetail.data])
 
   const sums = useMemo(() => {
     const ok = (r) => ['completed', 'approved'].includes(String(r.status).toLowerCase())
@@ -91,11 +93,12 @@ export default function RequestReview() {
       if (kind === 'recharge') await approveRecharge(Number(requestId)).unwrap()
       else if (kind === 'withdraw') await approveWithdraw(Number(requestId)).unwrap()
       else await approveCommission(Number(requestId)).unwrap()
-      toast.success('Approved', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
+      toast.success('အတည်ပြုပြီးပါပြီ', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
       navigate(meta.back)
     } catch (err) {
       toast.error(err, "အတည်ပြုမရသေးပါ")
       setBusy(false)
+      throw err
     }
   }
 
@@ -104,7 +107,7 @@ export default function RequestReview() {
       if (kind === 'recharge') await rejectRecharge({ id: Number(requestId), reason }).unwrap()
       else if (kind === 'withdraw') await rejectWithdraw({ id: Number(requestId), reason }).unwrap()
       else await rejectCommission({ id: Number(requestId), reason }).unwrap()
-      toast.success('Rejected', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
+      toast.success('ပယ်ဖျက်ပြီးပါပြီ', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
       navigate(meta.back)
     } catch (err) {
       toast.error(err, "ပယ်ဖျက်မရသေးပါ")
@@ -112,7 +115,9 @@ export default function RequestReview() {
     }
   }
 
-  if (isLoading) {
+  if(kind==='commission'&&commissionDetail.data&&Number(commissionDetail.data.userId)!==Number(userId))return <QueryError error={{data:{detail:'တောင်းဆိုချက်နှင့် ကစားသူအကောင့် မကိုက်ညီပါ။ စာရင်းမှ ပြန်ရွေးပေးပါ။'}}} retry={()=>navigate(meta.back)}/>;
+  if(kind==='commission'&&commissionDetail.error)return <QueryError error={commissionDetail.error} retry={commissionDetail.refetch} busy={commissionDetail.isFetching}/>;
+  if (isLoading||kind==='commission'&&commissionDetail.isLoading) {
     return (
       <div className="flex flex-col gap-4 max-w-5xl">
         <div className="skeleton h-24" />
@@ -174,7 +179,7 @@ export default function RequestReview() {
           <Detail label="ငွေလွှဲနည်း" value={request.method} />
           <Detail label="မှတ်တမ်းအမှတ်" value={request.reference || '—'} mono />
           {request.accName && <Detail label="အကောင့်အမည်" value={request.accName} />}
-          <Detail label="တောင်းဆိုထား" value={request.createdAt ? `${dateTime(request.createdAt)} (${timeAgo(request.createdAt)})` : '—'} />
+          <Detail label="တောင်းဆိုထား" value={request.createdAt ? `${ledgerTime(request.createdAt)} (${timeAgo(request.createdAt)})` : '—'} />
           <div className="flex-1" />
           {stillPending ? (
             busy ? (
@@ -182,13 +187,13 @@ export default function RequestReview() {
             ) : (
               <div className="flex gap-2">
                 <button
-                  onClick={approve}
+                  disabled={isFetching||kind==='commission'&&commissionDetail.isFetching} onClick={()=>setApproving(true)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-jade text-ink text-[13px] font-medium hover:bg-jade/90 transition-colors"
                 >
                   <Check size={14} /> {t('approve')}
                 </button>
                 <button
-                  onClick={() => setRejecting(true)}
+                  disabled={isFetching||kind==='commission'&&commissionDetail.isFetching} onClick={() => setRejecting(true)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-coral/15 text-coral text-[13px] font-medium hover:bg-coral/25 transition-colors"
                 >
                   <X size={14} /> {t('reject')}
@@ -228,12 +233,15 @@ export default function RequestReview() {
         />
       </div>
 
+      {approving&&<ConfirmDialog title="ဒီတောင်းဆိုချက်ကို အတည်ပြုမလား။" body={`${user.name} · ${mmk(request?.amount)} · ${request?.method} · ${request?.reference||'—'}။ ငွေလွှဲမှတ်တမ်းနှင့် အကောင့်ကို တိုက်စစ်ပြီးမှ ဆောင်ရွက်ပေးပါ။`} confirmLabel={t('approve')} tone="jade" onConfirm={approve} onClose={()=>setApproving(false)}/>}
       {rejecting && (
         <ConfirmDialog
           title="ဒီတောင်းဆိုချက်ကို ပယ်ဖျက်မလား။"
           body={`${user.name} · ${mmk(request?.amount ?? 0)}`}
           confirmLabel={t('reject')}
           withReason
+          reasonRequired
+          reasonLabel="အကြောင်းအရင်း (မဖြစ်မနေဖြည့်ပါ၊ ကစားသူမြင်ရပါမည်)"
           onConfirm={reject}
           onClose={() => setRejecting(false)}
         />
@@ -280,7 +288,7 @@ function HistoryPanel({ title, total, totalLabel, items, accent, highlightId }) 
             >
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] truncate">{r.method}</div>
-                <div className="text-[11.5px] text-text-faint">{dateTime(r.created_at)}</div>
+                <div className="text-[11.5px] text-text-faint">{ledgerTime(r.created_at)}</div>
               </div>
               <span className={`tnum text-[13px] font-medium ${accent}`}>{mmk(r.amount)}</span>
               <StatusPill status={r.status} />

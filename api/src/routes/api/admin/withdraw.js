@@ -3,10 +3,11 @@
 import {
   listWithdraw, approveWithdraw, rejectWithdraw,
   listCommissionWithdraw, approveCommissionWithdraw, rejectCommissionWithdraw,
-  recentSuccessfulWithdraws
+  recentSuccessfulWithdraws,getCommissionWithdraw
 } from '../../../controllers/api/admin/withdraw.js'
 
 export default async function adminWithdrawRoutes(fastify) {
+ fastify.get('/admin/withdraw/commission/:id',{preHandler:fastify.authenticateAdmin},getCommissionWithdraw);
   fastify.route({
     method: 'GET',
     url: '/admin/withdraw',

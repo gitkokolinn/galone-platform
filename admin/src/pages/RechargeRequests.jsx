@@ -1,3 +1,4 @@
+import {RefreshCw} from 'lucide-react'
 import { useState } from 'react'
 import RequestQueue from '../components/RequestQueue'
 import CompletedTable from '../components/CompletedTable'
@@ -16,8 +17,8 @@ const PAGE_SIZE = 6
 export default function RechargeRequests() {
   const { t } = useI18n()
   const [page, setPage] = useState(1)
-  const { data, error, isLoading, isFetching, refetch } = useGetRechargeQuery({ page, limit: PAGE_SIZE, status: 'pending' })
-  const { data: dash } = useGetDashboardQuery() // cached/shared with Dashboard page — gives the full pending total, not just this page
+  const { data, error, isLoading, isFetching, refetch } = useGetRechargeQuery({page,limit:PAGE_SIZE,status:'pending'},{pollingInterval:10000,skipPollingIfUnfocused:true})
+  const { data: dash, refetch:refreshDashboard } = useGetDashboardQuery() // cached/shared with Dashboard page — gives the full pending total, not just this page
   const completed = useGetSuccessRechargesQuery()
   const [approveRecharge] = useApproveRechargeMutation()
   const [rejectRecharge] = useRejectRechargeMutation()
@@ -26,15 +27,16 @@ export default function RechargeRequests() {
   const items = data?.data || []
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8 owner-finance-screen">
       <PaymentControl compact />
 
+      <div className="owner-finance-toolbar"><p>ငွေလွှဲမှတ်တမ်း၊ လက်ခံအကောင့်နှင့် ပမာဏကို စစ်ဆေးပြီး ဆောင်ရွက်ပါ။</p><button type="button" disabled={isFetching} onClick={()=>{void refetch();void completed.refetch();void refreshDashboard()}}><RefreshCw size={15}/>စာရင်းပြန်ဖတ်ရန်</button></div>
       {/* pending queue — the actionable part */}
       <section className="flex flex-col gap-4">
         <div className="flex items-center gap-4 text-[12.5px] text-text-dim">
-          <span><span className="tnum font-medium text-text">{data?.total ?? 0}</span> {t('pending')}</span>
+          <span><span className="tnum font-medium text-text">{data?.total ?? '—'}</span> {t('pending')}</span>
           <span className="w-px h-3 bg-line" />
-          <span>{t('total')} <span className="tnum font-medium text-jade">{mmk(dash?.pending_recharge?.amount ?? 0)}</span></span>
+          <span>{t('total')} <span className="tnum font-medium text-jade">{dash?.pending_recharge?.amount==null?'—':mmk(dash.pending_recharge.amount)}</span></span>
         </div>
         {error ? <QueryError error={error} retry={refetch} busy={isFetching} /> : isLoading ? (
           <div className="rounded-xl border border-line bg-panel p-12 text-center text-text-faint text-[13px]">ဖတ်နေသည်…</div>

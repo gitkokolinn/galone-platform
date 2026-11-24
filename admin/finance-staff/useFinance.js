@@ -8,22 +8,22 @@ const NETWORK_TEXT='ဆာဗာနှင့် ချိတ်ဆက်မရ�
 
 export function useFinance(){
  const alerts=useAlerts(),sound=alerts.enabled;
- const[session,setSession]=useState(null),[ready,setReady]=useState(false),[summary,setSummary]=useState(null),[config,setConfig]=useState(null),[connected,setConnected]=useState(false),[notice,setNotice]=useState(null),[loggingOut,setLoggingOut]=useState(false),[logoutError,setLogoutError]=useState('');
+ const[session,setSession]=useState(null),[ready,setReady]=useState(false),[summary,setSummary]=useState(null),[config,setConfig]=useState(null),[connected,setConnected]=useState(false),[notice,setNotice]=useState(null),[loggingOut,setLoggingOut]=useState(false),[logoutError,setLogoutError]=useState(''),[summaryError,setSummaryError]=useState(''),[configError,setConfigError]=useState(''),[refreshing,setRefreshing]=useState(false);
  const epoch=useRef(0),csrf=useRef(''),lastGood=useRef(0),audio=useRef(null),initialCounts=useRef(null),polling=useRef(false),noticeTimer=useRef(null),mounted=useRef(true),logoutFlight=useRef(null);
  const tell=useCallback((text,error=false)=>{if(!mounted.current)return;setNotice({text,error});clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(null),error?8000:3500)},[]);
  const clearSession=useCallback(()=>{
   epoch.current++;csrf.current='';lastGood.current=0;initialCounts.current=null;logoutFlight.current=null;
   audio.current?.pause();
-  if(mounted.current){setSession(null);setConfig(null);setSummary(null);setConnected(false);setLoggingOut(false);setLogoutError('')}
+  if(mounted.current){setSession(null);setConfig(null);setSummary(null);setConnected(false);setLoggingOut(false);setLogoutError('');setConfigError('');setSummaryError('');setRefreshing(false)}
  },[]);
- const request=useCallback(async(path,{method='GET',body,signal}={})=>{
+ const request=useCallback(async(path,{method='GET',body,signal,format='json'}={})=>{
   const generation=epoch.current;
   // Caller cancellation and a finite deadline are independent. A poll tick
   // never cancels a read, but an abandoned path/session still can.
   const deadline=AbortSignal.timeout(12000),attempt=signal?AbortSignal.any([signal,deadline]):deadline;
   try{
    const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:JSON.stringify(body)}:{})});
-   let data;try{data=await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}
+   let data;try{data=format==='text'&&response.ok?await response.text():await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}
    if(generation!==epoch.current)throw new DOMException('Stale session','AbortError');
    if(!response.ok){
     // An uncertain logout is checked against the canonical session endpoint.
@@ -44,21 +44,27 @@ export function useFinance(){
   return()=>{mounted.current=false;epoch.current++;abort.abort();clearTimeout(noticeTimer.current);audio.current?.pause()};
  },[request]);
  const refresh=useCallback(async()=>{
-  if(polling.current)return;polling.current=true;const generation=epoch.current;
+  if(polling.current)return;polling.current=true;const generation=epoch.current;setRefreshing(true);
   try{
    const data=await request('/summary');if(!mounted.current||generation!==epoch.current)return;
-   setSummary(data);setConnected(true);lastGood.current=Date.now();
+   setSummary(data);setSummaryError('');setConnected(true);lastGood.current=Date.now();
    const counts=[data.deposit.pending_count,data.withdraw.pending_count];
    if(initialCounts.current&&counts.some((n,i)=>n>initialCounts.current[i]))alerts.play();initialCounts.current=counts;
-  }catch{if(mounted.current&&generation===epoch.current)setConnected(false)}finally{polling.current=false}
+  }catch(error){if(mounted.current&&generation===epoch.current){setConnected(false);setSummaryError(error.message)}}finally{polling.current=false;if(mounted.current&&generation===epoch.current)setRefreshing(false)}
  },[request,sound]);
+ const refreshConfig=useCallback(async(signal)=>{
+  const generation=epoch.current;
+  try{const value=await request('/config',{signal});if(mounted.current&&generation===epoch.current){setConfig(value);setConfigError('')}}
+  catch(error){if(mounted.current&&generation===epoch.current&&!signal?.aborted)setConfigError(error.message)}
+ },[request]);
  useEffect(()=>{
   if(!session)return;
-  let active=true;const generation=epoch.current,abort=new AbortController();initialCounts.current=null;
-  void request('/config',{signal:abort.signal}).then(value=>{if(active&&mounted.current&&generation===epoch.current)setConfig(value)}).catch(error=>{if(active&&generation===epoch.current&&!abort.signal.aborted)tell(error.message,true)});
-  void refresh();const timer=setInterval(()=>void refresh(),5000);
-  return()=>{active=false;abort.abort();clearInterval(timer)};
- },[session,request,refresh,tell]);
+  const abort=new AbortController();initialCounts.current=null;
+  void refreshConfig(abort.signal);void refresh();const timer=setInterval(()=>void refresh(),5000);
+  const reconnect=()=>{if(document.visibilityState==='visible'){void refresh();void refreshConfig(abort.signal)}};
+  window.addEventListener('online',reconnect);window.addEventListener('focus',reconnect);
+  return()=>{abort.abort();clearInterval(timer);window.removeEventListener('online',reconnect);window.removeEventListener('focus',reconnect)};
+ },[session,request,refresh,refreshConfig]);
  async function login(values){
   epoch.current++;logoutFlight.current=null;setLoggingOut(false);setLogoutError('');
   const d=await request('/login',{method:'POST',body:values});csrf.current=d.csrf;alerts.enable();setSession(d.staff);
@@ -89,22 +95,23 @@ export function useFinance(){
    if(logoutFlight.current===owner){logoutFlight.current=null;if(mounted.current)setLoggingOut(false)}
   }
  }
- return{session,ready,summary,config,connected,notice,sound,alerts,tell,request,refresh,login,logout,loggingOut,logoutError,canAct:!loggingOut&&connected&&Date.now()-lastGood.current<15000};
+ return{session,ready,summary,config,connected,notice,sound,alerts,tell,request,refresh,refreshConfig,refreshing,summaryError,configError,dismissNotice:()=>setNotice(null),login,logout,loggingOut,logoutError,canAct:!loggingOut&&connected&&Date.now()-lastGood.current<15000};
 }
 
 export function useResource(request,path,tick=0){
- const[data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const[data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[updatedAt,setUpdatedAt]=useState(null);
  const runner=useRef(null),version=useRef(0),previousTick=useRef(tick);
  useEffect(()=>{
   const generation=++version.current;let active=true,inflight=false,queued=false,abort;
-  setData(null);setError('');
+  setData(null);setError('');setUpdatedAt(null);
+  if(!path){setLoading(false);runner.current=null;return}
   const run=async()=>{
    if(!active)return;
    if(inflight){queued=true;return}
    inflight=true;abort=new AbortController();setLoading(true);
    try{
     const value=await request(path,{signal:abort.signal});
-    if(active&&generation===version.current){setData({path,value});setError('')}
+    if(active&&generation===version.current){setData({path,value});setUpdatedAt(new Date().toISOString());setError('')}
    }catch(failure){
     if(active&&generation===version.current&&!abort.signal.aborted&&failure.name!=='AbortError')setError(failure.message);
    }finally{
@@ -123,5 +130,5 @@ export function useResource(request,path,tick=0){
   previousTick.current=tick;void runner.current?.();
  },[tick]);
  const refresh=useCallback(()=>runner.current?.(),[]);
- return{data:data?.path===path?data.value:null,loading,error,refresh};
+ return{data:data?.path===path?data.value:null,loading,error,refresh,updatedAt};
 }
