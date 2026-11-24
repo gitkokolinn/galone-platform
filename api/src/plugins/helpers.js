@@ -305,12 +305,15 @@ async function insertPublicNotification(fastify, conn, userId, message, type, my
   publish()
 }
 
-async function fetchUserBonuses(conn, userId, limit = 20) {
-  limit = boundedInteger(limit,20)
+async function fetchUserBonuses(conn, userId, limit = 20, {pendingOnly=false,beforeId} = {}) {
+  limit = boundedInteger(limit,20,101)
+  const filters=['user_id = ?'],values=[userId]
+  if(pendingOnly)filters.push("status = 'pending'")
+  if(beforeId){filters.push('id < ?');values.push(beforeId)}
   const [rows] = await conn.query(`
     SELECT id, amount, description, status, bonus_type, created_at, claimed_at
-    FROM bonuses WHERE user_id = ? ORDER BY id DESC LIMIT ?
-  `, [userId, limit])
+    FROM bonuses WHERE ${filters.join(' AND ')} ORDER BY id DESC LIMIT ?
+  `, [...values, limit])
   return rows.map(r => ({
     id: r.id, amount: Number(r.amount), description: r.description,
     status: r.status, bonus_type: r.bonus_type,

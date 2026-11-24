@@ -2,7 +2,7 @@ import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 
 import { getTranslation } from '../../plugins/translations.js'
-import { fetchUserBonuses, fetchUnclaimedBonusCount } from '../../plugins/helpers.js'
+import { fetchUserBonuses } from '../../plugins/helpers.js'
 import {addWelcomeTurnover, syncUserTurnover, prepareUserTurnover} from '../../services/turnover.js'
 import {withdrawalWallet} from '../../services/withdrawalWallet.js'
 export async function getUserBonuses(request, reply) {
@@ -10,12 +10,15 @@ export async function getUserBonuses(request, reply) {
   const { user_id } = request.params
   const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
-
-  const [bonuses, unclaimed] = await Promise.all([
-    fetchUserBonuses(fastify.mysql, user_id, limit),
-    fetchUnclaimedBonusCount(fastify.mysql, user_id)
+  const beforeId=request.query.before_id===undefined?undefined:Number(request.query.before_id)
+  if(beforeId!==undefined&&(!Number.isSafeInteger(beforeId)||beforeId<1))return reply.code(400).send({detail:'Invalid page cursor'})
+  const pendingOnly=request.query.pending_only==='true'
+  const [rows, [[counts]]] = await Promise.all([
+    fetchUserBonuses(fastify.mysql, user_id, limit+1,{pendingOnly,beforeId}),
+    fastify.mysql.query("SELECT COUNT(*) total,COALESCE(SUM(status='pending'),0) unclaimed FROM bonuses WHERE user_id=?",[user_id])
   ])
-  return { bonuses, unclaimed_count: unclaimed, total: bonuses.length }
+  const bonuses=rows.slice(0,limit),hasMore=rows.length>limit
+  return {bonuses,unclaimed_count:Number(counts.unclaimed),total:Number(pendingOnly?counts.unclaimed:counts.total),has_more:hasMore,next_before:hasMore?bonuses.at(-1).id:null}
 }
 
 // POST /bonus/claim/:bonus_id
