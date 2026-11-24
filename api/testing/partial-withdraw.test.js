@@ -26,13 +26,13 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
  try{
   await setAllPaymentOverrides(db);await db.query("UPDATE game_control SET mode='paused',close_requested=0 WHERE id=1");
   await t.test('20,000 cleared + 10,000 deposit permits only the original 20,000; response retries hold it once',async()=>{
-   const u=await qualified(),id=await deposit(u);let e=await split(u,30000,20000,10000,10000);assert(e.canWithdraw);assert.equal(e.withdrawableAmount,20000);assert(!e.wageringRequirementMet);
+   const u=await qualified(),id=await deposit(u);let e=await split(u,30000,20000,10000,10000);assert(e.canWithdraw);assert.equal(e.withdrawableAmount,20000);assert(!e.wageringRequirementMet);assert.equal(e.hasCompletedWithdrawal,false);
    assert.equal((await approveDeposit(app,{id,actor:'same local deposit'})).result,'already_processed');await split(u,30000,20000,10000,10000);
    const tooMuch=await api('/withdraw',u,withdrawBody(u,25000),400);assert.equal(tooMuch.code,'withdrawable_exceeded');assert(tooMuch.detail.includes('20,000'));await split(u,30000,20000,10000,10000);
    const request=withdrawBody(u,20000),receipt=await api('/withdraw',u,request),again=await api('/withdraw',u,request);assert.equal(again.withdraw_id,receipt.withdraw_id);
-   e=await split(u,10000,0,10000,10000);assert(e.hasPendingWithdraw);assert.equal(e.heldAmount,20000);
+   e=await split(u,10000,0,10000,10000);assert(e.hasPendingWithdraw);assert.equal(e.heldAmount,20000);assert.equal(e.hasCompletedWithdrawal,false,'pending is not a completed withdrawal');
    const cancelled=await cancelWithdraw(app,{id:receipt.withdraw_id,reason:'local verification only',actor:'local',checkClaim:false});assert.equal(cancelled.result,'cancelled');
-   await split(u,30000,20000,10000,10000);
+   assert.equal((await split(u,30000,20000,10000,10000)).hasCompletedWithdrawal,false,'cancelled is not a completed withdrawal');
   });
   await t.test('rejecting a held withdrawal restores cleared cash even after another deposit; cancellation retry adds nothing',async()=>{
    const u=await qualified();await deposit(u);const receipt=await api('/withdraw',u,withdrawBody(u,20000));await deposit(u,5000);
@@ -85,8 +85,11 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
    const legacy=async amount=>{const[r]=await db.query("INSERT INTO withdraw_requests(user_id,amount,method,acc_name,acc_number,status,hold_state) VALUES(?,?,'test','LOCAL','local','pending','none')",[u.user_id,amount]);return r.insertId};
    const excessive=await legacy(25000);let result=await completeWithdraw(app,{id:excessive,actor:'local',requireVerified:false,checkClaim:false});assert.equal(result.result,'insufficient_withdrawable');await split(u,30000,20000,10000,10000);
    await cancelWithdraw(app,{id:excessive,reason:'local legacy replacement',actor:'local',checkClaim:false});
-   const valid=await legacy(10000);result=await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false});assert.equal(result.result,'completed');await split(u,20000,10000,10000,10000);
-   assert.equal((await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false})).result,'already_processed');await split(u,20000,10000,10000,10000);
+   assert.equal((await eligibility(u)).hasCompletedWithdrawal,false);
+   const valid=await legacy(10000);result=await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false});assert.equal(result.result,'completed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true);
+   assert.equal((await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false})).result,'already_processed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true,'completion remains authoritative on later reads');
+   await deposit(u,5000);assert.equal((await eligibility(u)).hasCompletedWithdrawal,true,'a later deposit never reintroduces the welcome explanation');
+   const later=await legacy(5000);await cancelWithdraw(app,{id:later,reason:'local later cancellation',actor:'local',checkClaim:false});assert.equal((await eligibility(u)).hasCompletedWithdrawal,true,'later cancellation does not undo a prior completion');
   });
   await t.test('legacy unfulfilled balances are not guessed free; pre-existing fully qualified balances remain available',async()=>{
    const u=await make();await db.query('UPDATE users SET balance=30000,turnover_required=20000,turnover_done=10000 WHERE user_id=?',[u.user_id]);

@@ -16,6 +16,7 @@ export interface WithdrawalStatusData {
   remainingTurnover?: number;
   withdrawableAmount?: number;
   restrictedAmount?: number;
+  hasCompletedWithdrawal?: boolean;
 }
 export function withdrawalReasons({
   data,

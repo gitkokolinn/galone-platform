@@ -730,7 +730,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert((await reasons.allInnerTexts()).join(" ").includes("5,000"));
       assert((await reasons.allInnerTexts()).join(" ").includes(t.wallet_block_turnover.replace("{amount}","5,000")));
       await p.locator("[data-withdraw-turnover] details summary").click();
-      assert((await p.locator("[data-withdraw-turnover] details").innerText()).includes(t.withdraw_turnover_rule));
+      assert((await p.locator("[data-withdraw-turnover] details").innerText()).includes(t.withdraw_req_welcome_body));
+      assert((await p.locator("[data-withdraw-turnover] details").innerText()).includes(t.withdraw_req_deposit_body));
       await p.screenshot({
         path: `/tmp/galone-withdraw-blockers-${language}.png`,
       });
