@@ -25,7 +25,7 @@ export default function ProfilePage(){
  const{vip,busy:vipLoading,error:vipError,refresh:refreshVip}=useVipInfo(game.user?.user_id,game.vipTick,game.walletTick);
  const uid=game.user?.user_id;
  const owner=useRef(uid),generation=useRef(0);if(owner.current!==uid){owner.current=uid;generation.current++}
- const profile=storedProfile&&String(storedProfile.user_id)===String(uid)?storedProfile:null;
+ const profile=storedProfile&&String(storedProfile.user_id)===String(uid)?{...storedProfile,balance:game.user?.balance??storedProfile.balance,commission_balance:game.user?.commission_balance??storedProfile.commission_balance}:null;
  const[codeState,setCodeState]=useState<{owner:string;code:string}|null>(null);
  const agentCode=codeState?.owner===String(uid)?codeState.code:'';
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
