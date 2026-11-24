@@ -11,6 +11,12 @@ import { MdPayment, MdCelebration } from "react-icons/md";
 
 type Language = "ch" | "my";
 type Tab = "private" | "bonus" | "system";
+type PinnedNotice=({kind:'private';item:PrivateNotification}|{kind:'system';item:SystemNotification})&{owner:string};
+function retainSelected<T extends {id:number;read:boolean}>(rows:T[],selected:T|undefined):T[]{
+ if(!selected)return rows;
+ const existing=rows.find(row=>row.id===selected.id);
+ return existing?rows.map(row=>row.id===selected.id?{...row,read:row.read||selected.read}:row):[...rows,selected];
+}
 const privateIcons: Record<string, ReactNode> = {
   withdraw: <FaWallet/>, commission_withdraw: <FaWallet/>, recharge: <MdPayment/>,
   bet: <FaDice/>, bonus: <FaGift/>, win: <FaTrophy/>, reminder: <FaExclamationTriangle/>,
@@ -170,26 +176,39 @@ export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeo
  const[activeTab,setActiveTab]=useState<Tab>(requestedTab),[onlyNew,setOnlyNew]=useState(params.get('unread')==='1'),[isRefreshing,setIsRefreshing]=useState(false);
  const[selected,setSelected]=useState<string|null>(requestedId?requestedTab+':'+requestedId:null);
  const readAttempts=useRef(new Set<string>());
+ const[pinned,setPinned]=useState<PinnedNotice|null>(null);
  useEffect(()=>{setActiveTab(requestedTab);setOnlyNew(params.get('unread')==='1');setSelected(requestedId?requestedTab+':'+requestedId:null)},[requestedTab,requestedId,params.get('unread')]);
  const changeTab=(tab:Tab)=>{const next=new URLSearchParams(params);next.set(embedded?'notice':'tab',tab);next.delete('notification');next.delete('unread');setParams(next,{replace:true,state:window.history.state?.usr});};
  const[error,setError]=useState(''),[claimSuccess,setClaimSuccess]=useState<number|null>(null),[marking,setMarking]=useState<string|null>(null);
  const claimGuard=useRef(false),markGuard=useRef(false),refreshGuard=useRef(false);
- const sortedPrivate=useMemo(()=>[...new Map((game.privateNotifications??[]).map(n=>[n.id,n])).values()].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[game.privateNotifications]);
- const sortedSystem=useMemo(()=>[...new Map((game.systemNotifications??[]).map(n=>[n.id,n])).values()].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[game.systemNotifications]);
+ const owner=String(game.user?.user_id??'');
+ const privateRevision=(game.privateNotifications??[]).map(row=>row.id+':'+row.read).join(',')+':'+game.unreadNotificationCount;
+ const systemRevision=(game.systemNotifications??[]).map(row=>row.id+':'+row.read).join(',')+':'+game.systemNotificationsUnreadCount;
+ const privatePage=usePagedInbox<PrivateNotification>({path:`/notifications/private/${owner}?unread_only=${onlyNew}`,field:'notifications',enabled:!!game.user&&activeTab==='private',revision:privateRevision});
+ const systemPage=usePagedInbox<SystemNotification>({path:`/notifications/system/${owner}?unread_only=${onlyNew}`,field:'notifications',enabled:!!game.user&&activeTab==='system',revision:systemRevision});
+ const privatePin=selected?.startsWith('private:')?(pinned?.kind==='private'&&pinned.owner===owner&&selected==='private:'+pinned.item.id?pinned.item:game.privateNotifications.find(row=>selected==='private:'+row.id)):undefined;
+ const systemPin=selected?.startsWith('system:')?(pinned?.kind==='system'&&pinned.owner===owner&&selected==='system:'+pinned.item.id?pinned.item:game.systemNotifications.find(row=>selected==='system:'+row.id)):undefined;
+ const sortedPrivate=useMemo(()=>[...retainSelected(privatePage.rows,privatePin)].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[privatePage.rows,privatePin]);
+ const sortedSystem=useMemo(()=>[...retainSelected(systemPage.rows,systemPin)].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[systemPage.rows,systemPin]);
  const bonusRevision=(game.bonuses??[]).map(row=>row.id+':'+row.status).join(',')+':'+game.unclaimedBonusCount;
  const bonusPage=usePagedInbox<Bonus>({path:`/bonuses/${game.user?.user_id??''}?pending_only=${onlyNew}`,field:'bonuses',enabled:!!game.user&&activeTab==='bonus',revision:bonusRevision});
  const sortedBonuses=useMemo(()=>[...bonusPage.rows].sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[bonusPage.rows]);
  const privateRows=onlyNew?sortedPrivate.filter(n=>!n.read||selected==='private:'+n.id):sortedPrivate,systemRows=onlyNew?sortedSystem.filter(n=>!n.read||selected==='system:'+n.id):sortedSystem,bonusRows=onlyNew?sortedBonuses.filter(b=>b.status==='pending'):sortedBonuses;
- const sysUnread=sortedSystem.filter(n=>!n.read).length;
+ const currentPage=activeTab==='private'?privatePage:activeTab==='system'?systemPage:bonusPage;
+ const sysUnread=game.systemNotificationsUnreadCount;
  const activeUnread=activeTab==='private'?game.unreadNotificationCount:activeTab==='system'?sysUnread:game.unclaimedBonusCount;
  const cashbackRefresh=useRef<(()=>Promise<boolean>)|null>(null);
  const registerCashbackRefresh=useCallback((read:(()=>Promise<boolean>)|null)=>{cashbackRefresh.current=read},[]);
- const refresh=async()=>{if(refreshGuard.current)return;refreshGuard.current=true;setIsRefreshing(true);setError('');try{const results=await Promise.all([game.refreshPrivateNotifications(),game.refreshBonuses(),game.refreshSystemNotifications(),bonusPage.refresh(),cashbackRefresh.current?.()??Promise.resolve(true)]);if(results.some(r=>r===false))setError(t('notification_refresh_failed'));if(requestedId&&requestedTab!=='bonus')await game.loadNotification(requestedTab,requestedId)}catch{setError(t('notification_refresh_failed'))}finally{refreshGuard.current=false;setIsRefreshing(false)}};
+ const refresh=async()=>{if(refreshGuard.current)return;refreshGuard.current=true;setIsRefreshing(true);setError('');try{const results=await Promise.all([game.refreshPrivateNotifications(),game.refreshBonuses(),game.refreshSystemNotifications(),privatePage.refresh(),systemPage.refresh(),bonusPage.refresh(),cashbackRefresh.current?.()??Promise.resolve(true)]);if(results.some(r=>r===false))setError(t('notification_refresh_failed'));if(requestedId&&requestedTab!=='bonus')await game.loadNotification(requestedTab,requestedId)}catch{setError(t('notification_refresh_failed'))}finally{refreshGuard.current=false;setIsRefreshing(false)}};
  useEffect(()=>{if(game.user?.user_id)void refresh()},[game.user?.user_id,requestedId,requestedTab]);
- const mark=async(kind:'private'|'system',id?:number)=>{if(markGuard.current)return;markGuard.current=true;const key=kind+':'+(id??'all');setMarking(key);setError('');try{const ok=kind==='private'?(id===undefined?await game.markAllNotificationsAsRead():await game.markPrivateNotificationSeen(id)):(id===undefined?await game.markAllSystemNotificationsSeen():await game.markSystemNotificationSeen(id));if(ok===false)throw Error('read')}catch{setError(t('notification_save_failed'))}finally{markGuard.current=false;setMarking(null)}};
+ const mark=async(kind:'private'|'system',id?:number)=>{if(markGuard.current)return;markGuard.current=true;const key=kind+':'+(id??'all');setMarking(key);setError('');try{const ok=kind==='private'?(id===undefined?await game.markAllNotificationsAsRead():await game.markPrivateNotificationSeen(id)):(id===undefined?await game.markAllSystemNotificationsSeen():await game.markSystemNotificationSeen(id));if(ok===false)throw Error('read');setPinned(previous=>{if(!previous||previous.kind!==kind||id!==undefined&&previous.item.id!==id)return previous;if(previous.kind==='private')return{...previous,item:{...previous.item,read:true}};return{...previous,item:{...previous.item,read:true}}})}catch{setError(t('notification_save_failed'))}finally{markGuard.current=false;setMarking(null)}};
  useEffect(()=>{if(claimSuccess===null)return;const timer=window.setTimeout(()=>setClaimSuccess(null),6000);return()=>clearTimeout(timer)},[claimSuccess]);
  const claim=async(id:number)=>{if(claimGuard.current)return;claimGuard.current=true;setError('');setClaimSuccess(null);try{const result=await game.claimBonus(id);setClaimSuccess(result.amount);await bonusPage.refresh()}catch(e){setError(readableError(e instanceof Error?e.message:'',t('notification_claim_failed')))}finally{claimGuard.current=false}};
- const openRow=(kind:'private'|'system',id:number)=>setSelected(value=>value===kind+':'+id?null:kind+':'+id);
+ const openRow=(kind:'private'|'system',id:number)=>{
+  const key=kind+':'+id;if(selected===key){setSelected(null);setPinned(null);return;}setSelected(key);
+  if(kind==='private'){const item=sortedPrivate.find(row=>row.id===id);setPinned(item?{owner,kind,item}:null)}
+  else{const item=sortedSystem.find(row=>row.id===id);setPinned(item?{owner,kind,item}:null)}
+ };
  useEffect(()=>{
    if(!selected||activeTab==='bonus'||marking!==null)return;
    const row=(activeTab==='private'?sortedPrivate:sortedSystem).find(n=>selected===activeTab+':'+n.id);
@@ -207,16 +226,17 @@ export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeo
   <header className="inbox-header"><div><h1>{t('message_center')}</h1><p>{t('notification_intro')}</p></div><button type="button" disabled={isRefreshing} onClick={()=>void refresh()} aria-label={t('refresh')} className="inbox-refresh"><FaSync aria-hidden="true" className={isRefreshing?'animate-spin':''}/><span>{t(isRefreshing?'notification_refreshing':'refresh')}</span></button></header>
   <nav data-notification-tabs aria-label={t('message_center')} className="inbox-tabs">{(['private','bonus','system']as Tab[]).map((tab,i)=><TabButton key={tab} label={['Notifications','Bonuses','Announcements'][i]} icon={[<FaBell/>,<FaGift/>,<FaBullhorn/>][i]} active={activeTab===tab} badge={[game.unreadNotificationCount,game.unclaimedBonusCount,sysUnread][i]} onClick={()=>changeTab(tab)} t={t}/>)}</nav>
   <div className="inbox-toolbar"><div role="group" aria-label={t('notification_filter')} className="inbox-filters">{[false,true].map(value=><button type="button" key={String(value)} aria-pressed={onlyNew===value} onClick={()=>setOnlyNew(value)}>{t(value?(activeTab==='bonus'?'unclaimed':'unread'):'notification_all')}</button>)}</div>{activeTab!=='bonus'&&activeUnread>0&&<button type="button" disabled={marking!==null} onClick={()=>void mark(activeTab)} className="inbox-mark-all">{t(marking?'notification_saving':'notification_mark_all')}</button>}</div>
-  {(error||(activeTab==='bonus'&&bonusPage.error))&&<div role="alert" className="notification-action-feedback error">{error||t('notification_refresh_failed')}</div>}
+  {(error||currentPage.error)&&<div role="alert" className="notification-action-feedback error">{error||t('notification_refresh_failed')}</div>}
   {claimSuccess!==null&&<p role="status" className="notification-action-feedback success">✓ {t('success_claimed')} {claimSuccess.toLocaleString('en-US')} {t('currency_short')}</p>}
   {isRefreshing&&<p role="status" className="text-xs text-white/70">{t('notification_refreshing')}</p>}
-  <section aria-label={t(activeTab==='private'?'notifications_tab':activeTab==='bonus'?'bonuses_tab':'announcements_tab')} className="inbox-list">
-   {activeTab==='private'&&(privateRows.length?privateRows.map(item=><PrivateNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('private',id)} game={game} expanded={selected==='private:'+item.id} onOpen={()=>openRow('private',item.id)}/>):<EmptyState icon={<FaBell/>} message={t(onlyNew?'notification_no_unread':'no_notifications')}/>)}
-   {activeTab==='system'&&(systemRows.length?systemRows.map(item=><SysNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('system',id)} expanded={selected==='system:'+item.id} onOpen={()=>openRow('system',item.id)}/>):<EmptyState icon={<FaBullhorn/>} message={t(onlyNew?'notification_no_unread':'no_announcements')}/>)}
+  <section aria-busy={currentPage.busy||currentPage.moreBusy} aria-label={t(activeTab==='private'?'notifications_tab':activeTab==='bonus'?'bonuses_tab':'announcements_tab')} className="inbox-list">
+   {activeTab!=='bonus'&&currentPage.busy&&!currentPage.rows.length&&<p role="status" className="p-4 text-xs text-white/70">{t('notification_refreshing')}</p>}
+   {activeTab==='private'&&(privateRows.length?privateRows.map(item=><PrivateNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('private',id)} game={game} expanded={selected==='private:'+item.id} onOpen={()=>openRow('private',item.id)}/>):!privatePage.busy&&!privatePage.error&&<EmptyState icon={<FaBell/>} message={t(onlyNew?'notification_no_unread':'no_notifications')}/>)}
+   {activeTab==='system'&&(systemRows.length?systemRows.map(item=><SysNotifCard key={item.id} item={item} t={t} lang={language} busy={marking!==null} onMarkSeen={id=>void mark('system',id)} expanded={selected==='system:'+item.id} onOpen={()=>openRow('system',item.id)}/>):!systemPage.busy&&!systemPage.error&&<EmptyState icon={<FaBullhorn/>} message={t(onlyNew?'notification_no_unread':'no_announcements')}/>)}
    {activeTab==='bonus'&&<><CashbackCard userId={game.user?.user_id} tick={game.cashbackTick} t={t} registerRefresh={registerCashbackRefresh} onClaimed={()=>{void game.refreshBalance();void game.refreshPrivateNotifications()}}/>{bonusPage.busy&&!bonusRows.length?<p role="status" className="p-4 text-xs text-white/70">{t('notification_refreshing')}</p>:bonusRows.length?bonusRows.map(bonus=><BonusCard key={bonus.id} bonus={bonus} isClaiming={game.claimingBonusId!==null} onClaim={id=>void claim(id)} t={t} lang={language}/>):!bonusPage.error&&<EmptyState icon={<FaGift/>} message={t(onlyNew?'notification_no_bonus':'no_bonuses')}/>}</>}
   </section>
-  {activeTab==='bonus'&&bonusPage.hasMore&&<button type="button" data-inbox-load-more="bonus" disabled={bonusPage.busy||bonusPage.moreBusy} onClick={()=>void bonusPage.loadMore()} className="mt-3 min-h-11 w-full rounded-xl border border-[var(--gold)]/30 px-3 text-xs text-[var(--gold)] disabled:opacity-50">{t(bonusPage.moreBusy?'notification_refreshing':'load_more')}</button>}
-  <FooterStats total={activeTab==='private'?sortedPrivate.length:activeTab==='system'?sortedSystem.length:bonusPage.total} unread={activeUnread} label={t(activeTab==='private'?'notifications':activeTab==='bonus'?'bonuses':'announcements')} unreadLabel={t(activeTab==='bonus'?'unclaimed':'unread')}/>
+  {currentPage.hasMore&&<button type="button" data-inbox-load-more={activeTab} disabled={currentPage.busy||currentPage.moreBusy} onClick={()=>void currentPage.loadMore()} className="mt-3 min-h-11 w-full rounded-xl border border-[var(--gold)]/30 px-3 text-xs text-[var(--gold)] disabled:opacity-50">{t(currentPage.moreBusy?'notification_refreshing':'load_more')}</button>}
+  <FooterStats total={currentPage.total} unread={activeUnread} label={t(activeTab==='private'?'notifications':activeTab==='bonus'?'bonuses':'announcements')} unreadLabel={t(activeTab==='bonus'?'unclaimed':'unread')}/>
 
  </div>;
 };

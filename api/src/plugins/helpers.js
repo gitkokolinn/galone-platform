@@ -259,22 +259,25 @@ async function fetchRechargeHistory(conn, userId, limit = 20) {
 }
 
 // lang = the viewing user's language ('ch' | 'my'); `message` comes back in that language (Chinese if no Myanmar text exists)
-async function fetchPrivateNotifications(conn, userId, limit = 20, lang = 'ch') {
-  limit = boundedInteger(limit,20)
+async function fetchPrivateNotifications(conn, userId, limit = 20, lang = 'ch', {unreadOnly=false,beforeId}={}) {
+  limit = boundedInteger(limit,20,101)
+  const filters=['user_id = ?'],values=[userId]
+  if(unreadOnly)filters.push('is_seen = 0')
+  if(beforeId){filters.push('id < ?');values.push(beforeId)}
   const [rows] = await conn.query(`
     SELECT id, user_id, type, notification, created_at, is_seen, mode, myanmar_notification
-    FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?
-  `, [userId, limit])
+    FROM notifications WHERE ${filters.join(' AND ')} ORDER BY id DESC LIMIT ?
+  `, [...values, limit])
   const notifications = rows.map(n => ({
     id: n.id, user_id: n.user_id, type: n.type,
     message: lang === 'my' && n.myanmar_notification ? n.myanmar_notification : n.notification,
     created_at: n.created_at ? n.created_at.toISOString() : null,
     read: Boolean(n.is_seen), mode: n.mode, myanmar_message: n.myanmar_notification
   }))
-  const [[{ cnt }]] = await conn.query(
-    `SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_seen = 0`, [userId]
+  const [[counts]] = await conn.query(
+    `SELECT COUNT(*) total,COALESCE(SUM(is_seen=0),0) unread FROM notifications WHERE user_id = ?`, [userId]
   )
-  return [notifications, cnt || 0]
+  return [notifications, Number(counts.unread), Number(counts.total)]
 }
 
 // lang = the viewing user's language ('ch' | 'my'). Rows without a Myanmar text fall back to Chinese.
@@ -362,19 +365,22 @@ async function createBonusForUser(conn, userId, amount, description, bonusType =
   return bonusId
 }
 
-async function fetchSystemNotifications(conn, userId, limit = 20) {
-  limit = boundedInteger(limit,20)
+async function fetchSystemNotifications(conn, userId, limit = 20, {unreadOnly=false,beforeId}={}) {
+  limit = boundedInteger(limit,20,101)
+  const filters=['(n.user_id=? OR n.user_id IS NULL)'],values=[userId,userId]
+  if(unreadOnly)filters.push('((n.user_id IS NOT NULL AND n.is_seen=0) OR (n.user_id IS NULL AND r.notification_id IS NULL))')
+  if(beforeId){filters.push('n.id < ?');values.push(beforeId)}
   const [rows] = await conn.query(`
     SELECT n.id,n.user_id,n.title,n.message,n.notification_type,n.created_at,
       CASE WHEN n.user_id IS NULL THEN (r.notification_id IS NOT NULL) ELSE n.is_seen END AS is_seen
     FROM system_notifications n LEFT JOIN system_notification_reads r ON r.notification_id=n.id AND r.user_id=?
-    WHERE n.user_id=? OR n.user_id IS NULL ORDER BY n.id DESC LIMIT ?
-  `,[userId,userId,limit])
+    WHERE ${filters.join(' AND ')} ORDER BY n.id DESC LIMIT ?
+  `,[...values,limit])
   const items=rows.map(r=>({id:r.id,user_id:r.user_id,title:r.title,message:r.message,notification_type:r.notification_type,created_at:r.created_at?r.created_at.toISOString():null,read:Boolean(r.is_seen)}))
-  const[[{cnt}]]=await conn.query(`SELECT COUNT(*) AS cnt FROM system_notifications n
+  const[[counts]]=await conn.query(`SELECT COUNT(*) total,COALESCE(SUM(CASE WHEN n.user_id IS NULL THEN r.notification_id IS NULL ELSE n.is_seen=0 END),0) unread FROM system_notifications n
     LEFT JOIN system_notification_reads r ON r.notification_id=n.id AND r.user_id=?
-    WHERE (n.user_id=? AND n.is_seen=0) OR (n.user_id IS NULL AND r.notification_id IS NULL)`,[userId,userId])
-  return [items,cnt||0]
+    WHERE n.user_id=? OR n.user_id IS NULL`,[userId,userId])
+  return [items,Number(counts.unread),Number(counts.total)]
 }
 
 // throws { statusCode, message } — controllers catch and translate to reply.code().send()

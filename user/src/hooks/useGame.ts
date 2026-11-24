@@ -1411,10 +1411,12 @@ const useGameInternal = () => {
   };
 
   const markPrivateNotificationSeen=async(id:number)=>{
-    const row=privateNotifications.find(n=>n.id===id);if(!row||row.read)return;
-    await api.markPrivateNotificationSeen(id);
+    const row=privateNotifications.find(n=>n.id===id);if(row?.read)return true;
+    const receipt=await api.markPrivateNotificationSeen(id);
     setPrivateNotifications(prev=>prev.map(n=>n.id===id?{...n,read:true}:n));
-    setUnreadNotificationCount(prev=>Math.max(0,prev-1));
+    if(receipt.updated===0)await refreshPrivateNotifications();
+    else setUnreadNotificationCount(prev=>Math.max(0,prev-1));
+    return true;
   };
   const markAllNotificationsAsRead = async () => {
     try {
