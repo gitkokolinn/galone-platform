@@ -111,16 +111,24 @@ export async function buildRoundsData(fastify, drawings, viewerId, { includeLoss
   return roundsData
 }
 
-// GET /drawing/bet-history?limit=  (offset 1 — skips the current/latest round)
+// GET /drawing/bet-history?limit=&drawing_ids=
+// Match the published rounds on screen, including the latest settled round.
 export async function getBetHistory(request, reply) {
   const fastify = request.server
   const viewerId = String(request.currentUser.user_id)
-  const limit = boundedInteger(request.query.limit,10)
+  const limit = boundedInteger(request.query.limit,10,200)
+  let ids
+  if(request.query.drawing_ids!==undefined){
+    const values=String(request.query.drawing_ids).split(',').map(Number)
+    if(!values.length||values.length>200||values.some(id=>!Number.isSafeInteger(id)||id<1))return reply.code(400).send({detail:'Invalid round IDs'})
+    ids=[...new Set(values)]
+  }
 
   const [drawings] = await fastify.mysql.query(`
     SELECT id, created_at, status, resultOne, resultTwo, resultThree, refund_type, web_link, cancel_reason
-    FROM drawing WHERE status != 'pending' ORDER BY id DESC LIMIT ? OFFSET 1
-  `, [limit])
+    FROM drawing WHERE resultOne != 'none' AND resultTwo != 'none' AND resultThree != 'none'
+    ${ids?'AND id IN (?)':''} ORDER BY id DESC LIMIT ?
+  `, ids?[ids,ids.length]:[limit])
   if (!drawings.length) return { message: '暂无记录', rounds: [] }
 
   const rounds = await buildRoundsData(fastify, drawings, viewerId)
@@ -136,8 +144,7 @@ export async function getBetBettedHistory(request, reply) {
   const [drawings] = await fastify.mysql.query(`
     SELECT DISTINCT d.id, d.created_at, d.status, d.resultOne, d.resultTwo, d.resultThree, d.refund_type, d.web_link, d.cancel_reason
     FROM drawing d
-    WHERE d.status != 'pending'
-      AND d.id < (SELECT MAX(id) FROM drawing)
+    WHERE d.resultOne != 'none' AND d.resultTwo != 'none' AND d.resultThree != 'none'
       AND (
         EXISTS (SELECT 1 FROM requestone r1 WHERE r1.play_id = d.id AND r1.user_id = ?)
         OR EXISTS (SELECT 1 FROM requesttwo r2 WHERE r2.play_id = d.id AND r2.user_id = ?)

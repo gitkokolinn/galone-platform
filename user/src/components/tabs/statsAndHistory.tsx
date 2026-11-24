@@ -665,9 +665,9 @@ const DrawingHistory = () => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const pageLimitRef = useRef(10);
   
-  const fetchBetHistory = async () => {
+  const fetchBetHistory = async (ids:number[]) => {
     try {
-      const response = await axios.get(`${API_BASE}/drawing/bet-history`, {
+      const response = await axios.get(`${API_BASE}/drawing/bet-history?drawing_ids=${ids.join(',')}`, {
         withCredentials: true
       });
       const data = response.data;
@@ -679,19 +679,16 @@ const DrawingHistory = () => {
   };
 
   const formatHistory = useCallback(async () => {
-    const betHistoryData = await fetchBetHistory();
-    
-    const betHistoryMap = new Map();
-    betHistoryData.forEach((round: any) => {
-      betHistoryMap.set(round.drawing_id, round);
-    });
-    
     // live history (from the socket) + any older pages the player loaded, de-duplicated, newest first
     const mergedById = new Map<number, any>();
     [...game.drawingHistory, ...extraHistory].forEach((item: any) => {
       if (!mergedById.has(item.id)) mergedById.set(item.id, item);
     });
     const mergedSource = Array.from(mergedById.values()).sort((a, b) => b.id - a.id);
+
+    const betHistoryData = mergedSource.length?await fetchBetHistory(mergedSource.map(item=>item.id)):[];
+    const betHistoryMap = new Map();
+    betHistoryData.forEach((round:any)=>betHistoryMap.set(round.drawing_id,round));
 
     const formatted = mergedSource.map((item: any) => {
       const winningAnimals: number[] = [];
