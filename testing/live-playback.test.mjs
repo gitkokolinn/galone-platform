@@ -62,6 +62,42 @@ test('an expired or malformed playable window never falls back to an unreachable
   assert.equal(sync.observe(sample({currentTime:920,progressState:{seekableStart:500,seekableEnd:970}})),null,'no unsupported seek after an explicit prohibition ages');
 });
 
+test('unchanged Live/state flags stay valid while fresh delta packets prove advancing playback',()=>{
+  const {sync,advance}=clock();
+  sync.observe(sample({currentTime:970,progressState:{isAtLiveHead:true,seekableStart:500,seekableEnd:972}}));
+  for(let n=1;n<=60;n++){
+    advance(1000);
+    assert.equal(sync.observe({currentTime:970+n,duration:1000+n}),null);
+    assert.equal(sync.isCurrent(),true,'YouTube sends unchanged state/Live flags only once; second '+n);
+  }
+  sync.observe({playerState:3});assert.equal(sync.hasFreshFrame(),false,'buffering immediately overrides motion');
+  sync.observe({playerState:1,isLive:false});assert.equal(sync.hasFreshFrame(),false,'explicit VOD immediately overrides motion');
+});
+
+test('late non-DVR playback recovers from delta packets without another complete initialDelivery',()=>{
+  const {sync,advance}=clock();
+  sync.observe({playerState:3,currentTime:0,duration:0,videoData:{isLive:true,allowLiveDvr:false}});
+  advance(20000);sync.observe({playerState:1,currentTime:12,duration:0});
+  assert.equal(sync.hasFreshFrame(),false,'an old flag alone is insufficient before fresh motion');
+  advance(250);assert.equal(sync.observe({currentTime:12.25,duration:0}),null);
+  assert.equal(sync.hasFreshFrame(),true);assert.equal(sync.isCurrent(),true);
+  advance(20000);sync.requestFresh();
+  sync.observe({playerState:1,currentTime:25,duration:0});assert.equal(sync.hasFreshFrame(),false);
+  advance(250);sync.observe({currentTime:25.25,duration:0});assert.equal(sync.hasFreshFrame(),true,'the same iframe retains unchanged stream capabilities across resume');
+});
+
+test('delta motion cannot renew stale metadata after a seek backwards or a frozen frame',()=>{
+  const {sync:backwards}=clock();
+  backwards.observe(sample({currentTime:970,progressState:{isAtLiveHead:true,seekableStart:500,seekableEnd:972}}));
+  backwards.observe({currentTime:100});assert.equal(backwards.hasFreshFrame(),false,'a backwards jump invalidates the old head claim');
+  const {sync,advance}=clock();
+  sync.observe(sample({currentTime:970,progressState:{isAtLiveHead:true}}));
+  advance(1000);sync.observe({currentTime:971,duration:1001});
+  advance(16000);sync.observe({currentTime:971,duration:1001});assert.equal(sync.isCurrent(),false);
+  sync.observe({currentTime:100});assert.equal(sync.isCurrent(),false);
+  sync.observe({isLive:false,playerState:1,currentTime:101});assert.equal(sync.hasFreshFrame(),false);
+});
+
 test('Live normalization accepts explicit top/nested booleans, false wins, malformed values never prove Live',()=>{
   for(const info of [{isLive:true},{videoData:{isLive:true}},{videoData:{liveBroadcastDetails:{isLiveNow:true}}},{isLive:true,videoData:{isLive:true}}])assert.equal(readLiveStatus(info),true,JSON.stringify(info));
   for(const info of [{isLive:false},{isLive:true,videoData:{isLive:false}},{isLive:false,videoData:{isLive:true}},{isLive:'true',videoData:{isLive:false}},{isLive:true,videoData:{liveBroadcastDetails:{isLiveNow:false}}}])assert.equal(readLiveStatus(info),false,JSON.stringify(info));

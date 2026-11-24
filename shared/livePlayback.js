@@ -28,13 +28,17 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
   let live, state, duration, position, head, windowStart, windowEnd, seekable, nonDvr;
   let windowReported=false;
   let liveAt=-Infinity,stateAt=-Infinity,durationAt=-Infinity,positionAt=-Infinity;
-  let headAt=-Infinity,windowAt=-Infinity,nonDvrAt=-Infinity,lastSeek=-Infinity,refreshing=false;
+  let headAt=-Infinity,windowAt=-Infinity,motionAt=-Infinity,lastSeek=-Infinity,refreshing=false;
   const has=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
   const positive=value=>Number.isFinite(value)&&value>0;
   const nonnegative=value=>Number.isFinite(value)&&value>=0;
-  const confirmedLive=()=>live===true&&now()-liveAt<=15000;
-  const playing=()=>live!==false&&state===1&&now()-stateAt<=6000&&now()-positionAt<=1500&&nonnegative(position);
-  const liveHead=()=>now()-headAt<=6000?head:undefined;
+  // IFrame telemetry contains deltas: unchanged Live/state/capability fields
+  // need not be repeated. Advancing currentTime renews their playback evidence;
+  // a frozen frame, explicit state change or non-Live report never does.
+  const moving=()=>now()-motionAt<=1500;
+  const confirmedLive=()=>live===true&&(now()-liveAt<=15000||moving());
+  const playing=()=>live!==false&&state===1&&(now()-stateAt<=6000||moving())&&now()-positionAt<=1500&&nonnegative(position);
+  const liveHead=()=>now()-headAt<=6000||moving()?head:undefined;
   const cannotSeek=()=>nonDvr===true||seekable===false;
   const mediaWindow=()=>{
     // Duration may describe the ingestion timeline, ahead of playable segments.
@@ -44,7 +48,7 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
   };
   const hasFreshFrame=()=>{
     if(!playing()||liveHead()===false)return false;
-    if(confirmedLive()&&(liveHead()===true||nonDvr===true&&now()-nonDvrAt<=15000))return true;
+    if(confirmedLive()&&(liveHead()===true||nonDvr===true))return true;
     const window=mediaWindow();
     return !!window&&position<=window.end&&window.end-position<=2.5;
   };
@@ -56,12 +60,16 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
       if(liveReports(info).length){live=readLiveStatus(info);liveAt=live===undefined?-Infinity:at;}
       if(has(info,'playerState')){state=[-1,0,1,2,3,5].includes(info.playerState)?info.playerState:undefined;stateAt=at;}
       if(has(info,'duration')){duration=positive(info.duration)?info.duration:undefined;durationAt=at;}
-      if(has(info,'currentTime')){position=nonnegative(info.currentTime)?info.currentTime:undefined;positionAt=at;}
+      if(has(info,'currentTime')){
+        const next=nonnegative(info.currentTime)?info.currentTime:undefined;
+        if(next===undefined||next<position){motionAt=-Infinity;head=undefined;headAt=-Infinity;}
+        else if(state===1&&next>position&&at-positionAt<=2500)motionAt=at;
+        position=next;positionAt=at;
+      }
       const video=info.videoData;
       if(video&&typeof video==='object'&&(has(video,'allowLiveDvr')||has(video,'isSeekable'))){
         nonDvr=video.allowLiveDvr===false||video.isSeekable===false?true:
           video.allowLiveDvr===true||video.isSeekable===true?false:undefined;
-        nonDvrAt=at;
       }
       if(has(info,'progressState')){
         const progress=info.progressState;
@@ -88,9 +96,11 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
     hasFreshFrame,
     requestFresh(){
       if(refreshing)return;
-      refreshing=true;live=state=duration=position=head=windowStart=windowEnd=seekable=nonDvr=undefined;
-      windowReported=false;
-      liveAt=stateAt=durationAt=positionAt=headAt=windowAt=nonDvrAt=-Infinity;lastSeek=-Infinity;
+      // Same-document resume invalidates frame/timeline evidence, not cached
+      // stream properties which the SDK may never repeat. A new source gets a
+      // new synchronizer instance and cannot inherit any of these properties.
+      refreshing=true;duration=position=head=undefined;
+      durationAt=positionAt=headAt=windowAt=motionAt=-Infinity;lastSeek=-Infinity;
     },
   };
 }
