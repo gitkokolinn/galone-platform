@@ -1367,8 +1367,8 @@ const useGameInternal = () => {
   };
 
   const refreshDrawingHistory = async (limit = 10) => {
-    try { setDrawingHistory((await api.getDrawingHistory(limit)).history); }
-    catch (err) { console.error('Failed to refresh drawing history:', err); }
+    try { const data=await api.getDrawingHistory(limit);if(!Array.isArray(data.history))throw Error('Invalid drawing history');setDrawingHistory(data.history);return true; }
+    catch (err) { console.error('Failed to refresh drawing history:', err);return false; }
   };
 
   const refreshCurrentDrawingBets = async () => {
@@ -1411,10 +1411,12 @@ const useGameInternal = () => {
   };
 
   const markPrivateNotificationSeen=async(id:number)=>{
-    const row=privateNotifications.find(n=>n.id===id);if(!row||row.read)return;
-    await api.markPrivateNotificationSeen(id);
+    const row=privateNotifications.find(n=>n.id===id);if(row?.read)return true;
+    const receipt=await api.markPrivateNotificationSeen(id);
     setPrivateNotifications(prev=>prev.map(n=>n.id===id?{...n,read:true}:n));
-    setUnreadNotificationCount(prev=>Math.max(0,prev-1));
+    if(receipt.updated===0)await refreshPrivateNotifications();
+    else setUnreadNotificationCount(prev=>Math.max(0,prev-1));
+    return true;
   };
   const markAllNotificationsAsRead = async () => {
     try {
@@ -1817,13 +1819,19 @@ const useGameInternal = () => {
 
   useEffect(() => {
     isMountedRef.current = true;
-    refreshPublicState();
-    // safety net for the three public switches (the websocket normally pushes changes instantly)
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refreshPublicState();
-    }, 60000);
-    return () => { isMountedRef.current = false; window.clearInterval(poll); if (liveSnapshotTimer.current !== null) clearTimeout(liveSnapshotTimer.current); liveSnapshotTimer.current = null; disconnectWebSocket(); };
+    return () => {isMountedRef.current=false;if(liveSnapshotTimer.current!==null)clearTimeout(liveSnapshotTimer.current);liveSnapshotTimer.current=null;disconnectWebSocket();};
   }, []);
+
+  // Saved sessions warm public data while auth is verified. Truly anonymous
+  // preview owns its own reads; auth pages do not poll unused game state.
+  let needsPublicState=isAuthenticated;
+  try{needsPublicState ||= Boolean(localStorage.getItem('token'))}catch{/* Storage may be unavailable. */}
+  useEffect(()=>{
+    if(!needsPublicState)return;
+    refreshPublicState();void refreshSettings();
+    const poll=window.setInterval(()=>{if(document.visibilityState==='visible')refreshPublicState()},60000);
+    return()=>window.clearInterval(poll);
+  },[needsPublicState]);
 
   useEffect(() => {
     if (user && isAuthenticated && !hasConnectedRef.current) {
@@ -1848,7 +1856,6 @@ const useGameInternal = () => {
     return () => clearInterval(interval);
   }, [isConnected, sendWebSocketMessage]);
 
-  useEffect(() => { refreshSettings(); }, []);
 
   // Coming back from another app / lock screen / airplane mode: reconnect and re-sync.
   useEffect(() => {

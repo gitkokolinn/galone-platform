@@ -31,40 +31,23 @@ export async function getPrivateNotifications(request, reply) {
   const unreadOnly = request.query.unread_only === 'true' || request.query.unread_only === true
   if (!fastify.requireSelf(request, reply, user_id)) return
 
-  const lang = await getUserLanguage(fastify.mysql, user_id)
-  let notifications, unreadCount
-  if (unreadOnly) {
-    const [rows] = await fastify.mysql.query(`
-      SELECT id, user_id, type, notification, created_at, is_seen, mode, myanmar_notification
-      FROM notifications WHERE user_id = ? AND is_seen = 0 ORDER BY id DESC LIMIT ?
-    `, [user_id, limit])
-    notifications = rows.map(n => ({
-      id: n.id, user_id: n.user_id, type: n.type,
-      message: lang === 'my' && n.myanmar_notification ? n.myanmar_notification : n.notification,
-      created_at: n.created_at ? n.created_at.toISOString() : null,
-      read: Boolean(n.is_seen), mode: n.mode, myanmar_message: n.myanmar_notification
-    }))
-    const [[{ cnt }]] = await fastify.mysql.query(
-      'SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_seen = 0', [user_id]
-    )
-    unreadCount = cnt || 0
-  } else {
-    [notifications, unreadCount] = await fetchPrivateNotifications(fastify.mysql, user_id, limit, lang)
-  }
-
-  const [[{ cnt: total }]] = await fastify.mysql.query('SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ?', [user_id])
-  return { notifications, unread_count: unreadCount, count: total || 0 }
+  const beforeId=request.query.before_id===undefined?undefined:Number(request.query.before_id)
+  if(beforeId!==undefined&&(!Number.isSafeInteger(beforeId)||beforeId<1))return reply.code(400).send({detail:'Invalid page cursor'})
+  const lang=await getUserLanguage(fastify.mysql,user_id)
+  const[rows,unreadCount,total]=await fetchPrivateNotifications(fastify.mysql,user_id,limit+1,lang,{unreadOnly,beforeId})
+  const notifications=rows.slice(0,limit),hasMore=rows.length>limit
+  return {notifications,unread_count:unreadCount,count:unreadOnly?unreadCount:total,has_more:hasMore,next_before:hasMore?notifications.at(-1).id:null}
 }
 
 // PUT /notifications/mark-seen/:notification_id
 export async function markNotificationSeen(request, reply) {
   const fastify = request.server
   const { notification_id } = request.params
-  await fastify.mysql.query(
-    'UPDATE notifications SET is_seen = 1 WHERE id = ? AND user_id = ?',
+  const [result]=await fastify.mysql.query(
+    'UPDATE notifications SET is_seen = 1 WHERE id = ? AND user_id = ? AND is_seen = 0',
     [notification_id, request.currentUser.user_id]
   )
-  return { message: '通知已标记为已读' }
+  return { message: '通知已标记为已读',updated:result.affectedRows }
 }
 
 // PUT /notifications/mark-all-seen
@@ -84,8 +67,12 @@ export async function getSystemNotifications(request, reply) {
   const limit = boundedInteger(request.query.limit,20)
   if (!fastify.requireSelf(request, reply, user_id)) return
 
-  const [items, unreadCount] = await fetchSystemNotifications(fastify.mysql, user_id, limit)
-  return { notifications: items, unread_count: unreadCount, count: items.length }
+  const beforeId=request.query.before_id===undefined?undefined:Number(request.query.before_id)
+  if(beforeId!==undefined&&(!Number.isSafeInteger(beforeId)||beforeId<1))return reply.code(400).send({detail:'Invalid page cursor'})
+  const unreadOnly=request.query.unread_only==='true'
+  const[rows,unreadCount,total]=await fetchSystemNotifications(fastify.mysql,user_id,limit+1,{unreadOnly,beforeId})
+  const notifications=rows.slice(0,limit),hasMore=rows.length>limit
+  return {notifications,unread_count:unreadCount,count:unreadOnly?unreadCount:total,has_more:hasMore,next_before:hasMore?notifications.at(-1).id:null}
 }
 
 // PUT /notifications/system/mark-seen/:notification_id

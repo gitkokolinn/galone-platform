@@ -12,6 +12,7 @@ import RegisterCard from "../components/cards/registerCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import PersistentHome from '../components/persistentHome';
 import SignupGiftMessage from '../components/signupGiftMessage';
+import {PreviewGameProvider,usePreviewGame} from '../hooks/previewUseGame';
 
 const Home = lazy(() => import('./AppPreview'));
 
@@ -20,9 +21,13 @@ type AuthView = "login" | "register" | null;
 export interface PreviewOutletContext {
   openLogin: () => void;
   openRegister: () => void;
+  game?:ReturnType<typeof usePreviewGame>;
 }
 
-export default function Preview() {
+export default function Preview(){return <PreviewGameProvider><PreviewContent/></PreviewGameProvider>}
+
+function PreviewContent() {
+  const game=usePreviewGame();
   useLanguage();
   const location = useLocation();
   const homeActive = location.pathname.replace(/\/+$/, '') === '/preview';
@@ -96,7 +101,7 @@ export default function Preview() {
             <Home routeActive={homeActive} actions={{openLogin, openRegister}}/>
           </PersistentHome>
           {!homeActive && <main id="main-content" key={location.pathname} tabIndex={-1} className="route-foreground preview-route flex min-h-0 flex-col">
-            <PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={{ openLogin, openRegister } satisfies PreviewOutletContext}/></Suspense></PageBoundary>
+            <PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={{ openLogin, openRegister, game } satisfies PreviewOutletContext}/></Suspense></PageBoundary>
           </main>}
         </div>
       </div>

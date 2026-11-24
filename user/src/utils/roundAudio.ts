@@ -45,6 +45,36 @@ export function createRoundAudioController(options:{storage?:Store|null;language
 type BrowserController=ReturnType<typeof createRoundAudioController>;
 let browserController:BrowserController|null=null,mutedInMemory=false;
 let languageInMemory:'my'|'ch'='my';
+const pendingWarm=new Map<Owner,{effects:RoundAudioEffect[];language:'my'|'ch'}>();
+let cancelWarm:(()=>void)|null=null;
+function scheduleWarm(){
+ if(cancelWarm||!pendingWarm.size)return;
+ if(document.readyState!=='complete'){
+  const loaded=()=>{cancelWarm=null;scheduleWarm()};
+  window.addEventListener('load',loaded,{once:true});
+  cancelWarm=()=>window.removeEventListener('load',loaded);return;
+ }
+ // React's visible board/logo images may be lazy and therefore do not hold
+ // window.load. Give those on-screen assets priority as well.
+ const images=[...document.images].filter(image=>{
+  if(image.complete)return false;
+  const rect=image.getBoundingClientRect();
+  return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
+ });
+ if(images.length){
+  const clean=()=>{for(const image of images){image.removeEventListener('load',loaded);image.removeEventListener('error',loaded)}};
+  const loaded=()=>{clean();cancelWarm=null;scheduleWarm()};
+  for(const image of images){image.addEventListener('load',loaded,{once:true});image.addEventListener('error',loaded,{once:true})}
+  cancelWarm=clean;return;
+ }
+ const run=()=>{
+  cancelWarm=null;const rows=[...pendingWarm.values()];pendingWarm.clear();
+  for(const row of rows)if(row.language===languageInMemory)browserController?.warm(row.effects);
+ };
+ if(typeof window.requestIdleCallback==='function'){
+  const id=window.requestIdleCallback(run,{timeout:1500});cancelWarm=()=>window.cancelIdleCallback(id);
+ }else{const id=window.setTimeout(run,150);cancelWarm=()=>window.clearTimeout(id)}
+}
 function storedMute(){try{return localStorage.getItem('animal_draw_muted')==='true'||mutedInMemory}catch{return mutedInMemory}}
 function controller(){
  if(browserController)return browserController;
@@ -60,9 +90,14 @@ export function stopGameAudio(){browserController?.stop()}
 export function presentGameAudio(owner:Owner,round:number|null|undefined,phase:RoundAudioPhase,play=true,closing=false,language:'my'|'ch'='my'){
  languageInMemory=language;
  const channel=controller();channel.present(owner,round,phase,play);
- // Warm only the likely next voices, after the display committed. Cached clips
- // reduce mobile fetch lag without eagerly downloading every language/track.
+ // Actual phase cues play immediately. Speculative next voices wait until
+ // primary assets finish loading and the browser has idle time.
  const next:RoundAudioEffect[]=phase==='open'?['close','cancelled']:phase==='closed'?['resultsOpened','cancelled']:phase==='result'||phase==='cancelled'||phase==='paused'?['start']:[];
- if(closing&&phase!=='ended')next.push('end');channel.warm(next);
+ if(closing&&phase!=='ended')next.push('end');
+ if(next.length&&!document.hidden)pendingWarm.set(owner,{effects:next,language});else pendingWarm.delete(owner);
+ scheduleWarm();
 }
-export function releaseGameAudio(owner:Owner){browserController?.release(owner)}
+export function releaseGameAudio(owner:Owner){
+ browserController?.release(owner);pendingWarm.delete(owner);
+ if(!pendingWarm.size){cancelWarm?.();cancelWarm=null}
+}

@@ -1391,5 +1391,7 @@
   "withdraw_req_deposit_body": "每笔已确认充值金额的1倍会追加至投注要求，之前已完成的有效投注继续保留。",
   "withdraw_req_counted_title": "有效投注如何计算",
   "withdraw_req_counted_body": "与输赢无关，每笔已结算的有效投注仅计算一次；已取消或退款的投注不计入。",
-  "withdraw_req_protected": "原本已可提现的余额，不会因新充值而再次被锁定。"
+  "withdraw_req_protected": "原本已可提现的余额，不会因新充值而再次被锁定。",
+  "history_read_failed": "暂时无法读取完整的开奖与投注记录，请重试。",
+  "replay_load_failed": "暂时无法播放此视频，请重试。"
 }
