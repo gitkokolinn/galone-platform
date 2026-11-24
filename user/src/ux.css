@@ -197,31 +197,3 @@ body:has([data-notification-drawer]) .notice-stack{display:none}
 .legacy-shell .page-recovery{height:100%;min-height:0;min-width:0;flex:1;overflow:auto;padding:16px}.page-recovery button:disabled{opacity:.5;cursor:wait}.page-recovery :is(button,a):focus-visible{outline:2px solid #f2dd98;outline-offset:3px}
 
 .account-name-hint{display:flex;justify-content:space-between;gap:12px;margin-top:6px;color:#baa66e;font-size:12px;line-height:1.8}.account-name-hint>span:last-child{flex:none;font-variant-numeric:tabular-nums}
-
-/* Width-based portrait trial. Keep the whole frame and the existing control
-   rail; short phones scroll to the lobby instead of narrowing the video.
-   Fullscreen, landscape and result/pause/replay presentations keep their fit. */
-@media(max-width:1023px) and (orientation:portrait){
- :is([data-game-layout],[data-preview-layout]):has(>[data-live-region]:not(:fullscreen):not([data-live-presentation])){
-  container-type:inline-size;height:100%;min-height:0;overflow-y:auto;overflow-x:hidden;
- }
- :is([data-game-layout],[data-preview-layout])>[data-live-region]:not(:fullscreen):not([data-live-presentation]){
-  --live-rail-space:64px;
-  --portrait-trial-width:min(calc(100vw - 128px),420px);
-  flex:0 0 auto;height:calc(var(--portrait-trial-width)*1.777777778 + 40px);min-height:0;max-height:none;
- }
- :is([data-game-layout],[data-preview-layout])>[data-live-region]:not(:fullscreen):not([data-live-presentation]):has([data-activity-open=true]){
-  --portrait-trial-width:min(calc(60vw - 64px),420px);
- }
- :is([data-game-layout],[data-preview-layout]):has(>[data-live-region]:not(:fullscreen):not([data-live-presentation]))>:is([data-game-lobby],[data-preview-lobby]){
-  flex:none;height:auto;min-height:0;
- }
- [data-live-region]:not(:fullscreen):not([data-live-presentation]) [data-live-player-container]{padding-right:64px}
- [data-live-region]:not(:fullscreen):not([data-live-presentation]) [data-activity-open=true] [data-live-player-container]{padding-right:0}
- [data-live-region]:not(:fullscreen):not([data-live-presentation]) [data-activity-open=true]>[data-live-video-column]{flex:0 0 60%;width:60%;max-width:60%}
- [data-live-region]:not(:fullscreen):not([data-live-presentation]) .user-live-video-surface [data-live-player-shell]{width:100%;max-width:420px;height:auto;aspect-ratio:9/16}
- @supports(width:1cqw){
-  :is([data-game-layout],[data-preview-layout])>[data-live-region]:not(:fullscreen):not([data-live-presentation]){--portrait-trial-width:min(calc(100cqw - 128px),420px)}
-  :is([data-game-layout],[data-preview-layout])>[data-live-region]:not(:fullscreen):not([data-live-presentation]):has([data-activity-open=true]){--portrait-trial-width:min(calc(60cqw - 64px),420px)}
- }
-}
