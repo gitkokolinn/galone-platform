@@ -131,6 +131,7 @@ const deadline = async (fn, label, timeout = 10000) => {
           await h.open();await h.expectSource('B','resume','youtube');
         } else {
           await deadline(async()=>(await h.sockets()).length===1,'guest first socket');
+          assert.equal(new URL((await h.sockets())[0].url).searchParams.get('lang'),language,'guest public activity uses the selected language');
           assert.deepEqual(state.reads,{settings:0,display:0},'guest waits for the first socket before normal source reads');
           await h.open();await h.expectSource('A','resume','youtube');
           await page.clock.runFor(600);await pause(40);

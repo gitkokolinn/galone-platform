@@ -571,7 +571,7 @@ const usePreviewGameInternal = () => {
     detachSocket(current);
     wsRef.current = null;
     try {
-      const socket = new WebSocket(`${WS_URL}/guest`);
+      const socket = new WebSocket(`${WS_URL}/guest?lang=${newApi.currentLang()}`);
       wsRef.current = socket;
       connectTimeoutRef.current = setTimeout(() => {
         if (!mounted.current || wsRef.current !== socket || socket.readyState === WebSocket.OPEN) return;
@@ -618,6 +618,7 @@ const usePreviewGameInternal = () => {
     wsRef.current = null;
     if (mounted.current) setIsConnected(false);
   }, []);
+  useEffect(()=>{if(mounted.current&&hasOpened.current)connectWebSocket(true)},[uiLanguage,connectWebSocket]);
 
   const refreshDrawing = useCallback(async (signal?:AbortSignal) => {
     if (!mounted.current) return;
