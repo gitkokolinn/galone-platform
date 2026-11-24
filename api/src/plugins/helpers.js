@@ -1,6 +1,7 @@
 import {boundedInteger} from '../lib/pagination.js'
 import {AGENT_PROGRAM} from '../services/agentProgram.js'
 import {evidenceView} from '../services/tiltedVideo.js'
+import {addWelcomeTurnover} from '../services/turnover.js'
 'use strict'
 // import fp from 'fastify-plugin'
 // Assumes mysql2/promise style: conn.query(sql, params) -> [rows]
@@ -334,6 +335,7 @@ async function autoClaimedBonusForUser(conn, userId, amount, description, bonusT
   const bonusId = result.insertId
 
   // Already credited: retain the bonus record without adding an inbox receipt.
+  if (bonusType === 'register') await addWelcomeTurnover(conn, userId, bonusId)
 
   return bonusId
 }

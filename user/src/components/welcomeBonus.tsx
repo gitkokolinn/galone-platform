@@ -46,6 +46,7 @@ export default function WelcomeBonus({bonus,game,covered=false}:{bonus:Bonus;gam
    {phase==='error'&&<p role="alert">{error&&error!==t('auth_reward_failed')&&<>{error}<br/></>}{t('auth_reward_failed')}</p>}
    <button type="button" className="auth-submit" disabled={busy||game.claimingBonusId!==null} onClick={()=>{if(phase==='error')void check();else void claim()}}>{busy?<FaSpinner aria-hidden="true" className="animate-spin"/>:phase==='error'?<FaSync aria-hidden="true"/>:<FaGift aria-hidden="true"/>}<span>{t(phase==='checking'?'auth_reward_checking':busy?'claiming':phase==='error'?'auth_reward_recheck':'auth_reward_claim')}</span></button>
    <p className="welcome-reward-condition">{t('auth_reward_condition')}</p>
+   <details className="welcome-reward-rules"><summary>{t('wallet_conditions_details')}</summary><p>{t('withdraw_turnover_rule')}</p><p>{t('turnover_explained')}</p></details>
   </div>
  </div>,document.body);
 }

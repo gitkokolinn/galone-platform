@@ -65,3 +65,7 @@
 .signup-gift-copy strong{display:inline;white-space:nowrap;font-variant-numeric:tabular-nums}
 .auth-welcome-strip .signup-gift-copy strong,.preview-welcome-offer .signup-gift-copy strong{margin-inline:2px;font-size:17px;font-weight:700;line-height:1.6;color:#f2d180}
 @media(max-width:479px){.signup-gift-copy{font-size:11px}.auth-welcome-strip .signup-gift-copy strong,.preview-welcome-offer .signup-gift-copy strong{font-size:16px;margin-inline:1px}}
+
+.welcome-reward-rules{text-align:left;font-size:11px;line-height:1.9;color:rgba(255,255,255,.75)}
+.welcome-reward-rules summary{color:var(--gold);cursor:pointer;text-align:center;padding:6px}
+.welcome-reward-rules p{margin:8px 0 0}

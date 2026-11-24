@@ -1,4 +1,3 @@
-import {sendWithdrawReminderOnce} from '../../services/withdrawReminder.js'
 'use strict'
 // controllers/broadcast/drawing.js — ESM
 
@@ -202,7 +201,6 @@ async function sendPersonalizedResults(fastify, drawingId, drawResults, connecte
 
       // The eligibility screen explains all current rules; send this actionable
       // deposit reminder once, using the same qualifying-deposit rule as the gate.
-      if(hasWon&&currentBalance>=10000)await sendWithdrawReminderOnce(fastify,conn,user).catch(error=>fastify.log.error(error,'withdraw reminder failed'));
 
       usersData.push({
         user_id: user.user_id, username: user.username, balance: currentBalance,

@@ -1,6 +1,7 @@
 import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
 import {ensureBetSubmissions} from './services/betSubmissions.js';
+import {ensureWelcomeTurnoverSchema} from './services/turnover.js';
 import {ensurePaymentSubmissions} from './services/paymentSubmissions.js';
 import {ensureAdminManualActions} from './services/adminManualActions.js';
 import {runtimeHealth} from '../../preview/health-state.mjs';
@@ -121,6 +122,7 @@ await ensureNotificationReads(fastify.mysql)
 await ensureMainAdmin(fastify.mysql)
 await ensureAuthSessions(fastify.mysql)
 await ensureDepositReceiverSchema(fastify.mysql)
+await ensureWelcomeTurnoverSchema(fastify.mysql)
 const initialMaintenance=await maintenanceState();
 fastify.decorate('operationsMaintenance',initialMaintenance.enabled===true);
 fastify.decorate('setOperationsMaintenance',value=>{fastify.operationsMaintenance=value===true});

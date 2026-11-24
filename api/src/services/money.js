@@ -12,7 +12,7 @@ import { notifyUser } from './notify.js'
 import { checkBonusAbuse } from './risk.js'
 import { refreshRequestMessage } from './requestMessages.js'
 import { vipForDeposit, vipConfig } from '../plugins/vip.js'
-import { applyDepositToTurnover } from './turnover.js'
+import { applyDepositToTurnover, syncUserTurnover } from './turnover.js'
 import { mmtDateStr } from '../lib/time.js'
 import { getTranslation, publicNotificationTexts } from '../plugins/translations.js'
 
@@ -97,7 +97,10 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
     const oldLevel = Number(user.vip_level) || 1
     const newLifetime = (Number(user.lifetime_deposit) || 0) + amount
     const newLevel = Math.max(oldLevel, vipForDeposit(newLifetime).level) // VIP never goes down
-    const turnover = applyDepositToTurnover(user.turnover_required, user.turnover_done, amount)
+    // Settle the previous obligation before adding this deposit; old surplus
+    // wagering cannot satisfy a deposit that has not yet been approved.
+    const previousTurnover = await syncUserTurnover(conn, req.user_id)
+    const turnover = applyDepositToTurnover(previousTurnover.required, previousTurnover.done, amount)
 
     const [upd] = await conn.query(
       `UPDATE recharge_requests SET status = 'completed', updated_at = NOW(), completed_by = ? WHERE id = ? AND status = 'pending'`,

@@ -39,7 +39,7 @@ export const EXTRA = {
     payment_closed: 'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ယာယီပိတ်ထားပါတယ်။ ပြန်ဖွင့်ချိန်မှာ တောင်းဆိုနိုင်ပါမယ်။',
 
     // ── turnover / withdraw gate ────────────────────────────────────
-    turnover_remaining: 'ငွေထုတ်နိုင်ဖို့ နောက်ထပ် စုစုပေါင်း {remaining} ကျပ်ဖိုး လောင်းထားဖို့ လိုပါတယ်။',
+    turnover_remaining: 'ငွေထုတ်ခွင့်ရရန် နောက်ထပ် {remaining} ကျပ်ဖိုး ကစားဖို့ လိုပါတယ်။',
     turnover_met: 'ငွေထုတ်ဖို့ လိုအပ်တဲ့ စုစုပေါင်း လောင်းကြေးပမာဏ ပြည့်ပါပြီ။',
     bet_unsettled: 'လက်ရှိ လောင်းကြေးရလဒ် မထွက်သေးပါ။ ရလဒ်အတည်ပြုပြီးမှ ငွေထုတ်နိုင်ပါမယ်။',
     min_deposit_for_withdraw: 'ငွေထုတ်ရန် အနည်းဆုံး 5,000 ကျပ် ငွေသွင်းထားရပါမယ်။',
@@ -97,7 +97,7 @@ export const EXTRA = {
     withdraw_service_closed: '提现服务暂时关闭，开放后即可提交申请。',
     payment_closed: '充值/提现服务暂时关闭，开放后即可提交申请。',
 
-    turnover_remaining: '提现还需完成 {remaining} 缅元的流水。',
+    turnover_remaining: '申请提现还需完成{remaining}缅元的有效投注。',
     turnover_met: '提现所需流水已完成。',
     bet_unsettled: '当前投注尚未开奖，开奖确认后才能提现。',
     min_deposit_for_withdraw: '提现需要至少有一笔 5,000 缅元以上的充值。',
