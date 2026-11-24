@@ -5,6 +5,7 @@ import {translate} from '../i18n';
 
 type Kind='one'|'two'|'three';
 export type BetIntent={kind:Kind;body:{user_id:string;play_id:number;amount:number;client_request_id:string;animal?:string;animal1?:string;animal2?:string;animal3?:string}};
+const active=new Set<string>();
 const event='galone:bet-submission',key=(id:string)=>'bet:submission:'+id;
 export function pendingBet(id:string):BetIntent|null {
   try{const saved=JSON.parse(localStorage.getItem(key(id))||'null');return saved?.body?.user_id===id&&['one','two','three'].includes(saved.kind)?saved:null}catch{return null}
@@ -15,7 +16,7 @@ function clear(intent:BetIntent) {
 }
 export function usePendingBet(id?:string) {
   const [intent,setIntent]=useState<BetIntent|null>(null);
-  useEffect(()=>{const sync=()=>setIntent(id?pendingBet(String(id)):null);sync();window.addEventListener(event,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(event,sync);window.removeEventListener('storage',sync)}},[id]);
+  useEffect(()=>{const sync=()=>{const saved=id?pendingBet(String(id)):null;setIntent(saved&&!active.has(saved.body.client_request_id)?saved:null)};sync();window.addEventListener(event,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(event,sync);window.removeEventListener('storage',sync)}},[id]);
   return intent;
 }
 async function receipt(intent:BetIntent) {
@@ -28,6 +29,10 @@ async function receipt(intent:BetIntent) {
   }catch(error){if((error as {confirmed?:boolean}).confirmed)throw error;return null}
 }
 export async function retryBet(intent:BetIntent,checkFirst=true) {
+  active.add(intent.body.client_request_id);announce();
+  try{return await sendBet(intent,checkFirst)}finally{active.delete(intent.body.client_request_id);announce()}
+}
+async function sendBet(intent:BetIntent,checkFirst:boolean) {
   if(checkFirst){const known=await receipt(intent);if(known)return known;}
   try {
     const response=await axios.post(`${TEST_API_BASE}/bet/${intent.kind}`,intent.body,{timeout:12000});
@@ -53,5 +58,5 @@ export async function submitBet(kind:Kind,body:Omit<BetIntent['body'],'client_re
   }
   const intent:BetIntent={kind,body:{...body,client_request_id:crypto.randomUUID()}};
   try{localStorage.setItem(key(body.user_id),JSON.stringify(intent))}catch{throw Error(translate('bet_intent_storage_failed'))}
-  announce();return retryBet(intent,false);
+  return retryBet(intent,false);
 }

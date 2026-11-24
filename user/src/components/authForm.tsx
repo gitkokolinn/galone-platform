@@ -1,3 +1,4 @@
+import {confirmLogout,logoutPending} from '../utils/logoutConfirmation';
 import {useEffect,useId,useRef,useState,type FormEvent,type ChangeEvent,type CompositionEvent} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {FaUser,FaPhone,FaLock,FaEye,FaEyeSlash,FaArrowRight,FaSpinner,FaGift,FaHeadset,FaChevronDown} from 'react-icons/fa';
@@ -57,6 +58,7 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
   event.preventDefault();if(sending.current||!validate())return;
   sending.current=true;setBusy(true);setErrors({});
   try{
+   if(logoutPending()&&!await confirmLogout())throw Error(t('logout_server_unconfirmed'));
    const body=signup?{username:normalizeUsername(values.username),phone:normalizePhoneInput(values.phone),password:values.password,inviteCode:referral||undefined,language}
     :{phone:values.identifier,password:values.password,rememberMe:false,language};
    const response=await fetch(`${TEST_SERVER_ORIGIN}/api/auth/${mode}`,{method:'POST',signal:requestSignal(),credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
