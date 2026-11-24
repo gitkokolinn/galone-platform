@@ -7,6 +7,61 @@ import {roundReminder} from '../admin/live-staff/roundReminders.js';
 const sample=(overrides={})=>({playerState:1,currentTime:90,duration:100,videoData:{isLive:true},...overrides});
 const clock=()=>{let at=1000;return {sync:createLiveEdgeSync(()=>at),advance:ms=>{at+=ms}}};
 
+test('YouTube Live head is playable even when the ingestion duration is ahead of available media',()=>{
+  const {sync,advance}=clock();
+  for(let n=0;n<12;n++){
+    assert.equal(sync.observe(sample({currentTime:970+n,duration:1000+n,progressState:{isAtLiveHead:true,current:970+n,seekableStart:500,seekableEnd:972+n,allowSeeking:true}})),null,'do not seek past the player-confirmed playable Live head');
+    assert.equal(sync.isCurrent(),true);assert.equal(sync.hasFreshFrame(),true);advance(1000);
+  }
+});
+
+test('a confirmed non-DVR Live can play without a finite duration and must never be sought',()=>{
+  const {sync}=clock();
+  assert.equal(sync.observe(sample({currentTime:12,duration:0,videoData:{isLive:true,allowLiveDvr:false}})),null);
+  assert.equal(sync.hasFreshFrame(),true);assert.equal(sync.isCurrent(),true);
+  assert.equal(sync.observe({currentTime:13,duration:0}),null);assert.equal(sync.hasFreshFrame(),true);
+  sync.observe({playerState:3});assert.equal(sync.hasFreshFrame(),false);
+  sync.observe({playerState:1,progressState:{isAtLiveHead:false}});assert.equal(sync.hasFreshFrame(),false,'an explicit behind-head report cannot be waived by non-DVR metadata');
+  sync.observe({progressState:{isAtLiveHead:true}});assert.equal(sync.hasFreshFrame(),true);
+  sync.observe({videoData:{isLive:false,allowLiveDvr:false}});assert.equal(sync.hasFreshFrame(),false);
+});
+
+test('catch-up seeks target the available media window rather than the ingestion duration',()=>{
+  const {sync,advance}=clock();
+  const progressState={isAtLiveHead:false,seekableStart:900,seekableEnd:970,allowSeeking:true};
+  assert.equal(sync.observe(sample({currentTime:920,duration:1000,progressState})),969);
+  assert.equal(sync.hasFreshFrame(),false);
+  advance(4100);
+  assert.equal(sync.observe(sample({currentTime:969,duration:1000,progressState:{...progressState,isAtLiveHead:true}})),null);
+  assert.equal(sync.hasFreshFrame(),true);
+  assert.equal(sync.observe(sample({currentTime:920,progressState:{...progressState,allowSeeking:false}})),null,'the widget can explicitly prohibit seeking');
+});
+
+test('Live-head and non-DVR evidence expires and resume clears it',()=>{
+  const {sync,advance}=clock();
+  sync.observe(sample({currentTime:970,progressState:{isAtLiveHead:true,seekableStart:500,seekableEnd:972}}));
+  advance(6001);sync.observe({playerState:1,currentTime:971,duration:1001});
+  assert.equal(sync.hasFreshFrame(),false,'a stale Live-head flag cannot reveal old footage');
+  sync.observe({progressState:{isAtLiveHead:true}});assert.equal(sync.hasFreshFrame(),true);
+  sync.requestFresh();assert.equal(sync.hasFreshFrame(),false);
+  sync.observe({playerState:1,currentTime:12,duration:0});assert.equal(sync.hasFreshFrame(),false,'fresh metadata must prove a replacement stream');
+  sync.observe({videoData:{isLive:true,allowLiveDvr:false}});assert.equal(sync.hasFreshFrame(),true);
+  advance(15001);sync.observe({playerState:1,currentTime:13,duration:0});assert.equal(sync.hasFreshFrame(),false);
+});
+
+test('an expired or malformed playable window never falls back to an unreachable ingestion edge',()=>{
+  const {sync,advance}=clock();
+  sync.observe(sample({currentTime:920,progressState:{isAtLiveHead:false,seekableStart:500,seekableEnd:970,allowSeeking:true}}));
+  advance(4100);
+  assert.equal(sync.observe(sample({currentTime:920})),null,'wait for a fresh available window instead of seeking to999');
+  assert.equal(sync.observe(sample({currentTime:920,progressState:{seekableStart:500,seekableEnd:0}})),null);
+  assert.equal(sync.observe(sample({currentTime:920,progressState:{seekableStart:500,seekableEnd:970}})),969);
+  advance(16000);
+  sync.observe(sample({currentTime:920,progressState:{isAtLiveHead:false,seekableStart:500,seekableEnd:970,allowSeeking:false}}));
+  advance(16000);
+  assert.equal(sync.observe(sample({currentTime:920,progressState:{seekableStart:500,seekableEnd:970}})),null,'no unsupported seek after an explicit prohibition ages');
+});
+
 test('Live normalization accepts explicit top/nested booleans, false wins, malformed values never prove Live',()=>{
   for(const info of [{isLive:true},{videoData:{isLive:true}},{videoData:{liveBroadcastDetails:{isLiveNow:true}}},{isLive:true,videoData:{isLive:true}}])assert.equal(readLiveStatus(info),true,JSON.stringify(info));
   for(const info of [{isLive:false},{isLive:true,videoData:{isLive:false}},{isLive:false,videoData:{isLive:true}},{isLive:'true',videoData:{isLive:false}},{isLive:true,videoData:{liveBroadcastDetails:{isLiveNow:false}}}])assert.equal(readLiveStatus(info),false,JSON.stringify(info));
