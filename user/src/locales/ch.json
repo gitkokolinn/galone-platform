@@ -698,6 +698,7 @@
   "turnover_progress": "已完成的有效投注",
   "bet_unsettled_block": "当前有未开奖的投注，开奖确认后才能提现。",
   "no_unsettled_bet": "没有未开奖的投注",
+  "wallet_pending_bets_excluded": "不包含尚未结算的投注及预计奖金。",
   "payment_closed_short": "充值/提现服务已关闭",
   "payment_open_short": "充值/提现服务已开放",
   "payment_closed_text": "充值/提现服务暂时关闭，开放后即可提交申请。",

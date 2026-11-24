@@ -44,7 +44,7 @@ test('welcome wagering, deposits, legacy progress and withdrawals use one durabl
       const approved=await approveDeposit(app,{id,actor:'local welcome test'});assert.equal(approved.result,'completed');
       assert.equal((await approveDeposit(app,{id,actor:'local retry'})).result,'already_processed');
       e=await eligibility(u);assert.deepEqual(e.turnover,{required:15000,done:8000,remaining:7000,met:false});
-      assert(e.reasons.includes('bet_unsettled'));assert(e.reasons.includes('turnover_not_met'));
+      assert(e.hasUnsettledBet);assert(!e.reasons.includes('bet_unsettled'));assert(e.reasons.includes('turnover_not_met'));
       await db.query("UPDATE requestone SET status='refund' WHERE user_id=? AND status='pending'",[u.user_id]);
       await bet(u,7000,{kind:'two'});e=await eligibility(u);assert(e.canWithdraw);assert.equal(e.turnover.done,15000);
       const receipt=await withdraw(u);assert(receipt.withdraw_id);assert.equal(receipt.held_amount,5000);

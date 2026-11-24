@@ -18,7 +18,8 @@ export async function evaluateGate(fastify, conn, userId) {
   const reasons = []
   if (!payment.open) reasons.push('payment_closed')
   if (pend) reasons.push('pending_withdraw')
-  if (unsettled > 0) reasons.push('bet_unsettled')
+  // Stakes are already debited and funded from their original wallet bucket.
+  // Pending results do not lock unrelated cleared cash or count as turnover.
   if (turnover.remaining > 0 && wallet.cleared < MIN_WITHDRAW)
     reasons.push(wallet.cleared>0?'cleared_below_minimum':'turnover_not_met')
 
@@ -41,7 +42,6 @@ export async function evaluateGate(fastify, conn, userId) {
 const REASON_KEY = {
   payment_closed: 'withdraw_service_closed',
   pending_withdraw: 'withdraw_pending_exists',
-  bet_unsettled: 'bet_unsettled',
   turnover_not_met: 'turnover_remaining',
   cleared_below_minimum: 'withdraw_cleared_below_minimum'
 }
