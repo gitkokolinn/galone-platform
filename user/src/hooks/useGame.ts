@@ -1367,8 +1367,8 @@ const useGameInternal = () => {
   };
 
   const refreshDrawingHistory = async (limit = 10) => {
-    try { setDrawingHistory((await api.getDrawingHistory(limit)).history); }
-    catch (err) { console.error('Failed to refresh drawing history:', err); }
+    try { const data=await api.getDrawingHistory(limit);if(!Array.isArray(data.history))throw Error('Invalid drawing history');setDrawingHistory(data.history);return true; }
+    catch (err) { console.error('Failed to refresh drawing history:', err);return false; }
   };
 
   const refreshCurrentDrawingBets = async () => {

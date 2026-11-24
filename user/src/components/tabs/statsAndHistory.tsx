@@ -664,21 +664,15 @@ const DrawingHistory = () => {
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const pageLimitRef = useRef(10);
+  const [statsError,setStatsError]=useState(false),[listError,setListError]=useState(false),[statisticsBusy,setStatisticsBusy]=useState(false),[formatRevision,setFormatRevision]=useState(0);
+  const historyError=statsError||listError,readSequence=useRef(0),readController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{readSequence.current++;readController.current?.abort()},[]);
   
-  const fetchBetHistory = async (ids:number[]) => {
-    try {
-      const response = await axios.get(`${API_BASE}/drawing/bet-history?drawing_ids=${ids.join(',')}`, {
-        withCredentials: true
-      });
-      const data = response.data;
-      return data.rounds || [];
-    } catch (error) {
-      console.error("Failed to fetch bet history:", error);
-      return [];
-    }
-  };
-
   const formatHistory = useCallback(async () => {
+    const sequence=++readSequence.current;
+    readController.current?.abort();const controller=new AbortController();readController.current=controller;
+    setStatisticsBusy(true);
+    try {
     // live history (from the socket) + any older pages the player loaded, de-duplicated, newest first
     const mergedById = new Map<number, any>();
     [...game.drawingHistory, ...extraHistory].forEach((item: any) => {
@@ -686,7 +680,10 @@ const DrawingHistory = () => {
     });
     const mergedSource = Array.from(mergedById.values()).sort((a, b) => b.id - a.id);
 
-    const betHistoryData = mergedSource.length?await fetchBetHistory(mergedSource.map(item=>item.id)):[];
+    const response=mergedSource.length?await axios.get(`${API_BASE}/drawing/bet-history?drawing_ids=${mergedSource.map(item=>item.id).join(',')}`,{signal:controller.signal,timeout:12000}):null;
+    const betHistoryData=response?response.data?.rounds:[];
+    if(!Array.isArray(betHistoryData))throw Error('Invalid personal history');
+    if(sequence!==readSequence.current||controller.signal.aborted)return;
     const betHistoryMap = new Map();
     betHistoryData.forEach((round:any)=>betHistoryMap.set(round.drawing_id,round));
 
@@ -734,7 +731,9 @@ const DrawingHistory = () => {
       };
     });
     
-    setFormattedHistory(formatted);
+    setFormattedHistory(formatted);setStatsError(false);
+    }catch{if(sequence===readSequence.current&&!controller.signal.aborted)setStatsError(true)}
+    finally{if(sequence===readSequence.current&&!controller.signal.aborted)setStatisticsBusy(false)}
   }, [game.drawingHistory, extraHistory]);
 
   const loadMore = async () => {
@@ -743,12 +742,13 @@ const DrawingHistory = () => {
     try {
       const next = pageLimitRef.current + 20;
       const res = await axios.get(`${API_BASE}/drawing/history?limit=${next}`);
-      const list = res.data?.history ?? [];
-      setExtraHistory(list);
+      const list = res.data?.history;
+      if(!Array.isArray(list))throw Error('Invalid round history');
+      setListError(false);setExtraHistory(list);
       pageLimitRef.current = next;
       setHasMore(list.length >= next);
     } catch (error) {
-      console.error("Failed to load more history:", error);
+      setListError(true);
     } finally {
       setIsLoadingMore(false);
     }
@@ -757,18 +757,19 @@ const DrawingHistory = () => {
   const refreshHistory = async () => {
     setIsReloading(true);
     try {
-      await game.refreshDrawingHistory(10);
-      await formatHistory();
+      const ok=await game.refreshDrawingHistory(pageLimitRef.current);
+      if(ok===false){setListError(true);return;}
+      setListError(false);setFormatRevision(value=>value+1);
     } catch (error) {
-      console.error("Failed to refresh history:", error);
+      setListError(true);
     } finally {
       setIsReloading(false);
     }
   };
 
   useEffect(() => {
-    formatHistory();
-  }, [game.drawingHistory, extraHistory]);
+    void formatHistory();
+  }, [formatHistory,formatRevision]);
 
   useEffect(() => {
     refreshHistory();
@@ -799,7 +800,7 @@ const DrawingHistory = () => {
     navigate("/refundVideos");
   };
 
-  if ((game.loading || isReloading) && formattedHistory.length === 0) {
+  if ((game.loading || isReloading || statisticsBusy) && formattedHistory.length === 0 && !historyError) {
     return (
       <div className="relative flex h-full flex-col text-[var(--text-primary)]">
         <div className="flex-1 overflow-y-auto px-2 py-6">
@@ -836,6 +837,7 @@ const DrawingHistory = () => {
 
   return (
     <div className="relative flex flex-col text-[var(--text-primary)]">
+      {historyError&&<div role="alert" data-history-read-error className="mx-2 mt-3 rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-xs leading-loose text-amber-100"><p>{t('history_read_failed')}</p><button type="button" data-history-retry disabled={isReloading||statisticsBusy} onClick={()=>void refreshHistory()} className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-300/30 px-3 font-bold disabled:opacity-50"><FaSync aria-hidden="true"/>{t('refresh')}</button></div>}
       <div className="px-2 py-4 pb-8 space-y-12">
         <section className="bg-zinc-950/50 rounded-xl overflow-hidden border border-white/5 flex flex-col">
           <div className="flex items-center justify-between px-5 py-4 border-b border-white/5 bg-white/[0.02]">
@@ -867,7 +869,7 @@ const DrawingHistory = () => {
 
           <div className="divide-y divide-white/5">
             {formattedHistory.length === 0 ? (
-              <div className="py-20 text-center">
+              !historyError&&<div className="py-20 text-center">
                 <FaDiceD20 className="mx-auto mb-3 text-3xl text-white/10" />
                 <p className="text-[0.65rem] uppercase tracking-[0.2em] text-white/30">
                   {t("waiting_for_first_draw")}
@@ -943,10 +945,10 @@ const DrawingHistory = () => {
               <div className="p-4">
                 <button
                   onClick={loadMore}
-                  disabled={isLoadingMore}
+                  disabled={isLoadingMore||statisticsBusy}
                   className="w-full min-h-11 rounded-lg border border-[var(--gold)]/30 bg-white/[0.03] text-xs font-bold uppercase tracking-wider text-[var(--gold)] active:scale-[0.98] transition-transform disabled:opacity-50"
                 >
-                  {isLoadingMore ? <FaSync className="inline animate-spin" /> : t("load_more")}
+                  {isLoadingMore||statisticsBusy ? <FaSync className="inline animate-spin" /> : t("load_more")}
                 </button>
               </div>
             )}
