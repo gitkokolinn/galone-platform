@@ -1,4 +1,4 @@
-import {beginLogout,confirmLogout,clearLogoutConfirmation} from '../utils/logoutConfirmation';
+import {beginLogout,confirmLogout,logoutPending} from '../utils/logoutConfirmation';
 import {submitBet,retryBet,usePendingBet} from '../utils/betSubmission';
 import {setGameAudioMuted} from '../utils/roundAudio';
 import {preferDrawing} from '../utils/replayMedia';
@@ -823,7 +823,7 @@ const useGameInternal = () => {
   const login = async (username: string, password: string, rememberMe = false) => {
     setLoading(true); setError(null);
     try {
-      clearLogoutConfirmation();
+      if(logoutPending()&&!await confirmLogout())throw Object.assign(new Error(t('logout_server_unconfirmed')),{code:'LOGOUT_UNCONFIRMED'});
       const response = await api.login({ username, password, rememberMe });
       const initSequence=balanceSequence.current;
       const initData = await api.getInitData(response.user_id);
@@ -833,7 +833,7 @@ const useGameInternal = () => {
       isAuthenticatedRef.current = true;
       return response;
     } catch (err: any) {
-      const msg = err.response?.data?.detail || t("login_failed");
+      const msg = err.code==='LOGOUT_UNCONFIRMED'?t('logout_server_unconfirmed'):err.response?.data?.detail || t("login_failed");
       setError(msg); throw new Error(msg);
     } finally { setLoading(false); }
   };
@@ -841,7 +841,7 @@ const useGameInternal = () => {
   const register = async (username: string, phone: string, password: string, inviteCode?: string) => {
     setLoading(true); setError(null);
     try {
-      clearLogoutConfirmation();
+      if(logoutPending()&&!await confirmLogout())throw Object.assign(new Error(t('logout_server_unconfirmed')),{code:'LOGOUT_UNCONFIRMED'});
       const response = await api.register({ username, phone, password, inviteCode });
       const initSequence=balanceSequence.current;
       const initData = await api.getInitData(response.user_id);
@@ -851,7 +851,7 @@ const useGameInternal = () => {
       isAuthenticatedRef.current = true;
       return response;
     } catch (err: any) {
-      const msg = err.response?.data?.detail || t("register_failed");
+      const msg = err.code==='LOGOUT_UNCONFIRMED'?t('logout_server_unconfirmed'):err.response?.data?.detail || t("register_failed");
       setError(msg); throw new Error(msg);
     } finally { setLoading(false); }
   };
