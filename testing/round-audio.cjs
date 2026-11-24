@@ -80,7 +80,7 @@ test('completed/error voice cleanup cannot clear a newer announcement',()=>{
 });
 
 test('browser visibility/mute stops the channel; in-memory Chinese selection works when localStorage is denied',()=>{
- const browserExports={},document=new EventTarget(),window=new EventTarget(),voices=[];document.hidden=false;
+ const browserExports={},document=new EventTarget(),window=new EventTarget(),voices=[];document.hidden=false;document.readyState='complete';document.images=[];window.requestIdleCallback=()=>1;window.cancelIdleCallback=()=>{};
  class Audio extends EventTarget{
   constructor(src){super();this.src=src;this.currentTime=0;this.volume=1;this.plays=0;this.pauses=0;voices.push(this)}
   play(){this.plays++;return Promise.resolve()}pause(){this.pauses++}
