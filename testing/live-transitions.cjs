@@ -63,7 +63,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           await c.routeWebSocket('**/ws/**', ws => { sockets.push(ws); ws.onMessage(() => {}); });
           await c.route('**/*', async r => {
             const req = r.request(), u = new URL(req.url());
-            if (u.hostname === 'www.youtube.com') return r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;background:#173326;color:white">Live transition fixture<script>
+            if (['www.youtube.com','www.youtube-nocookie.com'].includes(u.hostname)) return r.fulfill({ contentType: 'text/html', body: `<body style="margin:0;background:#173326;color:white">Live transition fixture<script>
               let state=-1,notLive=false,allowPlay=${!holdPlayback},position=998,duration=1000;window.commands=[];
               const videoId=new URL(location.href).pathname.split('/embed/')[1];
               const emit=x=>parent.postMessage(JSON.stringify(x),'${origin}');

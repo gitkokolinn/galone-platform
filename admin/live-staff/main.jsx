@@ -104,7 +104,7 @@ function App() {
       sendPlayer('command','addEventListener',[name]);
   }, [sendPlayer]);
   const startPlayer = useCallback(() => {
-    if (playerFault.current || playerEnded.current || playerFreshness.current === 'failed' || playerBroadcast.current === 'recorded' ||
+    if (playerFault.current || playerEnded.current || playerBroadcast.current === 'recorded' ||
         [0,1].includes(playerState.current) || document.visibilityState !== 'visible' ||
         navigator.onLine === false || Date.now()-lastPlay.current<1000) return;
     lastPlay.current=Date.now();
@@ -315,9 +315,9 @@ function App() {
       // Hidden/offline reports still invalidate stale Live eligibility. Only
       // fresh, visible, online, healthy playback may correct its media edge.
       const seek=liveEdge.observe(info,{allowSeek:document.visibilityState==='visible' &&
-        navigator.onLine!==false && !playerFault.current && !playerEnded.current && playerFreshness.current!=='failed'});
+        navigator.onLine!==false && !playerFault.current && !playerEnded.current});
       if(seek!==null){sendPlayer('command','mute');sendPlayer('command','seekTo',[seek,true]);}
-      if(liveEdge.hasFreshFrame() && !playerFault.current && !playerEnded.current && playerFreshness.current!=='failed'){
+      if(liveEdge.hasFreshFrame() && !playerFault.current && !playerEnded.current){
         playerFreshness.current="ready";
         setVideoFreshness(previous=>previous.generation===playerGeneration&&previous.state==="ready"
           ?previous:{generation:playerGeneration,state:"ready"});

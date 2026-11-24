@@ -30,7 +30,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     await c.routeWebSocket('**/ws/**',ws=>ws.close());
     await c.route('**/*',async r=>{
       const u=new URL(r.request().url());
-      if(u.hostname==='www.youtube.com')return r.fulfill({contentType:'text/html',body:`<script>
+      if(['www.youtube.com','www.youtube-nocookie.com'].includes(u.hostname))return r.fulfill({contentType:'text/html',body:`<script>
         let state=-1,listens=0,position=${JSON.stringify(playerFixture.position)},live=${JSON.stringify(playerFixture.live)},includeLive=${JSON.stringify(playerFixture.includeLive)},seekAck=${JSON.stringify(playerFixture.seekAck)},replyFull=true,topLevelLive=true;window.commands=[];
         Object.defineProperty(window,'listens',{get:()=>listens});
         const emit=(fields)=>{const info={videoData:{video_id:'UXPLAYER01A'}};if(!fields||fields.includes('playerState'))info.playerState=state;if(!fields||fields.includes('currentTime'))info.currentTime=position;if(!fields||fields.includes('duration'))info.duration=1000;if(includeLive&&(!fields||fields.includes('isLive'))){if(topLevelLive)info.isLive=live;else info.videoData.isLive=live}if(!window.initialInfo)window.initialInfo=info;parent.postMessage(JSON.stringify({event:fields?'infoDelivery':'initialDelivery',info}),'${origin}')};
@@ -63,7 +63,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     });
     const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
     await p.goto(base+'/live-staff/',{waitUntil:'domcontentloaded'});
-    let frame=await(await p.locator('iframe[src*="youtube.com/embed"]').elementHandle()).contentFrame();
+    let frame=await(await p.locator('iframe[src*="/embed/"]').elementHandle()).contentFrame();
     try{await frame.waitForFunction(()=>window.commands?.some(c=>c.func==='seekTo'&&c.args[0]===999&&c.args[1]===true),null,{timeout:12000});}
     catch(error){console.error({errors,commands:await frame.evaluate(()=>window.commands),body:(await p.locator('body').innerText()).slice(0,800)});throw error;}
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),1);
@@ -133,14 +133,14 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     playerFixture={position:0,live:true,includeLive:false,seekAck:false};
     await p.locator('.refresh-live').click();
     await p.waitForFunction(()=>window.__frame!==document.querySelector('iframe'));
-    frame=await(await p.locator('iframe[src*="youtube.com/embed"]').elementHandle()).contentFrame();
+    frame=await(await p.locator('iframe[src*="/embed/"]').elementHandle()).contentFrame();
     await p.locator('[data-live-staff-freshness="checking"]').waitFor();
     await p.locator('[data-live-staff-freshness="failed"]').waitFor({timeout:18000});
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),0,'unknown-Live cold playback never authorizes a DVR seek');
     playerFixture={position:999,live:true,includeLive:true,seekAck:true};
     await p.locator('.refresh-live').click();
     await p.locator('[data-live-staff-freshness]').waitFor({state:'detached',timeout:12000});
-    frame=await(await p.locator('iframe[src*="youtube.com/embed"]').elementHandle()).contentFrame();
+    frame=await(await p.locator('iframe[src*="/embed/"]').elementHandle()).contentFrame();
     await p.evaluate(()=>window.__frame=document.querySelector('iframe'));
     // Offline observations still invalidate Live eligibility. An onReady event
     // must use the same availability guards as every other automatic start.

@@ -15,11 +15,11 @@ import {
 
 export default async function wsRoutes(fastify, opts) {
   // Public preview has its own identity and never runs private account queries.
-  fastify.get('/guest', { websocket: true }, (socket) => {
+  fastify.get('/guest', { websocket: true }, (socket,req) => {
     const guests = fastify.wsConnections.get('guest') || new Set()
     fastify.wsConnections.set('guest', guests)
     guests.add(socket)
-    socket.lang = 'my'
+    socket.lang = req.query?.lang==='ch'?'ch':'my'
     fetchDrawing(fastify.mysql).then(data => {
       if (socket.readyState === 1) socket.send(JSON.stringify({type:'drawing_update',data}))
     }).catch(err => fastify.log.error(err))

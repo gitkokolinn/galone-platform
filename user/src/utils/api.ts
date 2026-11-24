@@ -156,7 +156,7 @@ export interface LiveDisplay {
   live_ended?: boolean;
   live_ended_text?: LocalText;
 }
-export const getLiveDisplay = () => get<LiveDisplay>("/live-display");
+export const getLiveDisplay = async (signal?:AbortSignal):Promise<LiveDisplay> => (await axios.get(`${API_BASE}/live-display`,{signal,timeout:12000})).data;
 
 export interface TickerInfo { active: boolean; id?: number; text?: LocalText; start_at?: string | null; end_at?: string | null }
 export const getTicker = () => get<TickerInfo>("/ticker");

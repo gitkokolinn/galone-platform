@@ -57,3 +57,5 @@ test('invalid legacy source updates fail before persistence or any Live notifica
     assert.equal(f.reply.status,400);assert.equal(f.writes.length,0);assert.equal(f.events.length,0);assert.equal(f.messages.length,0);
   }
 });
+
+test('all approved share formats use the same privacy-enhanced muted player transport',()=>{const a=new URL(liveEmbedUrl(id,origin)),b=new URL(liveEmbedUrl('https://www.youtube-nocookie.com/embed/'+id,origin));assert.equal(a.origin,'https://www.youtube-nocookie.com');assert.equal(a.toString(),b.toString());assert.equal(a.searchParams.get('mute'),'1')});

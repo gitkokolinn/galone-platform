@@ -45,7 +45,7 @@ const deadline = async (fn, label, timeout = 10000) => {
 
     async function setup(role, language) {
       const context = await browser.newContext({serviceWorkers:'block'});
-      const state = {source:source('A'),reads:{settings:0,display:0},requests:[],queue:{settings:[],display:[]},held:[],writes:[],unexpected:[],errors:[]};
+      const state = {source:source('A'),reads:{settings:0,display:0},requests:[],queue:{settings:[],display:[]},held:[],activity:[],drawing:null,writes:[],unexpected:[],errors:[]};
       const settings = snapshot => ({...snapshot,betting_status:'open',recharge_kpay_phone_1:'',recharge_wave_phone_1:''});
       const user = {user_id:'7',username:'source_fixture',balance:10000,commission_balance:0,language,role:'user',verified_betting_amount:10000,verified_recharge_amount:10000};
       const init = {user,drawing:null,recent_bets:{one_bets:[],two_bets:[]},drawing_history:[],current_bets:{drawing_id:null,bets:{one:[],two:[]},total_bets:0},pending_withdrawals:[],withdraw_history:[],pending_recharges:[],recharge_history:[],private_notifications:[],public_notifications:[],unread_notification_count:0,bonuses:[],unclaimed_bonus_count:0,system_notifications:[],system_notifications_unread_count:0};
@@ -79,6 +79,8 @@ const deadline = async (fn, label, timeout = 10000) => {
           if(pathname==='/api/user/change-language'&&request.method()==='POST')return json({success:true});
           state.unexpected.push('unexpected write '+pathname);return route.fulfill({status:400,json:{detail:'Blocked test write'}});
         }
+        if(pathname==='/api/activity')return json({notifications:state.activity});
+        if(pathname==='/api/drawing/current'&&state.drawing)return json(state.drawing);
         if(pathname==='/api/settings'||pathname==='/api/live-display') {
           const endpoint=pathname==='/api/settings'?'settings':'display';state.reads[endpoint]++;
           const policy=state.queue[endpoint].shift(), snapshot=copy(policy?.snapshot||state.source);
@@ -90,7 +92,7 @@ const deadline = async (fn, label, timeout = 10000) => {
         if(pathname==='/api/settings')return json(settings(state.source));
         if(pathname==='/api/ticker')return json({active:false});
         if(pathname==='/api/payment/status')return json({open:true,mode:'AUTO'});
-        if(pathname==='/api/drawing/current')return json(null);
+        if(pathname==='/api/drawing/current')return json(state.drawing);
         if(pathname==='/api/drawing/current-bets')return json({drawing_id:null,bets:{one:[],two:[]},total_bets:0});
         if(pathname==='/api/draw-wait')return json({});
         if(pathname.startsWith('/api/withdraw/eligibility/'))return json({canWithdraw:true,paymentOpen:true,turnover:{required:0,done:0,remaining:0,met:true}});
@@ -129,6 +131,7 @@ const deadline = async (fn, label, timeout = 10000) => {
           await h.open();await h.expectSource('B','resume','youtube');
         } else {
           await deadline(async()=>(await h.sockets()).length===1,'guest first socket');
+          assert.equal(new URL((await h.sockets())[0].url).searchParams.get('lang'),language,'guest public activity uses the selected language');
           assert.deepEqual(state.reads,{settings:0,display:0},'guest waits for the first socket before normal source reads');
           await h.open();await h.expectSource('A','resume','youtube');
           await page.clock.runFor(600);await pause(40);
@@ -167,6 +170,14 @@ const deadline = async (fn, label, timeout = 10000) => {
         assert.equal((await h.snapshot()).settings.video,beforeLate.settings.video,'late old socket message must be ignored');
         await h.open();await h.expectSource('G','resume','youtube');
 
+        // Keep the next socket CONNECTING: public REST must still update source, round and missed activity.
+        await page.evaluate(()=>window.__sockets.at(-1).serverClose());
+        state.source=source('I');state.activity=[{message:'Missed activity fixture',timestamp:new Date().toISOString()}];
+        state.drawing={id:900001,status:'active',operation:'continue',created_at:new Date().toISOString(),resultOne:'none',resultTwo:'none',resultThree:'none',betting_state:{type:'betting_open',can_bet:true}};
+        await page.clock.runFor(5100);await h.expectSource('I','resume','youtube');
+        await deadline(()=>page.evaluate(()=>window.__game.currentDrawing?.id===900001&&window.__game.notifications.some(n=>n.message==='Missed activity fixture')),'REST recovers round and missed activity while socket is unavailable');
+        await h.open();await h.expectSource('I','resume','youtube');
+
         const beforeWatchdog=(await h.sockets()).length;
         state.source=source('H');await page.clock.runFor(100100);
         await deadline(async()=>(await h.sockets()).length>beforeWatchdog,'silent OPEN heartbeat reconnect');
@@ -199,6 +210,7 @@ const deadline = async (fn, label, timeout = 10000) => {
         await page.clock.runFor(Math.max(0,499-await age()));assert.deepEqual(state.reads,{settings:0,display:0},'no premature fallback');
         await page.clock.runFor(1);await h.expectSource('A','resume','youtube');
         assert.deepEqual(state.reads,{settings:1,display:1},'500ms fallback supplies source and display');
+        const staleReads={...state.reads};state.source=source('C');await page.clock.runFor(5100);await h.expectSource('C','resume','youtube');assert(state.reads.settings>staleReads.settings,'blocked socket polls current state');
         await page.clock.runFor(Math.max(0,10000-await age()));
         assert.equal((await h.sockets())[0].state,3,'10s CONNECTING deadline closes stuck socket');
         await page.clock.runFor(1000);

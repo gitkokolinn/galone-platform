@@ -1,3 +1,4 @@
+import {startPublicRecovery} from '../../../shared/publicRecovery.js';
 import {preferDrawing} from '../utils/replayMedia';
 import { useLanguage, translate } from '../i18n';
 import { TEST_API_BASE, TEST_WS_BASE } from "../config";
@@ -429,6 +430,7 @@ const usePreviewGameInternal = () => {
   const connectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startupSnapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(false), connectionAttempt = useRef(0), lastMessageAt = useRef(0), hiddenAt = useRef(0), hasOpened = useRef(false);
+  const activityEpoch=useRef(0);
   const liveEpoch = useRef(0), settingsRead = useRef(0), displayRead = useRef(0);
   const liveSnapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconcileLiveSnapshot = () => {
@@ -441,11 +443,11 @@ const usePreviewGameInternal = () => {
   const { drawWait, handleDrawWaitMessage } = useDrawWait();
   // Live area (announcement card / live-stopped text) is public, so logged-out visitors see it too
   const [liveDisplay, setLiveDisplay] = useState<LiveDisplay | null>(null);
-  const refreshLiveDisplay = useCallback(async () => {
+  const refreshLiveDisplay = useCallback(async (signal?:AbortSignal) => {
     if (!mounted.current) return;
     const epoch = liveEpoch.current, read = ++displayRead.current;
     try {
-      const snapshot = await newApi.getLiveDisplay();
+      const snapshot = await newApi.getLiveDisplay(signal);
       if (!mounted.current || read !== displayRead.current) return;
       if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
       setLiveDisplay(snapshot);
@@ -524,6 +526,7 @@ const usePreviewGameInternal = () => {
         setSettings(prev => ({ ...prev, betting_status: message.betting_status }));
         break;
       case 'public_notification':
+        activityEpoch.current++;
         // live feed in the side panel (same data the real streamer shows)
         setNotifications(prev => [
           ...prev,
@@ -568,7 +571,7 @@ const usePreviewGameInternal = () => {
     detachSocket(current);
     wsRef.current = null;
     try {
-      const socket = new WebSocket(`${WS_URL}/guest`);
+      const socket = new WebSocket(`${WS_URL}/guest?lang=${newApi.currentLang()}`);
       wsRef.current = socket;
       connectTimeoutRef.current = setTimeout(() => {
         if (!mounted.current || wsRef.current !== socket || socket.readyState === WebSocket.OPEN) return;
@@ -584,7 +587,7 @@ const usePreviewGameInternal = () => {
         setIsConnected(true);
         // Read after subscription, including the first open, to close the
         // initial HTTP -> socket gap. A failed socket has a bounded REST fallback.
-        void refreshSettings(); void refreshLiveDisplay();
+        void refreshSettings(); void refreshLiveDisplay();void refreshPublicActivity();
         if (hasOpened.current) void refreshDrawing();
         hasOpened.current = true;
       };
@@ -615,11 +618,12 @@ const usePreviewGameInternal = () => {
     wsRef.current = null;
     if (mounted.current) setIsConnected(false);
   }, []);
+  useEffect(()=>{if(mounted.current&&hasOpened.current)connectWebSocket(true)},[uiLanguage,connectWebSocket]);
 
-  const refreshDrawing = useCallback(async () => {
+  const refreshDrawing = useCallback(async (signal?:AbortSignal) => {
     if (!mounted.current) return;
     try {
-      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`);
+      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`,{signal,timeout:12000});
       if (!mounted.current) return;
       setCurrentDrawing(previous=>preferDrawing(previous,response.data));
     } catch (error) {
@@ -627,11 +631,11 @@ const usePreviewGameInternal = () => {
     }
   }, []);
 
-  const refreshSettings = useCallback(async () => {
+  const refreshSettings = useCallback(async (signal?:AbortSignal) => {
     if (!mounted.current) return;
     const epoch = liveEpoch.current, read = ++settingsRead.current;
     try {
-      const response = await axios.get(`${API_BASE_URL_PORT}/settings`);
+      const response = await axios.get(`${API_BASE_URL_PORT}/settings`,{signal,timeout:12000});
       if (!mounted.current || read !== settingsRead.current) return;
       if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
       // Keep a valid video_status even if the backend omits it.
@@ -644,6 +648,12 @@ const usePreviewGameInternal = () => {
       console.error('Failed to refresh settings:', error);
     }
   }, []);
+
+  const refreshPublicActivity=async(signal?:AbortSignal)=>{
+    const epoch=activityEpoch.current;
+    try{const {data}=await axios.get(`${API_BASE_URL_PORT}/activity`,{params:{language:newApi.currentLang()},signal,timeout:12000});if(mounted.current&&epoch===activityEpoch.current&&Array.isArray(data.notifications))setNotifications(data.notifications.slice().reverse())}catch{/* Preserve the public feed. */}
+  };
+  useEffect(()=>startPublicRecovery({needed:()=>mounted.current&&(wsRef.current?.readyState!==WebSocket.OPEN||Date.now()-lastMessageAt.current>30000),read:(signal:AbortSignal)=>Promise.allSettled([refreshDrawing(signal),refreshSettings(signal),refreshLiveDisplay(signal),refreshPublicActivity(signal)])}),[]);
 
   // Header "refresh" button: re-fetch in place instead of reloading the page
   useEffect(() => {
@@ -662,7 +672,7 @@ const usePreviewGameInternal = () => {
   // Initialize
   useEffect(() => {
     mounted.current = true;
-    refreshDrawing();
+    refreshDrawing();void refreshPublicActivity();
     connectWebSocket();
     // Ordinary startup takes one source snapshot after the socket opens.
     // A blocked/stuck socket still gets the public REST state promptly.
