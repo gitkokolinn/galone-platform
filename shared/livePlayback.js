@@ -29,6 +29,7 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
   let windowReported=false;
   let liveAt=-Infinity,stateAt=-Infinity,durationAt=-Infinity,positionAt=-Infinity;
   let headAt=-Infinity,windowAt=-Infinity,motionAt=-Infinity,lastSeek=-Infinity,refreshing=false;
+  let anchorAt,anchorPosition,recoveryCandidateAt;
   const has=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
   const positive=value=>Number.isFinite(value)&&value>0;
   const nonnegative=value=>Number.isFinite(value)&&value>=0;
@@ -53,8 +54,9 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
     return !!window&&position<=window.end&&window.end-position<=2.5;
   };
   const isCurrent=()=>confirmedLive()&&hasFreshFrame();
+  const lagSeconds=()=>anchorAt===undefined||!nonnegative(position)?0:Math.max(0,(now()-anchorAt)/1000-(position-anchorPosition));
   return {
-    observe(info,{allowSeek=true}={}) {
+    observe(info,{allowSeek=true,allowCatchUp=false}={}) {
       if (!info || typeof info !== 'object') return null;
       const at=now();
       if(liveReports(info).length){live=readLiveStatus(info);liveAt=live===undefined?-Infinity:at;}
@@ -62,7 +64,7 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
       if(has(info,'duration')){duration=positive(info.duration)?info.duration:undefined;durationAt=at;}
       if(has(info,'currentTime')){
         const next=nonnegative(info.currentTime)?info.currentTime:undefined;
-        if(next===undefined||next<position){motionAt=-Infinity;head=undefined;headAt=-Infinity;}
+        if(next===undefined||next<position){motionAt=-Infinity;head=undefined;headAt=-Infinity;anchorAt=anchorPosition=recoveryCandidateAt=undefined;}
         else if(state===1&&next>position&&at-positionAt<=2500)motionAt=at;
         position=next;positionAt=at;
       }
@@ -83,9 +85,14 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
           }
         }else{head=windowStart=windowEnd=seekable=undefined;headAt=windowAt=-Infinity;}
       }
+      if(live===false||state===0){anchorAt=anchorPosition=recoveryCandidateAt=undefined;}
+      if(hasFreshFrame()&&(anchorAt===undefined||position-anchorPosition>(at-anchorAt)/1000+1)){
+        anchorAt=at;anchorPosition=position;recoveryCandidateAt=undefined;
+      }
       if(isCurrent())refreshing=false;
-      if(!allowSeek||!has(info,'currentTime')||!confirmedLive()||!playing()||hasFreshFrame()||cannotSeek()||at-lastSeek<4000)return null;
       const window=mediaWindow();
+      const stalledBehind=allowCatchUp&&moving()&&lagSeconds()>=5&&window&&window.end-position>=4;
+      if(!allowSeek||!has(info,'currentTime')||!confirmedLive()||!playing()||hasFreshFrame()&&!stalledBehind||cannotSeek()||at-lastSeek<4000)return null;
       if(!window||position>window.end)return null;
       const target=Math.max(window.start,window.end-1);
       if(Math.abs(target-position)<0.25)return null;
@@ -94,6 +101,14 @@ export function createLiveEdgeSync(now = () => globalThis.performance?.now?.() ?
     },
     isCurrent,
     hasFreshFrame,
+    lagSeconds,
+    needsFreshStart({allowed=false,lastRestartAt=-Infinity}={}){
+      // A real loss of media progress, not a timer-based periodic reload.
+      // Wait for resumed motion, a stable loss and a safe point in the round.
+      if(!allowed||!confirmedLive()||!playing()||!moving()||lagSeconds()<5||now()-lastRestartAt<60000){recoveryCandidateAt=undefined;return false;}
+      if(recoveryCandidateAt===undefined){recoveryCandidateAt=now();return false;}
+      return now()-recoveryCandidateAt>=3000;
+    },
     requestFresh(){
       if(refreshing)return;
       // Same-document resume invalidates frame/timeline evidence, not cached

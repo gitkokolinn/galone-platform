@@ -106,7 +106,9 @@ fs.mkdirSync(out,{recursive:true});
         await page.clock.fastForward(4000);await page.clock.runFor(1000);
         await cover.waitFor({state:'detached'});
         if(role!=='staff')assert.equal(await page.locator('[data-player-phase]').getAttribute('data-player-phase'),'playing');
-        await page.clock.fastForward(22000);await page.clock.runFor(800);
+        // Keep media advancing with wall time: fastForward skips interval ticks
+        // and would deliberately simulate the accumulated stall tested elsewhere.
+        await page.clock.runFor(22000);await page.clock.runFor(800);
         assert.equal(await cover.count(),0,'healthy playback must not become Retry after the old deadline');
         assert(await original.evaluate(element=>element.isConnected),'retain the same document');
         const frame=await original.contentFrame();

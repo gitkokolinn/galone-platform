@@ -3,7 +3,7 @@ import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
 import {DEFAULT_ALERT_VOLUME} from '../shared/alertSound';
 import {youtubeWatchLink} from './youtubeLink';
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Bell,
@@ -90,6 +90,10 @@ function App() {
   const playerReady = useRef(false), playerState = useRef(null), lastPlay = useRef(0),
     playerFault = useRef(false), playerEnded = useRef(false), playerBroadcast = useRef("unknown"),
     playerFreshness = useRef("checking");
+  const recoveryAllowed=useRef(false),lastAutoRecovery=useRef(-Infinity);
+  useLayoutEffect(()=>{
+    recoveryAllowed.current=!!data?.drawing?.betting_state?.can_bet&&!data?.drawing?.game_paused&&!data?.drawing?.result_publish_at&&data?.live?.video_status==='resume'&&!cameraActive;
+  },[data?.drawing?.betting_state?.can_bet,data?.drawing?.game_paused,data?.drawing?.result_publish_at,data?.live?.video_status,cameraActive]);
   const sendPlayer = useCallback((event, func, args = []) => {
     const el = frame.current;
     if (!el) return;
@@ -314,8 +318,9 @@ function App() {
       if (reportedState === 0) playerEnded.current=true;
       // Hidden/offline reports still invalidate stale Live eligibility. Only
       // fresh, visible, online, healthy playback may correct its media edge.
-      const seek=liveEdge.observe(info,{allowSeek:document.visibilityState==='visible' &&
-        navigator.onLine!==false && !playerFault.current && !playerEnded.current});
+      const allowSeek=document.visibilityState==='visible'&&navigator.onLine!==false&&!playerFault.current&&!playerEnded.current;
+      const allowCatchUp=allowSeek&&recoveryAllowed.current;
+      const seek=liveEdge.observe(info,{allowSeek,allowCatchUp});
       if(seek!==null){sendPlayer('command','mute');sendPlayer('command','seekTo',[seek,true]);}
       if(liveEdge.hasFreshFrame() && !playerFault.current && !playerEnded.current){
         playerFreshness.current="ready";
@@ -337,6 +342,9 @@ function App() {
         });
       }
       if (value?.event === "onError") setVideoState("playerError");
+      if(liveEdge.needsFreshStart({allowed:allowCatchUp,lastRestartAt:lastAutoRecovery.current})){
+        lastAutoRecovery.current=performance.now();setReload(value=>value+1);
+      }
     };
     window.addEventListener("message", onMessage);
     listenPlayer();
