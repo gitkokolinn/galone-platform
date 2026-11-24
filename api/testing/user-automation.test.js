@@ -15,10 +15,15 @@ test('Myanmar noon window is exact, bounded and does not follow UTC noon',()=>{
 });
 test('offline agent rewards, award pushes and per-device delivery survive retries without duplicate credit or broadcast', {timeout:30000}, async()=>{
  const db=getPool(),stamp=Date.now(),ids=[],log={error(){},warn(){},info(){}},app={mysql:db,log,broadcastToUser(){},broadcastToAdmins(){},broadcastPublicNotification(){},emitAdminTx:async()=>{},sendPrivateNotification:async()=>{}};
+ // Keep older local-suite awards outside this bounded 100-row queue fixture.
+ // Restoring both cutover values preserves the surrounding disposable database.
+ const [floors]=await db.query("SELECT name,value FROM reward_automation_state WHERE name IN ('bonus_floor','cashback_floor')");
  const register=async(n,language='my')=>{const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'auto'+String(stamp).slice(-7)+n,phone:'093'+stamp+String(n).charCodeAt(0),password:'Automation#2026',language})});assert.equal(r.status,200);const u=await r.json();ids.push(u.user_id);return u};
  const subscribe=async(user,suffix)=>{const endpoint='https://fcm.googleapis.com/fcm/send/local-automation-'+stamp+suffix;await db.query('INSERT INTO push_subscriptions(user_id,endpoint,subscription_keys) VALUES(?,?,?)',[user.user_id,endpoint,JSON.stringify({p256dh:'test',auth:'test'})]);return endpoint};
  const deliveries=async(user)=>{const[rows]=await db.query('SELECT * FROM push_delivery WHERE user_id=? ORDER BY id',[user.user_id]);return rows};
  try{
+  await db.query("UPDATE reward_automation_state SET value=(SELECT COALESCE(MAX(id),0) FROM bonuses) WHERE name='bonus_floor'");
+  await db.query("UPDATE reward_automation_state SET value=(SELECT COALESCE(MAX(id),0) FROM daily_cashback) WHERE name='cashback_floor'");
   const owner=await register('a'),ch=await register('b','ch'),frozen=await register('c');
   await db.query("UPDATE users SET is_frozen='true' WHERE user_id=?",[frozen.user_id]);
   await subscribe(owner,'a');await subscribe(owner,'a2');const chEndpoint=await subscribe(ch,'b');await subscribe(frozen,'c');
@@ -61,6 +66,7 @@ test('offline agent rewards, award pushes and per-device delivery survive retrie
   await enqueueUserPush(db,owner.user_id,'ttl-bound:'+stamp,{title:'test',body:'bounded',data:{type:'ttl_test'}},{expiresAt:new Date(Date.now()+5000)});let ttlChecked=0;
   await deliverPendingPush(app,{send:async(subscription,payload,options)=>{assert(options.TTL<=86400);if(JSON.parse(payload).data?.type==='ttl_test'){assert(options.TTL<=5);ttlChecked++}}});assert.equal(ttlChecked,3,'push provider expiry follows the event deadline on every device');
  }finally{
+  for(const floor of floors)await db.query('UPDATE reward_automation_state SET value=? WHERE name=?',[floor.value,floor.name]);
   if(ids.length){await db.query('DELETE FROM push_delivery WHERE user_id IN (?)',[ids]);await db.query('DELETE FROM push_subscriptions WHERE user_id IN (?)',[ids]);}
   await db.query("DELETE FROM reward_push_events WHERE event_key='daily-opening:2026-11-24'");
   await db.end();

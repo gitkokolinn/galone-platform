@@ -862,7 +862,7 @@
   "wallet_help_history": "使用说明与历史记录",
   "wallet_conditions_details": "查看提现条件",
   "replay_add_help": "回放尚未上传，上传后可在此观看。",
-  "turnover_explained": "每笔已结算的有效投注累计计算，与输赢无关。每笔仅计一次，已取消或退款的投注不计入。满足要求后，可按当时实际余额申请提现，最低提现金额为5,000缅元，其他提现条件仍适用。",
+  "turnover_explained": "每笔已结算的有效投注累计计算，与输赢无关。每笔仅计一次，已取消或退款的投注不计入。可按当前可提现金额申请提现，最低提现金额为5,000缅元，其他提现条件仍适用。",
   "wallet_request_details": "详情与状态查询",
   "notification_read": "已读",
   "notification_saving": "正在标记…",
@@ -1346,7 +1346,7 @@
   "auth_reward_amount_label": "可领取奖励",
   "auth_reward_caption": "点击领取，将奖励加入您的余额。",
   "auth_reward_claim": "领取新手奖励",
-  "auth_reward_condition": "使用新人礼金参与游戏，累计完成10,000缅元的有效投注后，方可申请提现。最低提现金额为5,000缅元。",
+  "auth_reward_condition": "新人礼金部分需累计完成10,000缅元的有效投注后方可提现。最低提现金额为5,000缅元。",
   "auth_reward_success": "奖励已领取",
   "auth_reward_success_intro": "奖励已加入您的余额。",
   "auth_reward_continue": "继续",
@@ -1377,5 +1377,9 @@
   "withdraw_turnover_done": "已完成的有效投注",
   "withdraw_turnover_left": "还需完成的投注额",
   "withdraw_turnover_total": "所需有效投注总额 —",
-  "withdraw_turnover_rule": "领取新人礼金后，需要累计完成10,000缅元的有效投注，无需强制充值。如有充值，每笔已确认充值金额的1倍会追加至投注要求，之前已完成的有效投注继续保留。"
+  "withdraw_turnover_rule": "新人礼金部分需累计完成10,000缅元的有效投注，无需强制充值。每笔已确认充值金额的1倍会追加至投注要求，之前已完成的有效投注继续保留，原本已可提现的余额不会因新充值而再次被锁定。",
+  "wallet_available_limit": "目前最多可提现{amount}缅元。",
+  "wallet_restricted_funds": "尚未满足提现条件的余额 — {amount}缅元",
+  "wallet_partial_explained": "已满足条件的余额仍可提现。剩余投注要求仅限制尚未满足条件的那部分余额。",
+  "wallet_funding_explained": "投注时优先使用尚未满足提现条件的余额。中奖返还及退款按原投注资金来源归入相应余额。"
 }

@@ -14,6 +14,8 @@ export interface WithdrawalStatusData {
     met: boolean;
   };
   remainingTurnover?: number;
+  withdrawableAmount?: number;
+  restrictedAmount?: number;
 }
 export function withdrawalReasons({
   data,
@@ -41,7 +43,7 @@ export function withdrawalReasons({
       codes.add("no_qualifying_deposit");
     if (data.hasUnsettledBet) codes.add("bet_unsettled");
     if (data.hasPendingWithdraw) codes.add("pending_withdraw");
-    if (data.turnover?.met === false) codes.add("turnover_not_met");
+    if (data.turnover?.met === false && !codes.has('cleared_below_minimum') && (!data.canWithdraw || (data.withdrawableAmount ?? 0) < 5000)) codes.add("turnover_not_met");
   }
   const known: Record<string, string> = {
     payment_closed: t("wallet_block_service"),

@@ -335,7 +335,7 @@ async function autoClaimedBonusForUser(conn, userId, amount, description, bonusT
   const bonusId = result.insertId
 
   // Already credited: retain the bonus record without adding an inbox receipt.
-  if (bonusType === 'register') await addWelcomeTurnover(conn, userId, bonusId)
+  if (bonusType === 'register') await addWelcomeTurnover(conn, userId, bonusId, {legacy:true})
 
   return bonusId
 }

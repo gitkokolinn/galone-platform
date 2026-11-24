@@ -42,6 +42,7 @@ export default function WithdrawStatus({
     }),
     blocked = failed || reasons.length > 0,
     state = checking ? "checking" : blocked ? "blocked" : "ready";
+  if(state==='ready')return null;
   return (
     <section
       data-wallet-withdraw-state={state}
@@ -103,7 +104,7 @@ export default function WithdrawStatus({
           {t("wallet_check_status")}
         </button>
       )}
-      {!commission && !checking && !failed && data?.turnover && (
+      {!commission && !checking && !failed && data?.turnover && data.turnover.remaining>0 && (
         <div className="wallet-turnover-summary" data-withdraw-turnover>
           <h3>{t('withdraw_turnover_title')}</h3>
           <dl>

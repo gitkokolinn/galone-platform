@@ -5,6 +5,7 @@ import Fastify from 'fastify';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
 import {getPool} from '../src/lib/db.js';
 import staffRoutes from '../src/routes/api/staff.js';
 import {serveTiltedVideo,mp4DurationMs,publishTiltedVideo} from '../src/services/tiltedVideo.js';
@@ -17,6 +18,12 @@ test('MP4 duration is derived from the actual file; malformed/unbounded headers 
  const unsupported=Buffer.from(bytes);for(let at=unsupported.indexOf('avc1');at>=0;at=unsupported.indexOf('avc1',at+4))unsupported.write('hvc1',at);assert.throws(()=>mp4DurationMs(unsupported));
 });
 test('tilted simulator waits for clip, publishes seekable media once, and advances only after its full display window',{timeout:20000},async()=>{
+ // A valid MP4 metadata box makes this run's recording distinct from clips
+ // published by earlier local runs; within-run duplicate detection still uses
+ // identical bytes. A previously public content hash cannot test private media.
+ const marker=Buffer.from(randomUUID()),padding=Buffer.alloc(8+marker.length);
+ padding.writeUInt32BE(padding.length,0);padding.write('free',4);marker.copy(padding,8);
+ const bytes=Buffer.concat([await readFile(new URL('./fixtures/tilted-sample.mp4',import.meta.url)),padding]);
  const db=getPool(),app=Fastify(),dir=await mkdtemp(join(tmpdir(),'galone-tilted-test-')),oldDir=process.env.TEST_MEDIA_DIR,oldKey=process.env.STAFF_API_KEY;
  process.env.TEST_MEDIA_DIR=dir;process.env.STAFF_API_KEY='test-only-tilted-key-'.repeat(4);
  app.decorate('mysql',db);app.decorate('wsConnections',new Map());const messages=[];

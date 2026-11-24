@@ -1,4 +1,5 @@
 'use strict'
+import {withdrawalWallet} from './withdrawalWallet.js'
 // 1× Turnover (Task 05).
 //   users.turnover_required = accumulated requirement (+welcome and each successful deposit)
 //   users.turnover_done     = how much of it has been wagered
@@ -21,11 +22,12 @@ export async function ensureWelcomeTurnoverSchema(db) {
 }
 
 // Caller holds the player lock. The marker and requirement commit with the bonus claim.
-export async function addWelcomeTurnover(conn, userId, bonusId) {
+export async function addWelcomeTurnover(conn, userId, bonusId, {legacy=false}={}) {
   const [added] = await conn.query(
     'INSERT IGNORE INTO welcome_turnover_requirements (user_id, bonus_id, required_amount) VALUES (?, ?, ?)',
     [userId, bonusId, WELCOME_TURNOVER])
   if (!added.affectedRows) return false
+  if(!legacy)await withdrawalWallet(conn,userId)
   await conn.query('UPDATE users SET turnover_required = turnover_required + ? WHERE user_id = ?', [WELCOME_TURNOVER, userId])
   return true
 }
@@ -89,7 +91,10 @@ export async function syncUserTurnover(conn, userId) {
     FROM bonuses b LEFT JOIN welcome_turnover_requirements w ON w.user_id = b.user_id
     WHERE b.user_id = ? AND b.bonus_type = 'register' AND b.status = 'claimed'
       AND b.amount > 0 AND w.user_id IS NULL ORDER BY b.id LIMIT 1`, [userId])
-  if (!bonus || !await addWelcomeTurnover(conn, userId, bonus.id)) return current
+  if (!bonus || !await addWelcomeTurnover(conn, userId, bonus.id, {legacy:true})) {
+    await withdrawalWallet(conn,userId,current)
+    return current
+  }
 
   // Existing claimed welcome bonuses retain their eligible historical wagering.
   // First sync the old obligation, then use only the uncredited part of each bet
@@ -111,8 +116,32 @@ export async function syncUserTurnover(conn, userId) {
     }
   }
   if (credited) await conn.query('UPDATE users SET turnover_done = turnover_done + ? WHERE user_id = ?', [credited, userId])
-  return { required: current.required + WELCOME_TURNOVER, done: current.done + credited,
+  const result={ required: current.required + WELCOME_TURNOVER, done: current.done + credited,
     remaining: Math.max(0, current.required + WELCOME_TURNOVER - current.done - credited) }
+  await withdrawalWallet(conn,userId,result)
+  return result
+}
+
+// Live betting needs only one legacy reconciliation. Later rounds update their
+// own durable entries inside settlement, avoiding a scan of the player's full
+// betting history on every click or payout.
+export async function prepareUserTurnover(conn,userId) {
+  const [[wallet]]=await conn.query('SELECT user_id FROM withdrawal_wallets WHERE user_id=?',[userId])
+  if(wallet)return
+  const [[legacy]]=await conn.query(`SELECT b.id FROM bonuses b
+    LEFT JOIN welcome_turnover_requirements w ON w.user_id=b.user_id
+    WHERE b.user_id=? AND b.bonus_type='register' AND b.status='claimed'
+      AND b.amount>0 AND w.user_id IS NULL LIMIT 1`,[userId])
+  if(legacy)await syncUserTurnover(conn,userId)
+  else await withdrawalWallet(conn,userId)
+}
+
+export async function recordSettledTurnover(conn,userId,kind,betId,amount) {
+  const [[u]]=await conn.query('SELECT turnover_required,turnover_done FROM users WHERE user_id=?',[userId])
+  const counted=Math.max(0,Math.min(Number(amount),Number(u.turnover_required)-Number(u.turnover_done)))
+  const [r]=await conn.query(`INSERT IGNORE INTO turnover_ledger(user_id,bet_type,bet_id,amount,counted,reversed,created_at)
+    VALUES(?,?,?,?,?,0,NOW())`,[userId,kind,betId,amount,counted])
+  if(r.affectedRows&&counted)await conn.query('UPDATE users SET turnover_done=turnover_done+? WHERE user_id=?',[counted,userId])
 }
 
 // pending bets on a drawing that is still waiting for its result (refunded drawings don't block)

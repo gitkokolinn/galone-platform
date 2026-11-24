@@ -1,4 +1,6 @@
 import {betIdentity,reserveBet,rememberBet} from '../../services/betSubmissions.js';
+import {fundBet,settleBetFunding} from '../../services/withdrawalWallet.js';
+import {prepareUserTurnover} from '../../services/turnover.js';
 import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 
@@ -46,6 +48,7 @@ async function placeBet(request,reply,kind) {
     await validateDrawingForBet(conn,play_id,amount);
     const bettor=await loadBettorOrThrow(conn,user_id);
     if(bettor.balance<totalAmount)throw Object.assign(Error('insufficient_balance'),{statusCode:400});
+    await prepareUserTurnover(conn,user_id);
     const ids=[];
     if(kind==='one') {
       const [r]=await conn.query("INSERT INTO requestone (user_id,play_id,resultOne,amount,status,created_at) VALUES (?,?,?,?,'pending',NOW())",[user_id,play_id,animals[0],amount]);
@@ -58,7 +61,10 @@ async function placeBet(request,reply,kind) {
       }
     }
     // Whole-kyat stakes must never truncate an existing ledger remainder.
-    await conn.query('UPDATE users SET balance = balance - ? WHERE user_id = ?',[totalAmount,user_id]);
+    for(const id of ids){
+      await fundBet(conn,user_id,kind==='one'?'one':'two',id,amount);
+      await conn.query('UPDATE users SET balance = balance - ? WHERE user_id = ?',[amount,user_id]);
+    }
     const [[wallet]]=await conn.query('SELECT balance FROM users WHERE user_id=?',[user_id]);
     const newBalance=Number(wallet.balance);
     await awardCommission(conn,user_id,totalAmount);
@@ -123,7 +129,8 @@ export  async function clearBet(request, reply) {
       return reply.code(400).send({ detail: getTranslation(lang, 'betting_not_allowed') })
     }
 
-    const [[userRow]] = await conn.query('SELECT username FROM users WHERE user_id = ?', [user_id])
+    const [[userRow]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    await prepareUserTurnover(conn,user_id)
     const username = userRow ? userRow.username : '用户'
 
     if (bet_id) {
@@ -160,10 +167,10 @@ export  async function clearBet(request, reply) {
       return { status: 'success', message: '暂无待撤注单', total_refunded: 0, cleared_bets: cleared }
     }
 
-    const [[user]] = await conn.query('SELECT balance FROM users WHERE user_id = ?', [user_id])
-    if (!user) { await conn.rollback(); return reply.code(404).send({ detail: getTranslation(lang, 'user_not_found') }) }
-    const newBalance = Number(user.balance) + Number(refund)
-    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [newBalance, user_id])
+    for(const bet of cleared){
+      await settleBetFunding(conn,user_id,type,bet.id,bet.amount,bet.amount,{refund:true})
+      await conn.query('UPDATE users SET balance = balance + ? WHERE user_id = ?',[bet.amount,user_id])
+    }
     await revokeCommission(conn, user_id, refund)
 
     const pub = publicNotificationTexts('pub_cancel_bet', {
@@ -224,7 +231,8 @@ export async function clearAllBets(request, reply) {
       return reply.code(400).send({ detail: getTranslation(lang, 'betting_not_allowed') })
     }
 
-    const [[userRow]] = await conn.query('SELECT username FROM users WHERE user_id = ?', [user_id])
+    const [[userRow]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    await prepareUserTurnover(conn,user_id)
     const username = userRow ? userRow.username : '用户'
 
     const [oneRows] = await conn.query(
@@ -244,10 +252,10 @@ export async function clearAllBets(request, reply) {
       return { status: 'success', message: '暂无待撤注单', total_refunded: 0, cleared_bets: cleared }
     }
 
-    const [[user]] = await conn.query('SELECT balance FROM users WHERE user_id = ?', [user_id])
-    if (!user) { await conn.rollback(); return reply.code(404).send({ detail: getTranslation(lang, 'user_not_found') }) }
-    const newBalance = Number(user.balance) + totalRefund
-    await conn.query('UPDATE users SET balance = ? WHERE user_id = ?', [newBalance, user_id])
+    for(const kind of ['one','two'])for(const bet of cleared[kind]){
+      await settleBetFunding(conn,user_id,kind,bet.id,bet.amount,bet.amount,{refund:true})
+      await conn.query('UPDATE users SET balance = balance + ? WHERE user_id = ?',[bet.amount,user_id])
+    }
     await revokeCommission(conn, user_id, totalRefund)
 
     const pub = publicNotificationTexts('pub_clear_all', {

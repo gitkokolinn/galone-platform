@@ -10,6 +10,7 @@ import { esc } from '../../services/telegram.js'
 import { notifyUser } from '../../services/notify.js'
 import { postRequestMessage } from '../../services/requestMessages.js'
 import { evaluateGate, gateMessages, MIN_WITHDRAW } from '../../services/withdrawGate.js'
+import {debitCleared} from '../../services/withdrawalWallet.js'
 
 export async function fraudCheckTransaction(fastify, args) {
   const conn = await fastify.mysql.getConnection()
@@ -64,12 +65,17 @@ export async function createWithdrawRequest(request, reply) {
       await conn.rollback()
       return reply.code(400).send({ detail: getTranslation(lang, 'insufficient_balance'), code: 'insufficient_balance' })
     }
+    if(amount>gate.withdrawable_amount){
+      await conn.commit()
+      return reply.code(400).send({detail:getTranslation(lang,'withdraw_available_limit',{amount:Math.floor(gate.withdrawable_amount).toLocaleString('en-US')}),code:'withdrawable_exceeded',withdrawable_amount:gate.withdrawable_amount})
+    }
 
     const [result] = await conn.query(`
       INSERT INTO withdraw_requests (user_id, amount, method, acc_name, acc_number, status, hold_state, created_at)
       VALUES (?, ?, ?, ?, ?, 'pending', 'held', NOW())
     `, [user_id, amount, method, acc_name, acc_number])
     withdrawId = result.insertId
+    await debitCleared(conn,user_id,amount)
     await conn.query('UPDATE users SET balance = balance - ?, withdraw_hold = withdraw_hold + ? WHERE user_id = ?', [amount, amount, user_id])
     await rememberSubmission(conn,request,'withdraw',{status:'success',request_status:'pending',withdraw_id:withdrawId,held_amount:amount,new_balance:balanceBefore-amount,message:getTranslation(lang,'withdraw_success',{amount:amount.toLocaleString('en-US')})});
     await conn.commit()
@@ -190,7 +196,7 @@ export async function checkEligibility(request, reply) {
     can_withdraw: gate.can_withdraw,
     reasons: gate.reasons,
     messages,
-    message: gate.can_withdraw ? messages.turnover_status.text : messages[gate.reasons[0]].text,
+    message: gate.can_withdraw ? messages.available_status.text : messages[gate.reasons[0]].text,
     // legacy names
     minRechargeHistoryMet: gate.has_qualifying_deposit,
     wageringRequirementMet: t.met,
@@ -206,7 +212,9 @@ export async function checkEligibility(request, reply) {
     paymentOpen: gate.payment_open,
     hasPendingWithdraw: gate.has_pending_withdraw,
     balance: gate.balance,
-    withdrawableAmount: gate.can_withdraw ? gate.balance : 0,
+    withdrawableAmount: gate.can_withdraw ? gate.withdrawable_amount : 0,
+    clearedAmount: gate.withdrawable_amount,
+    restrictedAmount: gate.restricted_amount,
     heldAmount: gate.withdraw_hold
   }
 }
