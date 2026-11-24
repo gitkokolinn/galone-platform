@@ -46,3 +46,9 @@ test('logout retains only a non-secret pending marker and confirms server revoca
  const storage=new Map(),f=fixture('user/src/utils/logoutConfirmation.ts',{storage,axios:{create:()=>client,isAxiosError:e=>!!e.isAxiosError}}).exports;
  f.beginLogout('7','private-token');assert(!JSON.stringify([...storage]).includes('private-token'));assert.equal(await f.confirmLogout(),false);assert.equal(f.logoutPending().userId,'7');closed=true;assert.equal(await f.confirmLogout(),true);assert.equal(f.logoutPending(),null);
 });
+
+test('an explicitly disabled push service preserves the existing supported fallback without trapping welcome claim',async()=>{
+ const navigator={serviceWorker:{register:async()=>({}),ready:Promise.resolve({})}};
+ const f=fixture('user/src/utils/pushNoti.ts',{navigator,window:{PushManager:{}},fetch:async()=>({ok:true,json:async()=>({enabled:false})})}).exports;
+ assert.equal(await f.subscribeToPush(),false);
+});

@@ -43,6 +43,7 @@ export async function subscribeToPush(): Promise<boolean> {
       const keyResponse=await fetch(`${API_BASE_URL}/push/public-key`,{signal:controller.signal});
       if(!keyResponse.ok)throw Error('push_connection_failed');
       const config=await keyResponse.json();
+      if(config.enabled===false)return false;
       if(!config.enabled||typeof config.public_key!=='string')throw Error('push_connection_unavailable');
       const previous=await registration.pushManager.getSubscription();
       const subscription=previous||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(config.public_key)});
