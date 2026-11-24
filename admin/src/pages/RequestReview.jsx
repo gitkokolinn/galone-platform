@@ -7,7 +7,7 @@ import {
   useApproveWithdrawMutation, useRejectWithdrawMutation,
   useApproveCommissionWithdrawMutation, useRejectCommissionWithdrawMutation,
 } from '../services/adminApi'
-import { mmk, dateTime, timeAgo } from '../lib/format'
+import { mmk, ledgerTime, timeAgo } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import { useToast } from '../lib/useToast'
 import StatusPill from '../components/StatusPill'
@@ -179,7 +179,7 @@ export default function RequestReview() {
           <Detail label="ငွေလွှဲနည်း" value={request.method} />
           <Detail label="မှတ်တမ်းအမှတ်" value={request.reference || '—'} mono />
           {request.accName && <Detail label="အကောင့်အမည်" value={request.accName} />}
-          <Detail label="တောင်းဆိုထား" value={request.createdAt ? `${dateTime(request.createdAt)} (${timeAgo(request.createdAt)})` : '—'} />
+          <Detail label="တောင်းဆိုထား" value={request.createdAt ? `${ledgerTime(request.createdAt)} (${timeAgo(request.createdAt)})` : '—'} />
           <div className="flex-1" />
           {stillPending ? (
             busy ? (
@@ -241,6 +241,7 @@ export default function RequestReview() {
           confirmLabel={t('reject')}
           withReason
           reasonRequired
+          reasonLabel="အကြောင်းအရင်း (မဖြစ်မနေဖြည့်ပါ၊ ကစားသူမြင်ရပါမည်)"
           onConfirm={reject}
           onClose={() => setRejecting(false)}
         />
@@ -287,7 +288,7 @@ function HistoryPanel({ title, total, totalLabel, items, accent, highlightId }) 
             >
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] truncate">{r.method}</div>
-                <div className="text-[11.5px] text-text-faint">{dateTime(r.created_at)}</div>
+                <div className="text-[11.5px] text-text-faint">{ledgerTime(r.created_at)}</div>
               </div>
               <span className={`tnum text-[13px] font-medium ${accent}`}>{mmk(r.amount)}</span>
               <StatusPill status={r.status} />

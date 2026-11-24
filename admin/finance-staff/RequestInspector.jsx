@@ -1,6 +1,6 @@
 import {outcomeReached,verificationReady} from './financeModel';
 import {useEffect,useRef,useState} from 'react';
-import {Check,X,Clock3,ShieldCheck} from 'lucide-react';
+import {Check,X,ShieldCheck} from 'lucide-react';
 import {actionLabel} from '../src/lib/adminText';
 import {useResource} from './useFinance';
 import {Field,Callout,Modal,RiskCard,Empty,amountOf,when,method,statuses,uid,auditLabels,money} from './ui';

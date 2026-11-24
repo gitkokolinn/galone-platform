@@ -4,7 +4,7 @@ import { useSelector } from 'react-redux'
 import { Check, X, LoaderCircle, ChevronRight, ShieldAlert, UserRound } from 'lucide-react'
 import { selectCurrentAdmin } from '../features/auth/authSlice'
 import { pick } from '../lib/pick'
-import { mmk, timeAgo, dateTime } from '../lib/format'
+import { mmk, timeAgo, ledgerTime } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import { useToast } from '../lib/useToast'
 import { useNewIds } from '../lib/useNewIds'
@@ -161,7 +161,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
             </div>
           )}
         </td>
-        <td className="py-3 px-4 text-text-faint text-[12px]" data-label="တောင်းဆိုချိန်"><time dateTime={r.createdAt} title={dateTime(r.createdAt)}>{dateTime(r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.createdAt)}</small></td>
+        <td className="py-3 px-4 text-text-faint text-[12px]" data-label="တောင်းဆိုချိန်"><time ledgerTime={r.createdAt} title={ledgerTime(r.createdAt)}>{ledgerTime(r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.createdAt)}</small></td>
         <td className="py-3 px-4" data-label="ဆောင်ရွက်ရန်">
           <div className="flex items-center justify-end gap-1.5">
             {busy ? (

@@ -7,3 +7,6 @@ export const dateTime=iso=>fmt(iso,{month:'short',day:'numeric',hour:'numeric',m
 export const mmtTime=dateTime;
 export const mmtInput=v=>v?v.replace('T',' '):undefined;
 export const statusLabel=v=>({pending:'စောင့်ဆိုင်းဆဲ',completed:'အတည်ပြုပြီး',approved:'အတည်ပြုပြီး',paid:'ပေးပြီး',won:'နိုင်',true:'နိုင်',false:'ရှုံး',refund:'ပြန်အမ်းပြီး',lost:'ရှုံး',active:'လက်ရှိဖွင့်ထား',claimed:'ရယူပြီး',credited:'လက်ကျန်ထဲထည့်ပြီး',reviewed:'စစ်ဆေးပြီး',open:'ဖွင့်ထား',betting:'လောင်းကြေးလက်ခံဆဲ',failed:'မအောင်မြင်',rejected:'ပယ်ဖျက်ပြီး',cancelled:'ပယ်ဖျက်ပြီး',declined:'ပယ်ဖျက်ပြီး',scheduled:'အချိန်သတ်မှတ်ထား',draft:'မူကြမ်း',dismissed:'မသက်ဆိုင်',ended:'ပြီးဆုံး',replaced:'အစားထိုးပြီး',frozen:'ယာယီပိတ်ထား',closed:'ပိတ်ထား',kpay:'KPay',wave:'Wave Money',normal:'ပုံမှန်'})[String(v).toLowerCase()]||'—';
+
+// Full, unambiguous Myanmar-time ledger timestamps; never locale-dependent digits.
+export const ledgerTime=iso=>{const d=new Date(iso);if(!iso||!Number.isFinite(d.getTime()))return '—';const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,numberingSystem:'latn'}).formatToParts(d),v=k=>p.find(a=>a.type===k)?.value;return `${v('year')}/${v('month')}/${v('day')} ${v('hour')}:${v('minute')}`};

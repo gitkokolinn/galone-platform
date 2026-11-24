@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CheckCircle2, LoaderCircle } from 'lucide-react'
-import { mmk, timeAgo, dateTime, statusLabel } from '../lib/format'
+import { mmk, timeAgo, ledgerTime, statusLabel } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import { pick } from '../lib/pick'
 import QueryError from './QueryError'
@@ -65,7 +65,7 @@ export default function CompletedTable({ items = [], isLoading, isError, error, 
                 )}
               </td>
               <td className="py-3 px-4 text-text-faint text-[12px]" data-label="ပြီးဆုံး">
-                <time dateTime={r.updatedAt||r.createdAt}>{dateTime(r.updatedAt||r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.updatedAt||r.createdAt)}</small>
+                <time ledgerTime={r.updatedAt||r.createdAt}>{ledgerTime(r.updatedAt||r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.updatedAt||r.createdAt)}</small>
               </td>
               <td className="py-3 px-4 text-right" data-label="အခြေအနေ">
                 <span className="inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-jade/15 text-jade capitalize">

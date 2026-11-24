@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowDownLeft,ArrowUpRight,ShieldAlert,History,Users,Search,RefreshCw,LogOut,Lock,Menu,X,ChevronRight,Filter,Download,Clock3,CheckCircle2,ArrowRight,Wifi,WifiOff} from 'lucide-react';
+import {ArrowDownLeft,ArrowUpRight,ShieldAlert,History,Users,Search,RefreshCw,LogOut,Lock,Menu,X,ChevronRight,Filter,Download,Clock3,ArrowRight,Wifi,WifiOff} from 'lucide-react';
 import AlertToggle from '../shared/AlertToggle';
 import {actionLabel} from '../src/lib/adminText';
 import {useFinance,useResource} from './useFinance';

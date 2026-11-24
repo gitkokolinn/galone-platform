@@ -50,6 +50,7 @@ export default function PaymentControl({ compact = false }) {
   const [pending, setPending] = useState(null)
   const [notice, setNotice] = useState(null)
   const [confirmError, setConfirmError] = useState('')
+  const [expanded, setExpanded] = useState(!compact)
   const savingGuard = useRef(false)
   const unavailable = !!error || !Object.keys(SERVICES).every(key => knownService(data?.services?.[key]))
   const selected = pending ? confirmation(pending) : null
@@ -89,7 +90,8 @@ export default function PaymentControl({ compact = false }) {
         <button type="button" className="owner-payment-refresh" disabled={saving || isFetching} onClick={refetch} aria-label="ငွေသွင်းနှင့် ငွေထုတ် အခြေအနေ ပြန်စစ်ရန်"><RefreshCw size={17} aria-hidden="true"/></button>
       </header>
       {unavailable && !isLoading && <p className="owner-payment-feedback is-error" role="alert">ဝန်ဆောင်မှုအခြေအနေ ဖတ်မရသေးပါ။ အခြေအနေ ပြန်စစ်ပြီးမှ ဖွင့်ပိတ်နိုင်ပါမည်။</p>}
-      <div className="owner-payment-grid">
+      {compact&&<div className="owner-payment-summary">{Object.entries(SERVICES).map(([key,{name}])=><span key={key} className={`owner-payment-status ${!error&&knownService(data?.services?.[key])?data.services[key].open?'is-open':'is-closed':'is-unknown'}`}>{name} · {!error&&knownService(data?.services?.[key])?data.services[key].open?'ဖွင့်ထားသည်':'ပိတ်ထားသည်':'စစ်ဆေးရန်'}</span>)}<button type="button" data-owner-payment-expand aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'အတိုချုပ် ပြမည်':'ဖွင့် / ပိတ် ပြောင်းရန်'}</button></div>}
+      <div className="owner-payment-content" hidden={compact&&!expanded}><div className="owner-payment-grid">
         {Object.entries(SERVICES).map(([service, { name, Icon }]) => {
           const state = data?.services?.[service]
           const known = !error && knownService(state)
@@ -108,6 +110,7 @@ export default function PaymentControl({ compact = false }) {
       </div>
       {notice && <p className={`owner-payment-feedback${notice.error ? ' is-error' : ''}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
       <p className="owner-payment-note">ပုံမှန်အချိန် · 11:30 မှ နောက်တစ်နေ့ 00:30 အထိ (မြန်မာစံတော်ချိန်)။ ပိတ်ထားလည်း တင်ပြီးသားတောင်းဆိုချက်များကို ဆက်လက်ဆောင်ရွက်နိုင်ပါသည်။</p>
+      </div>
       {pending && <ConfirmDialog title={selected.title} body={<>{selected.body}{confirmError && <span className="owner-payment-confirm-error" role="alert">{confirmError}</span>}</>} confirmLabel={`${SERVICES[pending.service].name} ${ACTIONS[pending.mode].label}`} tone={ACTIONS[pending.mode].tone} onConfirm={confirm} onClose={() => { setPending(null); setConfirmError('') }}/>}
     </section>
   )
