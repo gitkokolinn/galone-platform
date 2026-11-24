@@ -119,9 +119,9 @@ test('PDF round lifecycle acceptance',async t=>{
   const[events]=await db.query("SELECT * FROM staff_round_events WHERE drawing_id=? AND kind='betting_closed'",[id]);assert.equal(events.length,1);assert.ok(events[0].message.includes('3 မိနစ်'));assert.equal(events[0].action_label,'အလုံးစဆွဲမည်');
   await settleRound(app,id,{reason:'manual'});
  });
- await t.test('5,000 deposit minimum/recharge requirement, unchanged 10,000 balance trigger, UTC timestamps',async()=>{
+ await t.test('5,000 deposit minimum remains; a 10,000 balance no longer blocks play without a deposit',async()=>{
   await api('/recharge',{user_id:user.user_id,amount:4999,method:'kpay',acc_name:'TEST',acc_number:'09000000000',transaction_number:'lc-min-'+Date.now()},400);const deposit=await api('/recharge',{user_id:user.user_id,amount:5000,method:'kpay',acc_name:'TEST',acc_number:'09000000000',transaction_number:'lc-ok-'+Date.now()});assert.ok(deposit.recharge_id);
-  const id=await next();await db.query('UPDATE users SET balance=10000,verified_recharge_amount=4999 WHERE user_id=?',[user.user_id]);await api('/bet/one',{user_id:user.user_id,play_id:id,animal:'ကျား',amount:500},400);await db.query('UPDATE users SET verified_recharge_amount=5000 WHERE user_id=?',[user.user_id]);await bet(id);await settleRound(app,id,{reason:'manual'});
+  const id=await next();await db.query('UPDATE users SET balance=10000,verified_recharge_amount=4999 WHERE user_id=?',[user.user_id]);await api('/bet/one',{user_id:user.user_id,play_id:id,animal:'ကျား',amount:500});await db.query('UPDATE users SET verified_recharge_amount=5000 WHERE user_id=?',[user.user_id]);await bet(id);await settleRound(app,id,{reason:'manual'});
   const stamp=await one('SELECT created_at FROM requestone WHERE user_id=? ORDER BY id DESC LIMIT 1',[user.user_id]);assert.ok(Math.abs(Date.now()-stamp.created_at.getTime())<60000);
  });
  await db.query("UPDATE settings SET video_status='pause',betting_status='open' WHERE id=1");

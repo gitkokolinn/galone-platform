@@ -663,3 +663,12 @@
 .wallet-pending>header{display:flex;align-items:center;gap:10px;margin-bottom:12px}.wallet-pending-icon{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border:1px solid #d4af3740;border-radius:11px;background:#d4af3710;color:#e4cb82}.wallet-pending-icon svg{width:16px;height:16px}.wallet-pending h2{color:#ebd293;font-size:14px;font-weight:700}.wallet-pending header p{color:#c3c7b6;font-size:11px}
 .wallet-pending-amount{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:9px 11px;background:#ffffff04;border:1px solid #ffffff0c;border-radius:10px}.wallet-pending-amount strong{font-size:20px;font-variant-numeric:tabular-nums;color:#f2e4bf}.wallet-pending-amount span{font-size:11px;color:#b8c0ad}.wallet-pending>time{display:block;margin:5px 0 12px;font-size:11px;color:#b3bda9;font-variant-numeric:tabular-nums}.wallet-pending-chat{margin-top:7px;color:#bfc8b5}
 .wallet-pending-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.wallet-pending-actions :is(button,a){display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:7px 10px;border:1px solid #d4af3745;border-radius:10px;color:#e9cd83;font-size:11px;font-weight:650;text-align:center}.wallet-pending-actions svg{width:12px;height:12px;flex-shrink:0}.wallet-pending-actions button:disabled{opacity:.6}.wallet-pending details{margin-top:7px;font-size:11px;color:#b5beac}.wallet-pending summary{min-height:36px;display:flex;align-items:center;cursor:pointer;color:#d6c08b}.wallet-pending details p{overflow-wrap:anywhere}
+
+.wallet-turnover-summary{margin:12px 0;padding:12px;border:1px solid rgba(211,177,76,.3);border-radius:12px;background:rgba(211,177,76,.06)}
+.wallet-turnover-summary h3{font-size:12px;font-weight:700;margin:0 0 10px}
+.wallet-turnover-summary dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}
+.wallet-turnover-summary dt{font-size:11px;color:rgba(255,255,255,.7);line-height:1.8}
+.wallet-turnover-summary dd{font-size:15px;font-weight:700;color:var(--gold);margin:3px 0 0;overflow-wrap:anywhere}
+.wallet-turnover-summary>p,.wallet-turnover-summary details{font-size:11px;line-height:1.9;margin:8px 0 0}
+.wallet-turnover-summary summary{cursor:pointer;color:var(--gold);padding:5px 0}
+.wallet-turnover-summary details p{margin:8px 0 0;color:rgba(255,255,255,.8)}

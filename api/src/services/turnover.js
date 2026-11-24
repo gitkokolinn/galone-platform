@@ -1,6 +1,6 @@
 'use strict'
 // 1× Turnover (Task 05).
-//   users.turnover_required = outstanding requirement  (+deposit amount on every successful deposit)
+//   users.turnover_required = accumulated requirement (+welcome and each successful deposit)
 //   users.turnover_done     = how much of it has been wagered
 // Only SETTLED, non-refunded bets count (status 'true'/'false' on a drawing that has its result).
 // Bets that were counted and are LATER refunded/cancelled are taken back out.
@@ -10,8 +10,28 @@
 const NOT_REFUNDED = `NOT (d.resultOne = 'refund' OR d.resultTwo = 'refund' OR d.resultThree = 'refund')`
 const HAS_RESULT = `d.resultOne <> 'none' AND d.resultTwo <> 'none' AND d.resultThree <> 'none'`
 
+export const WELCOME_TURNOVER = 10000
+
+export async function ensureWelcomeTurnoverSchema(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS welcome_turnover_requirements (
+    user_id BIGINT UNSIGNED PRIMARY KEY, bonus_id BIGINT UNSIGNED NOT NULL,
+    required_amount DECIMAL(18,2) NOT NULL, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY (bonus_id)
+  ) ENGINE=InnoDB`)
+}
+
+// Caller holds the player lock. The marker and requirement commit with the bonus claim.
+export async function addWelcomeTurnover(conn, userId, bonusId) {
+  const [added] = await conn.query(
+    'INSERT IGNORE INTO welcome_turnover_requirements (user_id, bonus_id, required_amount) VALUES (?, ?, ?)',
+    [userId, bonusId, WELCOME_TURNOVER])
+  if (!added.affectedRows) return false
+  await conn.query('UPDATE users SET turnover_required = turnover_required + ? WHERE user_id = ?', [WELCOME_TURNOVER, userId])
+  return true
+}
+
 // Must run on a connection that already holds the users row lock (SELECT … FOR UPDATE) when called inside a transaction.
-export async function syncUserTurnover(conn, userId) {
+async function syncSettledTurnover(conn, userId) {
   const [[u]] = await conn.query('SELECT turnover_required, turnover_done FROM users WHERE user_id = ?', [userId])
   if (!u) return null
   let required = Number(u.turnover_required) || 0
@@ -62,6 +82,39 @@ export async function syncUserTurnover(conn, userId) {
   return { required, done, remaining: Math.max(0, required - done) }
 }
 
+export async function syncUserTurnover(conn, userId) {
+  const current = await syncSettledTurnover(conn, userId)
+  if (!current) return null
+  const [[bonus]] = await conn.query(`SELECT b.id, COALESCE(b.claimed_at, b.created_at) AS claimed_at
+    FROM bonuses b LEFT JOIN welcome_turnover_requirements w ON w.user_id = b.user_id
+    WHERE b.user_id = ? AND b.bonus_type = 'register' AND b.status = 'claimed'
+      AND b.amount > 0 AND w.user_id IS NULL ORDER BY b.id LIMIT 1`, [userId])
+  if (!bonus || !await addWelcomeTurnover(conn, userId, bonus.id)) return current
+
+  // Existing claimed welcome bonuses retain their eligible historical wagering.
+  // First sync the old obligation, then use only the uncredited part of each bet
+  // for the one-time welcome requirement. No deposit progress is spent twice.
+  let credited = 0
+  for (const [kind, table] of [['one', 'requestone'], ['two', 'requesttwo']]) {
+    const [bets] = await conn.query(`SELECT l.id, l.amount, l.counted
+      FROM turnover_ledger l JOIN ${table} b ON b.id = l.bet_id
+      JOIN drawing d ON d.id = b.play_id
+      WHERE l.user_id = ? AND l.bet_type = ? AND l.reversed = 0
+        AND b.user_id = ? AND b.created_at >= ? AND b.status IN ('true','false')
+        AND ${HAS_RESULT} AND ${NOT_REFUNDED} ORDER BY b.created_at, b.id`,
+    [userId, kind, userId, bonus.claimed_at])
+    for (const bet of bets) {
+      const extra = Math.max(0, Math.min(Number(bet.amount) - Number(bet.counted), WELCOME_TURNOVER - credited))
+      if (!extra) continue
+      await conn.query('UPDATE turnover_ledger SET counted = counted + ? WHERE id = ? AND reversed = 0', [extra, bet.id])
+      credited += extra
+    }
+  }
+  if (credited) await conn.query('UPDATE users SET turnover_done = turnover_done + ? WHERE user_id = ?', [credited, userId])
+  return { required: current.required + WELCOME_TURNOVER, done: current.done + credited,
+    remaining: Math.max(0, current.required + WELCOME_TURNOVER - current.done - credited) }
+}
+
 // pending bets on a drawing that is still waiting for its result (refunded drawings don't block)
 export async function countUnsettledBets(conn, userId) {
   const [[{ cnt }]] = await conn.query(`
@@ -76,12 +129,13 @@ export async function countUnsettledBets(conn, userId) {
   return Number(cnt) || 0
 }
 
-// a new successful deposit adds its amount to the requirement
-// (if the previous requirement was already fully met we start a fresh one, so old wagering is never reused)
+// Keep the completed history as well as the outstanding requirement. Settled
+// betting is capped at the requirement in force at settlement, so surplus can
+// never pay for a future deposit. Retaining the history also makes a later
+// refund reverse its original credit rather than an unrelated new deposit.
 export function applyDepositToTurnover(required, done, amount) {
   required = Number(required) || 0
   done = Number(done) || 0
-  if (done >= required) return { required: Number(amount), done: 0 }
   return { required: required + Number(amount), done }
 }
 

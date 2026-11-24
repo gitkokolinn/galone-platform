@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { getPool } from "../src/lib/db.js";
 import { approveDeposit } from "../src/services/money.js";
 import { notifyUser } from "../src/services/notify.js";
-import { sendWithdrawReminderOnce } from "../src/services/withdrawReminder.js";
 import {
   autoClaimedBonusForUser,
   createBonusForUser,
@@ -60,12 +59,11 @@ test("routine receipts stay out of the inbox while payment results and VIP chang
   assert.equal(privateEvents, 3);
 });
 test(
-  "withdrawal reminder is sent once across concurrent rounds and languages; qualified deposit prevents it",
+  "claimed rewards retain history without duplicate inbox receipts",
   { timeout: 30000 },
   async () => {
     const db = getPool(),
-      stamp = String(Date.now()),
-      events = [];
+      stamp = String(Date.now());
     const register = async (n) => {
       const r = await fetch(base + "/api/auth/register", {
         method: "POST",
@@ -81,20 +79,7 @@ test(
       return r.json();
     };
     try {
-      const u = await register("a"),
-        v = await register("b"),
-        app = { broadcastToUser: (id, event) => events.push({ id, event }) };
-      const call = async (user) => {
-        const conn = await db.getConnection();
-        try {
-          return await sendWithdrawReminderOnce(app, conn, {
-            user_id: user.user_id,
-            language: user.language || "my",
-          });
-        } finally {
-          conn.release();
-        }
-      };
+      const v = await register("b");
       const before = async (user) => {
         const [[row]] = await db.query(
           "SELECT COUNT(*) n FROM notifications WHERE user_id=?",
@@ -102,33 +87,6 @@ test(
         );
         return Number(row.n);
       };
-      const prior = await before(u),
-        sent = await Promise.all([1, 2, 3].map(() => call(u)));
-      assert.equal(sent.filter(Boolean).length, 1);
-      assert.equal(events.length, 1);
-      assert.equal(
-        await before(u),
-        prior,
-        "reminder has one inbox entry, not a second private copy",
-      );
-      await db.query(
-        "UPDATE system_notifications SET is_seen=1 WHERE user_id=?",
-        [u.user_id],
-      );
-      assert.equal(
-        await call({ ...u, language: "ch" }),
-        false,
-        "reading or switching language never repeats the same reminder",
-      );
-      await db.query(
-        "INSERT INTO recharge_requests(user_id,amount,method,acc_name,acc_number,transaction_number,status) VALUES(?,5000,'test','local','local',?,'completed')",
-        [v.user_id, "noise-qualified-" + stamp],
-      );
-      assert.equal(
-        await call(v),
-        false,
-        "the same 5,000 qualifying-deposit rule is used as the withdrawal gate",
-      );
       const n = await before(v);
       await autoClaimedBonusForUser(
         db,

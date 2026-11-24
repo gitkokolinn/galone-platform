@@ -3,6 +3,7 @@ import {boundedInteger} from '../../lib/pagination.js'
 
 import { getTranslation } from '../../plugins/translations.js'
 import { fetchUserBonuses, fetchUnclaimedBonusCount } from '../../plugins/helpers.js'
+import {addWelcomeTurnover, syncUserTurnover} from '../../services/turnover.js'
 export async function getUserBonuses(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
@@ -28,9 +29,10 @@ export async function claimBonus(request, reply) {
   let amount, description, lang, newBalance
   try {
     await conn.beginTransaction()
+    await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [userId])
 
     const [rows] = await conn.query(`
-      SELECT b.id, b.user_id, b.amount, b.description, b.status, u.language
+      SELECT b.id, b.user_id, b.amount, b.description, b.status, b.bonus_type, u.language
       FROM bonuses b JOIN users u ON b.user_id = u.user_id
       WHERE b.id = ? AND b.user_id = ?
     `, [bonus_id, userId])
@@ -47,6 +49,7 @@ export async function claimBonus(request, reply) {
 
     amount = Number(bonus.amount)
     description = bonus.description
+    if (bonus.bonus_type === 'register') await syncUserTurnover(conn, userId)
 
     const [updateResult] = await conn.query(
       `UPDATE bonuses SET status = 'claimed', claimed_at = NOW() WHERE id = ? AND status = 'pending'`,
@@ -56,6 +59,8 @@ export async function claimBonus(request, reply) {
       await conn.rollback()
       return reply.code(409).send({ detail: getTranslation(lang, 'bonus_already_claimed') })
     }
+
+    if (bonus.bonus_type === 'register') await addWelcomeTurnover(conn, userId, bonus.id)
 
     await conn.query(
       `UPDATE users SET balance = balance + ?, verified_recharge_amount = verified_recharge_amount + ? WHERE user_id = ?`,

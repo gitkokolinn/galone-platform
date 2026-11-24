@@ -9,8 +9,8 @@ import SelectionNotice from "../selectionNotice";
 import { animalLabel } from '../../i18n';
 import { translate,useLanguage } from '../../i18n';
 import { FaCoins, FaBell, FaGift } from "react-icons/fa"
-import { useState, useEffect, useRef, useMemo } from "react"
-import { useOutletContext, useNavigate } from "react-router-dom"
+import { useState, useEffect, useRef } from "react"
+import { useOutletContext } from "react-router-dom"
 import { useGame } from "../../hooks/useGame"
 import {useDialogFocus} from "../../hooks/useDialogFocus"
 
@@ -56,8 +56,6 @@ const ANIMALS: Animal[] = [
 
 
 const DEFAULT_BET = "1000"
-const REQUIRED_RECHARGE_AMOUNT = 5000
-const WINNING_BALANCE_TRIGGER = 10000
 
 const getTwoPairs = (animals: Animal[]): [Animal, Animal][] => {
   const pairs: [Animal, Animal][] = []
@@ -80,12 +78,10 @@ const BettingTab = ({
   betAmount,
   setBetAmount,
   moneyAmounts,
-  balance,
 }: BettingTabProps) => {
   const [language]=useLanguage()
   const t=(key:string)=>translate(key,language)
   const { game, routeActive = true } = useOutletContext<{ game: ReturnType<typeof useGame>; routeActive?: boolean }>()
-  const navigate = useNavigate();
   useEffect(()=> {
 
   }, [moneyAmounts])
@@ -103,12 +99,6 @@ const BettingTab = ({
     privateNotifications,
   } = game
 
-  const needsRechargeRestriction = useMemo(() => {
-    const userBalance = user?.balance ?? balance
-    const verifiedRechargeAmount = user?.verified_recharge_amount ?? 0
-    return userBalance >= WINNING_BALANCE_TRIGGER && verifiedRechargeAmount < REQUIRED_RECHARGE_AMOUNT
-  }, [user?.balance, user?.verified_recharge_amount, balance])
-
   const hasImportantNotification = privateNotifications?.some(
     (notif) => !notif.read && (notif.mode === "warning" || notif.mode === "promo")
   ) ?? false
@@ -124,7 +114,7 @@ const BettingTab = ({
         : latestImportantNotification.message)
     : ""
 
-  const effectiveCanBet = canBet && bettingSystemOpen && !needsRechargeRestriction
+  const effectiveCanBet = canBet && bettingSystemOpen
 
   const [toast, setToast] = useState<string | null>(null)
   const [globalToast, setGlobalToast] = useState<string | null>(null)
@@ -135,14 +125,12 @@ const BettingTab = ({
   const placing=useRef(false)
   const confirmRef=useDialogFocus(showConfirm&&routeActive,()=>{if(!placing.current)setShowConfirm(false)})
   const [, setShowImportantAlert] = useState(hasImportantNotification)
-  const [showRechargeRestrictionModal, setShowRechargeRestrictionModal] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const [editingAmount,setEditingAmount]=useState(false)
   useEffect(() => {
     if (routeActive) return;
     if (!placing.current) setShowConfirm(false);
-    setShowRechargeRestrictionModal(false);
     setEditingAmount(false);
     setToast(null);
   }, [routeActive]);
@@ -196,7 +184,7 @@ const BettingTab = ({
 
   const prefetchedImages = useRef(new Set<string>())
   const prefetchSelectedImage = (image: string) => {
-    if (!canBet || !bettingSystemOpen || needsRechargeRestriction || prefetchedImages.current.has(image)) return
+    if (!canBet || !bettingSystemOpen || prefetchedImages.current.has(image)) return
     prefetchedImages.current.add(image)
     const img = new Image()
     img.fetchPriority = 'low'
@@ -210,10 +198,6 @@ const BettingTab = ({
     if (isPlacing) return
     if (!canBet || !bettingSystemOpen) {
       setToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
-      return
-    }
-    if (needsRechargeRestriction) {
-      setShowRechargeRestrictionModal(true)
       return
     }
     const isSelected = selectedAnimals.includes(id)
@@ -233,10 +217,6 @@ const BettingTab = ({
 
   const handleOpenConfirm = () => {
     if (!routeActive) return;
-    if (needsRechargeRestriction) {
-      setShowRechargeRestrictionModal(true)
-      return
-    }
     if (!effectiveCanBet) {
       setGlobalToastType("error")
       setGlobalToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
@@ -256,11 +236,6 @@ const BettingTab = ({
       return
     }
 
-    if (needsRechargeRestriction) {
-      setShowRechargeRestrictionModal(true)
-      setShowConfirm(false)
-      return
-    }
 
     if(amount>MAX_BET){setGlobalToastType("error");setGlobalToast(`${t("max_bet")} ${MAX_BET.toLocaleString('en-US')} ${t("currency_short")}`);setShowConfirm(false);return}
     if (!Number.isSafeInteger(amount)||!Number.isSafeInteger(totalAmount)||amount < MIN_BET||selectedAnimals.length<1||selectedAnimals.length>3) {
@@ -329,50 +304,12 @@ const BettingTab = ({
     amount < MIN_BET ||
     amount > MAX_BET ||
     totalAmount > (user?.balance || 0) ||
-    isPlacing ||
-    needsRechargeRestriction
+    isPlacing
 
 
   return (
     <div data-betting-form className="betting-form flex flex-col relative">
       {globalToast&&<BetNotice message={globalToast} success={globalToastType==='success'} receipt={receipt} onClose={()=>{setGlobalToast(null);setReceipt(null)}}/>}
-
-      {/* Recharge Restriction Modal */}
-      {showRechargeRestrictionModal && (
-        <div className="fixed inset-0 z-[99999999] bg-black/75 flex items-center justify-center px-4">
-          <div className="bg-[var(--bg-primary)] border-2 border-red-500 rounded-xl p-5 w-full max-w-sm">
-            <div className="text-center mb-4">
-              <div className="w-16 h-16 mx-auto mb-3 bg-red-500/20 rounded-full flex items-center justify-center">
-                <span className="text-3xl">⚠️</span>
-              </div>
-              <h3 className="text-base font-black text-red-400 mb-2">{t("need_recharge_title")}</h3>
-              <p className="text-sm text-white/70 leading-relaxed">
-                {t("need_recharge_message")}
-              </p>
-              <p className="text-xs text-white/40 mt-2">
-                {t("current_verified_amount")}: {(user?.verified_recharge_amount ?? 0).toLocaleString('en-US')} {translate("currency_short")}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => {
-                  setShowRechargeRestrictionModal(false)
-                  navigate("/recharge")
-                }}
-                className="flex-1 py-2.5 rounded bg-gradient-to-b from-[var(--gold)] to-[var(--gold-dim)] text-[var(--casino-dark-red)] font-black text-xs"
-              >
-                {t("recharge_now")}
-              </button>
-              <button
-                onClick={() => setShowRechargeRestrictionModal(false)}
-                className="flex-1 py-2.5 rounded border border-white/20 text-white/70 text-xs font-bold hover:bg-white/5 transition"
-              >
-                {t("close")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Important Alert */}
       {hasImportantNotification && latestImportantNotification && (
@@ -387,24 +324,8 @@ const BettingTab = ({
         </div>
       )}
 
-      {/* Recharge Restriction Banner */}
-      {needsRechargeRestriction && (
-        <div className="mb-3 px-3 py-2 rounded bg-red-900/60 border-2 border-red-500/70 flex items-center gap-2">
-          <span className="text-red-400 text-sm">⚠️</span>
-          <p className="text-xs font-bold text-red-400 flex-1">
-            {t("need_recharge_message")}
-          </p>
-          <button
-            onClick={() => navigate("/recharge")}
-            className="hit-area bg-red-500/30 hover:bg-red-500/50 text-red-300 text-[10px] font-bold px-2 py-1 rounded transition"
-          >
-            {t("recharge_now")}
-          </button>
-        </div>
-      )}
-
       {/* System Paused Banner */}
-      {!bettingSystemOpen && !needsRechargeRestriction && (
+      {!bettingSystemOpen && (
         <div data-system-pause role="status" className="mb-2 flex items-start gap-2 rounded-xl border border-[var(--gold)]/30 bg-[var(--gold)]/10 px-3 py-3 text-[var(--gold)]">
           <span aria-hidden="true" className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs">Ⅱ</span>
           <div><p className="text-xs font-bold leading-relaxed">{t("system_paused")}</p><p className="mt-1 text-[10px] leading-relaxed text-white/70">{t("system_pause_help")}</p></div>
@@ -567,9 +488,9 @@ const BettingTab = ({
                   onClick={() => handleAnimalClick(animal.id)}
                   onPointerEnter={() => prefetchSelectedImage(animal.selectedImage)}
                   onFocus={() => prefetchSelectedImage(animal.selectedImage)}
-                  disabled={!canBet || !bettingSystemOpen || isPlacing || needsRechargeRestriction}
+                  disabled={!canBet || !bettingSystemOpen || isPlacing}
                   className={`aspect-square border-2 rounded transition-all duration-200 flex items-center justify-center overflow-hidden ${
-                    !canBet || !bettingSystemOpen || needsRechargeRestriction
+                    !canBet || !bettingSystemOpen
                       ? "opacity-50 cursor-not-allowed"
                       : selectedAnimals.includes(animal.id)
                       ? "bg-gradient-to-b from-[var(--casino-dark-red)] to-[var(--casino-dark-red)] border-[var(--gold)] scale-98 shadow-lg"
@@ -613,9 +534,9 @@ const BettingTab = ({
                 if (e.key === "Enter") { e.preventDefault(); dismissKeyboard() }
               }}
               placeholder={`${t("min_bet")} ${MIN_BET.toLocaleString('en-US')} ${translate("currency_short")}`}
-              disabled={!effectiveCanBet || isPlacing || needsRechargeRestriction}
+              disabled={!effectiveCanBet || isPlacing}
               className={`w-full bg-gradient-to-b from-black/60 to-[var(--bg-secondary)]/60 border-2 text-white text-sm font-bold pl-9 pr-3 py-2 rounded min-h-11 transition-colors ${
-                !effectiveCanBet || needsRechargeRestriction
+                !effectiveCanBet
                   ? "opacity-50 cursor-not-allowed border-[var(--casino-dark-red)]"
                   : amountError
                   ? "border-red-500"
@@ -634,7 +555,7 @@ const BettingTab = ({
       {routeActive && createPortal(
         <div data-bet-dock className="bet-action-dock">
 
-          <BetActionButton disabled={isBetDisabled} placing={isPlacing} systemOpen={bettingSystemOpen} canBet={canBet} roundState={currentDrawing?.betting_state?.type} restricted={needsRechargeRestriction} selected={selectedAnimals.length} amountText={betAmount} total={totalAmount} balance={user?.balance||0} editing={editingAmount} t={t} onClick={handleOpenConfirm}/>
+          <BetActionButton disabled={isBetDisabled} placing={isPlacing} systemOpen={bettingSystemOpen} canBet={canBet} roundState={currentDrawing?.betting_state?.type} restricted={false} selected={selectedAnimals.length} amountText={betAmount} total={totalAmount} balance={user?.balance||0} editing={editingAmount} t={t} onClick={handleOpenConfirm}/>
         </div>, document.body
       )}
 

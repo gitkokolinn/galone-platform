@@ -11,7 +11,7 @@ import {
 import { broadcastDrawingBets } from "../../plugins/broadcast-helpers.js"
 
 
-// shared balance + recharge-restriction + insufficient-balance checks used by all 3 bet routes
+// Shared player lock and balance snapshot used by all 3 bet routes.
 export async function loadBettorOrThrow(conn, userId) {
   const [rows] = await conn.query(
     'SELECT balance, username, verified_recharge_amount, language FROM users WHERE user_id = ? FOR UPDATE', [userId]
@@ -24,9 +24,6 @@ export async function loadBettorOrThrow(conn, userId) {
   const verifiedRechargeAmount = Math.trunc(Number(user.verified_recharge_amount))
   const lang = user.language || 'ch'
 
-  if (balance >= 10000 && verifiedRechargeAmount < 5000) {
-    const err = new Error('recharge_restriction'); err.statusCode = 400; err.lang = lang; throw err
-  }
   return { balance, username: user.username, verifiedRechargeAmount, lang }
 }
 

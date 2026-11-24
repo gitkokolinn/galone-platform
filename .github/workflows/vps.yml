@@ -57,7 +57,6 @@ jobs:
       # Legacy lifecycle fixtures assert immediate settlement. The dedicated
       # delayed-result acceptance tests explicitly exercise a nonzero margin.
       LIVE_RESULT_DELAY_SECONDS: '0'
-      MIN_DEPOSIT_FOR_WITHDRAW: '5000'
       VITE_PUBLIC_PREVIEW: 'true'
     steps:
       - uses: actions/checkout@v4
