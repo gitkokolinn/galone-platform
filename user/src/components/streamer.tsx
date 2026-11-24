@@ -1736,7 +1736,7 @@ export const OnlineCount = () => {
   );
 };
 
-const Streamer = ({isRegistered,routeActive=true}: { isRegistered: boolean;routeActive?:boolean }) => {
+const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boolean }) => {
   useEffect(() => { injectKeyframes(); }, []);
 
   const { game } = useOutletContext<{ game: ReturnType<typeof useGame> }>();
@@ -2092,7 +2092,7 @@ const Streamer = ({isRegistered,routeActive=true}: { isRegistered: boolean;route
       data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
-      <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={isRegistered&&!activityLocked?()=>setIsCollapsed(value=>!value):undefined} />
+      <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={!activityLocked?()=>setIsCollapsed(value=>!value):undefined} />
       <div ref={playerAreaRef} data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
 

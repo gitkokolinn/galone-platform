@@ -56,7 +56,7 @@ export default function LivePlayer({
   const safety = useLiveSafety(
     iframeRef,
     embedSrc,
-    src + ":" + reloadToken + ":" + reload,
+    embedSrc + ":" + reloadToken + ":" + reload,
   );
   useLayoutEffect(()=>{onPlayingChange?.(phase==='playing'&&!freshnessPending&&!safety.checking&&!safety.reason)},[phase,freshnessPending,safety.checking,safety.reason,onPlayingChange]);
   // Coverage changes audio/visibility, never the iframe generation or handshake.
@@ -156,6 +156,9 @@ export default function LivePlayer({
       const videoId = data.info?.videoData?.video_id;
       if (videoId && videoId !== embedSrc.split("/embed/")[1]?.split("?")[0]) return;
       if (data.event === "onReady" && !ready.current) {
+        freshnessFailed.current=false;
+        setFreshnessPending(true);
+        setPhase('connecting');
         ready.current = true;
         send("command","mute");if(pauseCoveredRef.current)send("command","pauseVideo");
         startAutomatically();
@@ -184,6 +187,9 @@ export default function LivePlayer({
             ? data.info?.playerState
             : undefined;
       const info=typeof data.info==='object'&&data.info?data.info:data.event==='onStateChange'?{playerState:data.info}:{};
+      // A timeout describes the connection at that moment. A later authentic
+      // playing report must recover the existing frame without another click.
+      if(state===1&&freshnessFailed.current){freshnessFailed.current=false;phaseRef.current='playing';setPhase('playing');playedFrame.current=true;setFreshnessPending(true);}
       if(typeof info.muted==='boolean')knownMuted.current=info.muted;
       if((info.muted===false||Number(info.volume)>0&&!knownMuted.current)&&Date.now()-lastMute.current>=250){lastMute.current=Date.now();send('command','mute');}
       const allowSeek=!freshnessFailed.current&&!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false&&!safetyRef.current.reason&&!safetyRef.current.checking&&!['error','ended'].includes(phaseRef.current);
@@ -271,7 +277,7 @@ export default function LivePlayer({
     window.addEventListener('online',schedule);window.addEventListener('offline',schedule);
     schedule();
     return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);window.removeEventListener('online',schedule);window.removeEventListener('offline',schedule)};
-  },[freshnessPending,routeActive,covered,clearReveal]);
+  },[freshnessPending,routeActive,covered,clearReveal,embedSrc,reload]);
   const warmFrame=keepWarmLiveFrame({covered:covered||!routeActive,eligible:warmPause,phase,expired:warmExpired,online:navigator.onLine!==false,blocked:!!safety.reason||safety.checking});
   useEffect(()=>{
     if(!warmFrame)return;

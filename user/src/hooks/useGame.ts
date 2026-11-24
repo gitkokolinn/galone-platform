@@ -1,3 +1,4 @@
+import {startPublicRecovery} from '../../../shared/publicRecovery.js';
 import {beginLogout,confirmLogout,logoutPending} from '../utils/logoutConfirmation';
 import {submitBet,retryBet,usePendingBet} from '../utils/betSubmission';
 import {setGameAudioMuted} from '../utils/roundAudio';
@@ -566,6 +567,7 @@ const useGameInternal = () => {
   const [unclaimedBonusCount, setUnclaimedBonusCount] = useState<number>(0);
   const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
   const [systemNotificationsUnreadCount, setSystemNotificationsUnreadCount] = useState<number>(0);
+  const activityEpoch=useRef(0);
   const receivedIds=useRef({private:new Set<number>(),system:new Set<number>(),bonus:new Set<number>()});
   useEffect(()=>{receivedIds.current={private:new Set(),system:new Set(),bonus:new Set()}},[user?.user_id]);
   useEffect(()=>{for(const row of privateNotifications)receivedIds.current.private.add(Number(row.id))},[privateNotifications]);
@@ -626,8 +628,8 @@ const useGameInternal = () => {
       const response = await axios.get(`${API_BASE_URL_PORT}/drawing/results-with-status/${userId}`);
       return response.data;
     },
-    getSettings: async (): Promise<AppSettings> => {
-      const response = await axios.get(`${API_BASE_URL_PORT}/settings`);
+    getSettings: async (signal?:AbortSignal): Promise<AppSettings> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/settings`,{signal});
       return response.data;
     },
     getCurrentUser: async (): Promise<User> => {
@@ -646,8 +648,8 @@ const useGameInternal = () => {
       const response = await axios.get(`${API_BASE_URL_PORT}/user/profile/${userId}`,{timeout:12000});
       return response.data;
     },
-    getCurrentDrawing: async (): Promise<Drawing> => {
-      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`);
+    getCurrentDrawing: async (signal?:AbortSignal): Promise<Drawing> => {
+      const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`,{signal});
       return response.data;
     },
     getDrawingHistory: async (limit = 10): Promise<DrawingHistoryResponse> => {
@@ -906,10 +908,10 @@ const useGameInternal = () => {
   const refreshPaymentStatus = async () => {
     try { const status=await newApi.getPaymentStatus(); setPaymentStatus(current=>newApi.preferPaymentStatus(current,status)); } catch (e) { /* keep last known */ }
   };
-  const refreshLiveDisplay = async () => {
+  const refreshLiveDisplay = async (signal?:AbortSignal) => {
     const epoch = liveEpoch.current, read = ++displayRead.current;
     try {
-      const snapshot = await newApi.getLiveDisplay();
+      const snapshot = await newApi.getLiveDisplay(signal);
       if (!isMountedRef.current || read !== displayRead.current) return;
       if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
       setLiveDisplay(snapshot);
@@ -988,7 +990,7 @@ const useGameInternal = () => {
       setError(null);
       // The first source read can predate authentication/socket subscription.
       // Reconcile after every open so a change during that gap is not missed.
-      resync(true);
+      resync(true);void refreshPublicActivity();
     };
 
     websocket.onmessage = (event) => {
@@ -1011,7 +1013,7 @@ const useGameInternal = () => {
 
     websocket.onerror = () => {
       if (wsRef.current !== websocket) return;
-      isConnectingRef.current = false;
+      detachSocket(websocket);wsRef.current=null;isConnectingRef.current=false;setIsConnected(false);scheduleReconnect();
       if (document.visibilityState === 'visible') setError(t("websocket_connection_error"));
     };
   }, []);
@@ -1118,6 +1120,7 @@ const useGameInternal = () => {
         processResultsWithStatus(message);
         break;
       case 'public_notification':
+        activityEpoch.current++;
         if (message.message == undefined || null){
           setNotifications(prev =>
             [...prev, { message: message.data.message, timestamp: message.data.timestamp }]
@@ -1345,15 +1348,15 @@ const useGameInternal = () => {
     setProfile(null);
   };
 
-  const refreshDrawing = async () => {
-    try { const incoming=await api.getCurrentDrawing();setCurrentDrawing(previous=>preferDrawing(previous,incoming)); }
+  const refreshDrawing = async (signal?:AbortSignal) => {
+    try { const incoming=await api.getCurrentDrawing(signal);setCurrentDrawing(previous=>preferDrawing(previous,incoming)); }
     catch (err) { console.error('Failed to refresh drawing:', err); }
   };
   
-  const refreshSettings = async () => {
+  const refreshSettings = async (signal?:AbortSignal) => {
     const epoch = liveEpoch.current, read = ++settingsRead.current;
     try {
-      const s = await api.getSettings();
+      const s = await api.getSettings(signal);
       if (!isMountedRef.current || read !== settingsRead.current) return;
       if (epoch !== liveEpoch.current) { reconcileLiveSnapshot(); return; }
       if (s?.video_status) { try { localStorage.setItem("video_status", s.video_status); } catch {} }
@@ -1795,6 +1798,15 @@ const useGameInternal = () => {
     void sync();
     return () => { active = false; };
   }, [uiLanguage, user?.user_id]);
+
+  const refreshPublicActivity = async (signal?:AbortSignal) => {
+    const epoch=activityEpoch.current;
+    try{const {data}=await axios.get(`${API_BASE_URL_PORT}/activity`,{params:{language:getLanguage()},signal,timeout:12000});if(isMountedRef.current&&epoch===activityEpoch.current&&Array.isArray(data.notifications))setNotifications(data.notifications.slice().reverse())}catch{/* Keep the current activity during an outage. */}
+  };
+  useEffect(()=>startPublicRecovery({
+    needed:()=>isMountedRef.current&&isAuthenticatedRef.current&&(wsRef.current?.readyState!==WebSocket.OPEN||Date.now()-lastMessageAtRef.current>30000),
+    read:(signal:AbortSignal)=>Promise.allSettled([refreshDrawing(signal),refreshSettings(signal),refreshLiveDisplay(signal),refreshPublicActivity(signal)])
+  }),[]);
 
   const totalUnreadCount = unreadNotificationCount + systemNotificationsUnreadCount + unclaimedBonusCount;
   const pendingBonuses = bonuses.filter(b => b.status === 'pending');

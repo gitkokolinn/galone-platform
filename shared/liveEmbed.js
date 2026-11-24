@@ -33,6 +33,8 @@ export function liveEmbedUrl(value, origin) {
   try{page=new URL(origin);}catch{return '';}
   if(!['http:','https:'].includes(page.protocol)||page.username||page.password)return '';
   const url=new URL(source);
+  // Use the same privacy-enhanced transport for staff, guests and members.
+  url.hostname='www.youtube-nocookie.com';
   for(const[key,val]of Object.entries({autoplay:'1',mute:'1',enablejsapi:'1',playsinline:'1',controls:'0',disablekb:'1',fs:'0',rel:'0',origin:page.origin}))url.searchParams.set(key,val);
   return url.toString();
 }
