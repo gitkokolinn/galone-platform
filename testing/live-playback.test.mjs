@@ -5,7 +5,60 @@ import {liveResultDelaySeconds} from '../api/src/services/liveResultTiming.js';
 import {roundReminder} from '../admin/live-staff/roundReminders.js';
 
 const sample=(overrides={})=>({playerState:1,currentTime:90,duration:100,videoData:{isLive:true},...overrides});
-const clock=()=>{let at=1000;return {sync:createLiveEdgeSync(()=>at),advance:ms=>{at+=ms}}};
+const clock=()=>{let at=1000;return {sync:createLiveEdgeSync(()=>at),advance:ms=>{at+=ms},now:()=>at}};
+
+const stalledLive=()=>{
+  const c=clock();let position=100;
+  c.sync.observe({playerState:1,currentTime:position,duration:0,videoData:{isLive:true,allowLiveDvr:false}});
+  const step=(ms=250)=>{c.advance(ms);position+=ms/1000;c.sync.observe({playerState:1,currentTime:position,duration:0});};
+  for(let i=0;i<8;i++)step();
+  c.sync.observe({playerState:3,currentTime:position});c.advance(6000);
+  c.sync.observe({playerState:1,currentTime:position});step();
+  return {...c,step};
+};
+
+test('a continuously advancing Live is never periodically restarted',()=>{
+  const {sync,advance}=clock();sync.observe({playerState:1,currentTime:100,duration:0,videoData:{isLive:true,allowLiveDvr:false}});
+  for(let i=1;i<=240;i++){
+    advance(1000);sync.observe({currentTime:100+i,duration:0});
+    assert(sync.lagSeconds()<0.01);assert.equal(sync.needsFreshStart({allowed:true}),false);
+  }
+});
+
+test('six seconds lost to buffering are detected despite a non-DVR Live-head report',()=>{
+  const {sync,step}=stalledLive();assert.equal(sync.lagSeconds(),6);
+  assert.equal(sync.needsFreshStart({allowed:true}),false,'wait for stable resumed motion');
+  for(let i=0;i<11;i++){step();assert.equal(sync.needsFreshStart({allowed:true}),false);}
+  step();assert.equal(sync.needsFreshStart({allowed:true}),true,'recover the lost time without refreshing the app');
+});
+
+test('recovery waits for the round-safe window and respects a cross-generation cooldown',()=>{
+  const {sync,step,now}=stalledLive();
+  for(let i=0;i<40;i++){step();assert.equal(sync.needsFreshStart({allowed:false}),false);}
+  assert.equal(sync.needsFreshStart({allowed:true}),false,'a closed/drawing interval cannot pre-spend the stable-motion wait');
+  for(let i=0;i<12;i++)step();assert.equal(sync.needsFreshStart({allowed:true}),true);
+  const lastRestartAt=now();
+  for(let i=0;i<239;i++){step();assert.equal(sync.needsFreshStart({allowed:true,lastRestartAt}),false);}
+  step();assert.equal(sync.needsFreshStart({allowed:true,lastRestartAt}),false);
+  for(let i=0;i<12;i++)step();assert.equal(sync.needsFreshStart({allowed:true,lastRestartAt}),true);
+});
+
+test('a fresh seekable window corrects measured loss before an iframe restart',()=>{
+  const {sync,advance}=clock();
+  const info=(p,end)=>({playerState:1,currentTime:p,duration:200,videoData:{isLive:true,allowLiveDvr:true},progressState:{isAtLiveHead:true,seekableStart:10,seekableEnd:end,allowSeeking:true}});
+  sync.observe(info(100,102));advance(1000);sync.observe(info(101,103));
+  sync.observe({playerState:3,currentTime:101});advance(6000);sync.observe(info(101,109));
+  advance(250);assert.equal(sync.observe(info(101.25,109.25),{allowCatchUp:true}),108.25,'never target the ingestion duration200');
+  advance(250);sync.observe(info(108.25,109.25));assert.equal(sync.lagSeconds(),0);assert.equal(sync.needsFreshStart({allowed:true}),false);
+});
+
+test('frozen, recorded, ended and rebased timelines cannot trigger a speculative restart',()=>{
+  for(const stop of [{playerState:3},{playerState:0},{isLive:false},{currentTime:0}]){
+    const {sync,step}=stalledLive();step();sync.observe(stop);
+    assert.equal(sync.needsFreshStart({allowed:true}),false,JSON.stringify(stop));
+  }
+  const {sync,advance}=stalledLive();advance(10000);assert.equal(sync.needsFreshStart({allowed:true}),false,'a frozen frame is not resumed playback');
+});
 
 test('YouTube Live head is playable even when the ingestion duration is ahead of available media',()=>{
   const {sync,advance}=clock();

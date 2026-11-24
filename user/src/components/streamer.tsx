@@ -2100,7 +2100,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
           <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
   {!isStreamPaused && streamUrl && (
 
-              <LivePlayer routeActive={routeActive} covered={liveCovered} pauseWhileCovered={showClosed&&!hasTiltedPresentation&&!pausedPresentation} key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
+              <LivePlayer allowLiveRecovery={canBet&&currentDrawing?.status==='active'&&!showResults&&!showCancelled&&!currentDrawing?.game_paused} routeActive={routeActive} covered={liveCovered} pauseWhileCovered={showClosed&&!hasTiltedPresentation&&!pausedPresentation} key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
   )}
   {!isStreamPaused && !streamUrl && <LiveLoadingNotice t={t} />}
   {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}

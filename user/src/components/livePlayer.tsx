@@ -19,6 +19,7 @@ type Props = {
   routeActive?: boolean;
   covered?: boolean;
   pauseWhileCovered?: boolean;
+  allowLiveRecovery?: boolean;
   coverHostRef?: RefObject<HTMLDivElement | null>;
   reloadToken?: number;
   iframeRef: RefObject<HTMLIFrameElement | null>;
@@ -38,6 +39,7 @@ export default function LivePlayer({
   routeActive = true,
   covered = false,
   pauseWhileCovered = false,
+  allowLiveRecovery = false,
 }: Props) {
   const [coverHost,setCoverHost] = useState<HTMLDivElement|null>(null);
   useLayoutEffect(()=>{
@@ -63,11 +65,13 @@ export default function LivePlayer({
   const coveredRef=useRef(covered||!routeActive),nativeOwnerRef=useRef(covered&&routeActive||pauseWhileCovered),pauseCoveredRef=useRef(pauseWhileCovered),playedFrame=useRef(false);
   const previousRoute=useRef(routeActive),wasUsable=useRef(routeActive&&!covered),phaseRef=useRef(phase),safetyRef=useRef(safety);
   const syncRef=useRef<ReturnType<typeof createLiveEdgeSync>|null>(null),refreshRef=useRef<(gate?:boolean)=>void>(()=>{}),lastMute=useRef(-Infinity),knownMuted=useRef(false),freshnessFailed=useRef(false);
+  const recoveryAllowed=useRef(allowLiveRecovery),lastAutoRecovery=useRef(-Infinity);
   const [warmExpired,setWarmExpired]=useState(false),[warmPause,setWarmPause]=useState(false);
   useLayoutEffect(()=>{
     coveredRef.current=covered||!routeActive;nativeOwnerRef.current=covered&&routeActive||pauseWhileCovered;pauseCoveredRef.current=pauseWhileCovered;
     phaseRef.current=phase;safetyRef.current=safety;
-  },[covered,pauseWhileCovered,routeActive,phase,safety]);
+    recoveryAllowed.current=allowLiveRecovery;
+  },[covered,pauseWhileCovered,routeActive,phase,safety,allowLiveRecovery]);
   const lastState = useRef<number | null>(null),
     ready = useRef(false),
     lastStart = useRef(0),
@@ -190,8 +194,14 @@ export default function LivePlayer({
       if(typeof info.muted==='boolean')knownMuted.current=info.muted;
       if((info.muted===false||Number(info.volume)>0&&!knownMuted.current)&&Date.now()-lastMute.current>=250){lastMute.current=Date.now();send('command','mute');}
       const allowSeek=!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false&&!safetyRef.current.reason&&!safetyRef.current.checking&&phaseRef.current!=='ended';
-      const seek=liveEdge.observe(info,{allowSeek});
+      const allowCatchUp=allowSeek&&recoveryAllowed.current&&!coveredRef.current&&phaseRef.current==='playing';
+      const seek=liveEdge.observe(info,{allowSeek,allowCatchUp});
       if(seek!==null){send('command','mute');send('command','seekTo',[seek,true]);}
+      if(liveEdge.needsFreshStart({allowed:allowCatchUp,lastRestartAt:lastAutoRecovery.current})){
+        lastAutoRecovery.current=performance.now();
+        setReload(value=>value+1);
+        return;
+      }
       // A timeout is a recoverable UI state. Keep checking the same document;
       // a genuine current frame can arrive late or acknowledge a delayed seek.
       if(liveEdge.hasFreshFrame()){
