@@ -672,14 +672,14 @@ const usePreviewGameInternal = () => {
   // Initialize
   useEffect(() => {
     mounted.current = true;
-    refreshDrawing();void refreshPublicActivity();
+    refreshDrawing();
     connectWebSocket();
     // Ordinary startup takes one source snapshot after the socket opens.
     // A blocked/stuck socket still gets the public REST state promptly.
     startupSnapshotTimer.current = setTimeout(() => {
       startupSnapshotTimer.current = null;
       if (mounted.current && wsRef.current?.readyState !== WebSocket.OPEN) {
-        void refreshSettings(); void refreshLiveDisplay();
+        void refreshSettings(); void refreshLiveDisplay();void refreshPublicActivity();
       }
     }, 500);
 

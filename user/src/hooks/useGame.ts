@@ -1819,13 +1819,19 @@ const useGameInternal = () => {
 
   useEffect(() => {
     isMountedRef.current = true;
-    refreshPublicState();
-    // safety net for the three public switches (the websocket normally pushes changes instantly)
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refreshPublicState();
-    }, 60000);
-    return () => { isMountedRef.current = false; window.clearInterval(poll); if (liveSnapshotTimer.current !== null) clearTimeout(liveSnapshotTimer.current); liveSnapshotTimer.current = null; disconnectWebSocket(); };
+    return () => {isMountedRef.current=false;if(liveSnapshotTimer.current!==null)clearTimeout(liveSnapshotTimer.current);liveSnapshotTimer.current=null;disconnectWebSocket();};
   }, []);
+
+  // Saved sessions warm public data while auth is verified. Truly anonymous
+  // preview owns its own reads; auth pages do not poll unused game state.
+  let needsPublicState=isAuthenticated;
+  try{needsPublicState ||= Boolean(localStorage.getItem('token'))}catch{/* Storage may be unavailable. */}
+  useEffect(()=>{
+    if(!needsPublicState)return;
+    refreshPublicState();void refreshSettings();
+    const poll=window.setInterval(()=>{if(document.visibilityState==='visible')refreshPublicState()},60000);
+    return()=>window.clearInterval(poll);
+  },[needsPublicState]);
 
   useEffect(() => {
     if (user && isAuthenticated && !hasConnectedRef.current) {
@@ -1850,7 +1856,6 @@ const useGameInternal = () => {
     return () => clearInterval(interval);
   }, [isConnected, sendWebSocketMessage]);
 
-  useEffect(() => { refreshSettings(); }, []);
 
   // Coming back from another app / lock screen / airplane mode: reconnect and re-sync.
   useEffect(() => {
