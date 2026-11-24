@@ -1,5 +1,5 @@
 import {FaCoins,FaLock,FaRegClock,FaMoon,FaFlagCheckered,FaSpinner,FaHandPointer,FaPen,FaExclamationCircle,FaWallet} from 'react-icons/fa';
-import {MIN_BET,MAX_BET} from '../utils/betLimits';
+import {validBetAmount} from '../utils/betLimits';
 
 type Props={disabled:boolean;placing?:boolean;systemOpen:boolean;canBet:boolean;roundState?:string;restricted?:boolean;selected:number;amountText:string;total:number;balance?:number;editing:boolean;t:(key:string)=>string;onClick:()=>void};
 
@@ -14,7 +14,7 @@ export default function BetActionButton(p:Props){
   :!p.canBet?'closed'
   :p.restricted?'restricted'
   :!p.amountText?'amount'
-  :!Number.isSafeInteger(amount)||!Number.isSafeInteger(p.total)||amount<MIN_BET||amount>MAX_BET?'invalid'
+  :!validBetAmount(amount,p.selected||1)||!Number.isSafeInteger(p.total)?'invalid'
   :p.balance!==undefined&&p.total>p.balance?'balance'
   :!p.selected?'select'
   :p.editing?'editing':'ready';

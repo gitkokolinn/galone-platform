@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {openNotifications} from "../../utils/notificationNavigation";
 import BetNotice from '../betNotice';
 import type {BetReceipt} from '../betNotice';
-import {MIN_BET,MAX_BET} from "../../utils/betLimits";
+import {MIN_BET,validBetAmount} from "../../utils/betLimits";
 import SelectionNotice from "../selectionNotice";
 import { animalLabel } from '../../i18n';
 import { translate,useLanguage } from '../../i18n';
@@ -150,8 +150,8 @@ const BettingTab = ({
     betAmount && amount > 0
       ? amount < MIN_BET
         ? `${t("min_bet")} ${MIN_BET.toLocaleString('en-US')} ${translate("currency_short")}`
-        : amount > MAX_BET
-        ? `${t("max_bet")} ${MAX_BET.toLocaleString('en-US')} ${t("currency_short")}`
+        : !validBetAmount(amount,selectedAnimals.length||1)
+        ? t("invalid_amount")
         : isThreeBet && totalAmount > (user?.balance || 0)
         ? t("insufficient_balance")
         : !isThreeBet && amount > (user?.balance || 0)
@@ -237,8 +237,7 @@ const BettingTab = ({
     }
 
 
-    if(amount>MAX_BET){setGlobalToastType("error");setGlobalToast(`${t("max_bet")} ${MAX_BET.toLocaleString('en-US')} ${t("currency_short")}`);setShowConfirm(false);return}
-    if (!Number.isSafeInteger(amount)||!Number.isSafeInteger(totalAmount)||amount < MIN_BET||selectedAnimals.length<1||selectedAnimals.length>3) {
+    if (!validBetAmount(amount,selectedAnimals.length)||!Number.isSafeInteger(totalAmount)||selectedAnimals.length<1||selectedAnimals.length>3) {
       setGlobalToastType("error")
       setGlobalToast(`${t("min_bet")} ${MIN_BET.toLocaleString('en-US')} ${translate("currency_short")}`)
       setShowConfirm(false)
@@ -299,10 +298,9 @@ const BettingTab = ({
     !effectiveCanBet ||
     selectedAnimals.length === 0 ||
     !betAmount ||
-    !Number.isSafeInteger(amount) ||
+    !validBetAmount(amount,selectedAnimals.length||1) ||
     !Number.isSafeInteger(totalAmount) ||
     amount < MIN_BET ||
-    amount > MAX_BET ||
     totalAmount > (user?.balance || 0) ||
     isPlacing
 
