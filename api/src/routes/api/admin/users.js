@@ -3,7 +3,7 @@
 import {
   listUsers, getUserDetail, updateUser, deleteUser,
   freezeUser, unfreezeUser, forceLogout, adjustBalance,
-  sendBonus, sendNotification
+  sendBonus, sendNotification,changeAccountReview
 } from '../../../controllers/api/admin/users.js'
 
 export default async function adminUserRoutes(fastify) {
@@ -43,6 +43,8 @@ export default async function adminUserRoutes(fastify) {
       return updateUser(request, reply)
     }
   })
+
+  fastify.post('/admin/users/:id/account-review',{preHandler:fastify.authenticateAdmin,schema:{body:{type:'object',additionalProperties:false,required:['restricted','reason','expected_version','client_request_id'],properties:{restricted:{type:'boolean'},reason:{type:'string',minLength:1,maxLength:1000},expected_version:{type:'integer',minimum:0},client_request_id:{type:'string',maxLength:64}}}}},changeAccountReview)
 
   fastify.route({
     method: 'DELETE',

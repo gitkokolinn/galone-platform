@@ -1,3 +1,4 @@
+import {ensureAccountReviewSchema} from './services/accountReview.js';
 import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
 import {ensureBetSubmissions} from './services/betSubmissions.js';
@@ -122,6 +123,7 @@ await ensureAdminManualActions(fastify.mysql)
 await ensureNotificationReads(fastify.mysql)
 await ensureMainAdmin(fastify.mysql)
 await ensureAuthSessions(fastify.mysql)
+await ensureAccountReviewSchema(fastify.mysql)
 await ensureDepositReceiverSchema(fastify.mysql)
 await ensureWelcomeTurnoverSchema(fastify.mysql)
 await ensureWithdrawalWalletSchema(fastify.mysql)

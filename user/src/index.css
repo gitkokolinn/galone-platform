@@ -442,3 +442,6 @@
 @supports(width:1cqh){
  .user-live-video-surface [data-live-player-shell] { width:min(calc(100cqw - var(--live-rail-space,0px)),56.25cqh);height:min(100cqh,calc((100cqw - var(--live-rail-space,0px))*1.777777778)); }
 }
+
+.account-review-notice{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#392b13;border-bottom:1px solid #b88b3d;color:#ffe4aa;font-size:12px;line-height:1.8}.account-review-notice>div{min-width:0;flex:1}.account-review-notice strong{font-size:13px}.account-review-notice button{flex:none;border:1px solid #c7a35d;border-radius:9px;padding:8px;color:#ffe4aa;font-size:12px}@media(max-width:540px){.account-review-notice{flex-wrap:wrap;gap:6px}.account-review-notice button{padding:6px 10px}}
+@media(max-width:540px){.account-review-notice>div{flex-basis:100%}.account-review-notice button{width:100%;text-align:center}}

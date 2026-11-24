@@ -6,7 +6,7 @@ import { LoaderCircle } from 'lucide-react'
 export default function ConfirmDialog({
   title, body, confirmLabel = 'အတည်ပြုမည်', cancelLabel = 'မလုပ်တော့ပါ',
   tone = 'coral', withReason = false, reasonLabel = "အကြောင်းအရင်း (မဖြည့်လည်းရပါသည်)", reasonRequired = false,
-  onConfirm, onClose,
+  onConfirm, onClose,reasonValue,reasonReadOnly=false,reasonMaxLength,
 }) {
   const dialog=useRef(null),inFlight=useRef(false),titleId=useId();
   const [reason, setReason] = useState('')
@@ -44,7 +44,9 @@ export default function ConfirmDialog({
             <input
               id={titleId+'-reason'}
               autoFocus
-              value={reason}
+              value={reasonValue??reason}
+              disabled={busy||reasonReadOnly}
+              maxLength={reasonMaxLength}
               onChange={e => setReason(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') run() }}
               className="w-full h-9 px-3 rounded-lg bg-panel-raised border border-line text-[13px] focus:outline-none focus:border-gold-dim"

@@ -1,3 +1,4 @@
+import {REVIEW_MESSAGE} from '../../services/accountReview.js';
 import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
 import {commissionGate,commissionGateText} from '../../services/commissionGate.js'
@@ -48,8 +49,9 @@ export async function createWithdrawRequest(request, reply) {
   let withdrawId, balanceBefore, commissionBalance, warningText = ''
   try {
     await conn.beginTransaction()
-    const [[locked]] = await conn.query('SELECT balance, commisionBalance FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    const [[locked]] = await conn.query('SELECT balance, commisionBalance,account_restricted FROM users WHERE user_id = ? FOR UPDATE', [user_id])
     const prior=await previousSubmission(conn,request,'withdraw');if(prior){await conn.commit();return prior}
+    if(Number(locked.account_restricted)){await conn.rollback();return reply.code(403).send({code:'account_review',detail:REVIEW_MESSAGE[lang]||REVIEW_MESSAGE.my})}
     balanceBefore = Math.trunc(Number(locked.balance))
     commissionBalance = Math.trunc(Number(locked.commisionBalance))
 
@@ -241,8 +243,9 @@ export async function createCommissionWithdrawRequest(request, reply) {
   const conn=await fastify.mysql.getConnection();let withdrawId,commissionBalance;
   try{
     await conn.beginTransaction();
-    const[[locked]]=await conn.query('SELECT commisionBalance FROM users WHERE user_id=? FOR UPDATE',[user_id]);
+    const[[locked]]=await conn.query('SELECT commisionBalance,account_restricted FROM users WHERE user_id=? FOR UPDATE',[user_id]);
     const prior=await previousSubmission(conn,request,'commission');if(prior){await conn.commit();return prior}
+    if(Number(locked?.account_restricted)){await conn.rollback();return reply.code(403).send({code:'account_review',detail:REVIEW_MESSAGE[lang]||REVIEW_MESSAGE.my})}
     if(!locked){await conn.rollback();return reply.code(404).send({detail:getTranslation(lang,'user_not_found')})}
     commissionBalance=Number(locked.commisionBalance)||0;
     const gate=await commissionGate(fastify,conn,user_id);

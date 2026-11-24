@@ -20,7 +20,7 @@ export function manualActionIdentity(request,operation,payload) {
   if(typeof id!=='string'||!/^[A-Za-z0-9-]{16,64}$/.test(id))
     fail('စီမံခန့်ခွဲမှုစာမျက်နှာကို အသစ်ပြန်ဖွင့်ပြီး တောင်းဆိုချက်ကို ပြန်စစ်ပေးပါ။');
   const adminId=String(request.currentAdmin?.admin_id||''),userId=String(request.params?.id||'');
-  if(!/^[1-9]\d*$/.test(adminId)||!/^[1-9]\d*$/.test(userId)||!['adjust','bonus'].includes(operation))
+  if(!/^[1-9]\d*$/.test(adminId)||!/^[1-9]\d*$/.test(userId)||!['adjust','bonus','account_review'].includes(operation))
     fail('အကောင့်နှင့် ဆောင်ရွက်ချက်ကို ပြန်စစ်ပေးပါ။');
   const fingerprint=createHash('sha256').update(JSON.stringify([operation,userId,payload])).digest('hex');
   return {adminId,userId,operation,id,fingerprint};

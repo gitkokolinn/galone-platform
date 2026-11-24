@@ -1,3 +1,4 @@
+import {setAccountReview,publishAccountReview} from './accountReview.js';
 import {refreshRequestMessage} from './requestMessages.js';
 import crypto from 'node:crypto';
 import {financeFail,equal} from './financeAuth.js';
@@ -38,8 +39,9 @@ function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=fals
   checkReview(secret,staff,type,r,body.review_token);
   if(!Number.isSafeInteger(Number(r.amount))||Number(r.amount)<1)financeFail('ဒီပမာဏကို Main Admin စစ်ဆေးရန် လွှဲပေးပါ။',409);
   if(hold){const h=await financeHold(conn,type,r.id);if(h)financeFail(h.staff_message,409)}
-  const[[u]]=await conn.query("SELECT user_id,role,is_frozen,language FROM users WHERE user_id=? FOR UPDATE",[r.user_id]);if(!u||u.role!=='user')financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
+  const[[u]]=await conn.query("SELECT user_id,role,is_frozen,language,account_restricted FROM users WHERE user_id=? FOR UPDATE",[r.user_id]);if(!u||u.role!=='user')financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
   if(frozen&&u.is_frozen==='true')financeFail('ကစားသူအကောင့်ကို ယာယီပိတ်ထားပါသည်။ Main Admin စစ်ဆေးပြီးမှ ဆက်လုပ်ပေးပါ။',409);
+  if(type==='withdraw'&&frozen&&Number(u.account_restricted))financeFail('ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားပါသည်။ အဓိကစီမံခန့်ခွဲသူ စစ်ဆေးရန် လွှဲပေးပါ။',409);
   if(claim&&r.claimed_by!==actorOf(staff))financeFail('ဒီငွေထုတ်ကို ကိုယ်တိုင်ကိုင်တွယ်ထားမှ ဆက်လုပ်နိုင်ပါသည်။',409);
   if(risk){const[[a]]=await conn.query("SELECT COUNT(*) AS n FROM fraud_alerts WHERE user_id=? AND review_status='open'",[r.user_id]);if(a.n&&body.risk_checked!==true)financeFail('ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။')}
   if(verification){const[[v]]=await conn.query('SELECT * FROM finance_withdraw_checks WHERE request_id=? FOR UPDATE',[r.id]);if(!v||Number(v.staff_id)!==staff.id||v.fingerprint!==fingerprint(type,r)||Date.now()-new Date(v.verified_at).getTime()>15*60000||!r.amount_verified_at)financeFail('လက်ခံသူနှင့် ပမာဏကို ကိုယ်တိုင် ထပ်စစ်ပေးပါ။',409)}
@@ -80,17 +82,18 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
   const[[u]]=await app.mysql.query(`SELECT u.language FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id WHERE r.id=?`,[id]);const reason=u?.language==='ch'?reasons.ch:reasons.my;
   const guard=reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false});result=type==='deposit'?await cancelDeposit(app,{id,actor,reason,before:guard}):await cancelWithdraw(app,{id,actor,reason,before:guard});
  }else financeFail('ဒီလုပ်ဆောင်ချက်ကို ငွေစာရင်းဝန်ထမ်းက ဆောင်ရွက်ခွင့်မရှိပါ။',403);
- await auditFinance(app.mysql,staff,'wallet_result',type,id,{action,result:result.result,amount:result.amount,reason_key:body.reason_key||null});
- if(!['completed','cancelled','claimed','already_processed'].includes(result.result))financeFail(({on_hold:result.staff_message,supervisor_required:'ပမာဏပြင်ဆင်မှုကို Main Admin အတည်ပြုရန် စောင့်နေပါသည်။',claimed_by_other:'ဒီငွေထုတ်ကို အခြားဝန်ထမ်းက ကိုင်တွယ်နေပါသည်။',amount_mismatch:'တောင်းဆိုထားသော ပမာဏနှင့် မတူပါ။ အသစ်ပြန်စစ်ပေးပါ။',not_verified:'လက်ခံသူနှင့် ပမာဏကို အရင်စစ်ပေးပါ။',account_frozen:'အကောင့်ကို ယာယီပိတ်ထားပါသည်။',not_found:'ဒီတောင်းဆိုချက်ကို ရှာမတွေ့ပါ။'})[result.result]||'ဒီတောင်းဆိုချက်ကို ဆောင်ရွက်မရပါ။ အသေးစိတ် ပြန်စစ်ပေးပါ။',result.result==='not_found'?404:409);
+ await auditFinance(app.mysql,staff,'wallet_result',type,id,{action,result:result.result,final_status:result.status||(['completed','cancelled'].includes(result.result)?result.result:undefined),amount:result.amount,reason_key:body.reason_key||null});
+ if(!['completed','cancelled','claimed','already_processed'].includes(result.result))financeFail(({on_hold:result.staff_message,supervisor_required:'ပမာဏပြင်ဆင်မှုကို Main Admin အတည်ပြုရန် စောင့်နေပါသည်။',claimed_by_other:'ဒီငွေထုတ်ကို အခြားဝန်ထမ်းက ကိုင်တွယ်နေပါသည်။',amount_mismatch:'တောင်းဆိုထားသော ပမာဏနှင့် မတူပါ။ အသစ်ပြန်စစ်ပေးပါ။',not_verified:'လက်ခံသူနှင့် ပမာဏကို အရင်စစ်ပေးပါ။',account_review:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားပါသည်။',account_frozen:'အကောင့်ကို ယာယီပိတ်ထားပါသည်။',not_found:'ဒီတောင်းဆိုချက်ကို ရှာမတွေ့ပါ။'})[result.result]||'ဒီတောင်းဆိုချက်ကို ဆောင်ရွက်မရပါ။ အသေးစိတ် ပြန်စစ်ပေးပါ။',result.result==='not_found'?404:409);
  return result;
 }
 export async function financeUserAction(app,staff,id,action,body={}){
- id=idOf(id);if(!['note','notify','freeze','escalate'].includes(action))financeFail('ဒီလုပ်ဆောင်ချက်ကို Main Admin ကသာ ဆောင်ရွက်နိုင်ပါသည်။',403);
- let payload;if(action==='note'||action==='freeze'||action==='escalate')payload={reason:textOf(body.reason,action==='note'?1500:1000)};
+ id=idOf(id);if(!['note','notify','freeze','escalate','restrict'].includes(action))financeFail('ဒီလုပ်ဆောင်ချက်ကို Main Admin ကသာ ဆောင်ရွက်နိုင်ပါသည်။',403);
+ let payload;if(action==='note'||action==='freeze'||action==='escalate'||action==='restrict')payload={reason:textOf(body.reason,action==='note'?1500:1000)};
  else {const template=Object.hasOwn(notificationTemplates,body.template)?notificationTemplates[body.template]:null;payload={my:template?.my||textOf(body.message_my,1500),ch:template?.ch||textOf(body.message_ch,1500),template:template?body.template:'custom'}};
  const result=await financeOperation(app,staff,body.operation_id,action,'user',id,payload,async conn=>{
   const[[u]]=await conn.query("SELECT user_id,is_frozen FROM users WHERE user_id=? AND role='user' FOR UPDATE",[id]);if(!u)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
-  let notification;
+  let notification,accountReview;
+  if(action==='restrict'){accountReview=await setAccountReview(conn,id,true,payload.reason,actorOf(staff));await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'ငွေစာရင်း ယာယီကန့်သတ်: '+payload.reason])}
   if(action==='note')await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,payload.reason]);
   if(action==='freeze'){
    if(u.is_frozen==='true')financeFail('ဒီအကောင့်ကို ပိတ်ထားပြီးပါပြီ။ Main Admin စစ်ဆေးရန် လွှဲပေးပါ။',409);
@@ -102,9 +105,10 @@ export async function financeUserAction(app,staff,id,action,body={}){
   if(action==='escalate'){
    const event='finance:'+staff.id+':'+body.operation_id;await conn.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,evidence,related_refs,review_status) VALUES(?,'other',?,?,'irregular_request',?,?,?,'open')",[id,'ငွေစာရင်းမှ ထပ်မံစစ်ဆေးရန် လွှဲထားသည်',event,payload.reason,'ငွေစာရင်းဝန်ထမ်းက စစ်ဆေးရန် တင်ထားသည့်အချက်ဖြစ်သည်။ အတည်မပြုရသေးပါ။','finance staff #'+staff.id]);
   }
-  return{ok:true,result:action,user_id:id,notification_id:notification||null};
+  return{ok:true,result:action,user_id:id,notification_id:notification||null,...(accountReview?{account_review:accountReview.after}:{})};
  });
  if(!result.duplicate){
+  if(action==='restrict')publishAccountReview(app,id,result.account_review);
   if(action==='notify')await app.sendPrivateNotification?.(id,{my:payload.my,ch:payload.ch},{id:result.notification_id,notification_type:'finance_support'});
   if(action==='freeze'){const sockets=app.wsConnections?.get(String(id));if(sockets)for(const socket of sockets){try{socket.send(JSON.stringify({type:'force_logout',reason:'account_frozen'}));socket.close()}catch{}}app.wsConnections?.delete(String(id))}
   app.broadcastToAdmins?.('finance_user_updated',{user_id:id});

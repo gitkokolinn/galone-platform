@@ -57,6 +57,8 @@ export default async function wsRoutes(fastify, opts) {
     }
     console.log("hello rom 28")
     fastify.wsConnections.get(user_id).add(socket)
+    const[[review]]=await fastify.mysql.query('SELECT account_restricted,account_review_version FROM users WHERE user_id=?',[user_id]);
+    if(socket.readyState===1)socket.send(JSON.stringify({type:'account_review',data:{account_restricted:!!Number(review?.account_restricted),account_review_version:Number(review?.account_review_version||0)}}))
 
     // language for public notifications: ?lang=ch|my from the browser wins,
     // otherwise it is read from users.language just below

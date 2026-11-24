@@ -1,3 +1,4 @@
+import {REVIEW_MESSAGE} from '../services/accountReview.js';
 'use strict'
 import { EXTRA } from './translations-extra.js'
 
@@ -19,6 +20,7 @@ const TRANSLATIONS = {
     session_revoked: '本次登录已结束，请重新登录。',
     session_invalid: '登录信息无效，请重新登录。',
     account_unavailable: '此账号不可用，请联系管理员。',
+    account_review: REVIEW_MESSAGE.ch,
     account_frozen: '此账号已暂停使用，请联系管理员。',
     access_denied: '您无权执行此操作。',
     username_exists: '用户名已存在',
@@ -93,6 +95,7 @@ const TRANSLATIONS = {
     session_revoked: 'ဤအကောင့်ဝင်ရောက်မှုကို ရပ်ဆိုင်းထားပါသည်။ အကောင့်ပြန်ဝင်ပေးပါ။',
     session_invalid: 'အကောင့်ဝင်အချက်အလက် မမှန်ပါ။ ပြန်ဝင်ပေးပါ။',
     account_unavailable: 'ဒီအကောင့်ကို သုံးမရပါ။ Admin ကို ဆက်သွယ်ပေးပါ။',
+    account_review: REVIEW_MESSAGE.my,
     account_frozen: 'ဒီအကောင့်ကို ခဏရပ်ထားပါတယ်။ Admin ကို ဆက်သွယ်ပေးပါ။',
     access_denied: 'ဒီလုပ်ဆောင်ချက်ကို အသုံးပြုခွင့် မရှိပါ။',
     username_exists: 'အသုံးပြုသူအမည် ရှိပြီးသားဖြစ်သည်',

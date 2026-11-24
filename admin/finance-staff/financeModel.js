@@ -13,10 +13,10 @@ export function dateRangeError(from,to){
 }
 export function initialFilters(search=location.search){
  const p=new URLSearchParams(search),tab=['deposit','withdraw','users','alerts','audit'].includes(p.get('section'))?p.get('section'):'deposit';
- return{tab,query:p.get('q')?.slice(0,100)||'',status:(tab==='alerts'?['open','reviewed','dismissed']:['pending','completed','cancelled','all']).includes(p.get('status'))?p.get('status'):tab==='alerts'?'open':'pending',method:['kpay','wave'].includes(p.get('method'))?p.get('method'):'all',mine:p.get('mine')==='true',alerts:p.get('alerts')==='true',from:p.get('from')||'',to:p.get('to')||'',limit:[10,25,50].includes(Number(p.get('limit')))?Number(p.get('limit')):25,page:Math.max(1,Math.min(10000,Math.trunc(Number(p.get('page')))||1))};
+ return{tab,userId:/^\d+$/.test(p.get('user_id')||'')?p.get('user_id'):'',dateField:p.get('date_field')==='completed'?'completed':'created',query:p.get('q')?.slice(0,100)||'',status:(tab==='alerts'?['open','reviewed','dismissed']:['pending','completed','cancelled','all']).includes(p.get('status'))?p.get('status'):tab==='alerts'?'open':'pending',method:['kpay','wave'].includes(p.get('method'))?p.get('method'):'all',mine:p.get('mine')==='true',alerts:p.get('alerts')==='true',from:p.get('from')||'',to:p.get('to')||'',limit:[10,25,50].includes(Number(p.get('limit')))?Number(p.get('limit')):25,page:Math.max(1,Math.min(10000,Math.trunc(Number(p.get('page')))||1))};
 }
 export function requestParams(f,{page=true}={}){
- const p=new URLSearchParams({status:f.status,q:f.query});if(page)p.set('page',String(f.page));
+ const p=new URLSearchParams({status:f.status,q:f.query});if(f.userId)p.set('user_id',String(f.userId));if(f.dateField==='completed')p.set('date_field','completed');if(page)p.set('page',String(f.page));
  if(f.method!=='all')p.set('method',f.method);if(f.mine)p.set('mine','true');if(f.alerts)p.set('alerts','true');if(f.from)p.set('from',f.from);if(f.to)p.set('to',f.to);if(f.limit!==25)p.set('limit',String(f.limit));return p;
 }
 export function listPath(f){

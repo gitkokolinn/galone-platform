@@ -178,7 +178,7 @@ export default fp(async function paymentService(fastify) {
     await connection.query('UPDATE settings SET payment_override=?,payment_override_until=?,payment_override_by=?,payment_override_at=NOW() WHERE id=?',
       [override,until ? dateToDbStr(new Date(until)) : null,actor ?? row.payment_override_by ?? null,row.id])
   }
-  async function setPaymentOverride(mode, actor = 'system', service) {
+  async function setPaymentOverride(mode, actor = 'system', service, expectedRevision) {
     if (!['open','closed','auto'].includes(mode) || service !== undefined && !validService(service))
       throw Object.assign(new Error('Invalid payment service or mode'),{statusCode:400})
     const connection = await fastify.mysql.getConnection(), label = actorLabel(actor)
@@ -187,6 +187,7 @@ export default fp(async function paymentService(fastify) {
       await connection.beginTransaction()
       const row = await readRow(connection,true)
       if (!row) throw new Error('Payment settings are unavailable')
+      if(expectedRevision!==undefined&&Number(row.payment_service_revision||0)!==expectedRevision)throw Object.assign(new Error('ဝန်ဆောင်မှုအခြေအနေကို အခြားလုပ်ဆောင်ချက်က ပြောင်းထားပါပြီ။ နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပြီးမှ အတည်ပြုပေးပါ။'),{statusCode:409})
       // A command may wait behind another operator at a schedule boundary.
       // Derive its override window only after it owns the settings row lock.
       const now = new Date(), until = mode === 'auto' ? null : overrideUntilFor(mode,now)

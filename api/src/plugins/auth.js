@@ -24,11 +24,12 @@ export default fp(async function (fastify, opts) {
     }
     try {
       const decoded = verifyUserSession(token, SECRET_KEY)
-      const [[account]] = await fastify.mysql.query('SELECT user_id, is_frozen, auth_version, language FROM users WHERE user_id = ?', [decoded.user_id])
+      const [[account]] = await fastify.mysql.query('SELECT user_id, is_frozen, auth_version, language,account_restricted FROM users WHERE user_id = ?', [decoded.user_id])
       if (!account) return reply.code(401).send({code:'AUTH_ACCOUNT_UNAVAILABLE',detail:text('account_unavailable')})
       if(!sessionMatches(decoded,account))return reply.code(401).send({code:'AUTH_SESSION_REVOKED',detail:text('session_revoked')})
       if (account.is_frozen === 'true' && request.method !== 'GET') return reply.code(403).send({detail:getTranslation(decoded.language||language,'account_frozen')})
       decoded.language=['ch','my'].includes(account.language)?account.language:(decoded.language||'my')
+      if(Number(account.account_restricted)&&request.method==='POST'&&/^\/api\/(?:bet\/(?:one|two|three)|withdraw(?:\/commission)?)(?:\?|$)/.test(request.url))return reply.code(403).send({code:'account_review',detail:getTranslation(decoded.language,'account_review')})
 
       const upgraded=request.url.split('?')[0]==='/api/auth/logout'?null:upgradeUserSession(decoded,SECRET_KEY)
       if(upgraded)reply.header('X-Session-Token',upgraded.token).header('Cache-Control','no-store')
