@@ -7,10 +7,10 @@ import {actionLabel} from '../src/lib/adminText';
 import {useResource} from './useFinance';
 import {Field,Callout,Modal,RiskCard,Empty,amountOf,when,method,statuses,uid,auditLabels,money} from './ui';
 const points=money;
-export function RequestPopup({label,onClose,children}){
+export function RequestPopup({label,onClose,children,variant='request'}){
  const ref=useRef(null);
  useEffect(()=>{const el=ref.current,previous=document.body.style.overflow;document.body.style.overflow='hidden';el.showModal();return()=>{el.close();document.body.style.overflow=previous}},[]);
- return <dialog ref={ref} className="request-popup" aria-label={label} onCancel={e=>{e.preventDefault();if(e.target===e.currentTarget)onClose()}} onClick={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose()}}>{children}</dialog>
+ return <dialog ref={ref} className={"request-popup"+(variant==='user'?' player-profile-popup':'')} aria-label={label} onCancel={e=>{e.preventDefault();if(e.target===e.currentTarget)onClose()}} onClick={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose()}}>{children}</dialog>
 }
 export function Inspector({selection,finance,safe,tick,onChanged,onClose,onUser,loadNext,onNext}){
 const {type,id}=selection,{data,error,loading}=useResource(finance.request,`/requests/${type}/${id}`,tick),r=data?.request;

@@ -55,3 +55,24 @@ financial constraints still prevent deletion of accounts with related records.
   testing/player-history-integration.mjs`. It creates/removes synthetic accounts
   and rejects any nonlocal database. Hosted browser checks require explicit
   opt-in and mock every API/session/money action.
+
+## Desktop staff workflow
+
+The owner profile uses the available desktop width, a grouped wallet overview,
+separate account-review/actions panels and a direct history shortcut. The finance
+player dialog has a wide desktop variant; payment-review dialogs retain their
+existing dimensions. Selected navigation and tabs have explicit contrast,
+keyboard focus and icons. Notes and sent player messages remain separate.
+
+History category shortcuts immediately request deposits, withdrawals, bets,
+bonuses, commissions, account access or staff actions from the existing API.
+Switching categories retains the date/search/device scope and removes stale
+status, payment-method and round criteria. Advanced status choices and enabled
+fields match the selected category. Recent finance bets link directly to the full
+bet history. CSV export uses the applied filters as before.
+
+The desktop ledger aligns time, action/status, amount, payout and net outcome in
+columns. A single details row opens on demand; narrow screens use readable cards.
+Primary totals match the selected category; additional lifetime totals remain
+available under the expandable totals control. These changes do not modify
+financial rules, payment authorization or player session policy.
