@@ -1,3 +1,4 @@
+import {linkPlayerDevice,archiveCancelledBets} from '../../services/playerDevices.js';
 import {betIdentity,reserveBet,rememberBet} from '../../services/betSubmissions.js';
 import {fundBet,settleBetFunding} from '../../services/withdrawalWallet.js';
 import {prepareUserTurnover} from '../../services/turnover.js';
@@ -64,6 +65,7 @@ async function placeBet(request,reply,kind) {
     // Whole-kyat stakes must never truncate an existing ledger remainder.
     for(const id of ids){
       await fundBet(conn,user_id,kind==='one'?'one':'two',id,amount);
+      await linkPlayerDevice(conn,request,kind==='one'?'bet_one':'bet_two',id);
       await conn.query('UPDATE users SET balance = balance - ? WHERE user_id = ?',[amount,user_id]);
     }
     const [[wallet]]=await conn.query('SELECT balance FROM users WHERE user_id=?',[user_id]);
@@ -141,6 +143,7 @@ export  async function clearBet(request, reply) {
       )
       if (!betRows[0]) { await conn.rollback(); return reply.code(404).send({ detail: '注单不存在或已处理' }) }
       refund = betRows[0].amount
+      await archiveCancelledBets(conn,request,type,play_id,bet_id)
       await conn.query(
         `DELETE FROM ${table} WHERE id = ? AND user_id = ? AND play_id = ? AND status = 'pending'`,
         [bet_id, user_id, play_id]
@@ -158,6 +161,7 @@ export  async function clearBet(request, reply) {
         return { status: 'success', message: `暂无待撤 ${type} 号注单`, total_refunded: 0, cleared_bets: [] }
       }
       for (const b of betRows) { refund += Number(b.amount); cleared.push({ id: b.id, amount: Number(b.amount) }) }
+      await archiveCancelledBets(conn,request,type,play_id)
       await conn.query(`DELETE FROM ${table} WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id])
       betDesc = `全部 ${type} 号注单`
       betDescBoth = tBoth('pub_desc_all_of_type', { type_name: tBoth(`pub_type_${type}`) })
@@ -240,12 +244,14 @@ export async function clearAllBets(request, reply) {
       `SELECT id, amount FROM requestone WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id]
     )
     for (const b of oneRows) { totalRefund += Number(b.amount); cleared.one.push({ id: b.id, amount: Number(b.amount) }); clearedCount++ }
+    if(oneRows.length)await archiveCancelledBets(conn,request,'one',play_id)
     if (oneRows.length) await conn.query(`DELETE FROM requestone WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id])
 
     const [twoRows] = await conn.query(
       `SELECT id, amount FROM requesttwo WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id]
     )
     for (const b of twoRows) { totalRefund += Number(b.amount); cleared.two.push({ id: b.id, amount: Number(b.amount) }); clearedCount++ }
+    if(twoRows.length)await archiveCancelledBets(conn,request,'two',play_id)
     if (twoRows.length) await conn.query(`DELETE FROM requesttwo WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id])
 
     if (totalRefund === 0) {

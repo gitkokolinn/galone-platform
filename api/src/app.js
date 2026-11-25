@@ -1,3 +1,4 @@
+import {ensurePlayerDevices} from './services/playerDevices.js';
 import {ensureAccountReviewSchema} from './services/accountReview.js';
 import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
@@ -193,6 +194,8 @@ await fastify.register(async function websocketGroup(fastify) {
 await fastify.register(staffRoutes, {prefix: '/api/staff'})
 await fastify.register(liveStaffRoutes, {prefix: '/api/live-staff'})
 await fastify.register(financeStaffRoutes, {prefix: '/api/finance-staff'})
+// History indexes depend on the finance audit tables, including on a fresh install.
+await ensurePlayerDevices(fastify.mysql)
 initSupportEvents(fastify)
 await fastify.register(supportRoutes, {prefix:'/api/support'})
 await fastify.register(guestSupportRoutes, {prefix:'/api/support/guest'})

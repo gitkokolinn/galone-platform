@@ -32,6 +32,7 @@ export async function login(request, reply) {
     [phone,phone,validPhoneInput(phone)?normalizePhoneInput(phone):phone,phone,phone]
   )
   const user = rows[0]
+  request.playerAttemptUserId=user?.user_id
   if (!user) {
     return reply.code(401).send({ detail: getTranslation(['my','ch'].includes(language) ? language : 'my', 'login_failed') })
   }

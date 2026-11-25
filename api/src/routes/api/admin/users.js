@@ -1,4 +1,7 @@
+import {playerDevices} from '../../../services/playerDevices.js';
 'use strict'
+import {playerHistory,exportPlayerHistory} from '../../../services/playerHistory.js';
+import {logAdminAction} from '../../../controllers/api/admin/_shared.js';
 
 import {
   listUsers, getUserDetail, updateUser, deleteUser,
@@ -14,6 +17,10 @@ export default async function adminUserRoutes(fastify) {
       client_request_id:{type:'string',maxLength:64}
     }}
   }
+  fastify.get('/admin/users/:id/history/export',{preHandler:fastify.authenticateAdmin},async(req,reply)=>{const result=await exportPlayerHistory(fastify.mysql,req.params.id,req.query);await logAdminAction(fastify,req.currentAdmin.admin_id,'export_user_history','user',req.params.id,{count:result.count,view:req.query.view||'events',from:req.query.from||null,to:req.query.to||null});reply.header('Content-Type','text/csv; charset=utf-8');return result.csv});
+  fastify.get('/admin/users/:id/history/devices',{preHandler:fastify.authenticateAdmin},req=>playerDevices(fastify.mysql,req.params.id,req.query,req.currentAdmin.role==='super_admin'));
+  fastify.get('/admin/users/:id/history',{preHandler:fastify.authenticateAdmin},req=>playerHistory(fastify.mysql,req.params.id,req.query));
+  fastify.get('/admin/users/:id/history/daily',{preHandler:fastify.authenticateAdmin},req=>playerHistory(fastify.mysql,req.params.id,req.query,'daily'));
   fastify.route({
     method: 'GET',
     url: '/admin/users',

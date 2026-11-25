@@ -1,3 +1,4 @@
+import {purgePlayerDeviceHistory} from '../../../services/playerDevices.js';
 import {setAccountReview,reviewState,publishAccountReview} from '../../../services/accountReview.js';
 'use strict'
 import {
@@ -171,16 +172,21 @@ export async function deleteUser(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
+  const connection=await fastify.mysql.getConnection()
   try {
-    await fastify.mysql.query('DELETE FROM users WHERE user_id = ?', [id])
+    await connection.beginTransaction()
+    await connection.query('DELETE FROM users WHERE user_id = ?', [id])
+    await purgePlayerDeviceHistory(connection,id)
+    await connection.commit()
   } catch (err) {
+    await connection.rollback()
     // most likely a foreign-key constraint (bets/recharge/withdraw rows referencing this user) —
     // freezing is almost always the right move instead of a hard delete on a betting platform
     fastify.log.error(err, `Failed to delete user ${id}`)
     return reply.code(409).send({
-      detail: 'This user has related records (bets, transactions, etc.) and cannot be deleted. Consider freezing the account instead.'
+      detail: 'ဤအကောင့်တွင် ဆက်စပ်မှတ်တမ်းများရှိသဖြင့် ဖျက်မရပါ။ လိုအပ်ပါက အကောင့်ကို ယာယီပိတ်ပေးပါ။'
     })
-  }
+  } finally { connection.release() }
 
   await logAdminAction(fastify, request.currentAdmin.admin_id, 'delete_user', 'user', id)
   fastify.broadcastToAdmins('user_updated', { user_id: Number(id) })

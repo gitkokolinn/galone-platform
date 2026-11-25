@@ -1,3 +1,4 @@
+import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
 
@@ -75,6 +76,7 @@ export async function claimBonus(request, reply) {
     newBalance = Number(balRow.balance)
     await withdrawalWallet(conn,userId)
 
+    await linkPlayerDevice(conn,request,'bonus',bonus_id)
     // The claim response, balance event and bonus history are the receipt.
 
 

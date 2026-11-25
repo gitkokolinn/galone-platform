@@ -1,9 +1,11 @@
 import AccountReviewControl from '../components/AccountReviewControl';
 import DialogSurface from '../components/DialogSurface';
 import QueryError from '../components/QueryError';
-import {statusLabel} from '../lib/format';
+import {statusLabel,ledgerTime} from '../lib/format';
+import PlayerHistory from '../../shared/PlayerHistory';
+import {axiosClient} from '../services/axiosClient';
 import {OwnerUserControl} from './OwnerControl';
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState,useCallback } from 'react'
 import { useSelector } from 'react-redux'
 import { selectCurrentAdmin } from '../features/auth/authSlice'
 import {loadManualIntent,prepareManualIntent,markManualIntentUnknown,completeManualIntent} from '../lib/manualActionIntent'
@@ -24,8 +26,6 @@ import Pagination from '../components/Pagination'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../lib/useToast'
 
-const TAB_KEYS = ['Recharge', 'Withdraw', 'Bonuses', 'Notifications', 'Bets']
-const HISTORY_PAGE_SIZE = 5
 
 export default function UserDetail() {
   const { id } = useParams()
@@ -35,13 +35,11 @@ export default function UserDetail() {
   const actorId = String(actor?.admin_id ?? actor?.id ?? '')
   const validId = /^[1-9][0-9]*$/.test(id || '')
   const { currentData: user, isLoading, isFetching, error, refetch } = useGetUserDetailQuery(id, { skip: !validId })
-  const [tab, setTab] = useState('Recharge')
-  const [historyPage, setHistoryPage] = useState(1)
   const [modal, setModal] = useState(null)
   const [freezing, setFreezing] = useState(false)
   const [manualTick, setManualTick] = useState(0)
   const toast = useToast()
-  useEffect(()=>{setModal(null);setFreezing(false);setHistoryPage(1);setTab('Recharge')},[id])
+  useEffect(()=>{setModal(null);setFreezing(false);},[id])
   useEffect(()=>{const change=()=>setManualTick(n=>n+1);window.addEventListener('storage',change);return()=>window.removeEventListener('storage',change)},[])
   let unresolved = [], manualReadError = ''
   if (validId && actorId) {
@@ -49,6 +47,7 @@ export default function UserDetail() {
     catch(error) { manualReadError=error.message }
   }
 
+  const loadHistory=useCallback(async(path,{signal,format}={})=>(await axiosClient.get(path,{signal,timeout:12000,responseType:format==='text'?'text':'json'})).data,[]);
   const [freezeUser] = useFreezeUserMutation()
   const [unfreezeUser] = useUnfreezeUserMutation()
   const [forceLogoutUser] = useForceLogoutUserMutation()
@@ -70,48 +69,6 @@ export default function UserDetail() {
   if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   const hasPending = user.pendingRecharge.length > 0 || user.pendingWithdraw.length > 0
-
-  // field names below intentionally match what helpers.js actually returns —
-  // nested history arrays use snake_case (created_at, acc_name) even though
-  // the top-level user object is camelCase (isFrozen, commissionBalance).
-  // Worth normalizing in the controller later; handled as-is here for now.
-  const tabData = {
-    Recharge: {
-      items: user.rechargeHistory,
-      render: r => ({ left: r.method, right: mmk(r.amount), sub: dateShort(r.created_at), status: r.status }),
-    },
-    Withdraw: {
-      items: user.withdrawHistory,
-      render: r => ({ left: r.method, right: mmk(r.amount), sub: dateShort(r.created_at), status: r.status }),
-    },
-    Bonuses: {
-      items: user.bonusHistory,
-      empty: "ဆုကြေးမှတ်တမ်း မရှိသေးပါ",
-      render: b => ({ left: b.description, right: mmk(b.amount), sub: dateShort(b.created_at), status: b.status }),
-    },
-    Notifications: {
-      items: user.notificationHistory,
-      render: n => ({ left: n.message, right: n.read ? 'ဖတ်ပြီး' : 'မဖတ်ရသေး', sub: dateShort(n.created_at), status: n.read ? 'completed' : 'pending' }),
-    },
-    Bets: {
-      items: user.betHistory,
-      render: b => {
-        const animal = b.result || `${b.resultOne} / ${b.resultTwo}`
-        return {
-          left: `${animal} လောင်းကြေး`,
-          right: mmk(b.amount),
-          sub: dateShort(b.created_at),
-          status: b.status === 'won' ? 'completed' : b.status === 'lost' ? 'failed' : 'pending',
-        }
-      },
-    },
-  }
-
-  const active = tabData[tab]
-  const totalPages = Math.max(1, Math.ceil(active.items.length / HISTORY_PAGE_SIZE))
-  const pageItems = active.items.slice((historyPage - 1) * HISTORY_PAGE_SIZE, historyPage * HISTORY_PAGE_SIZE)
-
-  function switchTab(t2) { setTab(t2); setHistoryPage(1) }
 
   async function handleUnfreeze() {
     try {
@@ -170,7 +127,7 @@ export default function UserDetail() {
             )}
           </div>
           <p className="text-[12.5px] text-text-faint font-mono mt-0.5">#{user.id} · {user.phone}</p>
-          <p className="text-[12px] text-text-faint mt-1">{t('joined')} {dateShort(user.createdAt)}</p>
+          <p className="text-[12px] text-text-faint mt-1">{t('joined')} {ledgerTime(user.createdAt)}</p>
           {user.isFrozen && user.freezeReason && (
             <p className="text-[12px] text-coral mt-1">ပိတ်ရသည့်အကြောင်း: {user.freezeReason}</p>
           )}
@@ -232,31 +189,7 @@ export default function UserDetail() {
         <ActionButton icon={LogOut} label={t('force_logout')} onClick={handleForceLogout} accent="neutral" />
       </div>
 
-      {/* history tabs */}
-      <div className="rounded-xl bg-panel border border-line overflow-hidden">
-        <div className="flex flex-wrap border-b border-line px-2">
-          {TAB_KEYS.map(tk => (
-            <button
-              key={({Recharge:'ငွေသွင်း',Withdraw:'ငွေထုတ်',Bonuses:'ဆုကြေး',Notifications:'အသိပေးစာ',Bets:'လောင်းကြေး'})[tk]}
-              onClick={() => switchTab(tk)}
-              className={`px-4 py-3 text-[13px] transition-colors border-b-2 -mb-px ${
-                tab === tk ? 'border-gold text-text' : 'border-transparent text-text-dim hover:text-text'
-              }`}
-            >
-              {({Recharge:'ငွေသွင်း',Withdraw:'ငွေထုတ်',Bonuses:'ဆုကြေး',Notifications:'အသိပေးစာ',Bets:'လောင်းကြေး'})[tk]}
-            </button>
-          ))}
-        </div>
-
-        <div className="p-2">
-          <HistoryList items={pageItems} render={active.render} empty={active.empty} />
-        </div>
-        {active.items.length > 0 && (
-          <div className="px-4 pb-4">
-            <Pagination page={historyPage} totalPages={totalPages} onChange={setHistoryPage} />
-          </div>
-        )}
-      </div>
+      <PlayerHistory key={id} userId={id} load={loadHistory} base={'/admin/users/'+id+'/history'} refreshKey={manualTick+':'+user.balance+':'+user.isFrozen}/>
 
       {modal?.userId===id && <ActionModal key={`${actorId}:${id}:${modal.type}`} actorId={actorId} type={modal.type} onClose={() => {setModal(null);setManualTick(n=>n+1)}} onIntentChange={()=>setManualTick(n=>n+1)} userId={id} userName={user.name} />}
 
@@ -354,27 +287,6 @@ function ActionButton({ icon: Icon, label, onClick, accent }) {
     >
       <Icon size={14} /> {label}
     </button>
-  )
-}
-
-function HistoryList({ items, render, empty = "မှတ်တမ်း မရှိသေးပါ" }) {
-  if (!items.length) return <p className="text-[12.5px] text-text-faint py-8 text-center">{empty}</p>
-  return (
-    <div className="flex flex-col divide-y divide-line">
-      {items.map(item => {
-        const r = render(item)
-        return (
-          <div key={item.id} className="flex items-center gap-3 py-3 px-3">
-            <div className="flex-1 min-w-0">
-              <div className="text-[13px] truncate">{r.left}</div>
-              <div className="text-[11.5px] text-text-faint">{r.sub}</div>
-            </div>
-            <span className="tnum text-[13px] font-medium">{r.right}</span>
-            <StatusPill status={r.status} />
-          </div>
-        )
-      })}
-    </div>
   )
 }
 

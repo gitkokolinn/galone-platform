@@ -1,3 +1,5 @@
+import {playerDevices} from '../../services/playerDevices.js';
+import {playerHistory,exportPlayerHistory} from '../../services/playerHistory.js';
 import {runtimeInfo} from '../../services/runtime.js';
 import {ensureFinanceSchema} from '../../services/financeSchema.js';
 import {registerFinanceAuth,financeFail} from '../../services/financeAuth.js';
@@ -26,6 +28,10 @@ export default async function financeStaffRoutes(app){
   return row?.response?{found:true,action:row.action,user_id:Number(row.target_id),result:typeof row.response==='string'?JSON.parse(row.response):row.response}:{found:false};
  });
  app.get('/users',async req=>listFinanceUsers(app,req.query));
+ app.get('/users/:id/history/export',async(req,reply)=>{const result=await exportPlayerHistory(app.mysql,req.params.id,req.query);await auditFinance(app.mysql,req.financeStaff,'export_history','user',Number(req.params.id),{count:result.count,view:req.query.view||'events',from:req.query.from||null,to:req.query.to||null});reply.header('Content-Type','text/csv; charset=utf-8');return result.csv});
+ app.get('/users/:id/history/devices',async req=>playerDevices(app.mysql,req.params.id,req.query,false));
+ app.get('/users/:id/history',async req=>playerHistory(app.mysql,req.params.id,req.query));
+ app.get('/users/:id/history/daily',async req=>playerHistory(app.mysql,req.params.id,req.query,'daily'));
  app.get('/users/:id',async req=>financeUser(app,req.params.id));
  app.post('/users/:id/:action',async req=>financeUserAction(app,req.financeStaff,req.params.id,req.params.action,req.body));
  app.get('/alerts',async req=>listFinanceRisks(app,req.query));

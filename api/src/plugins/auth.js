@@ -1,3 +1,4 @@
+import {observePlayerDevice} from '../services/playerDevices.js';
 import {sessionMatches} from '../services/authSessions.js'
 import {SESSION_SIGN_OPTIONS} from '../services/sessionPolicy.js'
 import {verifyUserSession,upgradeUserSession} from '../services/userSessions.js'
@@ -34,6 +35,7 @@ export default fp(async function (fastify, opts) {
       const upgraded=request.url.split('?')[0]==='/api/auth/logout'?null:upgradeUserSession(decoded,SECRET_KEY)
       if(upgraded)reply.header('X-Session-Token',upgraded.token).header('Cache-Control','no-store')
       request.currentUser = upgraded?.identity || decoded
+      await observePlayerDevice(request,reply,decoded.user_id)
     } catch (err) {
       if(err.name==='JsonWebTokenError'||err.name==='NotBeforeError')return reply.code(401).send({ code:'AUTH_INVALID_TOKEN', detail: text('session_invalid') })
       throw err

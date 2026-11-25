@@ -1,3 +1,4 @@
+import {observePlayerDevice} from '../../services/playerDevices.js';
 import {normalizePhoneInput,validPhoneInput} from '../../services/accountIdentity.js';
 import { login, register, logout, getMe, changePassword, telegramInit, telegramConfirm, telegramPoll, telegramExchange} from "../../controllers/api/auth.js"
 import {getTranslation} from '../../plugins/translations.js'
@@ -7,6 +8,15 @@ import {normalizeUsername,validUsername,validUserPassword} from '../../services/
 
 
 export default async function authRoutes(fastify, opts) {
+  fastify.addHook('onSend',async(request,reply,payload)=>{
+    const route=request.url.split('?')[0];if(!route.startsWith('/api/auth/'))return payload;
+    if(reply.statusCode===401&&route.endsWith('/login')&&request.playerAttemptUserId)await observePlayerDevice(request,reply,request.playerAttemptUserId,'login_failed');
+    if(reply.statusCode<400){let data;try{data=JSON.parse(typeof payload==='string'?payload:String(payload))}catch{return payload}
+      if(data.token&&data.user_id&&/\/auth\/(?:login|register|telegram\/(?:poll|exchange))$/.test(route))await observePlayerDevice(request,reply,data.user_id,route.endsWith('/register')?'registered':'login');
+      else if(route.endsWith('/logout')&&request.currentUser?.user_id)await observePlayerDevice(request,reply,request.currentUser.user_id,'logout');
+      else if(route.endsWith('/change-password')&&request.currentUser?.user_id)await observePlayerDevice(request,reply,request.currentUser.user_id,'password_changed');
+    }return payload;
+  });
   fastify.addHook('preValidation', async (request,reply) => {
     if (!request.url.match(/\/auth\/(login|register)(?:\?|$)/)) return;
     const b=request.body || {};

@@ -1,3 +1,4 @@
+import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
 import {mmtDayBounds} from '../../lib/time.js'
@@ -109,6 +110,7 @@ export async function createRechargeRequest(request, reply) {
         duplicate ? 'cancelled' : 'pending',
         duplicate ? getTranslation('my', 'dup_txn_reason') : null,recipient?.id??null,recipient?.phone??null,recipient?.name??null])
     rechargeId = result.insertId
+    await linkPlayerDevice(conn,request,'deposit',rechargeId)
     await rememberSubmission(conn,request,'recharge',{status:duplicate?'cancelled':'success',request_status:duplicate?'cancelled':'pending',recharge_id:rechargeId,message:getTranslation(lang,duplicate?'dup_txn_reason':'recharge_success'),...(duplicate?{detail:getTranslation(lang,'dup_txn_reason'),code:'duplicate_transaction_id'}:{})});
     await conn.commit()
   } catch (err) {
