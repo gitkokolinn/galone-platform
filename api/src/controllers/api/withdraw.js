@@ -1,3 +1,4 @@
+import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {REVIEW_MESSAGE} from '../../services/accountReview.js';
 import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
@@ -77,6 +78,7 @@ export async function createWithdrawRequest(request, reply) {
       VALUES (?, ?, ?, ?, ?, 'pending', 'held', NOW())
     `, [user_id, amount, method, acc_name, acc_number])
     withdrawId = result.insertId
+    await linkPlayerDevice(conn,request,'withdraw',withdrawId)
     await debitCleared(conn,user_id,amount)
     await conn.query('UPDATE users SET balance = balance - ?, withdraw_hold = withdraw_hold + ? WHERE user_id = ?', [amount, amount, user_id])
     await rememberSubmission(conn,request,'withdraw',{status:'success',request_status:'pending',withdraw_id:withdrawId,held_amount:amount,new_balance:balanceBefore-amount,message:getTranslation(lang,'withdraw_success',{amount:amount.toLocaleString('en-US')})});
@@ -252,7 +254,7 @@ export async function createCommissionWithdrawRequest(request, reply) {
     if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:gate.code==='commission_unsettled'?commissionGateText(gate.code,lang):getTranslation(lang,gate.code==='payment_closed'?'withdraw_service_closed':gate.code)})}
     if(commissionBalance<amountValue){await conn.rollback();return reply.code(400).send({detail:getTranslation(lang,'commission_insufficient')})}
     const[result]=await conn.query(`INSERT INTO commission_withdraw_requests(user_id,amount,method,acc_name,acc_number,status,created_at) VALUES(?,?,?,?,?,'pending',NOW())`,[user_id,amountValue,method,acc_name,acc_number]);
-    withdrawId=result.insertId;await rememberSubmission(conn,request,'commission',{status:'success',withdraw_id:withdrawId,new_commission_balance:commissionBalance,reserved_commission:amountValue,available_commission:commissionBalance-amountValue});await conn.commit();
+    withdrawId=result.insertId;await linkPlayerDevice(conn,request,'commission',withdrawId);await rememberSubmission(conn,request,'commission',{status:'success',withdraw_id:withdrawId,new_commission_balance:commissionBalance,reserved_commission:amountValue,available_commission:commissionBalance-amountValue});await conn.commit();
   }catch(error){await conn.rollback();throw error}finally{conn.release()}
   // Existing requests debit only on approval. Report the real balance and reservation separately.
   const newCommissionBalance=commissionBalance;
