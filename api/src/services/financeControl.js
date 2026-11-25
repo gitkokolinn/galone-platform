@@ -12,12 +12,8 @@ export const notificationTemplates={
  review:{label:'ထပ်မံစစ်ဆေးနေကြောင်း',my:'သင့်တောင်းဆိုချက်ကို ထပ်မံစစ်ဆေးနေပါသည်။ အချက်အလက်ထပ်လိုပါက ဝန်ဆောင်မှုအဖွဲ့မှ အသိပေးပါမည်။',ch:'您的申请正在进一步核查。如需补充资料，客服会通知您。'},
  contact:{label:'ဝန်ဆောင်မှုအဖွဲ့ထံ ဆက်သွယ်ရန်',my:'သင့်အကောင့်အချက်အလက်ကို အတည်ပြုရန် ဝန်ဆောင်မှုအဖွဲ့ကို ဆက်သွယ်ပေးပါ။',ch:'请联系客服核实您的账户资料。'},
 };
-export const rejectionReasons={
- not_received:{label:'လက်ခံငွေ မတွေ့သေးပါ',my:'လက်ခံငွေ မတွေ့သေးပါ။ ငွေလွှဲမှတ်တမ်းအမှတ်ကို ပြန်စစ်ပေးပါ။',ch:'暂未查到到账记录，请核对转账流水号。'},
- wrong_account:{label:'အကောင့်အချက်အလက် မမှန်ပါ',my:'အကောင့်အမည် သို့မဟုတ် နံပါတ် မမှန်ပါ။ အချက်အလက် ပြန်စစ်ပေးပါ။',ch:'账户姓名或账号不正确，请重新核对资料。'},
- duplicate:{label:'ထပ်တင်ထားသော တောင်းဆိုချက်',my:'တောင်းဆိုချက် သို့မဟုတ် ငွေလွှဲမှတ်တမ်း ထပ်တင်ထားပါသည်။',ch:'申请或转账记录重复提交。'},
- player_request:{label:'ကစားသူက ပယ်ဖျက်ခိုင်းထားပါသည်',my:'သင်၏တောင်းဆိုမှုအရ ပယ်ဖျက်လိုက်ပါသည်။',ch:'已按照您的要求取消申请。'},
-};
+import {rejectionFor} from './financeRejections.js';
+export {rejectionReasons,rejectionReasonsByType} from './financeRejections.js';
 export function mintReview(secret,staff,type,row,reviewFingerprint=fingerprint(type,row)){const body=Buffer.from(JSON.stringify({staff:staff.id,session:digest(staff.csrf),type,id:Number(row.id),fingerprint:reviewFingerprint,exp:Date.now()+10*60000})).toString('base64url');return body+'.'+crypto.createHmac('sha256',secret).update(body).digest('hex')}
 function checkReview(secret,staff,type,row,token){
  if(typeof token!=='string'||token.length>2048)financeFail('တောင်းဆိုချက်အသေးစိတ်ကို ပြန်ဖွင့်ပြီး စစ်ပေးပါ။',409);const[body,sig,...rest]=token.split('.');if(rest.length||!equal(sig,crypto.createHmac('sha256',secret).update(body||'').digest('hex')))financeFail('စစ်ဆေးထားသောအချက်အလက် မမှန်ပါ။ ပြန်ဖွင့်စစ်ပေးပါ။',409);
@@ -78,7 +74,7 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
  }else if(type==='withdraw'&&action==='claim')result=await claimWithdraw(app,{id,actor,before:reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false})});
  else if(type==='withdraw'&&action==='complete')result=await completeWithdraw(app,{id,actor,requireVerified:true,before:reviewGuard(app,staff,secret,type,body,{risk:true,claim:true,verification:true,receipt:true})});
  else if(action==='cancel'){
-  let reasons=Object.hasOwn(rejectionReasons,body.reason_key)?rejectionReasons[body.reason_key]:null;if(body.reason_key==='custom')reasons={my:textOf(body.reason_my,255),ch:textOf(body.reason_ch,255)};if(!reasons)financeFail('ပယ်ဖျက်ရသည့် အကြောင်းရင်းကို ရွေးပေးပါ။');
+  let reasons=rejectionFor(type,body.reason_key);if(body.reason_key==='custom')reasons={my:textOf(body.reason_my,255),ch:textOf(body.reason_ch,255)};if(!reasons)financeFail('ပယ်ဖျက်ရသည့် အကြောင်းရင်းကို ရွေးပေးပါ။');
   const[[u]]=await app.mysql.query(`SELECT u.language FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id WHERE r.id=?`,[id]);const reason=u?.language==='ch'?reasons.ch:reasons.my;
   const guard=reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false});result=type==='deposit'?await cancelDeposit(app,{id,actor,reason,before:guard}):await cancelWithdraw(app,{id,actor,reason,before:guard});
  }else financeFail('ဒီလုပ်ဆောင်ချက်ကို ငွေစာရင်းဝန်ထမ်းက ဆောင်ရွက်ခွင့်မရှိပါ။',403);

@@ -18,6 +18,14 @@ export async function ensureWithdrawalWalletSchema(db) {
   ) ENGINE=InnoDB`);
 }
 
+// Read-only projection shared by money operations and staff inspection.
+export function projectWithdrawalWallet(user,row,turnover){
+ const balance=Math.max(0,money(user.balance)),remaining=turnover?.remaining??Math.max(0,Number(user.turnover_required)-Number(user.turnover_done)),open=remaining>0;
+ const cycle=Number(row?.cycle||0)+(open&&row&&!Number(row.requirement_open)?1:0),invalidated=row&&Number(user.turnover_done)<Number(row.last_done);
+ const cleared=open?(invalidated?0:Math.max(0,Math.min(balance,money(row?.cleared_balance)))):balance;
+ return {balance,cleared,restricted:money(balance-cleared),cycle,open};
+}
+
 export async function withdrawalWallet(conn,userId,turnover) {
   const [[u]]=await conn.query('SELECT balance,turnover_required,turnover_done FROM users WHERE user_id=?',[userId]);
   if(!u)throw Error('Withdrawal wallet user missing');
@@ -35,12 +43,9 @@ export async function withdrawalWallet(conn,userId,turnover) {
       await conn.query(`INSERT IGNORE INTO withdrawal_bet_funding(bet_type,bet_id,user_id,stake,cleared_stake,cycle)
         SELECT ?,id,user_id,amount,IF(?=1,0,amount),0 FROM ${table} WHERE user_id=? AND status='pending'`,[kind,remaining>0?1:0,userId]);
   }
-  const open=remaining>0;
-  const cycle=Number(row.cycle)+(open&&!Number(row.requirement_open)?1:0);
-  const invalidated=Number(u.turnover_done)<Number(row.last_done);
-  const cleared=open?(invalidated?0:Math.max(0,Math.min(balance,money(row.cleared_balance)))):balance;
-  await conn.query('UPDATE withdrawal_wallets SET cleared_balance=?,cycle=?,requirement_open=?,last_done=?,updated_at=UTC_TIMESTAMP(3) WHERE user_id=?',[cleared,cycle,open?1:0,u.turnover_done,userId]);
-  return{balance,cleared,restricted:money(balance-cleared),cycle,open};
+  const projected=projectWithdrawalWallet(u,row,turnover);
+  await conn.query('UPDATE withdrawal_wallets SET cleared_balance=?,cycle=?,requirement_open=?,last_done=?,updated_at=UTC_TIMESTAMP(3) WHERE user_id=?',[projected.cleared,projected.cycle,projected.open?1:0,u.turnover_done,userId]);
+  return projected;
 }
 
 export async function fundBet(conn,userId,kind,betId,amount) {

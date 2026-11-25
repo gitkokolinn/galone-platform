@@ -1,11 +1,11 @@
 import {runtimeInfo} from '../../services/runtime.js';
 import {ensureFinanceSchema} from '../../services/financeSchema.js';
 import {registerFinanceAuth,financeFail} from '../../services/financeAuth.js';
-import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit,staffNames} from '../../services/financeData.js';
-import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons} from '../../services/financeControl.js';
+import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,requestSort,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit,staffNames} from '../../services/financeData.js';
+import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons,rejectionReasonsByType} from '../../services/financeControl.js';
 export default async function financeStaffRoutes(app){
  await ensureFinanceSchema(app.mysql);const{secret}=await registerFinanceAuth(app);
- app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,permissions:{approve_deposit:true,complete_withdraw:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true},large_amount:500000,...runtimeInfo()}));
+ app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,rejections_by_type:rejectionReasonsByType,permissions:{approve_deposit:true,complete_withdraw:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true},large_amount:500000,...runtimeInfo()}));
  app.get('/summary',async req=>financeSummary(app,req.financeStaff));
  app.get('/payment',async()=>app.paymentState());
  app.post('/payment',async req=>{
@@ -35,7 +35,7 @@ export default async function financeStaffRoutes(app){
   const type=kindOf(req.params.type),today=new Date(Date.now()+390*60000).toISOString().slice(0,10),q={...req.query,from:req.query.from||today,to:req.query.to||today};
   const start=dateOf(q.from),end=dateOf(q.to,true);if(end-start>31*86400000)financeFail('ဒေါင်းလုဒ်အတွက် 31 ရက်အတွင်း ရက်အပိုင်းအခြားကို ရွေးပေးပါ။');
   const f=requestFilter(type,q,actorOf(req.financeStaff)),extra=type==='deposit'?'r.transaction_number AS transfer_reference,r.recipient_name,r.recipient_phone,r.bonus_amount':"fr.reference AS transfer_reference,NULL AS recipient_name,NULL AS recipient_phone,0 AS bonus_amount";
-  const[rows]=await app.mysql.query(`SELECT r.id,u.username,u.phone,r.amount,r.method,r.acc_name,r.acc_number,r.status,r.created_at,r.updated_at,r.completed_by,r.cancel_reason,${extra} FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id LEFT JOIN finance_transfer_receipts fr ON ?='withdraw' AND fr.request_id=r.id WHERE ${f.where} ORDER BY r.created_at DESC,r.id DESC LIMIT 2001`,[type,type,...f.params]);if(rows.length>2000)financeFail('စာရင်း 2000 ထက် များနေပါသည်။ ရက်အပိုင်းအခြားကို လျှော့ပြီး ထပ်ယူပေးပါ။');
+  const[rows]=await app.mysql.query(`SELECT r.id,u.username,u.phone,r.amount,r.method,r.acc_name,r.acc_number,r.status,r.created_at,r.updated_at,r.completed_by,r.cancel_reason,${extra} FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id LEFT JOIN finance_transfer_receipts fr ON ?='withdraw' AND fr.request_id=r.id WHERE ${f.where} ORDER BY ${requestSort(q)} LIMIT 2001`,[type,type,...f.params]);if(rows.length>2000)financeFail('စာရင်း 2000 ထက် များနေပါသည်။ ရက်အပိုင်းအခြားကို လျှော့ပြီး ထပ်ယူပေးပါ။');
   const names=await staffNames(app.mysql);
   const cell=v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
   const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,numberingSystem:'latn'});

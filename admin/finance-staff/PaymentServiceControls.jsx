@@ -1,14 +1,11 @@
 import {useCallback,useEffect,useId,useRef,useState} from 'react';
-import {ArrowDownLeft,ArrowUpRight,CalendarClock,CheckCircle2,Clock3,LockKeyhole,RefreshCw} from 'lucide-react';
-import {Modal} from './ui';
+import {ArrowDownLeft,ArrowUpRight,CalendarClock,CheckCircle2,Clock3,LockKeyhole,RefreshCw,Settings2,ChevronUp} from 'lucide-react';
+import {Modal,when} from './ui';
 import './paymentServiceControls.css';
 
 const SERVICES=[{key:'deposit',name:'ငွေသွင်း',Icon:ArrowDownLeft},{key:'withdraw',name:'ငွေထုတ်',Icon:ArrowUpRight}];
 const MODES=[{key:'open',label:'ဖွင့်မည်'},{key:'closed',label:'ပိတ်မည်'},{key:'auto',label:'အချိန်အလိုက်'}];
-const dateTime=value=>{
- if(!value||!Number.isFinite(Date.parse(value)))return null;
- return new Intl.DateTimeFormat('my-MM',{timeZone:'Asia/Yangon',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,numberingSystem:'latn'}).format(new Date(value));
-};
+const dateTime=value=>value&&Number.isFinite(Date.parse(value))?when(value):null;
 function paymentState(data){
  if(!SERVICES.every(({key})=>typeof data?.services?.[key]?.open==='boolean'&&['AUTO','MANUAL'].includes(data.services[key].mode)))throw Error('payment_status_unavailable');
  return data;
@@ -62,15 +59,15 @@ export default function PaymentServiceControls({finance,allowed,compact=false}){
  const service=confirmation&&SERVICES.find(s=>s.key===confirmation.service),mode=confirmation&&MODES.find(m=>m.key===confirmation.mode),confirmationLabel=mode?.key==='auto'?'အချိန်အလိုက် ပြန်ထားမည်':mode?.label;
  return <section className="finance-payment-controls" data-finance-payment-controls aria-labelledby={titleId}>
   <div className="fpc-heading"><div><h2 id={titleId}>ဝန်ဆောင်မှု ဖွင့် / ပိတ်</h2><p>တောင်းဆိုချက်အသစ်များအတွက်သာ ဖြစ်ပါတယ်။ တင်ထားပြီးသားစာရင်းများကို ဆက်လက်စစ်ဆေးနိုင်ပါတယ်။</p></div><button type="button" className="fpc-refresh" aria-label="ဝန်ဆောင်မှုအခြေအနေ ပြန်စစ်ရန်" disabled={reading||saving} aria-busy={reading} onClick={()=>void refresh()}><RefreshCw size={16}/><span>{reading?'စစ်ဆေးနေသည်…':'ပြန်စစ်မည်'}</span></button></div>
-  {compact&&<div className="fpc-compact-status">{SERVICES.map(({key,name})=><span key={key} className={'fpc-state '+(data?.services?.[key]?(data.services[key].open?'open':'closed'):'unknown')}>{name} · {data?.services?.[key]?(data.services[key].open?'ဖွင့်ထားသည်':'ပိတ်ထားသည်'):'စစ်ဆေးနေသည်'}</span>)}<button type="button" data-finance-service-expand aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'အတိုချုပ်ပြမည်':'ဖွင့် / ပိတ် ပြောင်းရန်'}</button></div>}
+  {compact&&<div className="fpc-compact-status">{SERVICES.map(({key,name})=><span key={key} className={'fpc-state '+(data?.services?.[key]?(data.services[key].open?'open':'closed'):'unknown')}>{name} · {data?.services?.[key]?(data.services[key].open?'ဖွင့်ထားသည်':'ပိတ်ထားသည်'):'စစ်ဆေးနေသည်'}</span>)}<button type="button" data-finance-service-expand aria-expanded={expanded} aria-label={expanded?'အတိုချုပ်ပြမည်':'ဖွင့် / ပိတ် ပြောင်းရန်'} onClick={()=>setExpanded(!expanded)}>{expanded?<ChevronUp size={19} aria-hidden="true"/>:<Settings2 size={19} aria-hidden="true"/>}<span>{expanded?'အတိုချုပ်ပြမည်':'ဖွင့် / ပိတ် ပြောင်းရန်'}</span></button></div>}
   {error&&<div className="fpc-feedback error" role="alert"><LockKeyhole size={17}/><span>{error}</span><button type="button" disabled={reading||saving} onClick={()=>void refresh()}>ပြန်စစ်မည်</button></div>}
   {success&&!error&&<div className="fpc-feedback success" role="status"><CheckCircle2 size={17}/><span>{success}</span></div>}
   <div className="fpc-content" hidden={compact&&!expanded}><div className="fpc-grid">{SERVICES.map(({key,name,Icon})=>{
-   const state=data?.services?.[key],active=activeMode(state),boundary=dateTime(state?.open?state.closes_at:state?.next_open_at);
+   const state=data?.services?.[key],active=activeMode(state),boundary=state?.mode==='AUTO'?dateTime(state.open?state.closes_at:state.next_open_at):null;
    return <article key={key} className="fpc-card" data-finance-payment-service={key} data-payment-open={state?String(state.open):'unknown'} data-payment-mode={state?.mode||'unknown'}>
     <div className="fpc-card-title"><span className="fpc-icon" aria-hidden="true"><Icon size={19}/></span><h3>{name}ဝန်ဆောင်မှု</h3><span className={'fpc-state '+(state?(state.open?'open':'closed'):'unknown')}><span aria-hidden="true"/>{state?(state.open?'ဖွင့်ထားသည်':'ပိတ်ထားသည်'):(reading?'စစ်ဆေးနေသည်':'အတည်မပြုရသေး')}</span></div>
-    <div className="fpc-state-detail"><span><CalendarClock size={14} aria-hidden="true"/>{state?(state.mode==='AUTO'?'အချိန်ဇယားအတိုင်း':'ဝန်ထမ်းသတ်မှတ်ထားသည်'):'အခြေအနေ အတည်ပြုရန် လိုအပ်ပါသည်'}{error&&state?' · နောက်ဆုံးသိထားသော အခြေအနေ':''}</span><span><Clock3 size={14} aria-hidden="true"/>{boundary?`${state.open?'ပြန်ပိတ်ချိန်':'ပြန်ဖွင့်ချိန်'} · ${boundary}`:'မြန်မာအချိန် · နေ့လယ် 11:30 — နောက်နေ့ ည 12:30'}</span></div>
-    <div className="fpc-actions" role="group" aria-label={`${name}ဝန်ဆောင်မှု ဖွင့်ပိတ်ရန်`}>{MODES.map(({key:action,label})=><button key={action} type="button" data-finance-payment-action={action} aria-label={`${name}ဝန်ဆောင်မှု ${label}`} aria-pressed={active===action} disabled={!canChange||active===action} onClick={()=>ask(key,action)}>{label}{action==='auto'&&<small>Auto</small>}</button>)}</div>
+    <div className="fpc-state-detail"><span><CalendarClock size={14} aria-hidden="true"/>{state?(state.mode==='AUTO'?'လက်ရှိ — အချိန်ဇယားအတိုင်း':state.open?'လက်ရှိ — ဝန်ထမ်းက ဖွင့်ထားသည်':'လက်ရှိ — ဝန်ထမ်းက ပိတ်ထားသည်'):'အခြေအနေ အတည်ပြုရန် လိုအပ်ပါသည်'}{error&&state?' · နောက်ဆုံးသိထားသော အခြေအနေ':''}</span><span><Clock3 size={14} aria-hidden="true"/>{boundary?`${state.open?'ပြန်ပိတ်ချိန်':'ပြန်ဖွင့်ချိန်'} · ${boundary}`:state?.mode==='MANUAL'?'အချိန်အလိုက် ပြန်ထားမှ နေ့စဉ် အလိုအလျောက် ဖွင့်/ပိတ်ပါမယ်။':'မြန်မာအချိန် · နေ့လယ် 11:30 — နောက်နေ့ ည 12:30'}</span></div>
+    <div className="fpc-actions" role="group" aria-label={`${name}ဝန်ဆောင်မှု ဖွင့်ပိတ်ရန်`}>{MODES.map(({key:action,label})=><button key={action} type="button" data-finance-payment-action={action} aria-label={`${name}ဝန်ဆောင်မှု ${label}`} aria-pressed={active===action} disabled={!canChange||active===action} onClick={()=>ask(key,action)}>{label}{action==='auto'&&<small>အလိုအလျောက်</small>}</button>)}</div>
    </article>;
   })}</div>
   <p className="fpc-schedule"><Clock3 size={14} aria-hidden="true"/>အလိုအလျောက်အချိန်ဇယား · နေ့လယ် 11:30 — နောက်နေ့ ည 12:30 (မြန်မာစံတော်ချိန်)</p>
