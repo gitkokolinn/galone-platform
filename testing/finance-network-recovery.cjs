@@ -53,7 +53,7 @@ const stamp=()=>new Date().toISOString(),wait=ms=>new Promise(resolve=>setTimeou
  assert.equal(slow.failed.length,0,'5s parent polling cannot abort a6s detail read');
  assert.equal(slow.maximum.get('/api/finance-staff/requests/deposit/71'),1,'same detail path has one request in flight');
  await p.getByRole('button',{name:'အသေးစိတ်ပိတ်ရန်',exact:true}).click();
- await p.getByRole('combobox',{name:'စာရင်းအခြေအနေ'}).selectOption('completed');
+ await p.locator('.finance-status-tabs').getByRole('button',{name:'အတည်ပြုပြီး',exact:true}).click();
  await p.getByRole('button',{name:'စာရင်း 72 အသေးစိတ်',exact:true}).waitFor();await wait(6500);
  assert.equal(await p.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).count(),0,'old pending response cannot replace a newer filtered list');
  await p.screenshot({path:out+'/slow-read-recovered.png'});assert.deepEqual(slow.errors,[]);assert.deepEqual(slow.writes,[]);await slow.close();
