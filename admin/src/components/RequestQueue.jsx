@@ -1,3 +1,4 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
@@ -132,6 +133,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
             <div className="font-medium">{r.userName}</div>
             <div className="text-[11px] text-text-faint font-mono">{r.phone}</div>
           </Link>
+          <AccountViewAction as={Link} to={`/users/${r.userId}`} userId={r.userId} className="mt-2"/>
           {handler && (
             <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-text-faint">
               <UserRound size={10} /> ကိုင်တွယ်နေသူ {String(handler)}
@@ -161,13 +163,14 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
             </div>
           )}
         </td>
-        <td className="py-3 px-4 text-text-faint text-[12px]" data-label="တောင်းဆိုချိန်"><time ledgerTime={r.createdAt} title={ledgerTime(r.createdAt)}>{ledgerTime(r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.createdAt)}</small></td>
+        <td className="py-3 px-4 text-text-faint text-[12px]" data-label="တောင်းဆိုချိန်"><time dateTime={r.createdAt} title={ledgerTime(r.createdAt)}>{ledgerTime(r.createdAt)}</time><small className="block text-[10px]">{timeAgo(r.createdAt)}</small></td>
         <td className="py-3 px-4" data-label="ဆောင်ရွက်ရန်">
-          <div className="flex items-center justify-end gap-1.5">
+          <div className="flex items-center justify-end gap-1.5 flex-wrap">
             {busy ? (
               <LoaderCircle size={14} className="animate-spin text-text-faint" />
             ) : (
               <>
+                <button type="button" className="request-view-action" aria-label={`စာရင်း ${r.id} အသေးစိတ်`} onClick={event=>{event.stopPropagation();openReview()}}>စာရင်းကြည့်မည်<ChevronRight size={15}/></button>
                 {blocked ? (
                   isSuper && onSupervisor ? (
                     <>
@@ -201,7 +204,6 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
                 >
                   <X size={12} /> {t('reject')}
                 </button>
-                <ChevronRight size={14} className="text-text-faint" />
               </>
             )}
           </div>

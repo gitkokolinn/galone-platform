@@ -1,8 +1,9 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { selectIsLive } from '../features/socket/socketSlice'
-import { Pencil, Search, ShieldCheck, LoaderCircle, RefreshCw } from 'lucide-react'
+import { Search, ShieldCheck, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useGetUsersQuery } from '../services/adminApi'
 import { mmk } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
@@ -63,7 +64,7 @@ export default function Users() {
         </div>
 
         <button type="button" className="oc-button" aria-label="ကစားသူစာရင်း ပြန်ဖတ်ရန်" onClick={refetch} disabled={isFetching}>
-          {isFetching ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}
+          {isFetching ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}<span>ပြန်ဖတ်မည်</span>
         </button>
         {data && <span className="text-[12px] text-text-faint tnum">{data.total ?? 0} {t('users').toLowerCase()}</span>}
       </div>
@@ -71,7 +72,7 @@ export default function Users() {
       {error && <QueryError error={error} retry={refetch} busy={isFetching} />}
 
       <div className="rounded-xl border border-line bg-panel overflow-hidden">
-        <table className="w-full text-[13px]">
+        <table className="owner-users-table w-full text-[13px]">
           <thead>
             <tr className="border-b border-line text-left text-text-faint text-[11.5px]">
               <th className="font-normal py-3 px-4">{t('id')}</th>
@@ -80,7 +81,7 @@ export default function Users() {
               <th className="font-normal py-3 px-4">{t('status')}</th>
               <th className="font-normal py-3 px-4 text-right">{t('balance')}</th>
               <th className="font-normal py-3 px-4 text-right">{t('commission')}</th>
-              <th className="font-normal py-3 px-4 w-24"></th>
+              <th className="font-normal py-3 px-4 w-44">အကောင့်အချက်အလက်</th>
             </tr>
           </thead>
           <tbody>
@@ -115,14 +116,7 @@ export default function Users() {
                 <td className="py-3 px-4 text-right tnum text-text-dim" data-label={t('commission')}>{mmk(u.commissionBalance)}</td>
                 <td className="py-3 px-4">
                   <div className="flex items-center justify-end gap-1">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); navigate(`/users/${u.id}`) }}
-                      className="w-7 h-7 rounded-md flex items-center justify-center text-text-faint hover:text-gold hover:bg-gold/10 transition-colors"
-                      title={t('edit')}
-                      aria-label={`${u.name} အချက်အလက် ကြည့်ရန်`}
-                    >
-                      <Pencil size={13} />
-                    </button>
+                    <AccountViewAction userId={u.id} onOpen={id=>navigate(`/users/${id}`)}/>
 
                   </div>
                 </td>

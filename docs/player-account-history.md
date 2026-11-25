@@ -76,3 +76,20 @@ columns. A single details row opens on demand; narrow screens use readable cards
 Primary totals match the selected category; additional lifetime totals remain
 available under the expandable totals control. These changes do not modify
 financial rules, payment authorization or player session policy.
+
+## Explicit account and request actions
+
+Owner and finance player lists, payment queues, completed payments, bets,
+cashback and risk records provide a visible **အကောင့်ကြည့်မည်** action. Payment
+requests separately offer **စာရင်းကြည့်မည်**; viewing a player does not select or
+approve that payment. Existing name/row shortcuts remain optional. Guest,
+missing and invalid account IDs never produce an account action.
+
+Narrow user tables become cards. Payment queue card layout follows available
+content width, including tablets with a visible sidebar. All actions retain
+visible labels, keyboard focus and touch targets. Customer-service conversation
+assignment release has its own visible label and retains its original role.
+
+`TMPDIR=/dev/shm node testing/account-entrypoints.cjs` verifies these routes,
+read-only boundaries, guest handling and narrow-screen placement against built
+assets with isolated API fixtures. Hosted checks require explicit opt-in.

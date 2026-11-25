@@ -1,6 +1,7 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, X, LoaderCircle, ExternalLink, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Check, X, LoaderCircle, AlertCircle } from 'lucide-react'
 import {
   useGetUserDetailQuery,useGetCommissionWithdrawDetailQuery,
   useApproveRechargeMutation, useRejectRechargeMutation,
@@ -161,12 +162,7 @@ export default function RequestReview() {
         </div>
         <Stat label={t('balance')} value={mmk(user.balance)} />
         <Stat label={t('commission')} value={mmk(user.commissionBalance)} tone="text-jade" />
-        <Link
-          to={`/users/${user.id}`}
-          className="flex items-center gap-1.5 text-[12px] text-text-dim hover:text-gold transition-colors"
-        >
-          ကစားသူအသေးစိတ် <ExternalLink size={12} />
-        </Link>
+        <AccountViewAction as={Link} to={`/users/${user.id}`} userId={user.id}/>
       </div>
 
       {/* the request itself */}
