@@ -1,0 +1,44 @@
+/* Desktop staff inspect a player in a wide, consistently named workspace. */
+.player-profile-popup.request-popup{width:min(1240px,calc(100vw - 64px));height:min(960px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);border-color:#cbdad2}
+.player-profile-popup .user-profile-header{padding:18px 24px;gap:18px;align-items:center;background:#fff}
+.player-profile-popup .user-profile-header>div{min-width:0}.player-profile-popup .user-profile-header h2{font-size:21px;line-height:1.8;margin:2px 0 0;overflow-wrap:anywhere;color:#203b30}
+.player-profile-popup .eyebrow{font-size:12px;color:#526b5c;line-height:1.8}
+.finance-profile-identity{display:flex;gap:8px 20px;flex-wrap:wrap;font-size:12px;color:#53695b;margin:5px 0 0;font-variant-numeric:tabular-nums}
+.player-profile-popup .profile-close-button{min-height:42px;min-width:88px;border:1px solid #b8cfc1;background:#f4f8f5;color:#284d38;font-size:13px;flex-shrink:0}
+.player-profile-popup .user-profile-tabs{background:#fff;padding:0 20px;gap:6px;min-height:58px;border-bottom:1px solid #cbdcd1;flex-shrink:0}
+.player-profile-popup .user-profile-tabs button{flex:0 0 auto;gap:9px;min-height:54px;padding:12px 18px;color:#49614f;font-size:13px;font-weight:600;border-radius:8px 8px 0 0;border-bottom:3px solid transparent;white-space:nowrap}
+.player-profile-popup .user-profile-tabs button.active{background:#e2f0e7;color:#125132;border-bottom-color:#21744a;font-weight:700}
+.player-profile-popup .user-profile-tabs button:hover{background:#f0f6f2;color:#145c37}
+.player-profile-popup .inspector-body{padding:20px 24px;background:#f5f8f6;scrollbar-gutter:stable;overscroll-behavior:contain}
+.player-profile-popup :is(button,summary):focus-visible{outline:3px solid #a87928;outline-offset:3px}
+.finance-profile-overview{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:start}
+.finance-profile-card{padding:20px;border:1px solid #d6e2d9;border-radius:12px;background:#fff;min-width:0}
+.finance-profile-card>header{display:flex;align-items:center;gap:9px;margin-bottom:15px;color:#28573b}
+.finance-profile-card h3{font-size:15px;line-height:1.9;margin:0;color:#233d2e}
+.finance-profile-vip{margin-left:auto;display:inline-flex;align-items:center;border:1px solid #dac98c;border-radius:6px;background:#fbf6e5;color:#735a12;font-size:12px;padding:3px 8px;white-space:nowrap}
+.finance-profile-wallet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.finance-profile-wallet>div{padding:13px;border:1px solid #d4e4d8;background:#f1f7f3;border-radius:9px;min-width:0}
+.finance-profile-wallet span{display:block;font-size:12px;color:#526b59;line-height:1.9}
+.finance-profile-wallet strong{display:block;font-size:21px;line-height:1.7;margin-top:7px;color:#203f2c;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.finance-profile-totals{margin-top:15px}.player-profile-popup .finance-profile-card .detail-field{padding:10px 0;border-bottom:1px solid #e5ede7;gap:12px;font-size:13px;min-width:0}
+.player-profile-popup .finance-profile-card .detail-field>span{font-size:12px;color:#5c7062;line-height:1.8}
+.player-profile-popup .finance-profile-card .detail-field strong{font-size:13px;color:#263e2e;line-height:1.9;overflow-wrap:anywhere}
+.finance-profile-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.finance-profile-facts .detail-field{display:flex;flex-wrap:wrap;align-items:flex-start}.finance-profile-facts .detail-field>span{flex:1 1 100%}
+.player-profile-popup .small-help{font-size:12px;line-height:1.95;color:#5a6f60}
+.finance-profile-operations{grid-column:1/-1}.finance-profile-action-groups{display:grid;grid-template-columns:1fr 1.2fr;gap:20px}
+.player-profile-popup .user-action-group{margin:0}.player-profile-popup .user-action-group h4{font-size:12px;color:#5c6f61;font-weight:600;margin:0 0 9px}
+.player-profile-popup .user-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.player-profile-popup .user-actions button{font-size:13px;min-height:43px;border-color:#b8cebf;background:#f5f9f6;color:#2b5538;padding:9px 13px}
+.player-profile-popup .user-actions .warning{background:#fff8e7;color:#7a5d12;border-color:#dec994}
+.player-profile-popup .user-danger-actions{padding-top:12px;margin-top:18px;border-top:1px solid #e1e9e2}.player-profile-popup .user-danger-actions summary{cursor:pointer;min-height:34px;font-size:12px;color:#625b48;font-weight:600}.player-profile-popup .user-danger-actions p{font-size:12px;color:#665d54;line-height:1.9}.player-profile-popup .danger-outline{min-height:42px}
+.finance-profile-money{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.finance-profile-money>.history-section{margin:0;padding:18px;background:#fff;border:1px solid #d6e2d9;border-radius:10px;min-width:0}.finance-profile-money>.history-section:last-child{grid-column:1/-1}.player-profile-popup .history-section h3{font-size:14px;line-height:1.9;margin-bottom:8px}.player-profile-popup .text-button{min-height:40px;border:1px solid #bad2c3!important;border-radius:8px!important;background:#eaf5ee!important;color:#1c5b36!important;padding:8px 12px!important;font-weight:600}.player-profile-popup .history-item{padding:12px 0}.player-profile-popup .history-item small{font-size:12px}.player-profile-popup .history-item b{font-size:14px}
+.shared-finance .sidebar nav button[aria-current=page]{background:#245c43;color:#fff;border:1px solid #7ebd99;box-shadow:inset 3px 0 #ecc667;font-weight:650}
+.shared-finance .sidebar nav button:focus-visible{outline:3px solid #ecc667;outline-offset:2px}
+.player-profile-popup .profile-tab-notes>.note-card{background:#fff}.player-profile-popup .profile-tab-notes>.primary{margin-bottom:16px}.player-profile-popup .profile-tab-notes .section-title{font-size:15px;line-height:1.9}
+@media(max-width:1050px){.player-profile-popup.request-popup{width:calc(100vw - 32px)}.finance-profile-overview{grid-template-columns:1fr 1fr}.finance-profile-card{padding:16px}.finance-profile-wallet strong{font-size:18px}.finance-profile-action-groups{grid-template-columns:1fr}}
+@media(max-width:760px){.player-profile-popup.request-popup{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}.player-profile-popup .user-profile-header{padding:13px 14px}.player-profile-popup .user-profile-header h2{font-size:18px}.player-profile-popup .profile-close-button{min-width:42px;width:42px;padding:8px}.player-profile-popup .profile-close-button span{display:none}.player-profile-popup .user-profile-tabs{padding-inline:8px;gap:3px}.player-profile-popup .user-profile-tabs button{padding:10px 12px;font-size:12px;min-height:51px}.player-profile-popup .inspector-body{padding:14px}.finance-profile-overview,.finance-profile-money{grid-template-columns:1fr}.finance-profile-wallet strong{font-size:19px}.finance-profile-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-profile-action-groups{gap:16px}}
+@media(max-width:380px){.finance-profile-wallet,.finance-profile-facts{grid-template-columns:1fr}.finance-profile-wallet>div{padding:10px}.finance-profile-identity{gap:4px 12px}.finance-profile-card{padding:13px}}
+/* Global finance header rules belong to the app bar, not each profile card. */
+.player-profile-popup .finance-profile-card>header{min-height:0;padding:0 0 12px;background:transparent;border:0;border-bottom:1px solid #e1ebe4}
+.finance-profile-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}.finance-profile-notes>section{min-width:0;padding:18px;background:#fff;border:1px solid #d6e2d9;border-radius:11px}.player-profile-popup .finance-profile-notes header{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;min-height:0;padding:0 0 14px;border:0;border-bottom:1px solid #e1ebe4;margin-bottom:12px;background:transparent}.finance-profile-notes h3{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.9;color:#2b4b35;margin:0}.finance-profile-notes header button{font-size:12px;min-height:40px;padding:8px 11px}.player-profile-popup .finance-profile-notes .note-card{padding:14px;margin:10px 0;border:1px solid #dce7df;background:#f5f9f6;border-radius:9px}.finance-profile-notes .note-card p{font-size:13px;line-height:2;overflow-wrap:anywhere;margin:0 0 9px}.finance-profile-notes .note-card small{font-size:11px;line-height:1.8;color:#5b7061}.player-profile-popup .profile-tab-alerts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}.profile-tab-alerts>.callout,.profile-tab-alerts>.empty{grid-column:1/-1}.player-profile-popup .profile-tab-alerts .risk-card{margin:0;background:#fff}
+@media(max-width:760px){.finance-profile-notes,.player-profile-popup .profile-tab-alerts{grid-template-columns:1fr}}

@@ -14,7 +14,7 @@ export default function AccountReviewControl({user}){
   catch(error){toast.error(error?.data?.detail||'အခြေအနေပြောင်းပြီး/မပြီး မသေချာသေးပါ။ အချက်အလက်ပြန်စစ်ပြီး မူလလုပ်ဆောင်ချက်ကိုသာ ပြန်ကြိုးစားပေးပါ။');throw error}
   finally{busy.current=false}
  }
- return <section className="rounded-xl border border-gold/30 bg-gold/5 p-4 space-y-2" data-account-review>
+ return <section className={"profile-review-card "+(review.active?"is-restricted":"")} data-account-review>
   <h3 className="flex gap-2 items-center font-medium"><ShieldAlert size={18}/>ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်မှု</h3>
   <p className="text-sm">{review.active?'ကစားခြင်းနှင့် ငွေထုတ်ခြင်းကို ယာယီတားထားပါသည်။':'လက်ရှိ ယာယီကန့်သတ်ထားခြင်း မရှိပါ။'} အကောင့်ဝင်ထားမှုနှင့် ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သုံးနိုင်ပါသည်။</p>
   {review.reason&&<p className="text-sm">နောက်ဆုံးအကြောင်းရင်း · {review.reason} · {review.actor}</p>}

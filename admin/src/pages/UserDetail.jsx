@@ -1,3 +1,4 @@
+import './playerProfile.css';
 import AccountReviewControl from '../components/AccountReviewControl';
 import DialogSurface from '../components/DialogSurface';
 import QueryError from '../components/QueryError';
@@ -11,7 +12,7 @@ import { selectCurrentAdmin } from '../features/auth/authSlice'
 import {loadManualIntent,prepareManualIntent,markManualIntentUnknown,completeManualIntent} from '../lib/manualActionIntent'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, Snowflake, LogOut, Gift, Bell, Wallet, ShieldCheck, LoaderCircle
+  ArrowLeft, Snowflake, LogOut, Gift, Bell, Wallet, ShieldCheck, LoaderCircle, History, ChevronDown
 } from 'lucide-react'
 import {
   useGetUserDetailQuery, useFreezeUserMutation, useUnfreezeUserMutation,
@@ -99,24 +100,26 @@ export default function UserDetail() {
   }
 
   return (
-    <div className="flex flex-col gap-6 max-w-4xl">
+    <div className="player-profile-page">
       {error && <QueryError error={error} retry={refetch} busy={isFetching}/>}
-      <button
+      <nav className="profile-page-nav" aria-label="ကစားသူအကောင့် လမ်းညွှန်"><button
         onClick={() => navigate('/users')}
-        className="flex items-center gap-1.5 text-[12.5px] text-text-dim hover:text-text w-fit transition-colors"
+        className="profile-back-link"
       >
-        <ArrowLeft size={14} /> {t('all_users')}
-      </button>
+        <ArrowLeft size={17} /> {t('all_users')}
+      </button><span className="profile-breadcrumb">ကစားသူအကောင့် / <strong>{user.name}</strong></span><a className="profile-history-link" href="#player-history"><History size={17}/>မှတ်တမ်းကြည့်မည်<ChevronDown size={15}/></a></nav>
 
       {/* identity + balances */}
-      <div className="rounded-xl bg-panel border border-line p-6 flex items-start gap-6 flex-wrap">
+      <div className="profile-identity">
         <div className="w-14 h-14 rounded-full bg-jade/15 flex items-center justify-center font-display font-semibold text-jade text-[19px] shrink-0">
           {user.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
         </div>
 
-        <div className="flex-1 min-w-[220px]">
-          <div className="flex items-center gap-2">
+        <div className="profile-identity-main">
+          <div className="profile-identity-title">
             <h2 className="font-display font-semibold text-[19px]">{user.name}</h2>
+            <span className="profile-vip">VIP {user.vipLevel ?? user.vip_level ?? 1}</span>
+            {!user.isFrozen&&<span className="profile-status-open">အကောင့်ဝင်ခွင့်ရှိ</span>}
             {user.isAgent && (
               <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-jade/15 text-jade">
                 <ShieldCheck size={11} /> အေးဂျင့်
@@ -126,8 +129,7 @@ export default function UserDetail() {
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-coral/15 text-coral">{t('frozen')}</span>
             )}
           </div>
-          <p className="text-[12.5px] text-text-faint font-mono mt-0.5">#{user.id} · {user.phone}</p>
-          <p className="text-[12px] text-text-faint mt-1">{t('joined')} {ledgerTime(user.createdAt)}</p>
+          <dl className="profile-identity-facts"><div><dt>အကောင့်အမှတ်</dt><dd>#{user.id}</dd></div><div><dt>ဖုန်းနံပါတ်</dt><dd>{user.phone}</dd></div><div><dt>အကောင့်ဖွင့်ချိန်</dt><dd>{ledgerTime(user.createdAt)}</dd></div></dl>
           {user.isFrozen && user.freezeReason && (
             <p className="text-[12px] text-coral mt-1">ပိတ်ရသည့်အကြောင်း: {user.freezeReason}</p>
           )}
@@ -136,7 +138,6 @@ export default function UserDetail() {
         <UserWalletSummary user={user}/>
       </div>
 
-      <AccountReviewControl key={id} user={user}/>
       {/* pending requests — always on top */}
       {hasPending && (
         <div className="rounded-xl border border-coral/30 bg-coral/5 p-5">
@@ -168,7 +169,6 @@ export default function UserDetail() {
         </div>
       )}
 
-      <OwnerUserControl user={user}/>
       {manualReadError && <div role="alert" className="rounded-xl border border-gold/40 bg-gold/5 p-4 text-[12px] leading-relaxed text-gold">{manualReadError}</div>}
       {unresolved.length>0 && <section data-owner-pending-manual data-version={manualTick} className="rounded-xl border border-gold/40 bg-gold/5 p-4 text-[12px] leading-relaxed text-gold">
         <p className="font-medium">အဖြေပြန်စစ်ရန် လိုအပ်သော တောင်းဆိုချက်ရှိပါသည်</p>
@@ -176,10 +176,11 @@ export default function UserDetail() {
         <div className="mt-2 flex flex-wrap gap-2">{unresolved.map(intent=><button type="button" key={intent.client_request_id} onClick={()=>setModal({type:intent.kind,userId:id})} className="oc-button">{intent.kind==='bonus'?'ဆုကြေး':'လက်ကျန်ချိန်ညှိမှု'} {mmk(intent.amount)} · မူလတောင်းဆိုချက် ပြန်စစ်မည်</button>)}</div>
       </section>}
       {/* quick actions */}
-      <div className="flex flex-wrap gap-2">
+      <div className="profile-operations"><AccountReviewControl key={id} user={user}/><section className="profile-actions-card"><header><h3>အကောင့် စီမံရန်</h3><p>ပြောင်းလဲမှုတိုင်းကို အတည်ပြုပြီးမှ ဆောင်ရွက်ပေးပါ။</p></header><div className="profile-quick-actions"><OwnerUserControl user={user}/>
         <ActionButton icon={Gift} label={t('send_bonus')} onClick={() => setModal({type:'bonus',userId:id})} accent="gold" />
         <ActionButton icon={Bell} label={t('send_notification')} onClick={() => setModal({type:'notification',userId:id})} accent="neutral" />
         <ActionButton icon={Wallet} label={t('adjust_balance')} onClick={() => setModal({type:'adjust',userId:id})} accent="jade" />
+      </div><details className="profile-access-actions"><summary>အကောင့်ဝင်ခွင့် ထိန်းချုပ်ရန်</summary><div>
         <ActionButton
           icon={Snowflake}
           label={user.isFrozen ? t('unfreeze_account') : t('freeze_account')}
@@ -187,9 +188,10 @@ export default function UserDetail() {
           accent="coral"
         />
         <ActionButton icon={LogOut} label={t('force_logout')} onClick={handleForceLogout} accent="neutral" />
-      </div>
+      </div></details></section></div>
 
-      <PlayerHistory key={id} userId={id} load={loadHistory} base={'/admin/users/'+id+'/history'} refreshKey={manualTick+':'+user.balance+':'+user.isFrozen}/>
+      <section id="player-history" className="profile-history-section" aria-label="ကစားသူ မှတ်တမ်း">
+      <PlayerHistory key={id} userId={id} load={loadHistory} base={'/admin/users/'+id+'/history'} refreshKey={manualTick+':'+user.balance+':'+user.isFrozen}/></section>
 
       {modal?.userId===id && <ActionModal key={`${actorId}:${id}:${modal.type}`} actorId={actorId} type={modal.type} onClose={() => {setModal(null);setManualTick(n=>n+1)}} onIntentChange={()=>setManualTick(n=>n+1)} userId={id} userName={user.name} />}
 
@@ -212,7 +214,6 @@ function UserWalletSummary({user}) {
   const turnover = user.turnover ?? user.withdrawalEligibility?.turnover
   const eligibility = user.withdrawalEligibility
   const amount = value => value == null ? '—' : mmk(value)
-  const level = user.vipLevel ?? user.vip_level
   const reasons = eligibility?.reasons ?? []
   const labels = {
     payment_closed:'ငွေထုတ်ဝန်ဆောင်မှု ပိတ်ထားသည်', pending_withdraw:'ငွေထုတ်တောင်းဆိုချက် စောင့်ဆိုင်းဆဲ',
@@ -220,21 +221,21 @@ function UserWalletSummary({user}) {
     no_qualifying_deposit:'သတ်မှတ်ထားသော ငွေသွင်းမှတ်တမ်း မပြည့်သေးပါ',
     cleared_below_minimum:'ထုတ်ခွင့်ရပြီးသားငွေ အနည်းဆုံး 5,000 ကျပ် မပြည့်သေးပါ',
   }
-  return <section data-owner-wallet-summary className="w-full min-w-0 border-t border-line pt-4">
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+  return <section data-owner-wallet-summary className="profile-wallet-summary">
+    <dl className="profile-wallet-grid">
       {[
         ['လက်ကျန်ငွေ',amount(user.balance)], ['မိတ်ဆက်ခလက်ကျန်',amount(user.commissionBalance)],
-        ['VIP အဆင့်',level==null?'—':`VIP ${level}`], ['ငွေသွင်းစုစုပေါင်း',amount(user.lifetimeDeposit ?? user.lifetime_deposit)],
+        ['စည်းမျဉ်းပြည့်ပြီး ထုတ်နိုင်ငွေ',amount(eligibility?.withdrawable_amount)], ['ငွေသွင်းစုစုပေါင်း',amount(user.lifetimeDeposit ?? user.lifetime_deposit)],
         ['ခေတ္တထိန်းထားသော ငွေထုတ်',amount(user.withdrawHold ?? user.withdraw_hold)],
         ['လိုအပ်သေးသော ကစားပမာဏ',amount(turnover?.remaining)],
-      ].map(([label,value])=><div key={label} className="min-w-0 rounded-lg border border-line bg-panel-raised/40 p-3"><dt className="text-[11.5px] leading-relaxed text-text-dim">{label}</dt><dd className="mt-1 break-words text-[16px] font-semibold tnum">{value}</dd></div>)}
+      ].map(([label,value])=><div key={label} className="profile-wallet-metric"><dt className="text-[11.5px] leading-relaxed text-text-dim">{label}</dt><dd className="mt-1 break-words text-[16px] font-semibold tnum">{value}</dd></div>)}
     </dl>
-    {turnover && <p data-owner-turnover className="mt-3 text-[12px] leading-relaxed text-text-dim">လိုအပ်ပမာဏ {amount(turnover.required)} · ကစားပြီး {amount(turnover.done)} · {turnover.met?'သတ်မှတ်ချက် ပြည့်မီပြီးပါပြီ':'သတ်မှတ်ချက် မပြည့်သေးပါ'}</p>}
+    <div className="profile-wallet-context">{turnover && <p data-owner-turnover className="mt-3 text-[12px] leading-relaxed text-text-dim">လိုအပ်ပမာဏ {amount(turnover.required)} · ကစားပြီး {amount(turnover.done)} · {turnover.met?'သတ်မှတ်ချက် ပြည့်မီပြီးပါပြီ':'သတ်မှတ်ချက် မပြည့်သေးပါ'}</p>}
     {eligibility && <div data-owner-withdrawal-status className={`mt-3 rounded-lg border p-3 text-[12px] leading-relaxed ${eligibility.can_withdraw?'border-jade/30 text-jade':'border-gold/30 text-gold'}`}>
       <p className="font-medium">{eligibility.can_withdraw?'လက်ရှိ ငွေထုတ်စည်းမျဉ်းများ ပြည့်မီပါသည်':'ငွေထုတ်မရသေးသည့် အကြောင်းအရင်း'}</p>
       {reasons.length>0 && <ul className="mt-1 list-disc pl-4">{reasons.map(code=><li key={code}>{eligibility.messages?.[code]?.my ?? labels[code] ?? 'ငွေထုတ်သတ်မှတ်ချက် ပြန်စစ်ရန်လိုသည်'}</li>)}</ul>}
       <p className="mt-1 text-text-faint">ထုတ်မည့်ပမာဏနှင့် လက်ကျန်ကို တောင်းဆိုချိန်တွင် ထပ်စစ်ပါမည်။</p>
-    </div>}
+    </div>}</div>
   </section>
 }
 

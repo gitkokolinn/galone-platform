@@ -16,6 +16,7 @@ import './style.css';
 import './shared.css';
 import './workspace.css';
 import './design.css';
+import './profile.css';
 const navs=[['deposit','ငွေသွင်းစာရင်း',ArrowDownLeft],['withdraw','ငွေထုတ်စာရင်း',ArrowUpRight],['alerts','သတိပေးချက်များ',ShieldAlert],['users','ကစားသူအကောင့်များ',Users],['audit','ဝန်ထမ်းမှတ်တမ်း',History]];
 export default function FinanceWorkspace(){
  const[summaryExpanded,setSummaryExpanded]=useState(false);
@@ -63,7 +64,7 @@ export default function FinanceWorkspace(){
     <div className="finance-list-bottom"><Pager data={list.data} onPage={page=>update({page})}/>{requestTab&&<label>တစ်မျက်နှာ<select aria-label="တစ်မျက်နှာ စာရင်းအရေအတွက်" value={filters.limit} onChange={e=>update({limit:Number(e.target.value)})}>{[10,25,50].map(n=><option key={n} value={n}>{n} ခု</option>)}</select></label>}<p>5 စက္ကန့်ခြား အလိုအလျောက် ပြန်ဖတ်သည်</p></div>
    </section>
    {selected&&<RequestPopup key={selected.type+selected.id} label={`${selected.type==='deposit'?'ငွေသွင်း':'ငွေထုတ်'} တောင်းဆိုချက် #${selected.id}`} onClose={()=>setSelected(null)}><Inspector loadNext={()=>findNext(selected)} onNext={next=>setSelected(next)} selection={selected} finance={finance} safe={safe} tick={tick} onChanged={refresh} onClose={()=>setSelected(null)} onUser={id=>{setUserId(id);setSelected(null)}}/></RequestPopup>}
-   {userId&&<RequestPopup label="ကစားသူအချက်အလက်" onClose={()=>setUserId(null)}><UserPanel key={userId} id={userId} finance={{...finance,canAct:finance.canAct&&safe}} onClose={()=>setUserId(null)} onChanged={refresh} onHistory={(type,id)=>{setUserId(null);setSelected(null);setQuery('');setFilters({...initialFilters(''),tab:type,status:'all',userId:String(id)})}} onRequest={(type,id)=>{setSelected({type,id});setUserId(null)}}/></RequestPopup>}
+   {userId&&<RequestPopup variant="user" label="ကစားသူအချက်အလက်" onClose={()=>setUserId(null)}><UserPanel key={userId} id={userId} finance={{...finance,canAct:finance.canAct&&safe}} onClose={()=>setUserId(null)} onChanged={refresh} onHistory={(type,id)=>{setUserId(null);setSelected(null);setQuery('');setFilters({...initialFilters(''),tab:type,status:'all',userId:String(id)})}} onRequest={(type,id)=>{setSelected({type,id});setUserId(null)}}/></RequestPopup>}
    {riskReview&&<RiskReviewDialog review={riskReview} finance={finance} onClose={()=>setRiskReview(null)} onChanged={refresh}/>}
    {exporting&&<ExportDialog filters={filters} finance={finance} onClose={()=>setExporting(false)}/>}
   </main></div>{finance.notice&&<Notice notice={finance.notice} onClose={finance.dismissNotice}/>}</div>;

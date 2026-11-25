@@ -13,3 +13,13 @@ export function playerHistoryTime(value){
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,numberingSystem:'latn'}).formatToParts(date),v=k=>parts.find(x=>x.type===k)?.value;
  return `${v('year')}/${v('month')}/${v('day')} ${v('hour')}:${v('minute')}:${v('second')}`;
 }
+
+// Category shortcuts keep the date/search scope but remove incompatible criteria.
+export function historyCategory(filters,category){
+ return {...filters,category,state:'all',method:'all',round_id:''};
+}
+
+export function historyStatuses(category){
+ const states={deposit:['pending','completed','cancelled'],withdraw:['pending','completed','cancelled'],commission:['pending','completed','cancelled'],bet:['pending','won','lost','refund'],bonus:['pending','claimed','cancelled'],account:['completed','failed'],staff:['completed']};
+ return ['all',...(states[category]||['pending','completed','cancelled','won','lost','refund','claimed','failed'])];
+}
