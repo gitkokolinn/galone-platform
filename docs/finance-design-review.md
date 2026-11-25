@@ -36,3 +36,37 @@ TMPDIR=/dev/shm node testing/finance-design.cjs
 Set `FINANCE_STEP=1` through `18` to run one reviewed item; `all` runs the whole suite including the final viewport and filtered-empty checks. `FINANCE_UI_OUT` selects the evidence directory. `FINANCE_UI_BASE` can select another local static test port. Hosted testing requires explicit opt-in and still intercepts all account/payment APIs.
 
 For the complete API suite, use the repository CI environment, including `LIVE_RESULT_DELAY_SECONDS=0` for legacy immediate-settlement fixtures. Dedicated delayed-result cases set their own nonzero delay. This test setting does not change the production ten-second result margin.
+
+## Finance workflow follow-up
+
+The finance-only follow-up addresses the eleven confirmed workflow/design items:
+
+- Desktop totals expand on demand; compact service controls and aligned request
+  rows keep the first request actions visible at 1024×768 and 1366×768.
+- Opening a player from a request temporarily closes that native dialog without
+  discarding its tab. Closing the profile or pressing Escape reopens the request
+  and restores keyboard focus. Nested popup body locks are reference counted.
+- Sidebar sections retain independent search, filters, pagination, advanced
+  controls and scroll position in memory for the signed-in staff session. A
+  partially typed search is preserved during navigation. Summary shortcuts
+  deliberately open their named pending/mine scope; URLs retain the current
+  applied scope across reloads.
+- Manual availability shows the server-provided opening/closing expiry in
+  Myanmar time, including the compact status, and explains automatic return.
+- Destructive confirmation uses an explicit red button. Hold actions have the
+  same readable type size and aligned 44px targets as their adjacent controls.
+- Success/error feedback uses an inline slot in the active native dialog, or in
+  the current list. It cannot cover footer actions or become inert outside the
+  modal. Dismissal works by mouse and keyboard, including after dialog closure.
+- Transaction review is the primary row action; account access remains explicit
+  and secondary. Status tabs are the sole request-state selector.
+- Withdrawal completion, assignment release and hold/release controls use the
+  same action wording in the request and its confirmation.
+
+`TMPDIR=/dev/shm node testing/finance-staff-workflow.cjs` verifies the follow-up
+against the built finance interface with isolated API fixtures. Set
+`FINANCE_WORKFLOW_STEP=1` through `11` to repeat one scenario. Hosted execution
+requires `FINANCE_UI_HOSTED=1` and the canonical HTTPS origin; all API, session,
+websocket and payment operations are intercepted. The existing finance design,
+audit, payment-control, network-recovery and account-history checks remain part
+of regression validation. No payment policy or backend authorization changed.
