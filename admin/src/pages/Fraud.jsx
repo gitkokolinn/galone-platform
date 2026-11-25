@@ -1,3 +1,4 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Snowflake, CheckCircle2, AlertTriangle, LoaderCircle, ShieldCheck } from 'lucide-react'
@@ -128,6 +129,7 @@ export default function Fraud() {
                     {f.userName}
                   </Link>
                   <span className="text-[11px] text-text-faint font-mono">#{f.userId}</span>
+                  <AccountViewAction as={Link} to={`/users/${f.userId}`} userId={f.userId}/>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-panel-raised text-text-dim">
                     {EVENT_LABEL[f.eventType] || 'အကောင့်ဆိုင်ရာ'}
                   </span>
@@ -155,9 +157,9 @@ export default function Fraud() {
                       <Link
                         key={r.id}
                         to={`/users/${r.id}`}
-                        className="text-[11.5px] px-2 py-1 rounded-md bg-panel-raised text-text-dim hover:text-gold hover:bg-panel border border-line transition-colors"
+                        className="account-view-action"
                       >
-                        {r.name} · #{r.id}
+                        {r.name} · #{r.id} · အကောင့်ကြည့်မည်
                       </Link>
                     ))}
                   </div>

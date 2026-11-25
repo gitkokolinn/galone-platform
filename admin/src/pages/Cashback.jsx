@@ -1,3 +1,4 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useGetCashbackQuery } from '../services/adminApi'
@@ -78,7 +79,7 @@ export default function Cashback() {
             {!isLoading && items.map(c => (
               <tr key={c.id} className={`border-b border-line last:border-0 hover:bg-panel-raised/50 transition-colors ${fresh.has(c.id) ? 'row-flash' : ''}`}>
                 <td className="py-3 px-4" data-label={t('users')}>
-                  <Link to={`/users/${c.userId}`} className="font-medium hover:text-gold transition-colors">{c.userName}</Link>
+                  <Link to={`/users/${c.userId}`} className="font-medium hover:text-gold transition-colors">{c.userName}</Link><br/><AccountViewAction as={Link} to={`/users/${c.userId}`} userId={c.userId} className="mt-2"/>
                 </td>
                 <td className="py-3 px-4 text-text-faint text-[12px]" data-label="ရက်စွဲ (မြန်မာစံတော်ချိန်)">{pick(c, 'date', 'periodDate', 'period_date')}</td>
                 <td className="py-3 px-4 text-right tnum text-text-dim" data-label="အရှုံးပမာဏ">{mmk(pick(c, 'netLoss', 'net_loss', 'turnover') ?? 0)}</td>

@@ -1,3 +1,4 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import PaymentControl from '../components/PaymentControl';
 import ErrorBox from '../components/QueryError';
 import {MAX_USERNAME_LENGTH,normalizeUsername,usernameLength,usernameIssue} from '../../../shared/accountIdentity.js';
@@ -37,7 +38,7 @@ function Overview(){
  </div>
 }
 function exportSummary(d){const rows=[['ဂလုံးဂလုံး စာရင်း',d.range.start+' — '+d.range.end],['အချိန်ဇုန်','မြန်မာစံတော်ချိန်'],['ငွေသွင်းပြီး',d.deposits.amount],['ငွေထုတ်ပြီး',d.withdrawals.amount],['ကော်မရှင်ထုတ်ပြီး',d.commissionWithdraw.amount],['ပြီးဆုံးလောင်းကြေး',d.game.stake],['ပြန်ပေးဆုငွေ',d.game.payout],['ပွဲအမြတ်',d.game.gross],['ရယူပြီးဆုကြေး',d.bonus.amount],['ရယူပြီးပြန်အမ်းဆုကြေး',d.cashback.amount],['ဆုကြေးနုတ်ပြီးလက်ကျန်',d.after_rewards],['ငွေဝင်ငွေထွက်ကွာခြားချက်',d.cash_flow],[],['ရက်စွဲ','လောင်းကြေး','ပြန်ပေးဆုငွေ','ပွဲအမြတ်'],...d.daily.map(x=>[String(x.day).slice(0,10),x.stake,x.payout,Number(x.stake)-Number(x.payout)])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='ဂလုံးဂလုံး-'+d.range.start+'-'+d.range.end+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function Ranking({title,rows}){return <section className="oc-card"><h3>{title}</h3><p className="oc-note">ရရှိသောဆုငွေမှ လောင်းကြေးနုတ်ထားသော ကစားသူ၏ အနိုင် / အရှုံး</p>{!rows.length?<p className="oc-empty">ဒီကာလအတွက် မှတ်တမ်းမရှိသေးပါ။</p>:rows.map((r,i)=><Link className="oc-rank" key={r.user_id} to={'/users/'+r.user_id}><span className="oc-rank-no">{i+1}</span><span><strong>{r.username}</strong><small>#{r.user_id} · လောင်းကြေး {money(r.stake)}</small></span><b className={Number(r.net)>0?'oc-positive':'oc-negative'}>{money(r.net)}</b></Link>)}</section>}
+function Ranking({title,rows}){return <section className="oc-card"><h3>{title}</h3><p className="oc-note">ရရှိသောဆုငွေမှ လောင်းကြေးနုတ်ထားသော ကစားသူ၏ အနိုင် / အရှုံး</p>{!rows.length?<p className="oc-empty">ဒီကာလအတွက် မှတ်တမ်းမရှိသေးပါ။</p>:rows.map((r,i)=><Link className="oc-rank" key={r.user_id} to={'/users/'+r.user_id}><span className="oc-rank-no">{i+1}</span><span><strong>{r.username}</strong><small>#{r.user_id} · လောင်းကြေး {money(r.stake)}</small><span className="account-view-hint">အကောင့်ကြည့်မည်<ArrowUpRight size={14}/></span></span><b className={Number(r.net)>0?'oc-positive':'oc-negative'}>{money(r.net)}</b></Link>)}</section>}
 export function StaffManagement(){return <Guard><StaffContent/></Guard>}
 function StaffContent(){const{data,error,isLoading,refetch}=api.useOwnerStaffQuery(undefined,{pollingInterval:30000}),[search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[edit,setEdit]=useState(null),[notice,setNotice]=useState('');const a=useSelector(selectCurrentAdmin);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)},[notice]);
@@ -77,7 +78,7 @@ function SupportContent(){
   return <div className="oc-chat-item" key={r.id} data-support-account={member?'member':'guest'}><div>
    {member?<Link to={'/users/'+r.user_id}><strong>{r.username} #{r.user_id}</strong></Link>:<strong>{r.username||'ဧည့်သည်'} <small className="oc-note">(ဧည့်သည်)</small></strong>}
    <p>{r.assigned_name||'တာဝန်ယူသူ မရှိသေးပါ'} · မဖတ်ရသေး {r.unread} စောင်</p>
-  </div><span className="oc-status">{r.status==='open'?'ဖြေရှင်းရန်':'ဖြေရှင်းပြီး'}</span></div>
+  </div>{member&&<AccountViewAction as={Link} to={'/users/'+r.user_id} userId={r.user_id}/>}<span className="oc-status">{r.status==='open'?'ဖြေရှင်းရန်':'ဖြေရှင်းပြီး'}</span></div>
  })}
  {data&&!error&&!data.data.length&&<p>စကားဝိုင်း မရှိသေးပါ။</p>}
  </section><p className="oc-note">နောက်ဆုံး စကားဝိုင်း 100 ပြထားပါသည်။ စာဖြေဆိုရန် ကစားသူဝန်ဆောင်မှု ဝန်ထမ်းအကောင့်ဖြင့် ဝင်ပါ။</p><a className="oc-primary" href="/support-staff/" target="_blank" rel="noreferrer">ကစားသူဝန်ဆောင်မှု ဖွင့်မည် <ArrowUpRight size={18}/></a></div>

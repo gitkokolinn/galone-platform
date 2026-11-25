@@ -1,3 +1,4 @@
+import AccountViewAction from '../../shared/AccountViewAction';
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSelector } from 'react-redux'
@@ -62,7 +63,6 @@ export default function DrawingDetail() {
   }
 
   const results = drawingResults(drawing)
-  console.log(drawing)
   const live = isLiveStatus(drawing.status)
   const totalAmount = Number(pick(drawing, 'totalAmount', 'total_amount') ?? 0)
   const totalPayout = Number(pick(drawing, 'totalPayout', 'total_payout') ?? 0)
@@ -197,6 +197,7 @@ export default function DrawingDetail() {
                     <div className="font-medium">{pick(b, 'userName', 'user_name')}</div>
                     <div className="text-[11px] text-text-faint font-mono">{b.phone}</div>
                   </Link>
+                  <AccountViewAction as={Link} to={`/users/${pick(b, 'userId', 'user_id')}`} userId={pick(b, 'userId', 'user_id')} className="mt-2"/>
                 </td>
                 <td className="py-2.5 px-4" data-label="အကောင်">{animalLabel(b.animal, lang)}</td>
                 <td className="py-2.5 px-4 text-right tnum font-medium" data-label="ပမာဏ">{mmk(b.amount)}</td>
