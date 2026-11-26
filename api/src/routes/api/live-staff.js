@@ -1,3 +1,4 @@
+import {staffHistory,ensureStaffHistoryIndexes} from '../../services/staffHistory.js';
 import {runtimeInfo,assertSupportedRuntime} from '../../services/runtime.js';
 // Isolated, dummy-money Live Staff portal. Never accepts owner or bot credentials.
 import crypto from "node:crypto";
@@ -56,6 +57,7 @@ export default async function liveStaffRoutes(app) {
   await app.mysql.query(
     `CREATE TABLE IF NOT EXISTS staff_action_audit(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,staff_id INT UNSIGNED NOT NULL,action VARCHAR(60) NOT NULL,drawing_id INT NULL,outcome VARCHAR(20) NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
   );
+  await ensureStaffHistoryIndexes(app.mysql);
   const username = process.env.TEST_LIVE_STAFF_USERNAME,
     password = process.env.TEST_LIVE_STAFF_PASSWORD;
   if (username && password) {
@@ -196,21 +198,21 @@ export default async function liveStaffRoutes(app) {
         : "SELECT id,kind,drawing_id,message,created_at FROM staff_round_events ORDER BY id DESC LIMIT 15",
       incremental ? [after] : [],
     );
-    const [[cursor]] = await app.mysql.query(
-      "SELECT COALESCE(MAX(id),0) AS id FROM staff_round_events",
-    );
+    // Never advance past an event that was not returned in this snapshot.
+    const ordered=incremental?events:events.reverse();
     const [[live]] = await app.mysql.query(
       "SELECT video,video_status FROM settings WHERE id=1",
     );
     return {
       drawing: await fetchDrawing(app.mysql,{staff:true}),
       live: { ...live, ...(await liveGuardView(app.mysql, live?.video || "")) },
-      events: incremental ? events : events.reverse(),
-      cursor: incremental ? (events.at(-1)?.id ?? after) : cursor.id,
+      events: ordered,
+      cursor: ordered.at(-1)?.id ?? (incremental?after:0),
       server_time: new Date().toISOString(),
       ...runtimeInfo(),
     };
   });
+  app.get("/history",async req=>staffHistory(app.mysql,req.query));
   async function audited(req, action, fn) {
     try {
       const result = await fn();

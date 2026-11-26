@@ -103,7 +103,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     await p.screenshot({path:path.join(__dirname,'../testing-results/live-staff-result-pending.png')});
     drawing.result_publish_at=null;await p.locator('[data-result-pending]').waitFor({state:'detached'});
     await p.getByRole('button',{name:'အံစောင်းဖြစ်သည်',exact:true}).click();
-    await p.getByRole('button',{name:'အတည်ပြုမည်',exact:true}).click();
+    await p.locator('dialog[open] .button-row button.primary').click();
     await p.locator('.aux-dialog[open] .camera-open').waitFor();
     assert(Date.parse(drawing.result_publish_at)>Date.now(),'the recorder opens during the viewer margin');
     await p.locator('.camera-open').click();await p.locator('.camera-start').click();await p.locator('.recording-status').waitFor();
@@ -120,7 +120,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     Object.assign(drawing,{id:drawing.id+1,resultOne:'none',resultTwo:'none',resultThree:'none',cancel_reason:null,result_publish_at:new Date(Date.now()+10000).toISOString(),result_pending_reason:'an_sao',tilted_video:{status:'waiting',url:null}});
     await p.locator('.camera-open').waitFor();await p.locator('.camera-fallback summary').click();
     await p.locator('.camera-fallback input[type=file]').setInputFiles(path.resolve(__dirname,'../api/testing/fixtures/tilted-sample.mp4'));
-    await p.locator('.aux-footer button').click();await p.getByRole('button',{name:'အတည်ပြုမည်',exact:true}).click();
+    await p.locator('.aux-footer button').click();await p.locator('dialog[open] .button-row button.primary').click();
     await p.locator('[data-video-queued]').waitFor();assert(Date.parse(drawing.result_publish_at)>Date.now());
     assert.equal(await p.locator('.panel.evidence > video').count(),0);assert.equal(await p.locator('[data-operation-notice="error"]').count(),0);
     Object.assign(drawing,{result_publish_at:null,result_pending_reason:null,cancel_reason:'an_sao',resultOne:'refund',resultTwo:'refund',resultThree:'refund',tilted_video:{...drawing.tilted_video,status:'showing',published_at:new Date().toISOString(),show_until_at:new Date(Date.now()+5000).toISOString()}});
