@@ -4,6 +4,9 @@ import {getPool} from '../src/lib/db.js';
 import {translateSupportMessage} from '../src/services/supportTranslation.js';
 const origin='http://127.0.0.1:4000',base=origin+'/api';
 after(async()=>getPool().end());
+// Provider variants use the same two guest identities. Recreating them for each
+// variant would consume the shared IP's real guest-session creation allowance.
+let guestPair;
 async function api(path,{body,token,staff,cookie,status=200,headers={}}={}){
  const r=await fetch(base+path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...(staff?{Cookie:staff.cookie,'X-Support-CSRF':staff.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
  const data=await r.json();assert.equal(r.status,status,path+': '+JSON.stringify(data));return{data,cookie:r.headers.get('set-cookie')?.split(';')[0]};
@@ -19,7 +22,7 @@ for(const provider of ['openai','gemini'])test(`${provider}: private chat transl
   const login=await api('/support-staff/login',{body:{username:process.env.TEST_SUPPORT_STAFF_USERNAME,password:process.env.TEST_SUPPORT_STAFF_PASSWORD}}),staff={cookie:login.cookie,csrf:login.data.csrf};
   const member=(await api('/auth/register',{body:{username:'tr'+stamp,phone:'097'+stamp,password:'TranslationFixture#2026',language:'ch'}})).data;
   const foreign=(await api('/auth/register',{body:{username:'tf'+stamp,phone:'096'+stamp,password:'TranslationFixture#2026',language:'ch'}})).data;
-  const guest=await api('/support/guest/session',{body:{language:'ch'}}),guest2=await api('/support/guest/session',{body:{language:'ch'}});
+  const [guest,guest2]=guestPair||(guestPair=await Promise.all([api('/support/guest/session',{body:{language:'ch'}}),api('/support/guest/session',{body:{language:'ch'}})]));
   for(const actor of [{token:member.token,prefix:'/support',owner:String(member.user_id)},{cookie:guest.cookie,prefix:'/support/guest',owner:guest.data.guest.owner_id}]){
    const original='请核对 10,000 和 +959123456，编号 AG001',sent=(await api(actor.prefix+'/chat/messages',{...actor,body:{text:original,client_id:randomUUID(),owner_id:actor.owner}})).data;conversations.push(sent.conversation_id);
    const staffPath=`/support-staff/conversations/${sent.conversation_id}/messages/${sent.message.id}/translation`;
