@@ -21,7 +21,8 @@
     "test:sandbox-staff": "node testing/finance-sandbox.cjs",
     "test:profile-chat": "node testing/profile-chat.cjs",
     "test:wallet": "node testing/wallet-layout.cjs",
-    "test:numbers": "node --test testing/number-display.cjs"
+    "test:numbers": "node --test testing/number-display.cjs",
+    "test:live-staff-settings": "node testing/live-staff-settings.cjs"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -6,6 +6,10 @@ import {youtubeWatchLink} from './youtubeLink';
 import {validateStaffVideo} from './videoFile';
 import LiveMonitor from './LiveMonitor';
 import StaffHistory from './StaffHistory';
+import useStreamDraft from './useStreamDraft';
+import useClipboardLink from './useClipboardLink';
+import {clipboardFeedback,clearClipboardFeedback} from './clipboardLink';
+import LiveSettings from './LiveSettings';
 import {confirmationVerb,confirmationHelp,actionSuccess,actionConfirmed,uncertainAction} from './staffActions';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
@@ -21,7 +25,6 @@ import {
   Video,
   Upload,
   ExternalLink,
-  ClipboardPaste,
   Settings,
   History,
   X,
@@ -51,11 +54,10 @@ function App() {
     [connected, setConnected] = useState(false),
     [now, setNow] = useState(Date.now()),
     [busy, setBusy] = useState(false),
+    [operation,setOperation]=useState(null),
     [notice, setNotice] = useState(null),
     [confirmation, setConfirmation] = useState(null),
     [selected, setSelected] = useState([]),
-    [url, setUrl] = useState(""),
-    [pasteBusy,setPasteBusy]=useState(false),
     [volume, setVolume] = useState(DEFAULT_ALERT_VOLUME),
     [file, setFile] = useState(null),
     [fileChecking, setFileChecking] = useState(false),
@@ -70,6 +72,8 @@ function App() {
     [videoFreshness, setVideoFreshness] = useState({generation:"",state:"checking"}),
     [aux, setAux] = useState(null),
     [historyFilters,setHistoryFilters]=useState({source:'round',drawing_id:'',kind:'',from:'',to:''});
+  const streamDraft=useStreamDraft(data?.live,session?.id||session?.username||'');
+  const url=streamDraft.value;
   const playerGeneration=JSON.stringify([data?.live?.video,data?.live?.revision,data?.live?.video_status,reload]);
   const freshnessState=videoFreshness.generation===playerGeneration?videoFreshness.state:"checking";
   const alerts=useAlerts(volume);
@@ -132,7 +136,7 @@ function App() {
     sessionEpoch.current++;stateRead.current++;stateFlight.current?.abort.abort();
     csrf.current="";cursor.current=null;lastGood.current=0;
     setSession(null);setData(null);setConnected(false);
-    pendingAction.current=null;setNotice(null);
+    pendingAction.current=null;setNotice(null);setOperation(null);
     setLogoutError("");setAux(null);setConfirmation(null);setSelected([]);setFile(null);
   },[]);
   const request = useCallback(async (path, { method = "GET", body, signal } = {}) => {
@@ -164,6 +168,10 @@ function App() {
     if(lastNotice.current.signature===signature&&at-lastNotice.current.at<3000)return;
     lastNotice.current={signature,at};setNotice({text,error,...options});
   },[]);
+  const clipboardNotice=useCallback((text,error)=>setNotice(current=>clipboardFeedback(current,text,error)),[]);
+  const clearClipboardNotice=useCallback(()=>{lastNotice.current={signature:'',at:0};setNotice(clearClipboardFeedback)},[]);
+  const clipboard=useClipboardLink({enabled:aux==='settings',value:url,onValue:streamDraft.setValue,onNotice:clipboardNotice});
+  const closeAux=()=>{clipboard.cancel();clearClipboardNotice();setAux(null)};
   const playSound=alerts.play;
   const refresh = useCallback(({force=false}={}) => {
     if(actionFlight.current&&!force)return Promise.resolve(false);
@@ -284,7 +292,6 @@ function App() {
     return()=>{fileRead.current++;fileProbe.current?.abort()};
   }, [data?.drawing?.id]);
   useEffect(() => {
-    setUrl(data?.live?.video || "");
     setVideoState("unknown");
     setBroadcast("unknown");
     lastVideoMessage.current = 0;
@@ -493,7 +500,7 @@ function App() {
     ? data?.live?.auto_pause_reason === "ended"
       ? "တိုက်ရိုက် ပြီးဆုံးသွားလို့ ရပ်ထားပါတယ်။"
       : data?.live?.auto_pause_reason === "not_live"
-        ? "တိုက်ရိုက် တိုက်ရိုက် မဟုတ်လို့ ရပ်ထားပါတယ်။"
+        ? "လက်ရှိဗီဒီယိုသည် တိုက်ရိုက်မဟုတ်သဖြင့် ရပ်ထားပါတယ်။"
         : "တိုက်ရိုက် ရပ်ထားပါတယ်။"
     : t[liveAlert];
   const definiteLiveAlert=["livePaused","liveError","liveEnded","liveStopped","notLive"].includes(liveAlert);
@@ -538,9 +545,9 @@ function App() {
     if (drawing && (drawing.resultOne !== "none" || drawing.game_paused || drawing.result_publish_at))
       audio.current?.pause();
   }, [drawing?.id, drawing?.resultOne, drawing?.game_paused,drawing?.result_publish_at]);
-  async function operate(path, body) {
+  async function operate(path, body, {onAccepted}={}) {
     if(actionFlight.current)return false;
-    actionFlight.current=true;pendingAction.current=null;
+    actionFlight.current=true;pendingAction.current=null;setOperation({path,body,phase:"sending"});
     const generation=sessionEpoch.current;
     stateRead.current++;stateFlight.current?.abort.abort();
     setConnected(false);
@@ -555,12 +562,15 @@ function App() {
         completedLocally.current = Number(body.drawing_id);
         audio.current?.pause();
       }
+      onAccepted?.(response);
+      setOperation({path,body,phase:"accepted"});
       announce(actionSuccess(path,body,response));
       await refresh({force:true});
       if(path === "/round/cancel" && body.reason === "an_sao")setAux("evidence");
       return true;
     } catch (error) {
       if(generation!==sessionEpoch.current)return false;
+      setOperation({path,body,phase:'checking'});
       if(uncertainAction(error)){
         pendingAction.current={path,body};
         announce('ဆာဗာအဖြေ မရသေးသဖြင့် ဆောင်ရွက်ပြီး/မပြီး အတည်မပြုနိုင်သေးပါ။ ထပ်မပို့ဘဲ အခြေအနေကို ပြန်စစ်ပေးပါ။',true,{persistent:true,uncertain:true});
@@ -568,7 +578,7 @@ function App() {
       await refresh({force:true});
       return false;
     } finally {
-      actionFlight.current=false;
+      actionFlight.current=false;setOperation(null);
       setBusy(false);
     }
   }
@@ -599,15 +609,6 @@ function App() {
         }
       }
     }finally{actionFlight.current=false;setBusy(false)}
-  }
-  async function pasteStreamLink(){
-    if(pasteBusy)return;setPasteBusy(true);
-    try{
-      if(!navigator.clipboard?.readText)throw Error('clipboard');
-      const value=await navigator.clipboard.readText(),link=youtubeWatchLink(value);
-      if(!link){announce(t.pasteInvalid,true);return}
-      setUrl(link);announce(t.pasteReady);
-    }catch{announce(t.pasteHelp,true)}finally{setPasteBusy(false)}
   }
   async function confirm() {
     const item = confirmation;
@@ -702,7 +703,7 @@ function App() {
       role={notice.error ? "alert" : "status"}
     >
       {notice.error ? <AlertTriangle size={19} /> : <Check size={19} />}
-      <span>{notice.key ? t[notice.key] : notice.text}</span>
+      <span>{notice.key ? t[notice.key] : notice.text}{notice.clipboardText&&<small>{notice.clipboardText}</small>}</span>
       {notice.uncertain&&<button className="notice-recheck" data-live-action-recheck disabled={busy} onClick={()=>void refresh({force:true})}>အခြေအနေပြန်စစ်မည်</button>}
       <button onClick={() => setNotice(null)} aria-label="အသိပေးစာပိတ်မည်">
         ×
@@ -814,7 +815,7 @@ function App() {
           <span>
             {connected ? t.connect : t.checking} · {session.name}
           </span>
-          {notice && (!aux || !notice.error) ? (
+          {notice && !aux ? (
             noticeBox
           ) : (
             youtubeWatchLink(data?.live?.video) ? <a href={youtubeWatchLink(data?.live?.video)} target="_blank" rel="noopener noreferrer" data-staff-youtube-link>
@@ -1014,7 +1015,7 @@ function App() {
         ref={auxDialog}
         className="aux-dialog"
         aria-labelledby="aux-title"
-        onCancel={() => setAux(null)}
+        onCancel={closeAux}
       >
         <div className="aux-heading">
           <h2 id="aux-title">
@@ -1027,82 +1028,16 @@ function App() {
           <button
             className="quiet icon-only"
             aria-label="ပိတ်မည်"
-            onClick={() => setAux(null)}
+            onClick={closeAux}
           >
             <X size={20} />
           </button>
         </div>
-        {aux && notice?.error && (
+        {aux && notice && (
           <div className="aux-feedback">{noticeBox}</div>
         )}
         <div className="aux-content">
-          {aux === "settings" && (
-            <section className="settings-content">
-              <p className="help">{t.liveHelp}</p>
-              <form
-                className="stream-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  operate("/live", { url });
-                }}
-              >
-                <label>
-                  {t.url}
-                  <div className="stream-url-entry">
-                  <input
-                    type="url"
-                    aria-label={t.url}
-                    placeholder="https://www.youtube.com/live/…"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    required
-                  />
-                  <button type="button" className="quiet paste-button" disabled={pasteBusy||busy} onClick={pasteStreamLink}><ClipboardPaste size={16}/>{pasteBusy?t.pasting:t.paste}</button>
-                  </div>
-                </label>
-                <button disabled={!canUse || url === data.live?.video}>
-                  <Check size={17} />
-                  {t.save}
-                </button>
-              </form>
-              <div className="button-row">
-                <button
-                  disabled={
-                    !canUse ||
-                    !data.live?.video ||
-                    data.live.video_status === "resume"
-                  }
-                  onClick={() => operate("/live", { status: "resume" })}
-                >
-                  <Play size={17} />
-                  {t.resume}
-                </button>
-                <button
-                  disabled={!canUse || data.live?.video_status === "pause"}
-                  onClick={() => operate("/live", { status: "pause" })}
-                >
-                  <Square size={16} />
-                  {t.pause}
-                </button>
-              </div>
-              <label className="volume-setting">
-                သတိပေးသံ အတိုးအကျယ်
-                <input
-                  type="range"
-                  min="0.1"
-                  max="1"
-                  step="0.1"
-                  value={volume}
-                  onChange={(e) => {
-                    setVolume(Number(e.target.value));
-                    volumeRef.current = Number(e.target.value);
-                    if (audio.current) audio.current.volume = volumeRef.current;
-                  }}
-                />
-              </label>
-              <p className="help">{t.audioHelp}</p>
-            </section>
-          )}
+          {aux === "settings" && <LiveSettings {...{t,clipboard,canUse,connected,busy,operation,operate,volume}} draft={streamDraft} onEdit={clearClipboardNotice} onVolume={value=>{setVolume(value);volumeRef.current=value;if(audio.current)audio.current.volume=value}}/>}
           {aux === "history" && data && <StaffHistory request={request} filters={historyFilters} onFiltersChange={setHistoryFilters}/>}
           {aux === "evidence" && pendingEvidence ? (
             <section className="panel evidence">

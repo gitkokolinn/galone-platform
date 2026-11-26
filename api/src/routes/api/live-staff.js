@@ -285,6 +285,7 @@ export default async function liveStaffRoutes(app) {
       setTestingStream(app, {
         url: req.body?.url,
         status: req.body?.status,
+        skipUnchanged: true,
         actor: `live-staff:${req.liveStaff.id}`,
       }),
     ),

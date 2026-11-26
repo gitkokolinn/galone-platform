@@ -8,6 +8,8 @@ export function confirmationHelp(action){
 }
 export function actionSuccess(path, body={}, response={}) {
  const round=body.drawing_id?`ပွဲစဉ် #${body.drawing_id} — `:'';
+ if(path==='/live'&&response.unchanged)return 'လက်ရှိသတ်မှတ်ချက်အတိုင်း အသုံးပြုနေပါသည်။';
+ if(path==='/live'&&body.url&&body.status==='resume')return 'လင့်ခ်သိမ်းပြီး တိုက်ရိုက်ဖွင့်ရန် သတ်မှတ်ပြီးပါပြီ။';
  if(path==='/live')return body.status==='pause'?'တိုက်ရိုက်ကို ရပ်ထားပါပြီ။':body.status==='resume'?'တိုက်ရိုက် ပြန်ဖွင့်ရန် သတ်မှတ်ပြီးပါပြီ။':'တိုက်ရိုက်လင့်ခ်ကို သိမ်းပြီးပါပြီ။';
  if(path==='/round/restart'||path==='/round/start')return 'ပွဲအသစ် စတင်ပြီးပါပြီ။';
  if(path==='/round/close')return round+'လောင်းကြေးပိတ်ပြီးပါပြီ။';

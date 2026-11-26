@@ -30,3 +30,36 @@ test('staff action feedback identifies the action and reconciles only matching c
  assert(actionConfirmed('/live',{url:'https://www.youtube.com/live/KQhNZQ_Uag8',status:'resume'},{live:{video:'https://www.youtube.com/embed/KQhNZQ_Uag8',video_status:'resume'}}));
  assert(!actionConfirmed('/live',{status:'resume'},{live:{video_status:'pause'}}));assert(uncertainAction({status:503}));assert(uncertainAction(new Error('network')));assert(!uncertainAction({status:409}));
 });
+
+import {syncStreamDraft,acceptStreamDraft,streamDraftView} from '../admin/live-staff/streamDraft.js';
+test('Live link drafts survive refresh/status changes and only matching acknowledgements clear edits',()=>{
+ const a='https://www.youtube.com/embed/UXPLAYER01A',b='https://youtu.be/KQhNZQ_Uag8';
+ let d=syncStreamDraft({scope:null},{video:a,video_status:'pause'},7);assert.equal(d.value,'https://www.youtube.com/watch?v=UXPLAYER01A');
+ d={...d,value:b};d=syncStreamDraft(d,{video:a,video_status:'resume'},7);assert.equal(d.value,b);assert(streamDraftView(d).dirty);
+ d=acceptStreamDraft(d,{video:'https://www.youtube.com/embed/KQhNZQ_Uag8',status:'resume'},{url:b,status:'resume'});assert(!streamDraftView(d).dirty);assert.equal(d.status,'resume');
+ const newer={...d,value:'https://youtu.be/NEWVIDEO01A'};assert.equal(acceptStreamDraft(newer,{video:a},{url:a}).value,newer.value);
+ d=syncStreamDraft(d,{video:a,video_status:'pause'},8);assert.equal(d.scope,8);assert.equal(d.value,'https://www.youtube.com/watch?v=UXPLAYER01A');assert(!streamDraftView(d).dirty);
+});
+
+import {readClipboardLink,clipboardFeedback,clearClipboardFeedback} from '../admin/live-staff/clipboardLink.js';
+test('clipboard reads time out, abort safely, ignore late completion and share trusted link validation',async()=>{
+ assert.equal(await readClipboardLink({readText:async()=>'KQhNZQ_Uag8'}),'https://www.youtube.com/watch?v=KQhNZQ_Uag8');
+ await assert.rejects(()=>readClipboardLink({readText:async()=>'https://example.com/'}),{code:'invalid'});await assert.rejects(()=>readClipboardLink({readText:async()=>{throw Error('permission')}}),{code:'unavailable'});
+ let resolve;const pending=readClipboardLink({readText:()=>new Promise(r=>resolve=r),timeoutMs:25});await assert.rejects(pending,{code:'timeout'});resolve('https://youtu.be/KQhNZQ_Uag8');
+ const abort=new AbortController();const cancelled=readClipboardLink({readText:()=>new Promise(()=>{}),signal:abort.signal});abort.abort();await assert.rejects(cancelled,{name:'AbortError'});
+});
+
+import {youtubeWatchLink} from '../admin/live-staff/youtubeLink.js';
+import {youtubeEmbed} from '../api/src/services/youtube.js';
+test('manual and Clipboard share canonical YouTube validation and invalid drafts remain edits even without a saved link',()=>{
+ for(const value of ['https://www.youtube.com/live/KQhNZQ_Uag8?si=copy','https://youtu.be/KQhNZQ_Uag8','https://m.youtube.com/watch?v=KQhNZQ_Uag8','https://www.youtube.com/watch?v=KQhNZQ_Uag8','https://www.youtube.com/embed/KQhNZQ_Uag8','https://www.youtube-nocookie.com/embed/KQhNZQ_Uag8'])assert.equal(youtubeWatchLink(value),youtubeWatchLink(youtubeEmbed(value)));
+ assert.equal(youtubeWatchLink('KQhNZQ_Uag8'),'https://www.youtube.com/watch?v=KQhNZQ_Uag8');
+ for(const value of ['https://example.com/video','javascript:alert(1)','http://youtube.com/watch?v=KQhNZQ_Uag8','https://youtube.com.evil.test/live/KQhNZQ_Uag8','https://user:password@youtube.com/live/KQhNZQ_Uag8'])assert.equal(youtubeWatchLink(value),'');
+ let model=syncStreamDraft({scope:null},{video:'',video_status:'pause'},7);model={...model,value:'not a link'};assert(streamDraftView(model).dirty);assert(!streamDraftView(model).valid);model=syncStreamDraft(model,{video:'',video_status:'resume'},7);assert.equal(model.value,'not a link');
+});
+
+test('Clipboard editing feedback preserves unresolved mutation warnings and clears only its own message',()=>{
+ const warning={text:'unconfirmed server action',error:true,persistent:true,uncertain:true};
+ const combined=clipboardFeedback(warning,'link pasted');assert.equal(combined.text,warning.text);assert(combined.uncertain);assert.equal(combined.clipboardText,'link pasted');assert.deepEqual(clearClipboardFeedback(combined),warning);
+ assert.equal(clearClipboardFeedback(clipboardFeedback(null,'invalid link',true)),null);assert.equal(clearClipboardFeedback(warning),warning);
+});
