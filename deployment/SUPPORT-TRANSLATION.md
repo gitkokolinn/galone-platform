@@ -7,8 +7,45 @@ successful translation. Attachments themselves are not sent for translation.
 
 ## Connect the provider
 
-Add these variables to the **private VPS application environment**, then recreate
-the application with the normal checked deployment process:
+Choose one provider in the **private VPS application environment**. The key and
+provider remain server-side; neither is configured through the chat interface.
+
+### Gemini
+
+Create a dedicated API key in Google AI Studio. Add the following to
+`/opt/galone/app.env` using an editor on the VPS; replace any existing translation
+settings instead of adding duplicate entries:
+
+```dotenv
+SUPPORT_TRANSLATION_PROVIDER=gemini
+SUPPORT_TRANSLATION_API_KEY=<your private Gemini API key>
+SUPPORT_TRANSLATION_MODEL=gemini-3.5-flash-lite
+```
+
+An existing server-side `GEMINI_API_KEY` can be used instead. An OpenAI credential
+is never used as a Gemini credential. The default model is a currently documented
+Free-tier text model; actual access and quotas depend on the Google project and
+supported region. Free-tier quotas are shared by keys in the same project, and
+Google's unpaid-service data-use terms apply. Do not enable billing or change a
+Google plan as part of this application configuration.
+
+After the checked Gemini-capable image is deployed, validate the private settings
+before activating them. This command uses only two synthetic support messages and
+does not mount or read the production database. It must report two `PASS` results:
+
+```sh
+docker run --rm --env-file /opt/galone/app.env --entrypoint node \
+  "$(docker inspect --format '{{.Image}}' galone-app)" \
+  /app/api/scripts/check-support-translation.js
+```
+
+The API key is sent in the official Google API request header, never in a URL or
+browser request. Failed/quota-exhausted translation leaves the original visible;
+the application does not switch providers, models or paid plans automatically.
+
+### OpenAI
+
+For OpenAI, use these settings instead:
 
 ```dotenv
 SUPPORT_TRANSLATION_PROVIDER=openai
@@ -22,6 +59,25 @@ Never place the key in a `VITE_` variable, a source file, browser storage or cha
 Use an API project with an appropriate usage budget. ChatGPT subscription access
 alone does not provide API billing or an API key.
 
+### Activate or disable
+
+Protect the private environment file with mode `600`. After the synthetic checks
+pass, recreate the application through the installed, checked deploy launcher:
+
+```sh
+SSH_ORIGINAL_COMMAND="deploy $(cat /opt/galone/current-release.txt)" \
+  /usr/local/sbin/galone-deploy
+```
+
+This uses the current checked image/revision and the launcher's backup, health
+check and rollback flow. The image contains MySQL as well as the API, so this
+briefly pauses service during the normal container restart. A failed activation
+can return to the previous container; restore the previous environment settings
+before a later deployment retry. Never print or paste `app.env` or an API key into
+chat or deployment logs. The production key check and activation require the
+operator's private key; simulated tests alone do not establish actual provider
+access or translation quality.
+
 Without a configured provider the dashboard reports that translation is not
 connected. Messages and attachments continue to work normally. Setting
 `SUPPORT_TRANSLATION_PROVIDER=off` disables automatic translation.
@@ -32,7 +88,8 @@ connected. Messages and attachments continue to work normally. Setting
   failure cannot roll back, block or duplicate the original chat message.
 - Authenticated member, guest and staff routes authorize the conversation before
   retrieving a message. Only incoming messages can be translated.
-- Only the quoted message text is submitted to the official OpenAI API. Files,
+- Only the quoted message text is submitted to the selected official Google or
+  OpenAI API. Files,
   account/session tokens, user profiles and wallet records are not submitted.
 - Numeric values, phone numbers, URLs, email addresses and references are masked
   before submission. Missing, duplicated or invented numeric values cause the

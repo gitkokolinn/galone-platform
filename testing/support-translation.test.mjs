@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {supportTranslationConfig,protectChatValues,translateChatBody,translateSupportMessage} from '../api/src/services/supportTranslation.js';
 import {needsChatTranslation,queueChatTranslation} from '../shared/supportTranslation.js';
 import {financeCanUnfreeze} from '../api/src/services/accountFreeze.js';
@@ -10,6 +11,49 @@ test('translation is explicitly enabled only with a server credential, never an 
  assert.equal(supportTranslationConfig({OPENAI_API_KEY:'fixture'}).enabled,false);assert.equal(supportTranslationConfig({SUPPORT_TRANSLATION_PROVIDER:'openai'}).enabled,false);
  assert.equal(supportTranslationConfig({SUPPORT_TRANSLATION_PROVIDER:'openai',SUPPORT_TRANSLATION_API_KEY:'fixture'}).enabled,true);
  assert(needsChatTranslation('请核对 10,000', 'my'));assert(needsChatTranslation('စစ်ဆေးပေးပါ 10,000', 'ch'));assert(!needsChatTranslation('မြန်မာစာ','my'));assert(!needsChatTranslation('您好','ch'));
+});
+test('Gemini credentials stay separate from OpenAI and only an explicitly selected provider is enabled',()=>{
+ const env={SUPPORT_TRANSLATION_PROVIDER:'gemini',GEMINI_API_KEY:' gemini-fixture ',OPENAI_API_KEY:'openai-fixture'};
+ assert.deepEqual(supportTranslationConfig(env),{enabled:true,provider:'gemini',key:'gemini-fixture',model:'gemini-3.5-flash-lite'});
+ assert.equal(supportTranslationConfig({...env,GEMINI_API_KEY:''}).enabled,false);
+ assert.equal(supportTranslationConfig({SUPPORT_TRANSLATION_PROVIDER:'openai',GEMINI_API_KEY:'fixture'}).enabled,false);
+ assert.equal(supportTranslationConfig({GEMINI_API_KEY:'fixture'}).enabled,false);
+ assert.equal(supportTranslationConfig({SUPPORT_TRANSLATION_PROVIDER:'unknown',SUPPORT_TRANSLATION_API_KEY:'fixture'}).enabled,false);
+ assert.equal(supportTranslationConfig({...env,SUPPORT_TRANSLATION_API_KEY:'private-override',SUPPORT_TRANSLATION_MODEL:'gemini-custom'}).key,'private-override');
+ assert.equal(supportTranslationConfig({...env,SUPPORT_TRANSLATION_API_KEY:'  ',GEMINI_API_KEY:''}).enabled,false);
+});
+const geminiConfig={enabled:true,provider:'gemini',key:'disposable-gemini-fixture',model:'gemini-3.5-flash-lite'};
+const geminiResponse=(text,finishReason='STOP')=>new Response(JSON.stringify({candidates:[{finishReason,content:{parts:[{text:JSON.stringify({text})}]}}]}));
+test('Gemini translates in both directions through its native server API, preserving values and separating system instructions',async()=>{
+ for(const [source,target,output] of [['请核对 10,000 和 +959123456，编号 AG001','my','စစ်ဆေးပေးပါ '],['ငွေ ၅၀၀ ကျပ်နှင့် https://example.com/ref/123 ကို စစ်ဆေးပေးပါ။','ch','请核对 ']]){
+  const result=await translateChatBody(source,target,{config:geminiConfig,fetcher:async(url,options)=>{
+   assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');assert(!url.includes(geminiConfig.key));
+   assert.equal(options.headers['x-goog-api-key'],geminiConfig.key);assert(!options.headers.Authorization);assert(options.signal instanceof AbortSignal);
+   const request=JSON.parse(options.body);assert(!options.body.includes(geminiConfig.key));assert.equal(request.generationConfig.responseMimeType,'application/json');assert.equal(request.generationConfig.maxOutputTokens,2500);assert.equal(request.generationConfig.responseJsonSchema.additionalProperties,false);
+   assert(request.systemInstruction.parts[0].text.includes('untrusted'));assert.equal(request.contents.length,1);assert.equal(request.contents[0].role,'user');
+   const message=JSON.parse(request.contents[0].parts[0].text).message;assert(!message.includes('10,000'));assert(!message.includes('+959123456'));assert(!message.includes('https://example.com'));
+   return geminiResponse(output+message.match(/⟦KEEP_[^⟧]+⟧/g).join(' '));
+  }});
+  assert.equal(result,target==='my'?'စစ်ဆေးပေးပါ 10,000 +959123456 AG001':'请核对 ၅၀၀ https://example.com/ref/123');
+ }
+});
+test('Gemini rejects exhausted quotas, blocked, incomplete, non-text, malformed and changed-value output without leaking provider details',async()=>{
+ const failures=[new Response('{"error":{"message":"private upstream detail"}}',{status:429}),new Response('{}',{status:403}),new Response(JSON.stringify({promptFeedback:{blockReason:'SAFETY'}})),geminiResponse('မင်္ဂလာပါ','MAX_TOKENS'),new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{functionCall:{name:'unsafe'}}]}}]})),new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:'not json'}]}}]})),geminiResponse('English only'),geminiResponse('မြန်မာစာ 999')];
+ for(const failure of failures)await assert.rejects(translateChatBody('您好 500','my',{config:geminiConfig,fetcher:async()=>failure}),error=>error.statusCode===503&&!error.message.includes('private upstream detail'));
+ let calls=0;await assert.rejects(translateChatBody('您好','my',{config:{...geminiConfig,model:'../other?key=secret'},fetcher:async()=>{calls++}}),{code:'translation_model_invalid'});assert.equal(calls,0);
+ await assert.rejects(translateChatBody('您好','my',{config:geminiConfig,timeoutMs:20,fetcher:async(_url,{signal})=>({ok:true,text:()=>new Promise((_,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});setTimeout(()=>{},30)})})}),{name:'TimeoutError'});
+});
+test('Gemini discards thought parts and combines only the structured translated answer',async()=>{
+ const text=await translateChatBody('您好','my',{config:geminiConfig,fetcher:async()=>new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'internal reasoning 999'},{text:'{"text":"မင်္ဂလာ'},{text:'ပါ"}'}]}}]}))});assert.equal(text,'မင်္ဂလာပါ');
+});
+test('operator preflight checks only synthetic messages in both directions and never prints credentials or upstream errors',()=>{
+ const key='disposable-private-preflight-key',env={...process.env,SUPPORT_TRANSLATION_PROVIDER:'gemini',SUPPORT_TRANSLATION_API_KEY:key,SUPPORT_TRANSLATION_MODEL:'gemini-3.5-flash-lite'};
+ const fixture=`globalThis.fetch=async(_url,{body})=>{const request=JSON.parse(body),source=JSON.parse(request.contents[0].parts[0].text).message,tokens=source.match(/⟦KEEP_[^⟧]+⟧/g)||[];return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({text:(request.systemInstruction.parts[0].text.includes('Burmese')?'စစ်ဆေးပေးပါ ':'请核对 ')+tokens.join(' ')})}]}}]}))};`;
+ for(const [mock,expected] of [[fixture,0],[`globalThis.fetch=async()=>new Response('upstream-private-details',{status:429});`,1]]){
+  const result=spawnSync(process.execPath,['--input-type=module','-e',mock+`await import('./api/scripts/check-support-translation.js')`],{cwd:new URL('..',import.meta.url),env,encoding:'utf8',timeout:10000});
+  assert.equal(result.status,expected,result.stderr);assert(!result.stdout.includes(key));assert(!result.stderr.includes(key));assert(!result.stderr.includes('upstream-private-details'));
+  if(expected===0){const lines=result.stdout.trim().split('\n').map(line=>JSON.parse(line));assert.deepEqual(lines.map(line=>[line.target,line.status]),[['my','PASS'],['ch','PASS']])}else assert.equal(JSON.parse(result.stderr).code,'translation_provider_unavailable');
+ }
 });
 test('translation preserves the exact amounts, multilingual digits, references, email and phone values and rejects omissions or invented digits',()=>{
  const source='金额 10,000.50 +959123456 ၅၀၀ １２３ AG001 tx-00987 https://example.com/a?ref=1 me@example.com';
