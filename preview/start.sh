@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 runtime_root="${TEST_DATA_ROOT:-/app}"
+if [ -f /data/.preview-runtime.env ] && [ "$runtime_root" != /data ]; then
+  echo 'Existing managed runtime requires TEST_DATA_ROOT=/data. Startup stopped.' >&2
+  exit 1
+fi
 mkdir -p "$runtime_root"
 runtime_env="$runtime_root/.preview-runtime.env"
 if [ -f "$runtime_env" ]; then source "$runtime_env"; fi
