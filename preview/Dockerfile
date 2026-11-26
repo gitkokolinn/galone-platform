@@ -11,7 +11,8 @@ RUN npm --prefix user ci && \
     cp /usr/local/bin/node /runtime/usr/local/bin/node && \
     mv user/dist /runtime/app/user/dist-preview && \
     mkdir -p /runtime/app/admin && mv admin/dist /runtime/app/admin/dist-preview && mv admin/dist-live-staff /runtime/app/admin/dist-live-staff && mv admin/dist-finance-staff /runtime/app/admin/dist-finance-staff && mv admin/dist-support-staff /runtime/app/admin/dist-support-staff && \
-    mv api preview staff-bot /runtime/app/ && \
+    mv api preview staff-bot shared /runtime/app/ && \
+    node --input-type=module -e "await import('/runtime/app/api/src/services/financeData.js')" && \
     rm -rf user/node_modules /root/.npm
 
 FROM mysql:8.4
