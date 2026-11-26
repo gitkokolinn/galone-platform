@@ -114,8 +114,8 @@ The muted Live monitor uses the full panel width on normal mobile states and a w
 column. Short-screen result selection uses a larger side-by-side monitor while preserving all
 critical controls in the viewport. The public player styling is untouched.
 
-Success feedback is an inline connection-row acknowledgement, not an overlapping popup. It
-expires after 2.5 seconds and identical messages within 3 seconds are suppressed. Ordinary error feedback
+Success feedback appears inside an open dialog, or in the connection row when no dialog is
+open. It expires after 2.5 seconds and identical messages within 3 seconds are suppressed. Ordinary error feedback
 expires after 7 seconds and appears inside the active dialog when applicable. An uncertain action
 keeps its warning and state-recheck button until dismissed or canonical state confirms the action;
 a recheck never resubmits the mutation. Effect cleanup
@@ -194,3 +194,25 @@ pause a healthy feed. Normal and compact result-selection layouts retain contain
   API, session and YouTube request mocked; no account credentials or production writes are used.
   `api/testing/live-staff-readiness.test.js` exercises event concurrency and history against only
   the guarded disposable database and is included in the normal API suite.
+
+
+## Link-entry workflow
+
+The settings dialog separates the last confirmed saved link/status from the editable draft.
+Drafts survive local monitor refresh, pause/resume and remote revisions; a newer authoritative
+revision can also replace an acknowledged state even if its URL matches an older snapshot.
+“သိမ်းပြီး ဖွင့်မည်” submits URL and resume together in one existing transaction. Save-only retains
+the current status. Both manual entry and Clipboard use the same trusted URL/video-ID parser.
+Invalid entries are reported beside the field before any API call.
+
+Clipboard reads expire after eight seconds. Closing settings, editing, reverting or submitting
+an action invalidates the read, and its late completion cannot alter the draft. Feedback and
+operation progress stay inside the active dialog. Same-video comparisons use canonical IDs;
+the Live Staff API also skips unchanged settings under its transaction locks, without rotating
+the player generation or rebroadcasting. Other internal stream-control callers retain their
+existing explicit-refresh behavior.
+
+`npm run test:live-staff-settings` tests the compiled interface with all session/API/YouTube and
+Clipboard operations isolated: draft retention, atomic start, deadline/cancellation races,
+validation, unchanged players, visible progress, ambiguous responses and responsive layouts.
+The API readiness test also verifies no-op saves and real atomic saves in the disposable DB.
