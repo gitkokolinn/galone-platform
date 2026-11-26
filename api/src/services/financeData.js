@@ -1,3 +1,4 @@
+import {accountStates,pendingTypes,alertStates,userSorts,riskTypes,reviewStates,riskSorts} from '../../../shared/financeDirectory.js';
 import {projectWithdrawalWallet} from './withdrawalWallet.js';
 import {runtimeInfo} from './runtime.js';
 import crypto from 'node:crypto';
@@ -17,7 +18,7 @@ export function requestFilter(type,q={},actor){
  const w=['1=1'],p=[];
  if(q.status&&q.status!=='all'){if(!['pending','completed','cancelled'].includes(q.status))financeFail('အခြေအနေ မမှန်ပါ။');w.push('r.status=?');p.push(q.status)}
  if(q.method&&q.method!=='all'){if(!['kpay','wave'].includes(q.method))financeFail('ငွေလွှဲနည်း မမှန်ပါ။');w.push('r.method=?');p.push(q.method)}
- const search=String(q.q||'').trim().slice(0,100);if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR r.acc_number LIKE ? OR r.id=?'+(type==='deposit'?' OR r.transaction_number LIKE ?':' OR EXISTS(SELECT 1 FROM finance_transfer_receipts fr WHERE fr.request_id=r.id AND fr.reference LIKE ?)')+')');p.push(like(search),like(search),like(search),/^\d+$/.test(search)?Number(search):0);if(type==='deposit')p.push(like(search));else p.push(like(search))}
+ const search=String(q.q||'').trim().slice(0,100);if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR r.acc_number LIKE ? OR r.id=?'+(type==='deposit'?' OR r.transaction_number LIKE ?':' OR EXISTS(SELECT 1 FROM finance_transfer_receipts fr WHERE fr.request_id=r.id AND fr.reference LIKE ?)')+')');p.push(like(search),like(search),like(search),/^\d+$/.test(search)&&Number.isSafeInteger(Number(search))?Number(search):0);if(type==='deposit')p.push(like(search));else p.push(like(search))}
  if(q.user_id){w.push('r.user_id=?');p.push(idOf(q.user_id))}
  if(q.mine==='true'){w.push(type==='withdraw'?'r.claimed_by=?':'r.processing_by=?');p.push(actor)}
  if(q.alerts==='true')w.push("(EXISTS(SELECT 1 FROM fraud_alerts f WHERE f.user_id=r.user_id AND f.review_status='open') OR u.is_frozen='true' OR h.on_hold=1)");
@@ -56,12 +57,28 @@ export async function requestDetail(app,type,id){
  const safe=shapeRequest(type,r,names);for(const k of ['tg_chat_id','tg_message_id','tg_base_text','reminder_3_at','reminder_5_at','reminder_10_at'])delete safe[k];
  return{request:safe,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt,review_fingerprint:fingerprint(type,r),server_time:new Date()};
 }
+const optionOf=(value,options,fallback)=>{if(value==null||value==='')return fallback;if(typeof value!=='string'||!Object.hasOwn(options,value))financeFail('စစ်ထုတ်မှု ရွေးချယ်ချက် မမှန်ပါ။');return value};
+const rangeOf=q=>{const from=dateOf(q.from),to=dateOf(q.to,true);if(from&&to&&from>=to)financeFail('စတင်ရက်နှင့် ဆုံးရက်ကို ပြန်စစ်ပေးပါ။');return{from,to}};
+const balanceOf=value=>{if(value==null||value==='')return null;if(typeof value!=='string'||!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value)))financeFail('လက်ကျန်ငွေပမာဏကို အပေါင်းကိန်းပြည့်ဖြင့် ဖြည့်ပေးပါ။');return Number(value)};
+export function financeUserFilter(q={}){
+ const w=["u.role='user'"],params=[],search=String(q.q||'').trim().slice(0,100);
+ if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR u.user_id=?)');params.push(like(search),like(search),/^\d+$/.test(search)&&Number.isSafeInteger(Number(search))?Number(search):0)}
+ const account=optionOf(q.account_state,accountStates,'all'),pending=optionOf(q.pending_type,pendingTypes,'all'),alerts=optionOf(q.alert_state,alertStates,'all'),sort=optionOf(q.sort,userSorts,'newest');
+ if(account==='normal')w.push("COALESCE(u.is_frozen,'false')<>'true' AND COALESCE(u.account_restricted,0)=0");
+ if(account==='restricted')w.push('u.account_restricted=1');if(account==='frozen'||q.frozen==='true')w.push("u.is_frozen='true'");
+ const deposit="EXISTS(SELECT 1 FROM recharge_requests pd WHERE pd.user_id=u.user_id AND pd.status='pending')",withdraw="EXISTS(SELECT 1 FROM withdraw_requests pw WHERE pw.user_id=u.user_id AND pw.status='pending')";
+ if(pending==='deposit')w.push(deposit);if(pending==='withdraw')w.push(withdraw);if(pending==='none')w.push('NOT '+deposit+' AND NOT '+withdraw);
+ if(alerts!=='all')w.push((alerts==='none'?'NOT ':'')+"EXISTS(SELECT 1 FROM fraud_alerts fa WHERE fa.user_id=u.user_id AND fa.review_status='open')");
+ const{from,to}=rangeOf(q);if(from){w.push('u.created_at>=?');params.push(from)}if(to){w.push('u.created_at<?');params.push(to)}
+ const min=balanceOf(q.balance_min),max=balanceOf(q.balance_max);if(min!==null&&max!==null&&min>max)financeFail('အနည်းဆုံးပမာဏသည် အများဆုံးပမာဏထက် မကျော်ရပါ။');if(min!==null){w.push('u.balance>=?');params.push(min)}if(max!==null){w.push('u.balance<=?');params.push(max)}
+ const order={newest:'u.created_at DESC,u.user_id DESC',last_active:'last_active_at DESC,u.user_id DESC',balance_high:'u.balance DESC,u.user_id DESC',balance_low:'u.balance ASC,u.user_id ASC'}[sort];
+ return{where:w.join(' AND '),params,order};
+}
 export async function listFinanceUsers(app,q={}){
- const{page,limit,offset}=pageOf(q),w=["u.role='user'"],p=[],search=String(q.q||'').trim().slice(0,100);
- if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR u.user_id=?)');p.push(like(search),like(search),/^\d+$/.test(search)?Number(search):0)}
- if(q.frozen==='true')w.push("u.is_frozen='true'");const where=w.join(' AND ');
- const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total FROM users u WHERE ${where}`,p);
- const[rows]=await app.mysql.query(`SELECT u.user_id,u.username,u.phone,u.balance,u.withdraw_hold,u.vip_level,u.is_frozen,u.account_restricted,u.created_at,(SELECT COUNT(*) FROM fraud_alerts f WHERE f.user_id=u.user_id AND f.review_status='open') AS open_alerts FROM users u WHERE ${where} ORDER BY u.user_id DESC LIMIT ? OFFSET ?`,[...p,limit,offset]);return pageResult(rows.map(r=>({...r,balance:Number(r.balance),withdraw_hold:Number(r.withdraw_hold),account_restricted:!!Number(r.account_restricted),is_frozen:r.is_frozen==='true',open_alerts:Number(r.open_alerts)})),total,page,limit);
+ const{page,limit,offset}=pageOf(q),f=financeUserFilter(q);
+ const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total FROM users u WHERE ${f.where}`,f.params);
+ const[rows]=await app.mysql.query(`SELECT u.user_id,u.username,u.phone,u.balance,u.withdraw_hold,u.vip_level,u.is_frozen,u.account_restricted,u.created_at,COALESCE((SELECT MAX(d.last_seen_at) FROM player_devices d WHERE d.user_id=u.user_id),u.created_at) AS last_active_at,(SELECT COUNT(*) FROM fraud_alerts f WHERE f.user_id=u.user_id AND f.review_status='open') AS open_alerts,(SELECT COUNT(*) FROM recharge_requests pd WHERE pd.user_id=u.user_id AND pd.status='pending') AS pending_deposits,(SELECT COUNT(*) FROM withdraw_requests pw WHERE pw.user_id=u.user_id AND pw.status='pending') AS pending_withdrawals FROM users u WHERE ${f.where} ORDER BY ${f.order} LIMIT ? OFFSET ?`,[...f.params,limit,offset]);
+ return pageResult(rows.map(r=>({...r,balance:Number(r.balance),withdraw_hold:Number(r.withdraw_hold),account_restricted:!!Number(r.account_restricted),is_frozen:r.is_frozen==='true',open_alerts:Number(r.open_alerts),pending_deposits:Number(r.pending_deposits),pending_withdrawals:Number(r.pending_withdrawals)})),total,page,limit);
 }
 export async function financeUser(app,id){
  id=idOf(id);const[[record]]=await app.mysql.query("SELECT u.user_id,u.username,u.phone,u.language,u.balance,u.withdraw_hold,u.vip_level,u.is_frozen,u.freeze_reason,u.account_restricted,u.account_restriction_reason,u.account_restriction_by,u.account_restriction_at,u.account_review_version,u.turnover_required,u.turnover_done,u.created_at,w.user_id AS wallet_user_id,w.cleared_balance AS wallet_cleared,w.cycle AS wallet_cycle,w.requirement_open AS wallet_open,w.last_done AS wallet_done FROM users u LEFT JOIN withdrawal_wallets w ON w.user_id=u.user_id WHERE u.user_id=? AND u.role='user'",[id]);if(!record)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
@@ -78,7 +95,26 @@ export async function financeUser(app,id){
  const[[sum]]=await app.mysql.query("SELECT (SELECT COALESCE(SUM(amount),0) FROM recharge_requests WHERE user_id=? AND status='completed') AS deposited,(SELECT COALESCE(SUM(amount),0) FROM withdraw_requests WHERE user_id=? AND status='completed') AS withdrawn,(SELECT COUNT(*) FROM recharge_requests WHERE user_id=?) AS deposits_total,(SELECT COUNT(*) FROM withdraw_requests WHERE user_id=?) AS withdrawals_total",[id,id,id,id]);
  return{user:{...u,withdrawable_amount:wallet.cleared,withdrawal_restricted_amount:wallet.restricted,balance:Number(u.balance),withdraw_hold:Number(u.withdraw_hold),account_restricted:!!Number(u.account_restricted),is_frozen:u.is_frozen==='true',turnover_remaining:Math.max(0,Number(u.turnover_required)-Number(u.turnover_done)),deposited:Number(sum.deposited),withdrawn:Number(sum.withdrawn),online:app.wsConnections?.has(String(id))||false},deposits_total:Number(sum.deposits_total),withdrawals_total:Number(sum.withdrawals_total),deposits:deposits[0],withdrawals:withdrawals[0],risks,notes:notes[0],notifications:notifications[0],bets:bets[0]};
 }
-export async function listFinanceRisks(app,q={}){const{page,limit,offset}=pageOf(q),status=q.status||'open';if(!['open','reviewed','dismissed'].includes(status))financeFail('သတိပေးချက်အခြေအနေ မမှန်ပါ။');const[[{total}]]=await app.mysql.query('SELECT COUNT(*) AS total FROM fraud_alerts WHERE review_status=?',[status]);const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE f.review_status=? ORDER BY f.id DESC LIMIT ? OFFSET ?',[status,limit,offset]);return pageResult(rows,total,page,limit)}
+export function financeRiskFilter(q={},staff){
+ const status=optionOf(q.status,reviewStates,'open'),type=optionOf(q.risk_type,riskTypes,'all'),sort=optionOf(q.sort,riskSorts,'oldest'),w=['1=1'],params=[];
+ if(status!=='all'){w.push('f.review_status=?');params.push(status)}
+ const known=Object.keys(riskTypes).filter(k=>!['all','other'].includes(k));
+ if(type==='other'){w.push('(f.risk_type IS NULL OR f.risk_type NOT IN ('+known.map(()=>'?').join(',')+'))');params.push(...known)}else if(type!=='all'){w.push('f.risk_type=?');params.push(type)}
+ const search=String(q.q||'').trim().slice(0,100);if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR f.id=? OR f.user_id=? OR f.related_refs LIKE ? OR f.reason LIKE ? OR f.flag LIKE ?)');const id=/^\d+$/.test(search)&&Number.isSafeInteger(Number(search))?Number(search):0;params.push(like(search),like(search),id,id,like(search),like(search),like(search))}
+ const{from,to}=rangeOf(q);if(from){w.push('f.created_at>=?');params.push(from)}if(to){w.push('f.created_at<?');params.push(to)}
+ if(q.reviewer&&q.reviewer!=='all'){let actor;if(q.reviewer==='mine'){if(!staff?.id)financeFail('ဝန်ထမ်းဝင်ခွင့် မရသေးပါ။',401);actor=actorOf(staff)}else if(typeof q.reviewer==='string'&&q.reviewer.startsWith('actor:')&&q.reviewer.length>6&&q.reviewer.length<=106)actor=q.reviewer.slice(6);else financeFail('စစ်ဆေးသူ ရွေးချယ်မှု မမှန်ပါ။');w.push('f.reviewed_by=?');params.push(actor)}
+ const direction=sort==='oldest'?'ASC':'DESC';return{where:w.join(' AND '),params,order:`f.created_at ${direction},f.id ${direction}`};
+}
+export async function listFinanceRisks(app,q={},staff){
+ const{page,limit,offset}=pageOf(q),f=financeRiskFilter(q,staff),joins='FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE '+f.where;
+ const[[{total}]]=await app.mysql.query('SELECT COUNT(*) AS total '+joins,f.params);
+ const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen '+joins+' ORDER BY '+f.order+' LIMIT ? OFFSET ?',[...f.params,limit,offset]);return pageResult(rows,total,page,limit);
+}
+export async function financeDirectoryOptions(app){
+ const[names,rows]=await Promise.all([staffNames(app.mysql),app.mysql.query("SELECT DISTINCT reviewed_by FROM fraud_alerts WHERE reviewed_by IS NOT NULL AND reviewed_by<>'' ORDER BY reviewed_by LIMIT 200")]);
+ const actors=new Set([...Object.keys(names),...rows[0].map(r=>r.reviewed_by)]);
+ return{reviewers:[...actors].sort((a,b)=>a.localeCompare(b)).map(actor=>({value:'actor:'+actor,label:names[actor]?names[actor]+' · '+actor:actor}))};
+}
 export async function listFinanceAudit(app,q={},staff){
  const{page,limit,offset}=pageOf(q),w=['1=1'],p=[];
  if(q.mine==='true'){w.push('a.staff_id=?');p.push(staff.id)}

@@ -3,7 +3,7 @@ import {playerHistory,exportPlayerHistory} from '../../services/playerHistory.js
 import {runtimeInfo} from '../../services/runtime.js';
 import {ensureFinanceSchema} from '../../services/financeSchema.js';
 import {registerFinanceAuth,financeFail} from '../../services/financeAuth.js';
-import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,requestSort,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit,staffNames} from '../../services/financeData.js';
+import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,requestSort,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit,staffNames,financeDirectoryOptions} from '../../services/financeData.js';
 import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons,rejectionReasonsByType} from '../../services/financeControl.js';
 export default async function financeStaffRoutes(app){
  await ensureFinanceSchema(app.mysql);const{secret}=await registerFinanceAuth(app);
@@ -34,7 +34,8 @@ export default async function financeStaffRoutes(app){
  app.get('/users/:id/history/daily',async req=>playerHistory(app.mysql,req.params.id,req.query,'daily'));
  app.get('/users/:id',async req=>financeUser(app,req.params.id));
  app.post('/users/:id/:action',async req=>financeUserAction(app,req.financeStaff,req.params.id,req.params.action,req.body));
- app.get('/alerts',async req=>listFinanceRisks(app,req.query));
+ app.get('/alerts',async req=>listFinanceRisks(app,req.query,req.financeStaff));
+ app.get('/directory-options',async()=>financeDirectoryOptions(app));
  app.post('/alerts/:id/review',async req=>financeRiskReview(app,req.financeStaff,req.params.id,req.body||{}));
  app.get('/audit',async req=>listFinanceAudit(app,req.query,req.financeStaff));
  app.get('/export/:type',async(req,reply)=>{
