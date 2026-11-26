@@ -5,6 +5,31 @@ import {SUPPORT_FILE_ACCEPT,SUPPORT_FILE_LIMIT,supportFileIssue} from '../admin/
 import {supportText} from '../admin/support-staff/messages.js';
 import {readSupportAttachment} from '../admin/support-staff/attachmentTransport.js';
 import {chatDay,insertReply,shouldSendOnEnter} from '../admin/support-staff/chatLayout.js';
+import {createComposerStore,fingerprintFile,sameFile} from '../admin/support-staff/composerStore.js';
+import {when} from '../admin/support-staff/viewHelpers.js';
+
+test('support dates distinguish years, use Myanmar midnight, and contain only English numeric digits',()=>{
+ assert.equal(when('2025-11-26T06:30:00Z',true),'2025/11/26');assert.equal(when('2026-11-26T06:30:00Z',true),'2026/11/26');assert.equal(when('2026-11-25T17:30:00Z',true),'2026/11/26');assert.equal(when('2026-11-25T17:30:00Z'),'00:00');assert.equal(when('invalid',true),'—');
+});
+
+function draftStorage(){const map=new Map();let blocked=false;return{getItem:k=>map.get(k)||null,setItem(k,v){if(blocked)throw Error('Storage unavailable');map.set(k,String(v))},removeItem(k){if(blocked)throw Error('Storage unavailable');map.delete(k)},block:v=>{blocked=v}}}
+test('uncertain support sends retain their identity through thread changes and reloads',()=>{
+ const storage=draftStorage(),workspace=createComposerStore(7,storage),id=crypto.randomUUID();workspace.setDraft(101,'မူလစာ');workspace.stage(101,{clientId:id,text:'မူလစာ',file:null,localFile:null});workspace.uncertain(101,id);
+ workspace.setDraft(102,'ဒုတိယစာ');assert.equal(workspace.get(101).pending.clientId,id);const restored=createComposerStore(7,storage);assert.equal(restored.get(101).pending.clientId,id);assert.equal(restored.get(101).pending.state,'uncertain');assert.equal(createComposerStore(8,storage).get(101).pending,null);
+ restored.setDraft(101,'နောက်တစ်စောင်');restored.complete(101,'wrong-request-id');assert(restored.get(101).pending);restored.complete(101,id);assert.equal(restored.get(101).draft,'နောက်တစ်စောင်');assert.equal(restored.get(101).pending,null);assert.equal(createComposerStore(7,storage).get(101).pending,null);
+});
+test('blocked browser storage preserves drafts in the workspace and reports failed persistence until recovery',()=>{
+ const storage=draftStorage(),workspace=createComposerStore(7,storage);storage.block(true);workspace.setDraft(101,'မြန်မာစာ 中文');workspace.setDraft(102,'Other thread');assert.equal(workspace.get(101).draft,'မြန်မာစာ 中文');assert.equal(workspace.get(101).draftPersisted,false);storage.block(false);workspace.persist(101);assert.equal(workspace.get(101).draftPersisted,true);assert.equal(createComposerStore(7,storage).get(101).draft,'မြန်မာစာ 中文');
+});
+test('a failed file read can recover on retry without caching a rejected fingerprint',async()=>{
+ let attempts=0;const file={name:'read.txt',size:1,arrayBuffer:async()=>{if(!attempts++)throw Error('Unavailable');return new Uint8Array([1]).buffer}};
+ await assert.rejects(fingerprintFile(file),{code:'FILE_READ_FAILED'});assert.match((await fingerprintFile(file)).sha256,/^[a-f0-9]{64}$/);assert.equal(attempts,2);
+});
+test('reselected attachment bytes must match and a confirmed receipt clears only its own file and draft',async()=>{
+ const first=new File(['same'],'reply.txt'),repicked=new File(['same'],'reply.txt'),changed=new File(['diff'],'reply.txt');const a=await fingerprintFile(first);assert(sameFile(a,await fingerprintFile(repicked)));assert(!sameFile(a,await fingerprintFile(changed)));
+ const storage=draftStorage(),workspace=createComposerStore(7,storage),id=crypto.randomUUID();workspace.setDraft(101,'Original');workspace.setFile(101,first);workspace.stage(101,{clientId:id,text:'Original',file:a,localFile:first});const restored=createComposerStore(7,storage);restored.setFile(101,repicked);restored.bindFile(101,id,repicked);restored.complete(101,id);assert.equal(restored.get(101).draft,'');assert.equal(restored.get(101).file,null);
+ workspace.setFile(101,changed);workspace.setDraft(101,'Next reply');workspace.complete(101,id);assert.equal(workspace.get(101).draft,'Next reply');assert.equal(workspace.get(101).file,changed);
+});
 
 test('chat date groups use Myanmar midnight with English digits',()=>{
  assert.equal(chatDay('2026-11-25T17:29:59Z'),chatDay('2026-11-25T00:00:00Z'));

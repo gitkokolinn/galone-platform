@@ -4,7 +4,7 @@ import {restoreSession} from '../shared/restoreSession';
 import{useCallback,useEffect,useRef,useState}from'react';
 const BASE='/api/support-staff';
 export function useSupport(){
- const[session,setSession]=useState(null),[ready,setReady]=useState(false),[bootError,setBootError]=useState(false),[bootAttempt,setBootAttempt]=useState(0),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true);
+ const[session,setSession]=useState(null),[ready,setReady]=useState(false),[bootError,setBootError]=useState(false),[bootAttempt,setBootAttempt]=useState(0),[loggingOut,setLoggingOut]=useState(false),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true),logoutTask=useRef(null);
  const invalidate=useCallback(()=>setTick(n=>n+1),[]);
  const tell=useCallback((text,error=false)=>{setNotice({text,error});clearTimeout(timer.current);timer.current=setTimeout(()=>setNotice(null),error?7000:3500)},[]);
  const request=useCallback(async(path,{method='GET',body,signal,onProgress}={})=>{
@@ -23,8 +23,20 @@ export function useSupport(){
  return()=>{stopped=true;clearTimeout(retry);clearInterval(heartbeat);clearInterval(poll);socket?.close();document.removeEventListener('visibilitychange',focus);window.removeEventListener('focus',focus)};
  },[session,request,invalidate]);
  async function login(values){epoch.current++;const d=await request('/login',{method:'POST',body:values});csrf.current=d.csrf;setSession(d.staff)}
- async function logout(){epoch.current++;try{await request('/logout',{method:'POST'})}catch(e){if(e.status!==401&&e.name!=='AbortError'){tell('ချိတ်ဆက်မှု မကောင်းသဖြင့် အကောင့်မထွက်ရသေးပါ။ ပြန်စမ်းပေးပါ။',true);return}}csrf.current='';setSession(null);setConnected(false)}
- return{session,ready,bootError,retrySession:()=>setBootAttempt(n=>n+1),connected,tick,request,login,logout,tell,notice,dismissNotice:()=>setNotice(null),invalidate,language:supportLanguage()};
+ function logout(){
+  if(logoutTask.current)return logoutTask.current;
+  const gen=epoch.current;setLoggingOut(true);
+  const task=(async()=>{
+   try{
+    try{await request('/logout',{method:'POST'})}catch(error){
+     if(error.status!==401){if(gen===epoch.current)tell('ချိတ်ဆက်မှု မကောင်းသဖြင့် အကောင့်မထွက်ရသေးပါ။ ပြန်စမ်းပေးပါ။',true);return false}
+    }
+    if(gen===epoch.current){epoch.current++;csrf.current='';setSession(null);setConnected(false)}return true;
+   }finally{if(logoutTask.current===task)logoutTask.current=null;if(alive.current)setLoggingOut(false)}
+  })();logoutTask.current=task;return task;
+ }
+
+ return{session,ready,loggingOut,bootError,retrySession:()=>setBootAttempt(n=>n+1),connected,tick,request,login,logout,tell,notice,dismissNotice:()=>setNotice(null),invalidate,language:supportLanguage()};
 }
 export function useInbox(support,filter,q,page){
  const[state,setState]=useState({key:'',data:null,error:'',loading:true}),loadRef=useRef(()=>{}),lastTick=useRef(support.tick);
@@ -62,5 +74,6 @@ export function useThread(support,id){const[state,setState]=useState({id:null,da
  async function send(text,clientId,file,options={}){const gen=generation.current,form=file?new FormData():null;if(form){form.append('text',text);form.append('client_id',clientId);form.append('file',file)}const data=await support.request(`/conversations/${id}/`+(form?'attachments':'messages'),{method:'POST',body:form||{text,client_id:clientId},...options});if(gen===generation.current){messages.current=merge(messages.current,[data.message]);setState(p=>({...p,data:p.data?{...p.data,messages:messages.current}:p.data}));void refresh();support.invalidate()}return data}
  async function markRead(last){if(last<=readTo.current)return;const gen=generation.current;readTo.current=last;try{await support.request(`/conversations/${id}/read`,{method:'POST',body:{last_id:last}});if(gen===generation.current)support.invalidate()}catch{if(gen===generation.current)readTo.current=0}}
  async function older(){const first=messages.current[0]?.id;if(!first)return;const gen=generation.current,data=await support.request(`/conversations/${id}/messages?before=${first}`);if(gen===generation.current){messages.current=merge(messages.current,data.messages);setState(p=>({...p,data:{...data,messages:messages.current}}))}}
- return{data:state.id===id?state.data:null,error:state.id===id?state.error:'',loading:state.id!==id||state.loading,refresh,send,older,markRead};
+ function accept(message){messages.current=merge(messages.current,[message]);setState(p=>({...p,data:p.data?{...p.data,messages:messages.current}:p.data}));void refresh();support.invalidate()}
+ return{accept,data:state.id===id?state.data:null,error:state.id===id?state.error:'',loading:state.id!==id||state.loading,refresh,send,older,markRead};
 }
