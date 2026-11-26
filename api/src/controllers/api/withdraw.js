@@ -1,3 +1,4 @@
+import {commissionWithdrawalAmount} from '../../../../shared/commissionWithdrawal.js';
 import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {REVIEW_MESSAGE} from '../../services/accountReview.js';
 import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
@@ -240,8 +241,8 @@ export async function createCommissionWithdrawRequest(request, reply) {
   if (!user) return reply.code(404).send({ detail: getTranslation('ch', 'user_not_found') })
 
   const lang = user.language || 'ch'
-  const amountValue=Number(amount);
-  if(!Number.isFinite(amountValue)||!Number.isSafeInteger(Math.round(amountValue*100))||Math.abs(amountValue*100-Math.round(amountValue*100))>0.000001||amountValue<1000)return reply.code(400).send({detail:getTranslation(lang,'min_commission_withdraw')});
+  const amountValue=commissionWithdrawalAmount(amount);
+  if(amountValue===null)return reply.code(400).send({detail:getTranslation(lang,'min_commission_withdraw')});
   const conn=await fastify.mysql.getConnection();let withdrawId,commissionBalance;
   try{
     await conn.beginTransaction();

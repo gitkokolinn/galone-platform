@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {commissionWithdrawalAmount} from '../shared/commissionWithdrawal.js';
+test('commission may be partially withdrawn from 5000 whole kyat with no fixed maximum',()=>{for(const amount of [5000,7000,'12345',1000000,9007199254740991])assert.equal(commissionWithdrawalAmount(amount),Number(amount));for(const amount of [null,undefined,true,{},[],4999,1000,5000.5,'10000.500','5e3','bad','',9007199254740992])assert.equal(commissionWithdrawalAmount(amount),null)});

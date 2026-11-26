@@ -1,3 +1,4 @@
+import {commissionWithdrawalAmount} from '../../../shared/commissionWithdrawal.js';
 import {wholeKyat} from '../i18n';
 import {paymentServiceStatus} from "../utils/api";
 import { withdrawalReasons } from "../utils/withdrawReasons";
@@ -41,10 +42,7 @@ interface WithdrawFormData {
   amount: string;
 }
 
-interface CommissionFormData {
-  accountHolderName: string;
-  phoneNumber: string;
-}
+type CommissionFormData = WithdrawFormData;
 
 interface FormErrors {
   accountHolderName?: string;
@@ -52,10 +50,7 @@ interface FormErrors {
   amount?: string;
 }
 
-interface CommissionFormErrors {
-  accountHolderName?: string;
-  phoneNumber?: string;
-}
+type CommissionFormErrors = FormErrors;
 
 interface Toast {
   titleKey?: string;
@@ -250,6 +245,7 @@ const WithdrawPage = () => {
     useState<CommissionFormData>({
       accountHolderName: "",
       phoneNumber: "",
+      amount: "",
     });
 
   const [errors, setErrors] = useState<FormErrors>({});
@@ -383,7 +379,7 @@ const WithdrawPage = () => {
 
   useEffect(() => {
     setFormData({ accountHolderName: "", phoneNumber: "", amount: "" });
-    setCommissionFormData({ accountHolderName: "", phoneNumber: "" });
+    setCommissionFormData({ accountHolderName: "", phoneNumber: "", amount: "" });
     setErrors({});
     setCommissionErrors({});
   }, [activeTab]);
@@ -409,8 +405,10 @@ const WithdrawPage = () => {
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const { name, value } = e.target;
-    const normalized = name === "phoneNumber" && !(e.nativeEvent as InputEvent).isComposing
-      ? normalizePaymentPhone(value) : value;
+    const normalized = name === "amount"
+      ? normalizePaymentDigits(value).replace(/[,\s]/g, "")
+      : name === "phoneNumber" && !(e.nativeEvent as InputEvent).isComposing
+        ? normalizePaymentPhone(value) : value;
     setCommissionFormData((prev) => ({ ...prev, [name]: normalized }));
     if (commissionErrors[name as keyof CommissionFormErrors]) {
       setCommissionErrors((prev) => ({ ...prev, [name]: undefined }));
@@ -500,9 +498,13 @@ const WithdrawPage = () => {
       isValid = false;
     }
 
-    if (game.user && (game.user.commission_balance ?? 0) < 1000) {
-      newErrors.accountHolderName =
-        newErrors.accountHolderName || t("error_commission_insufficient");
+    const amount = commissionWithdrawalAmount(commissionFormData.amount);
+    if (amount === null) {
+      newErrors.amount = /^\d+$/.test(commissionFormData.amount.trim())
+        ? t("rule_commission_min") : t("error_amount_invalid");
+      isValid = false;
+    } else if (amount > Number(game.user?.commission_balance ?? 0)) {
+      newErrors.amount = t("wallet_available_limit").replace("{amount}", Math.floor(Number(game.user?.commission_balance ?? 0)).toLocaleString("en-US"));
       isValid = false;
     }
 
@@ -620,7 +622,7 @@ const WithdrawPage = () => {
         setReview(null);
         void game.refreshPendingCommissionWithdrawals();
         void game.refreshCommissionWithdrawHistory();
-        setCommissionFormData({ accountHolderName: "", phoneNumber: "" });
+        setCommissionFormData({ accountHolderName: "", phoneNumber: "", amount: "" });
         setCommissionErrors({});
       }
     } catch (error: any) {
@@ -674,7 +676,7 @@ const WithdrawPage = () => {
       amount:
         activeTab === "balance"
           ? Number(formData.amount)
-          : (game.user.commission_balance ?? 0),
+          : Number(commissionFormData.amount),
       method,
       name: form.accountHolderName.trim(),
       phone: normalizePaymentPhone(form.phoneNumber),
@@ -990,13 +992,13 @@ const WithdrawPage = () => {
                   </div>
                 </details>
               )}
-              {activeTab === "balance" ? (
+              {(
                 <WalletField
                   id="withdraw-amount"
-                  label={t("amount_label")}
+                  label={t(activeTab === "balance" ? "amount_label" : "commission_amount")}
                   icon={<CoinIcon />}
-                  error={errors.amount}
-                  help={!errors.amount && <><span data-withdraw-available className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>{eligibility.hasUnsettledBet&&<span data-withdraw-pending-note className="mt-1 block text-xs leading-relaxed text-white/60">{t("wallet_pending_bets_excluded")}</span>}</>}
+                  error={currentErrors.amount}
+                  help={activeTab === "commission" ? <span className="block text-xs leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}", Math.floor(Number(game.user?.commission_balance ?? 0)).toLocaleString("en-US"))} · {t("rule_commission_min")}</span> : !errors.amount && <><span data-withdraw-available className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>{eligibility.hasUnsettledBet&&<span data-withdraw-pending-note className="mt-1 block text-xs leading-relaxed text-white/60">{t("wallet_pending_bets_excluded")}</span>}</>}
                 >
                   <input
                     id="withdraw-amount"
@@ -1005,20 +1007,16 @@ const WithdrawPage = () => {
                     lang="en"
                     dir="ltr"
                     autoComplete="off"
-                    value={formData.amount}
-                    aria-invalid={!!errors.amount}
+                    value={currentForm.amount}
+                    aria-invalid={!!currentErrors.amount}
                     aria-describedby={
-                      errors.amount ? "withdraw-amount-error" : undefined
+                      currentErrors.amount ? "withdraw-amount-error" : undefined
                     }
-                    onChange={handleInputChange}
+                    onChange={updateForm}
                     disabled={isFormDisabled}
                     placeholder={t("amount_placeholder_withdraw")}
                   />
                 </WalletField>
-              ) : (
-                <p className="wallet-note">
-                  {t("rule_commission_full")} · {t("rule_commission_min")}
-                </p>
               )}
               <div className="wallet-submit">
                 <button type="submit" disabled={isSubmitDisabled}>
@@ -1045,7 +1043,7 @@ const WithdrawPage = () => {
             <h3>{t("commission_rules")}</h3>
             <p>{t("commission_withdraw_desc")}</p>
             <p>{t("commission_settlement_note")}</p>
-            <ul>{["rule_commission_full","rule_commission_min","rule_arrival_time","rule_name_match"].map(key=><li key={key}>{t(key)}</li>)}</ul>
+            <ul>{["rule_commission_partial","rule_commission_min","rule_arrival_time","rule_name_match"].map(key=><li key={key}>{t(key)}</li>)}</ul>
             <p>{t("phone_number_note")}</p><p>{t("account_name_note")}</p>
           </div>
         </details>}

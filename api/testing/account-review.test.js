@@ -12,7 +12,7 @@ test('financial review preserves sessions/support while restricting all new stak
   await db.query('UPDATE users SET balance=40000,verified_recharge_amount=5000,commisionBalance=5000 WHERE user_id=?',[uid]);
   const login=await api('/finance-staff/login',{body:{username:process.env.TEST_FINANCE_STAFF_USERNAME,password:process.env.TEST_FINANCE_STAFF_PASSWORD}}),staff={cookie:login.r.headers.get('set-cookie').split(';')[0],csrf:login.data.csrf};
   const account={user_id:uid,method:'kpay',acc_name:'LOCAL REVIEW TEST',acc_number:'09000000000'};
-  const commission=(await api('/withdraw/commission',{token,body:{...account,amount:1000}})).data.withdraw_id;
+  const commission=(await api('/withdraw/commission',{token,body:{...account,amount:5000}})).data.withdraw_id;
   const wid=(await api('/withdraw',{token,body:{...account,amount:5000}})).data.withdraw_id;
   async function act(action,body={},status=200){const d=(await api('/finance-staff/requests/withdraw/'+wid,{staff})).data;return(await api('/finance-staff/requests/withdraw/'+wid+'/'+action,{staff,body:{operation_id:randomUUID(),review_token:d.review_token,risk_checked:true,...body},status})).data}
   await act('claim');await act('verify',{amount:5000});
@@ -28,7 +28,7 @@ test('financial review preserves sessions/support while restricting all new stak
 
   for(const kind of ['one','two','three'])await api('/bet/'+kind,{token,body:{user_id:uid,play_id:1,amount:500,...(kind==='one'?{animal:'ကျား'}:kind==='two'?{animal1:'ကျား',animal2:'ဆင်'}:{animal1:'ကျား',animal2:'ဆင်',animal3:'ငါး'}),client_request_id:randomUUID()},status:403});
   assert((await api('/withdraw/eligibility/'+uid,{token})).data.reasons.includes('account_review'));
-  await api('/withdraw',{token,body:{...account,amount:5000},status:403});await api('/withdraw/commission',{token,body:{...account,amount:1000},status:403});await act('complete',{bank_checked:true,transfer_reference:'LOCAL-RESTRICTED-'+stamp},409);
+  await api('/withdraw',{token,body:{...account,amount:5000},status:403});await api('/withdraw/commission',{token,body:{...account,amount:5000},status:403});await act('complete',{bank_checked:true,transfer_reference:'LOCAL-RESTRICTED-'+stamp},409);
   await api('/finance-staff/users/'+uid+'/unrestrict',{staff,body:{operation_id:randomUUID(),reason:'Not authorized'} ,status:403});
   await api('/admin/withdraw/commission/'+commission+'/approve',{token:ownerToken,body:{},status:403});await api('/admin/withdraw/'+wid+'/approve',{token:ownerToken,body:{},status:400});
   let detail=(await api('/admin/users/'+uid,{token:ownerToken})).data;assert(detail.accountReview.active);const observed=detail.accountReview.version;const refreshed=(await api('/finance-staff/users/'+uid+'/restrict',{staff,body:{operation_id:randomUUID(),reason:'Additional local review before owner release'}})).data;assert(refreshed.account_review.version>observed);await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:{restricted:false,reason:'Stale owner decision',expected_version:observed,client_request_id:randomUUID()},status:409});detail=(await api('/admin/users/'+uid,{token:ownerToken})).data;

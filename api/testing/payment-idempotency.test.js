@@ -13,7 +13,7 @@ test('withdrawal confirmation retries reuse a committed request even after staff
   const headers={Authorization:'Bearer '+user.token,'Content-Type':'application/json'};
   for(const kind of ['balance','commission']){
    const path=kind==='balance'?'/withdraw':'/withdraw/commission',table=kind==='balance'?'withdraw_requests':'commission_withdraw_requests';
-   const body={user_id:user.user_id,amount:kind==='balance'?10000:2000,method:'kpay',acc_name:'Local account',acc_number:'09123456789',client_request_id:randomUUID()};
+   const body={user_id:user.user_id,amount:kind==='balance'?10000:5000,method:'kpay',acc_name:'Local account',acc_number:'09123456789',client_request_id:randomUUID()};
    const send=async data=>{const r=await fetch(base+'/api'+path,{method:'POST',headers,body:JSON.stringify(data)});return{status:r.status,body:await r.json()}};
    const responses=await Promise.all([send(body),send(body),send(body)]);assert(responses.every(r=>r.status===200),JSON.stringify(responses));
    assert(responses.every(r=>r.body.withdraw_id===responses[0].body.withdraw_id));
