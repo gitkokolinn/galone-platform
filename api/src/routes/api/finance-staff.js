@@ -7,7 +7,7 @@ import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,requestSort,auditFinance
 import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons,rejectionReasonsByType} from '../../services/financeControl.js';
 export default async function financeStaffRoutes(app){
  await ensureFinanceSchema(app.mysql);const{secret}=await registerFinanceAuth(app);
- app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,rejections_by_type:rejectionReasonsByType,permissions:{approve_deposit:true,complete_withdraw:true,complete_commission:true,hold:true,notify:true,note:true,freeze:true,unfreeze:false,change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true,release_account_review:'finance_origin'},large_amount:500000,...runtimeInfo()}));
+ app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,rejections_by_type:rejectionReasonsByType,permissions:{approve_deposit:true,complete_withdraw:true,complete_commission:true,hold:true,notify:true,note:true,freeze:true,unfreeze:'finance_origin',change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true,release_account_review:'finance_origin'},large_amount:500000,...runtimeInfo()}));
  app.get('/summary',async req=>financeSummary(app,req.financeStaff));
  app.get('/payment',async()=>app.paymentState());
  app.post('/payment',async req=>{

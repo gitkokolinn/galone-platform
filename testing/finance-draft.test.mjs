@@ -26,3 +26,5 @@ test('failed removal cannot revive an older saved draft after clearing or comple
   clearFinanceDraft('finance#9',45,'notify');assert.equal(loadFinanceDraft('finance#9',45,'notify'),null);
  }finally{sessionStorage.removeItem=original;for(const type of ['note','notify'])clearFinanceDraft('finance#9',45,type)}
 });
+
+test('review and login reopening reasons persist separately without losing their uncertain operation IDs',()=>{for(const action of ['unrestrict','unfreeze']){const reason='စစ်ဆေးပြီး ပြန်ဖွင့်ပေးရန် '+action;assert(saveFinanceDraft('finance#7',42,action,{reason}));assert.equal(loadFinanceDraft('finance#7',42,action).reason,reason);saveFinanceIntent('finance#7',42,action,{operation_id:'reopen-'+action+'-42',reason,expected_version:3});assert.equal(loadFinanceIntent('finance#7',42,action).body.expected_version,3);clearFinanceDraft('finance#7',42,action);assert.equal(loadFinanceDraft('finance#7',42,action),null);assert.equal(loadFinanceIntent('finance#7',42,action).body.operation_id,'reopen-'+action+'-42')}});

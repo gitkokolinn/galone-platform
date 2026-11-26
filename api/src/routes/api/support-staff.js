@@ -1,9 +1,11 @@
+import {translateSupportMessage,supportTranslationResponse} from '../../services/supportTranslation.js';
 import {CHAT_FILE_LIMIT,receiveChatFile,discardUnreferencedFile,downloadChatFile} from '../../services/supportFiles.js';
 import {ensureSupportSchema,initSupportEvents,listChats,conversationForStaff,chatHistory,sendChat,readChat,chatAssignment,chatRateLimiter,staffMessageReceipt} from '../../services/supportChat.js';import {registerSupportAuth} from '../../services/supportAuth.js';
 export default async function supportStaffRoutes(app){
  await ensureSupportSchema(app.mysql);initSupportEvents(app);await registerSupportAuth(app);const limit=chatRateLimiter(app);
  app.get('/attachments/:id',async(req,reply)=>downloadChatFile(app,req,reply));
  app.post('/conversations/:id/attachments',{bodyLimit:CHAT_FILE_LIMIT+16384},async req=>{limit('upload-staff:'+req.supportStaff.id,30);const upload=await receiveChatFile(req);try{return await sendChat(app,{staffId:req.supportStaff.id,conversationId:req.params.id,...upload})}finally{await discardUnreferencedFile(app.mysql,upload.attachment)}});
+ app.post('/conversations/:id/messages/:messageId/translation',{bodyLimit:1024},async(req,reply)=>{limit('translation:support-staff:'+req.supportStaff.id,120);const c=await conversationForStaff(app.mysql,req.params.id);if(!c)throw Object.assign(Error('စကားဝိုင်း မတွေ့ပါ။'),{statusCode:404});return supportTranslationResponse(reply,()=>translateSupportMessage(app,{conversationId:c.id,messageId:req.params.messageId,target:req.body?.language,reader:'staff'}))});
  app.get('/conversations',async req=>listChats(app,req.query,req.supportStaff.id));
  app.get('/conversations/:id/messages',async req=>chatHistory(app,await conversationForStaff(app.mysql,req.params.id),req.query,true));
  app.get('/conversations/:id/receipts/:clientId',async req=>staffMessageReceipt(app,req.params.id,req.supportStaff.id,req.params.clientId));
