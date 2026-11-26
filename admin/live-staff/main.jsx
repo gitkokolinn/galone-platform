@@ -1000,7 +1000,6 @@ function App() {
           </section>
         )}
         <footer className="utility-bar">
-          <a className="quiet" href="/live-board/" target="_blank" rel="noopener noreferrer" title="ခုံပေါ်တင်ပြမည့် ပွဲစဉ်နှင့် နာရီ"><ExternalLink size={17}/><span className="utility-long">ခုံပေါ်တင်ပြရန်</span><span className="utility-short">ခုံပေါ်ပြရန်</span></a>
           <button className="quiet" aria-label={t.events} onClick={() => setAux("history")}>
             <History size={17} />
             <span className="utility-long">{t.events}</span><span className="utility-short">မှတ်တမ်း</span>

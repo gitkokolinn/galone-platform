@@ -1655,7 +1655,7 @@ dialog::backdrop {
 .video-file-error{padding:10px 12px;border:1px solid #edb6ad;border-radius:10px;background:#fff5f1;color:#9c3024;font-size:13px;line-height:1.9}
 .utility-short{display:none}.operation-hint:empty{display:none}
 @media(max-width:700px){
- .staff-shell .utility-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%;padding-top:8px}
+ .staff-shell .utility-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:100%;padding-top:8px}
  .utility-bar .quiet{min-width:0;flex-direction:column;gap:3px;padding:7px 4px;font-size:11px;line-height:1.6}
  .utility-long{display:none}.utility-short{display:inline}
  .staff-shell[data-round-state=publishing] .operations{padding:12px;gap:8px}
