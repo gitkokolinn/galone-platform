@@ -4,6 +4,9 @@ export async function ensureAccountReviewSchema(db){
  for(const[name,type]of[['account_restricted','TINYINT NOT NULL DEFAULT 0'],['account_restriction_reason','VARCHAR(1000) NULL'],['account_restriction_by','VARCHAR(100) NULL'],['account_restriction_at','DATETIME(3) NULL'],['account_review_version','BIGINT UNSIGNED NOT NULL DEFAULT 0']])if(!names.has(name))try{await db.query(`ALTER TABLE users ADD COLUMN ${name} ${type}`)}catch(e){if(e.code!=='ER_DUP_FIELDNAME')throw e}
 }
 export function reviewState(row){return{active:!!Number(row?.account_restricted),reason:row?.account_restriction_reason||null,actor:row?.account_restriction_by||null,at:row?.account_restriction_at||null,version:Number(row?.account_review_version||0)}}
+// Only server-assigned finance actors may be released by finance. An owner
+// review must never be relabelled as a finance review to bypass this boundary.
+export const financeCanReleaseReview=row=>!!Number(row?.account_restricted)&&/^finance#[1-9]\d*$/.test(row?.account_restriction_by||'');
 export async function setAccountReview(conn,userId,active,reason,actor,expectedVersion){
  const[[u]]=await conn.query('SELECT user_id,account_restricted,account_restriction_reason,account_restriction_by,account_restriction_at,account_review_version FROM users WHERE user_id=? FOR UPDATE',[userId]);if(!u)throw Object.assign(Error('ကစားသူအကောင့် မတွေ့ပါ။'),{statusCode:404});
  const before=reviewState(u);

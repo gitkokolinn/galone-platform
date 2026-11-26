@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import {supportRequest} from '../admin/support-staff/transport.js';
 import {SUPPORT_FILE_ACCEPT,SUPPORT_FILE_LIMIT,supportFileIssue} from '../admin/support-staff/files.js';
 import {supportText} from '../admin/support-staff/messages.js';
+import {readSupportAttachment} from '../admin/support-staff/attachmentTransport.js';
+import {chatDay,insertReply,shouldSendOnEnter} from '../admin/support-staff/chatLayout.js';
+
+test('chat date groups use Myanmar midnight with English digits',()=>{
+ assert.equal(chatDay('2026-11-25T17:29:59Z'),chatDay('2026-11-25T00:00:00Z'));
+ assert.notEqual(chatDay('2026-11-25T17:29:59Z'),chatDay('2026-11-25T17:30:00Z'));
+ assert(!/[\u1040-\u1049]/.test(chatDay('2026-11-25T18:00:00Z')));
+});
+test('quick replies insert at the selection without discarding unsent Burmese/Chinese text or exceeding the limit',()=>{
+ assert.deepEqual(insertReply('ရှိပြီးသားစာ','您好',12,12),{text:'ရှိပြီးသားစာ\n您好',caret:15});
+ const value=insertReply('Start OLD end','New',6,9);assert.equal(value.text,'Start New end');
+ assert.equal(insertReply('a'.repeat(1999),'xx'),null);
+ assert.equal(insertReply('a'.repeat(2000),'ok',0,2000).text,'ok');
+});
+test('phone Enter creates a line break, explicit send shortcut remains IME safe',()=>{
+ assert.equal(shouldSendOnEnter({key:'Enter'},true),false);
+ assert.equal(shouldSendOnEnter({key:'Enter',ctrlKey:true},true),true);
+ assert.equal(shouldSendOnEnter({key:'Enter'},false),true);
+ for(const composing of [{isComposing:true},{keyCode:229},{shiftKey:true}])assert.equal(shouldSendOnEnter({key:'Enter',ctrlKey:true,...composing},false),false);
+});
+test('support attachment deadline includes stalled blob reads and caller cancellation',async t=>{
+ replace(t,'fetch',async(_url,{signal,credentials})=>{assert.equal(credentials,'include');return{ok:true,blob:()=>pendingFetch('',{signal})}});
+ await assert.rejects(readSupportAttachment(12,{timeoutMs:25}),{name:'TimeoutError'});
+ const caller=new AbortController(),read=readSupportAttachment(12,{signal:caller.signal});caller.abort();await assert.rejects(read,{name:'AbortError'});
+});
+test('support attachment rejects oversized or denied files and returns valid content',async t=>{
+ replace(t,'fetch',async()=>({ok:true,blob:async()=>new Blob(['picture'])}));assert.equal(await (await readSupportAttachment(1)).text(),'picture');
+ globalThis.fetch=async()=>({ok:false});await assert.rejects(readSupportAttachment(1));
+ globalThis.fetch=async()=>({ok:true,blob:async()=>({size:10*1024*1024+1})});await assert.rejects(readSupportAttachment(1));
+});
 
 const fakeFile=(name,size=1)=>({name,size});
 test('support picker permits the server/user file types, rejecting executables, empty and oversized files',()=>{

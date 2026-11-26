@@ -4,7 +4,7 @@ import {restoreSession} from '../shared/restoreSession';
 import{useCallback,useEffect,useRef,useState}from'react';
 const BASE='/api/support-staff';
 export function useSupport(){
- const[session,setSession]=useState(null),[ready,setReady]=useState(false),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true);
+ const[session,setSession]=useState(null),[ready,setReady]=useState(false),[bootError,setBootError]=useState(false),[bootAttempt,setBootAttempt]=useState(0),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true);
  const invalidate=useCallback(()=>setTick(n=>n+1),[]);
  const tell=useCallback((text,error=false)=>{setNotice({text,error});clearTimeout(timer.current);timer.current=setTimeout(()=>setNotice(null),error?7000:3500)},[]);
  const request=useCallback(async(path,{method='GET',body,signal,onProgress}={})=>{
@@ -16,7 +16,7 @@ export function useSupport(){
   if(!ok){if(status===401){epoch.current++;csrf.current='';setSession(null);setConnected(false)}throw Object.assign(Error(typeof data?.detail==='string'?data.detail:supportText('request_failed')),{status})}
   return data;
  },[]);
- useEffect(()=>{alive.current=true;const abort=new AbortController();void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal}).then(d=>{if(abort.signal.aborted)return;if(d){csrf.current=d.csrf;setSession(d.staff)}setReady(true)});return()=>{alive.current=false;abort.abort();clearTimeout(timer.current)}},[request]);
+ useEffect(()=>{alive.current=true;const abort=new AbortController();setBootError(false);void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal,onRetry:()=>setBootError(true)}).then(d=>{if(abort.signal.aborted)return;if(d){csrf.current=d.csrf;setSession(d.staff)}setBootError(false);setReady(true)});return()=>{alive.current=false;abort.abort();clearTimeout(timer.current)}},[request,bootAttempt]);
  useEffect(()=>{if(!session)return;let stopped=false,socket,retry,heartbeat,delay=1000,last=0;
  const connect=()=>{if(stopped)return;socket=new WebSocket(location.origin.replace(/^http/,'ws')+BASE+'/events');socket.onopen=()=>{if(stopped)return;last=Date.now();delay=1000;setConnected(true);invalidate()};socket.onmessage=e=>{if(stopped)return;last=Date.now();try{const d=JSON.parse(e.data);if(d.type==='chat_changed'||d.type==='ready')invalidate()}catch{}};socket.onerror=()=>{};socket.onclose=()=>{clearInterval(heartbeat);if(stopped)return;setConnected(false);retry=setTimeout(connect,delay);delay=Math.min(delay*2,30000);void request('/session').catch(()=>{})};heartbeat=setInterval(()=>{if(socket?.readyState===1){if(Date.now()-last>50000)socket.close();else socket.send(JSON.stringify({type:'ping'}))}},20000)};
  connect();const poll=setInterval(()=>{if(document.visibilityState==='visible')invalidate()},15000),focus=()=>{if(document.visibilityState==='visible')invalidate()};document.addEventListener('visibilitychange',focus);window.addEventListener('focus',focus);
@@ -24,7 +24,7 @@ export function useSupport(){
  },[session,request,invalidate]);
  async function login(values){epoch.current++;const d=await request('/login',{method:'POST',body:values});csrf.current=d.csrf;setSession(d.staff)}
  async function logout(){epoch.current++;try{await request('/logout',{method:'POST'})}catch(e){if(e.status!==401&&e.name!=='AbortError'){tell('ချိတ်ဆက်မှု မကောင်းသဖြင့် အကောင့်မထွက်ရသေးပါ။ ပြန်စမ်းပေးပါ။',true);return}}csrf.current='';setSession(null);setConnected(false)}
- return{session,ready,connected,tick,request,login,logout,tell,notice,invalidate,language:supportLanguage()};
+ return{session,ready,bootError,retrySession:()=>setBootAttempt(n=>n+1),connected,tick,request,login,logout,tell,notice,dismissNotice:()=>setNotice(null),invalidate,language:supportLanguage()};
 }
 export function useInbox(support,filter,q,page){
  const[state,setState]=useState({key:'',data:null,error:'',loading:true}),loadRef=useRef(()=>{}),lastTick=useRef(support.tick);
