@@ -34,8 +34,8 @@ Finance Staff and Main Admin dashboards are not implemented here.
   `TEST_LIVE_STAFF_PASSWORD` (at least 16 characters), and `LIVE_STAFF_SECURE_COOKIE=true`
   on HTTPS testing hosting. Use false only on localhost. No default password is provided.
   Startup seeds only this scoped account, preserving balances, rounds and existing accounts.
-  Changing its configured password invalidates its previous sessions.
-- Cookies are HttpOnly/SameSite=Strict, scoped to `/api/live-staff`, with an eight-hour expiry.
+  Bootstrap does not overwrite an existing managed account; use account management to change credentials and revoke sessions.
+- Cookies are HttpOnly/SameSite=Strict, scoped to `/api/live-staff`, with the shared persistent staff-session policy.
   Every request checks the database role, active status and session version. Mutations require
   a per-session CSRF header. Staff/bot/owner credentials are not interchangeable.
 - The API returns only live, round and round-event information. There is no wallet, player
@@ -115,8 +115,10 @@ column. Short-screen result selection uses a larger side-by-side monitor while p
 critical controls in the viewport. The public player styling is untouched.
 
 Success feedback is an inline connection-row acknowledgement, not an overlapping popup. It
-expires after 2.5 seconds and identical messages within 3 seconds are suppressed. Error feedback
-expires after 7 seconds and appears inside the active dialog when applicable. Effect cleanup
+expires after 2.5 seconds and identical messages within 3 seconds are suppressed. Ordinary error feedback
+expires after 7 seconds and appears inside the active dialog when applicable. An uncertain action
+keeps its warning and state-recheck button until dismissed or canonical state confirms the action;
+a recheck never resubmits the mutation. Effect cleanup
 cancels old dismissal timers. `testing/live-staff-feedback.cjs` mocks all mutations and checks
 auto dismissal, polling, duplicate suppression, round/control bounds and visible dialog errors.
 
@@ -169,3 +171,26 @@ button is disabled while paused so it cannot restart a known ended/recorded feed
 resume in Live settings or a new live link uses the existing stream generation/reset path.
 Transient buffering/unknown/player-pause warnings cover the monitor but do not globally
 pause a healthy feed. Normal and compact result-selection layouts retain contained warnings.
+
+
+## Live staff readiness and recovery
+
+- Static startup feedback remains usable if the entry module cannot load. Session restoration
+  retains the authenticated state during outages and offers an explicit retry.
+- State reads have an eight-second deadline, share an in-flight poll and reject stale responses.
+  Mutations invalidate pre-action reads; fresh canonical state is required before controls unlock.
+  Logout verifies server revocation instead of treating a failed request as a completed logout.
+- Confirmation buttons name the action. Acknowledgements include round context and distinguish
+  private queued results from publication. Uncertain mutations are never automatically replayed.
+- Portrait and expanded monitor modes retain the same always-muted iframe. Expansion restores
+  focus on exit, traps keyboard focus and makes background controls inert. Mobile targets are 44px.
+- History supports round/type/Myanmar-date filters, bounded keyset pages and separate Live/video
+  audit categories. It reports read errors separately from an empty list. Initial event cursors
+  come from the returned rows so an event arriving between queries is not skipped.
+- File fallback checks MP4 size, duration and decodability before enabling Send. Backend codec,
+  content, permission and current-round validation remain authoritative.
+- `node --test testing/live-staff-tools.test.mjs` covers file/history/action contracts.
+  `TMPDIR=/dev/shm node testing/live-staff-final.cjs` verifies compiled assets with every
+  API, session and YouTube request mocked; no account credentials or production writes are used.
+  `api/testing/live-staff-readiness.test.js` exercises event concurrency and history against only
+  the guarded disposable database and is included in the normal API suite.

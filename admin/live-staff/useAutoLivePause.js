@@ -46,7 +46,7 @@ export default function useAutoLivePause({
         });
         if (stopped) return;
         if (result.paused) {
-          await refresh();
+          await refresh({force:true});
           return;
         }
       } catch {

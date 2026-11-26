@@ -3,12 +3,14 @@ import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
 import {DEFAULT_ALERT_VOLUME} from '../shared/alertSound';
 import {youtubeWatchLink} from './youtubeLink';
+import {validateStaffVideo} from './videoFile';
+import LiveMonitor from './LiveMonitor';
+import StaffHistory from './StaffHistory';
+import {confirmationVerb,confirmationHelp,actionSuccess,actionConfirmed,uncertainAction} from './staffActions';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Bell,
-  Volume2,
-  VolumeX,
   LogOut,
   Radio,
   RefreshCw,
@@ -42,6 +44,9 @@ function App() {
   const t = words[lang];
   const [session, setSession] = useState(null),
     [loaded, setLoaded] = useState(false),
+    [startupError, setStartupError] = useState(""),
+    [sessionAttempt, setSessionAttempt] = useState(0),
+    [logoutError, setLogoutError] = useState(""),
     [data, setData] = useState(null),
     [connected, setConnected] = useState(false),
     [now, setNow] = useState(Date.now()),
@@ -53,6 +58,8 @@ function App() {
     [pasteBusy,setPasteBusy]=useState(false),
     [volume, setVolume] = useState(DEFAULT_ALERT_VOLUME),
     [file, setFile] = useState(null),
+    [fileChecking, setFileChecking] = useState(false),
+    [fileError, setFileError] = useState(""),
     [recorded, setRecorded] = useState(false),
     [cameraActive, setCameraActive] = useState(false),
     [clip, setClip] = useState(""),
@@ -61,7 +68,8 @@ function App() {
     [videoState, setVideoState] = useState("unknown"),
     [broadcast, setBroadcast] = useState("unknown"),
     [videoFreshness, setVideoFreshness] = useState({generation:"",state:"checking"}),
-    [aux, setAux] = useState(null);
+    [aux, setAux] = useState(null),
+    [historyFilters,setHistoryFilters]=useState({source:'round',drawing_id:'',kind:'',from:'',to:''});
   const playerGeneration=JSON.stringify([data?.live?.video,data?.live?.revision,data?.live?.video_status,reload]);
   const freshnessState=videoFreshness.generation===playerGeneration?videoFreshness.state:"checking";
   const alerts=useAlerts(volume);
@@ -79,7 +87,13 @@ function App() {
     volumeRef = useRef(DEFAULT_ALERT_VOLUME),
     lastSound = useRef(0),
     lastGood = useRef(0),
-    refreshing = useRef(false),
+    stateRead = useRef(0),
+    stateFlight = useRef(null),
+    actionFlight = useRef(false),
+    pendingAction = useRef(null),
+    sessionEpoch = useRef(0),
+    fileRead = useRef(0),
+    fileProbe = useRef(null),
     frame = useRef(null),
     dialog = useRef(null),
     cancelButton = useRef(null),
@@ -114,12 +128,20 @@ function App() {
     lastPlay.current=Date.now();
     sendPlayer('command','mute');sendPlayer('command','playVideo');
   }, [sendPlayer]);
+  const clearSession=useCallback(()=>{
+    sessionEpoch.current++;stateRead.current++;stateFlight.current?.abort.abort();
+    csrf.current="";cursor.current=null;lastGood.current=0;
+    setSession(null);setData(null);setConnected(false);
+    pendingAction.current=null;setNotice(null);
+    setLogoutError("");setAux(null);setConfirmation(null);setSelected([]);setFile(null);
+  },[]);
   const request = useCallback(async (path, { method = "GET", body, signal } = {}) => {
+    const generation=sessionEpoch.current;
     try {
     const response = await fetch(API + path, {
       method,
       credentials: "include",
-      signal: signal || AbortSignal.timeout(8000),
+      signal: signal?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000),
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(method !== "GET" ? { "X-Live-Staff-CSRF": csrf.current } : {}),
@@ -128,29 +150,38 @@ function App() {
     });
     const result = await response.json();
     if (!response.ok) {
-      if (response.status === 401) {
-        setSession(null);
-        csrf.current = "";
-      }
+      if (response.status === 401 && generation===sessionEpoch.current && path!=="/logout")clearSession();
       throw Object.assign(new Error(result.detail || "ဆောင်ရွက်မရသေးပါ။ ပြန်စမ်းပေးပါ။"),{status:response.status});
     }
     return result;
     } catch (error) {
-      if (signal?.aborted && error?.name === 'AbortError') throw error;
+      if (signal?.aborted) throw error;
       throw Object.assign(new Error(requestErrorMessage(error, lang)), {status:error?.status, cause:error});
     }
-  }, []);
+  }, [clearSession]);
+  const announce = useCallback((text, error = false, options = {}) => {
+    const at=Date.now(),signature=String(error)+text;
+    if(lastNotice.current.signature===signature&&at-lastNotice.current.at<3000)return;
+    lastNotice.current={signature,at};setNotice({text,error,...options});
+  },[]);
   const playSound=alerts.play;
-  const refresh = useCallback(async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
+  const refresh = useCallback(({force=false}={}) => {
+    if(actionFlight.current&&!force)return Promise.resolve(false);
+    if(stateFlight.current&&!force)return stateFlight.current.promise;
+    if(force){stateRead.current++;stateFlight.current?.abort.abort();setConnected(false)}
+    const read={id:++stateRead.current,epoch:sessionEpoch.current,abort:new AbortController(),promise:null};
+    stateFlight.current=read;
+    read.promise=(async()=>{
     try {
       const result = await request(
         "/state" + (cursor.current === null ? "" : `?after=${cursor.current}`),
+        {signal:read.abort.signal},
       );
+      if(read.id!==stateRead.current||read.epoch!==sessionEpoch.current)return false;
+      if(!Array.isArray(result.events)||!Number.isSafeInteger(Number(result.cursor))||!Number.isFinite(Date.parse(result.server_time)))throw Error(t.requestInvalid);
       offset.current = Date.parse(result.server_time) - Date.now();
       const initial = cursor.current === null;
-      cursor.current = result.cursor;
+      cursor.current = Number(result.cursor);
       lastGood.current = Date.now();
       setConnected(true);
       setData((old) => ({
@@ -161,6 +192,11 @@ function App() {
               .filter((v, i, a) => a.findIndex((x) => x.id === v.id) === i)
               .slice(-20),
       }));
+      const pending=pendingAction.current;
+      if(pending&&actionConfirmed(pending.path,pending.body,result)){
+        pendingAction.current=null;
+        announce(actionSuccess(pending.path,pending.body,{pending:!!result.drawing?.result_publish_at}));
+      }
       if (!initial) {
         const latest = result.events
           .filter(
@@ -178,23 +214,31 @@ function App() {
           await playSound(latest.kind);
         }
       }
+      return true;
     } catch (error) {
-      if (!lastGood.current) setNotice({ error: true, text: error.message });
+      if(read.abort.signal.aborted||read.id!==stateRead.current||read.epoch!==sessionEpoch.current)return false;
+      if (!lastGood.current&&!pendingAction.current) setNotice({ error: true, text: error.message });
       setConnected(false);
+      return false;
     } finally {
-      refreshing.current = false;
+      if(stateFlight.current===read)stateFlight.current=null;
     }
-  }, [request, playSound]);
+    })();return read.promise;
+  }, [request, playSound,announce]);
   useEffect(() => {
     const abort=new AbortController();
-    void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal}).then(value=>{
+    setStartupError("");
+    void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal,onRetry:error=>{
+      if(!abort.signal.aborted)setStartupError(error.status>=500?t.requestNetwork:error.message);
+    }}).then(value=>{
       if(abort.signal.aborted)return;
       if(value){csrf.current=value.csrf;setSession(value.staff)}
       setLoaded(true);
     });
     return () => {abort.abort();audio.current?.pause()};
-  }, [request]);
+  }, [request,sessionAttempt]);
   useEffect(() => {
+    sessionEpoch.current++;
     if (!session) return;
     cursor.current = null;
     lastGood.current = 0;
@@ -203,9 +247,9 @@ function App() {
     lastSound.current = 0;
     reminderPlayed.current.clear();
     setData(null);
-    refresh();
+    refresh({force:true});
     const interval = setInterval(refresh, 2000);
-    return () => clearInterval(interval);
+    return () => {clearInterval(interval);sessionEpoch.current++;stateRead.current++;stateFlight.current?.abort.abort()};
   }, [session, refresh]);
   useEffect(() => {
     const interval = setInterval(() => {
@@ -219,7 +263,7 @@ function App() {
     document.documentElement.lang = "my";
   }, []);
   useEffect(() => {
-    if (!notice) return;
+    if (!notice||notice.persistent) return;
     const timer = setTimeout(
       () => setNotice((current) => (current === notice ? null : current)),
       notice.error ? 7000 : 2500,
@@ -233,9 +277,11 @@ function App() {
   }, [aux]);
 
   useEffect(() => {
+    fileRead.current++;fileProbe.current?.abort();setFileChecking(false);setFileError("");
     setSelected([]);
     setFile(null);
     setRecorded(false);
+    return()=>{fileRead.current++;fileProbe.current?.abort()};
   }, [data?.drawing?.id]);
   useEffect(() => {
     setUrl(data?.live?.video || "");
@@ -492,40 +538,67 @@ function App() {
     if (drawing && (drawing.resultOne !== "none" || drawing.game_paused || drawing.result_publish_at))
       audio.current?.pause();
   }, [drawing?.id, drawing?.resultOne, drawing?.game_paused,drawing?.result_publish_at]);
-  const announce = (text, error = false) => {
-    const at = Date.now(),
-      signature = String(error) + text;
-    if (
-      lastNotice.current.signature === signature &&
-      at - lastNotice.current.at < 3000
-    )
-      return;
-    lastNotice.current = { signature, at };
-    setNotice({ text, error });
-  };
   async function operate(path, body) {
+    if(actionFlight.current)return false;
+    actionFlight.current=true;pendingAction.current=null;
+    const generation=sessionEpoch.current;
+    stateRead.current++;stateFlight.current?.abort.abort();
+    setConnected(false);
     setBusy(true);
     setNotice(null);
     try {
       const response=await request(path, { method: "POST", body });
+      if(generation!==sessionEpoch.current)return false;
       if (path === "/round/draw")
         startedLocally.current = Number(body.drawing_id);
       if (path === "/round/result" || path === "/round/cancel") {
         completedLocally.current = Number(body.drawing_id);
         audio.current?.pause();
       }
-      announce(response?.pending ? response.reason==='an_sao'?t.tiltedSaved:t.resultSaved : t.success);
-      await refresh();
+      announce(actionSuccess(path,body,response));
+      await refresh({force:true});
       if(path === "/round/cancel" && body.reason === "an_sao")setAux("evidence");
+      return true;
     } catch (error) {
-      announce(error.message, true);
-      await refresh();
+      if(generation!==sessionEpoch.current)return false;
+      if(uncertainAction(error)){
+        pendingAction.current={path,body};
+        announce('ဆာဗာအဖြေ မရသေးသဖြင့် ဆောင်ရွက်ပြီး/မပြီး အတည်မပြုနိုင်သေးပါ။ ထပ်မပို့ဘဲ အခြေအနေကို ပြန်စစ်ပေးပါ။',true,{persistent:true,uncertain:true});
+      }else announce(error.message,true);
+      await refresh({force:true});
+      return false;
     } finally {
+      actionFlight.current=false;
       setBusy(false);
     }
   }
   function ask(label, action, extra = {}, help) {
     setConfirmation({ label, action, extra, help, drawingId: id });
+  }
+  async function logout(){
+    if(actionFlight.current||busy)return;
+    actionFlight.current=true;
+    const generation=sessionEpoch.current;
+    stateRead.current++;stateFlight.current?.abort.abort();setConnected(false);setBusy(true);setLogoutError("");
+    try{
+      await request('/logout',{method:'POST',body:{}});
+      if(generation===sessionEpoch.current)clearSession();
+    }catch(error){
+      if(error.status===401){clearSession();return}
+      if(generation!==sessionEpoch.current)return;
+      try{
+        const current=await request('/session');
+        if(generation!==sessionEpoch.current)return;
+        csrf.current=current.csrf;
+        setLogoutError("အကောင့်မှ မထွက်ရသေးပါ။ ခဏစောင့်ပြီး ပြန်ထွက်ပေးပါ။");
+        await refresh({force:true});
+      }catch(check){
+        if(check.status!==401&&generation===sessionEpoch.current){
+          setLogoutError("အကောင့်ထွက်ပြီး/မပြီး အတည်မပြုနိုင်သေးပါ။ ချိတ်ဆက်မှု ပြန်ရလျှင် ပြန်ထွက်ပေးပါ။");
+          await refresh({force:true});
+        }
+      }
+    }finally{actionFlight.current=false;setBusy(false)}
   }
   async function pasteStreamLink(){
     if(pasteBusy)return;setPasteBusy(true);
@@ -540,11 +613,7 @@ function App() {
     const item = confirmation;
     setConfirmation(null);
     if (item.action === "logout") {
-      await operate("/logout", {});
-      setSession(null);
-      setData(null);
-
-      audio.current?.pause();
+      await logout();
       return;
     }
     if (item.action === "upload") {
@@ -556,8 +625,26 @@ function App() {
       ...item.extra,
     });
   }
+  const cameraActiveChanged=useCallback(active=>{
+    setCameraActive(active);
+    if(active){fileRead.current++;fileProbe.current?.abort();setFileChecking(false);setFileError("")}
+  },[]);
+  const cameraClipChanged=useCallback(value=>{
+    fileRead.current++;fileProbe.current?.abort();setFileChecking(false);setFileError("");setFile(value);setRecorded(!!value);
+  },[]);
+  async function selectVideo(event){
+    const input=event.currentTarget,item=input.files?.[0],read=++fileRead.current;
+    fileProbe.current?.abort();setFile(null);setRecorded(false);setFileError("");
+    if(!item){setFileChecking(false);return}
+    const abort=new AbortController();fileProbe.current=abort;setFileChecking(true);
+    try{await validateStaffVideo(item,{signal:abort.signal});if(read===fileRead.current&&!abort.signal.aborted)setFile(item)}
+    catch(error){if(read===fileRead.current&&!abort.signal.aborted){setFileError(error.message);input.value=""}}
+    finally{if(read===fileRead.current){fileProbe.current=null;setFileChecking(false)}}
+  }
   async function upload(drawingId) {
-    if (!file) return;
+    if (!file||busy) return;
+    const generation=sessionEpoch.current;
+    pendingAction.current=null;
     setBusy(true);
     setProgress(0);
     setNotice(null);
@@ -587,17 +674,23 @@ function App() {
             result = {};
           }
           if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(result.detail || t.error));
+          else reject(Object.assign(new Error(result.detail || t.error),{status:xhr.status}));
         };
         xhr.onerror = () => reject(new Error(t.error));
         xhr.ontimeout = () => reject(new Error(t.error));
         xhr.send(file);
       });
+      if(generation!==sessionEpoch.current)return;
       setFile(null);
-      announce(t.success);
-      await refresh();
+      announce(actionSuccess("/video",{drawing_id:drawingId}));
+      await refresh({force:true});
     } catch (error) {
-      announce(error.message, true);
+      if(generation!==sessionEpoch.current)return;
+      if(uncertainAction(error)){
+        pendingAction.current={path:'/video',body:{drawing_id:drawingId}};
+        announce('ဗီဒီယိုကို လက်ခံပြီး/မပြီး အတည်မပြုနိုင်သေးပါ။ ထပ်မပို့မီ အခြေအနေ ပြန်စစ်ပေးပါ။',true,{persistent:true,uncertain:true});
+        await refresh({force:true});
+      }else announce(error.message,true);
     } finally {
       setBusy(false);
     }
@@ -610,7 +703,8 @@ function App() {
     >
       {notice.error ? <AlertTriangle size={19} /> : <Check size={19} />}
       <span>{notice.key ? t[notice.key] : notice.text}</span>
-      <button onClick={() => setNotice(null)} aria-label={t.back}>
+      {notice.uncertain&&<button className="notice-recheck" data-live-action-recheck disabled={busy} onClick={()=>void refresh({force:true})}>အခြေအနေပြန်စစ်မည်</button>}
+      <button onClick={() => setNotice(null)} aria-label="အသိပေးစာပိတ်မည်">
         ×
       </button>
     </div>
@@ -618,7 +712,12 @@ function App() {
   if (!loaded)
     return (
       <main className="login">
-        <p>{t.checking}</p>
+        <section className="session-recovery" aria-busy={!startupError}>
+          <Radio size={28} aria-hidden="true"/>
+          <h1>ဝင်ထားသောအကောင့်ကို စစ်ဆေးနေပါသည်</h1>
+          <p role={startupError?"alert":"status"}>{startupError||t.checking}</p>
+          {startupError&&<><p className="help">အကောင့်မှ မထွက်သေးပါ။ ချိတ်ဆက်မှု ပြန်ရလျှင် အလိုအလျောက် ဆက်ဖွင့်ပေးပါမယ်။</p><button className="primary" data-live-session-retry onClick={()=>setSessionAttempt(value=>value+1)}><RefreshCw size={17}/>ယခုပြန်စစ်မည်</button></>}
+        </section>
       </main>
     );
   if (!session)
@@ -700,6 +799,7 @@ function App() {
           <AlertToggle alerts={alerts}/>
           <button
             className="quiet icon-only"
+            disabled={busy}
             title={t.out}
             aria-label={t.out}
             onClick={() => ask(t.logout, "logout")}
@@ -729,6 +829,7 @@ function App() {
             <button onClick={refresh}>{t.retry}</button>
           </div>
         )}
+        {logoutError&&<div className="connection-error" data-live-logout-error role="alert"><span>{logoutError}</span><button disabled={busy} onClick={()=>void logout()}>ပြန်ထွက်မည်</button></div>}
         {drawing ? (
           <>
             <section className={`round-banner ${state}`}>
@@ -748,73 +849,7 @@ function App() {
               )}
             </section>
             <div className="dashboard-grid">
-              <section className="panel monitor-panel">
-                <div className="monitor-heading">
-                  <h2>
-                    <Radio size={17} />
-                    {t.live}
-                  </h2>
-                  <span className="muted">ဗီဒီယိုအသံ ပိတ်ထားသည်</span>
-                </div>
-                <div className="monitor-content">
-                  <div className="video-frame">
-                    {videoURL && !livePaused ? (
-                      <iframe
-                        ref={frame}
-                        key={videoURL + reload + String(data?.live?.revision)}
-                        title={t.live}
-                        src={videoURL}
-                        tabIndex={-1}
-                        allow="autoplay; encrypted-media; fullscreen"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        onLoad={() => {
-                          // A late iframe load must not reset confirmed playback.
-                          listenPlayer();startPlayer();
-                        }}
-                      />
-                    ) : null}
-                    {(!videoURL || monitorAlert) && (
-                      <div
-                        className="video-empty"
-                        role={freshnessNotice&&freshnessState==="checking"?"status":monitorAlert ? "alert" : "status"}
-                        aria-label={monitorAlert ? monitorWarningText : t.noVideo}
-                        data-live-warning={monitorAlert || undefined}
-                        data-live-staff-freshness={freshnessNotice?freshnessState:undefined}
-                        data-live-staff-stopped={videoURL && livePaused
-                          ? data?.live?.auto_pause_reason || "paused"
-                          : undefined}
-                      >
-                        {freshnessNotice&&freshnessState==="checking"?<RefreshCw size={20}/>:monitorAlert ? <AlertTriangle size={20} /> : <Video size={25} />}
-                        <span>{monitorAlert ? monitorWarningText : t.noVideo}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="monitor-info">
-                    {!monitorAlert && (
-                      <p className="monitor-status">{t[videoState]}</p>
-                    )}
-                    <div className="monitor-tools">
-                      <button
-                        className="quiet refresh-live"
-                        aria-label={t.refresh}
-                        title={t.refresh}
-                        disabled={!videoURL || livePaused}
-                        onClick={() => setReload((v) => v + 1)}
-                      >
-                        <RefreshCw size={15} />
-                        <span>{t.refresh}</span>
-                      </button>
-                      <button
-                        className="quiet"
-                        onClick={() => setAux("settings")}
-                      >
-                        <Settings size={15} />
-                        တိုက်ရိုက် သတ်မှတ်ချက်များ
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <LiveMonitor {...{t,frame,videoURL,reload,livePaused,monitorAlert,monitorWarningText,freshnessNotice,freshnessState,videoState,listenPlayer,startPlayer}} revision={data.live?.revision} autoPauseReason={data.live?.auto_pause_reason} onRefresh={()=>setReload(v=>v+1)} onSettings={()=>setAux("settings")}/>
               <section className="panel operations">
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">
@@ -897,7 +932,7 @@ function App() {
                   />
                 ) : (
                   <p className="operation-hint">
-                    {pendingEvidence
+                    {pendingResult?null:pendingEvidence
                       ? evidence.status === "waiting"
                         ? t.waitingHelp
                         : evidence.status === "queued" ? t.videoQueuedHelp : t.showingHelp
@@ -965,21 +1000,15 @@ function App() {
           </section>
         )}
         <footer className="utility-bar">
-          <a className="quiet" href="/live-board/" target="_blank" rel="noopener noreferrer" title="ခုံပေါ်တင်ပြမည့် ပွဲစဉ်နှင့် နာရီ"><ExternalLink size={17}/><span>ခုံပေါ်တင်ပြရန်</span></a>
-          <button className="quiet" onClick={() => setAux("history")}>
+          <a className="quiet" href="/live-board/" target="_blank" rel="noopener noreferrer" title="ခုံပေါ်တင်ပြမည့် ပွဲစဉ်နှင့် နာရီ"><ExternalLink size={17}/><span className="utility-long">ခုံပေါ်တင်ပြရန်</span><span className="utility-short">ခုံပေါ်ပြရန်</span></a>
+          <button className="quiet" aria-label={t.events} onClick={() => setAux("history")}>
             <History size={17} />
-            {t.events}
+            <span className="utility-long">{t.events}</span><span className="utility-short">မှတ်တမ်း</span>
           </button>
           <button className="quiet" onClick={() => setAux("settings")}>
             <Settings size={17} />
             ဆက်တင်များ
           </button>
-          {pendingEvidence && (
-            <button className="warning" onClick={() => setAux("evidence")}>
-              <Video size={17} />
-              {t.upload}
-            </button>
-          )}
         </footer>
       </main>
       <dialog
@@ -1075,32 +1104,7 @@ function App() {
               <p className="help">{t.audioHelp}</p>
             </section>
           )}
-          {aux === "history" && data && (
-            <section className="panel activity">
-              <h2>{t.events}</h2>
-              <ol>
-                {data.events
-                  .slice(-12)
-                  .reverse()
-                  .map((event) => (
-                    <li key={event.id}>
-                      <span className={`event-dot ${event.kind}`} />
-                      <div>
-                        <p>{eventText(event, t, lang)}</p>
-                        <small>
-                          #{event.drawing_id} ·{" "}
-                          {new Date(event.created_at).toLocaleTimeString(
-                            lang === "my" ? "my-MM" : "zh-CN",
-                            { hour: "2-digit", minute: "2-digit" },
-                          )}
-                        </small>
-                      </div>
-                    </li>
-                  ))}
-              </ol>
-              {!data.events.length && <p className="help">{t.none}</p>}
-            </section>
-          )}
+          {aux === "history" && data && <StaffHistory request={request} filters={historyFilters} onFiltersChange={setHistoryFilters}/>}
           {aux === "evidence" && pendingEvidence ? (
             <section className="panel evidence">
               <h2>
@@ -1115,11 +1119,8 @@ function App() {
                   <CameraRecorder
                     roundId={id}
                     busy={busy}
-                    onActive={setCameraActive}
-                    onClip={(value) => {
-                      setFile(value);
-                      setRecorded(true);
-                    }}
+                    onActive={cameraActiveChanged}
+                    onClip={cameraClipChanged}
                   />
                   <details className="camera-fallback">
                     <summary>ကင်မရာမရလျှင် အရန်နည်းဖြင့် ပို့မည်</summary>
@@ -1132,19 +1133,12 @@ function App() {
                         type="file"
                         accept="video/mp4,.mp4"
                         disabled={!canUse}
-                        onChange={(e) => {
-                          const item = e.target.files?.[0];
-                          if (item && item.size > 20 * 1024 * 1024) {
-                            announce(t.fileHelp, true);
-                            e.target.value = "";
-                            return;
-                          }
-                          setRecorded(false);
-                          setFile(item || null);
-                        }}
+                        onChange={selectVideo}
                       />
                     </label>
                   </details>
+                  {fileChecking&&<p className="help" role="status">ဗီဒီယိုဖိုင်ကို စစ်ဆေးနေပါသည်…</p>}
+                  {fileError&&<p className="video-file-error" data-live-file-error role="alert">{fileError}</p>}
                   {file && !cameraActive && (
                     <>
                       <p className="file-name">{file.name}</p>
@@ -1233,8 +1227,7 @@ function App() {
             {t.round} #{confirmation?.drawingId}
           </span>
           <h2 id="confirm-title">{confirmation?.label}</h2>
-          {confirmation?.help && <p>{confirmation.help}</p>}
-          <p className="help">{t.confirmHelp}</p>
+          <p>{confirmation?.help || confirmationHelp(confirmation?.action)}</p>
           <div className="button-row">
             <button ref={cancelButton} onClick={() => setConfirmation(null)}>
               {t.back}
@@ -1242,17 +1235,14 @@ function App() {
             <button
               className="primary"
               onClick={confirm}
-              disabled={!connected && confirmation?.action !== "logout"}
+              disabled={busy||(!connected && confirmation?.action !== "logout")}
             >
-              {t.confirm}
+              {confirmationVerb(confirmation?.action,confirmation?.extra)}
             </button>
           </div>
         </div>
       </dialog>
     </div>
   );
-}
-function eventText(event, t, lang) {
-  return event.message;
 }
 createRoot(document.getElementById("root")).render(<App />);
