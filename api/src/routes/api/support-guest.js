@@ -1,3 +1,4 @@
+import {translateSupportMessage,supportTranslationResponse} from '../../services/supportTranslation.js';
 import crypto from 'node:crypto';
 import {runtimeInfo} from '../../services/runtime.js';
 import {supportOrigin} from '../../services/supportAuth.js';
@@ -18,6 +19,7 @@ export default async function guestSupportRoutes(app){
   else{token=req.cookies[COOKIE];await app.mysql.query('UPDATE support_guests SET language=?,expires_at=? WHERE id=?',[language,expires,guest.id]);guest.language=language}
   reply.setCookie(COOKIE,token,options);return {guest:{id:guest.id,owner_id:owner(guest),name:'ဧည့်သည် #'+guest.id,language:guest.language}};
  });
+ app.post('/chat/messages/:messageId/translation',{bodyLimit:1024},async(req,reply)=>{limit('translation:support-guest:'+req.supportGuest.id,60);const c=await conversationForGuest(app.mysql,req.supportGuest.id);if(!c)throw Object.assign(Error('စကားဝိုင်း မတွေ့ပါ။'),{statusCode:404});return supportTranslationResponse(reply,()=>translateSupportMessage(app,{conversationId:c.id,messageId:req.params.messageId,target:req.body?.language,reader:'user'}))});
  app.get('/chat',async req=>chatHistory(app,await conversationForGuest(app.mysql,req.supportGuest.id),req.query));
  app.get('/chat/unread',async req=>{const c=await conversationForGuest(app.mysql,req.supportGuest.id);if(!c)return{unread_count:0,staff_online:onlineSupport(app)};const[[row]]=await app.mysql.query("SELECT COUNT(*) n FROM support_messages WHERE conversation_id=? AND author_role='staff' AND id>?",[c.id,c.user_read_id]);return {unread_count:Number(row.n),staff_online:onlineSupport(app)}});
  app.post('/chat/messages',{bodyLimit:16384},async req=>{limit('guest-message:'+req.ip,30);limit('guest:'+req.supportGuest.id,30);if(req.body?.owner_id!==undefined&&req.body.owner_id!==owner(req.supportGuest))chatFail('အကောင့်ပြောင်းထားပါသည်။ ပြန်ပို့ပေးပါ။',403);return sendChat(app,{guestId:req.supportGuest.id,body:req.body})});

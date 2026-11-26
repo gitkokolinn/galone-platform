@@ -3,7 +3,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import axios from 'axios';import {TEST_API_BASE} from '../config';
 export type ChatMessage={id:number;author_role:'user'|'staff';client_id?:string;body:string;created_at:string;attachment?:ChatAttachmentData|null};
 export type ChatConversation={id:number;status:'open'|'resolved';user_read_id:number;staff_read_id:number};
-type Snapshot={conversation:ChatConversation|null;messages:ChatMessage[];has_older:boolean;has_newer:boolean;next_before:number|null;staff_online:boolean};
+type Snapshot={translation_enabled?:boolean;conversation:ChatConversation|null;messages:ChatMessage[];has_older:boolean;has_newer:boolean;next_before:number|null;staff_online:boolean};
 const changed=()=>window.dispatchEvent(new Event('galone:support-changed'));
 const merge=(a:ChatMessage[],b:ChatMessage[])=>[...new Map([...a,...b].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id);
 export function useSupportUnread(userId?:string|number){

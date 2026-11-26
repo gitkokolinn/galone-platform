@@ -1,3 +1,4 @@
+import {ensureSupportTranslationSchema,supportTranslationConfig} from './supportTranslation.js';
 import {ensureSupportFileSchema,decorateChatFiles,attachmentView} from './supportFiles.js';
 export const chatFail=(detail,statusCode=400)=>{throw Object.assign(new Error(detail),{statusCode})};
 export const chatId=v=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<1)chatFail('အမှတ် မမှန်ပါ။');return n};
@@ -13,6 +14,7 @@ export async function ensureSupportSchema(db){
  if(!columns.some(c=>c.Field==='guest_id'))await db.query('ALTER TABLE support_conversations ADD guest_id BIGINT UNSIGNED NULL UNIQUE');
  if(columns.find(c=>c.Field==='user_id')?.Null==='NO')await db.query('ALTER TABLE support_conversations MODIFY user_id BIGINT UNSIGNED NULL');
  await ensureSupportFileSchema(db);
+ await ensureSupportTranslationSchema(db);
 }
 export function initSupportEvents(app){
  if(app.hasDecorator('supportSockets'))return;
@@ -40,12 +42,12 @@ export async function staffMessageReceipt(app,id,staffId,clientId){
  return message?{found:true,conversation_id:id,message:(await decorateChatFiles(app.mysql,[{...message,id:Number(message.id)}]))[0]}:{found:false,conversation_id:id};
 }
 export async function chatHistory(app,conversation,query={},staff=false){
- if(!conversation)return{conversation:null,messages:[],has_older:false,next_before:null,has_newer:false,staff_online:onlineSupport(app)};
+ if(!conversation)return{translation_enabled:supportTranslationConfig().enabled,conversation:null,messages:[],has_older:false,next_before:null,has_newer:false,staff_online:onlineSupport(app)};
  const before=query.before?chatId(query.before):null,after=query.after?chatId(query.after):null;if(before&&after)chatFail('စာမျက်နှာရွေးချယ်မှု မမှန်ပါ။');
  const[rows]=await app.mysql.query(`SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE conversation_id=? ${before?'AND id<?':after?'AND id>?':''} ORDER BY id ${after?'ASC':'DESC'} LIMIT 51`,[conversation.id,...(before?[before]:after?[after]:[])]);
  const more=rows.length>50,messages=rows.slice(0,50).map(m=>({...m,id:Number(m.id),...(staff||m.author_role==='user'?{}:{client_id:undefined})}));if(!after)messages.reverse();
  const safe=staff?conversation:{id:conversation.id,status:conversation.status,user_read_id:conversation.user_read_id,staff_read_id:conversation.staff_read_id,created_at:conversation.created_at,updated_at:conversation.updated_at};
- return{conversation:safe,messages:await decorateChatFiles(app.mysql,messages),has_older:!after&&more,next_before:messages[0]?.id||null,has_newer:!!after&&more,staff_online:onlineSupport(app),server_time:new Date()};
+ return{translation_enabled:supportTranslationConfig().enabled,conversation:safe,messages:await decorateChatFiles(app.mysql,messages),has_older:!after&&more,next_before:messages[0]?.id||null,has_newer:!!after&&more,staff_online:onlineSupport(app),server_time:new Date()};
 }
 export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment}){
  if(!staffId&&Number(!!userId)+Number(!!guestId)!==1)chatFail('စာပို့သူ မမှန်ပါ။',403);

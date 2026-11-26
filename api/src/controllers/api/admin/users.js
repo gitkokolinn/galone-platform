@@ -1,3 +1,4 @@
+import {changeAccountFreeze} from '../../../services/accountFreeze.js';
 import {purgePlayerDeviceHistory} from '../../../services/playerDevices.js';
 import {setAccountReview,reviewState,publishAccountReview} from '../../../services/accountReview.js';
 'use strict'
@@ -199,10 +200,7 @@ export async function freezeUser(request, reply) {
   const { id } = request.params
   const { reason = null } = request.body || {}
 
-  await fastify.mysql.query(
-    `UPDATE users SET is_frozen = 'true', freeze_reason = ? WHERE user_id = ?`,
-    [reason, id]
-  )
+  await changeAccountFreeze(fastify, id, true, reason, 'owner#'+request.currentAdmin.admin_id)
 
   forceLogoutSockets(fastify, id)
   await logAdminAction(fastify, request.currentAdmin.admin_id, 'freeze_user', 'user', id, { reason })
@@ -215,10 +213,8 @@ export async function unfreezeUser(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
-  await fastify.mysql.query(
-    `UPDATE users SET is_frozen = 'false', freeze_reason = NULL WHERE user_id = ?`,
-    [id]
-  )
+  await changeAccountFreeze(fastify, id, false, null, 'owner#'+request.currentAdmin.admin_id)
+  forceLogoutSockets(fastify, id)
 
   await logAdminAction(fastify, request.currentAdmin.admin_id, 'unfreeze_user', 'user', id)
   fastify.broadcastToAdmins('user_updated', { user_id: Number(id) })

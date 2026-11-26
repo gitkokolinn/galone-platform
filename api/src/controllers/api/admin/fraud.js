@@ -1,3 +1,4 @@
+import {changeAccountFreeze} from '../../../services/accountFreeze.js';
 'use strict'
 import { getPagination, paginated, logAdminAction } from './_shared.js'
 
@@ -95,10 +96,7 @@ export async function freezeUserFromFraud(request, reply) {
 
   const freezeReason = reason || `Frozen from fraud alert: ${alert.flag}`
 
-  await fastify.mysql.query(
-    `UPDATE users SET is_frozen = 'true', freeze_reason = ? WHERE user_id = ?`,
-    [freezeReason, alert.user_id]
-  )
+  await changeAccountFreeze(fastify, alert.user_id, true, freezeReason, 'owner#'+request.currentAdmin.admin_id)
   await fastify.mysql.query(`
     UPDATE fraud_alerts SET resolved = 1, resolved_at = NOW(), resolved_by_admin_id = ?
     WHERE id = ?

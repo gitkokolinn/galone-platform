@@ -8,7 +8,7 @@ export function saveFinanceIntent(actor,user,type,body){
 }
 export function clearFinanceIntent(actor,user,type){try{sessionStorage.removeItem(key(actor,user,type))}catch{}}
 
-const draftActions=new Set(['note','notify','restrict','freeze','escalate']);
+const draftActions=new Set(['note','notify','restrict','unrestrict','freeze','unfreeze','escalate']);
 const draftKey=(actor,user,type)=>`finance-draft:v1:${actor}:${user}:${type}`;
 // Storage can be unavailable or full. Preserve the newest text for this page
 // without pretending it will survive a reload, or restoring an older saved copy.

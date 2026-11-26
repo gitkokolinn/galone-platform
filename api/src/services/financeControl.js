@@ -1,3 +1,4 @@
+import {setAccountFreeze,financeCanUnfreeze} from './accountFreeze.js';
 import {commissionGate,commissionGateText} from './commissionGate.js';
 import {claimCommission,completeCommission,cancelCommission} from './commissionPayout.js';
 import {setAccountReview,publishAccountReview,financeCanReleaseReview} from './accountReview.js';
@@ -86,16 +87,16 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
  return result;
 }
 export async function financeUserAction(app,staff,id,action,body={}){
- id=idOf(id);if(!['note','notify','freeze','escalate','restrict','unrestrict'].includes(action))financeFail('ဒီလုပ်ဆောင်ချက်ကို Main Admin ကသာ ဆောင်ရွက်နိုင်ပါသည်။',403);
- let payload;if(['note','freeze','escalate','restrict','unrestrict'].includes(action))payload={reason:textOf(body.reason,action==='note'?1500:1000)};
+ id=idOf(id);if(!['note','notify','freeze','unfreeze','escalate','restrict','unrestrict'].includes(action))financeFail('ဒီလုပ်ဆောင်ချက်ကို Main Admin ကသာ ဆောင်ရွက်နိုင်ပါသည်။',403);
+ let payload;if(['note','freeze','unfreeze','escalate','restrict','unrestrict'].includes(action))payload={reason:textOf(body.reason,action==='note'?1500:1000)};
  else {const template=Object.hasOwn(notificationTemplates,body.template)?notificationTemplates[body.template]:null;payload={my:template?.my||textOf(body.message_my,1500),ch:template?.ch||textOf(body.message_ch,1500),template:template?body.template:'custom'}};
- if(action==='unrestrict'){
+ if(['unrestrict','unfreeze'].includes(action)){
   if(!Number.isSafeInteger(body.expected_version)||body.expected_version<0)financeFail('နောက်ဆုံးကန့်သတ်မှုအချက်အလက်ကို ပြန်ဖတ်ပြီး စစ်ဆေးပေးပါ။',409);
   payload.expected_version=body.expected_version;
  }
  const result=await financeOperation(app,staff,body.operation_id,action,'user',id,payload,async conn=>{
-  const[[u]]=await conn.query("SELECT user_id,is_frozen,account_restricted,account_restriction_by,account_review_version FROM users WHERE user_id=? AND role='user' FOR UPDATE",[id]);if(!u)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
-  let notification,accountReview;
+  const[[u]]=await conn.query("SELECT user_id,is_frozen,account_freeze_by,account_freeze_version,account_restricted,account_restriction_by,account_review_version FROM users WHERE user_id=? AND role='user' FOR UPDATE",[id]);if(!u)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
+  let notification,accountReview,accountFreeze;
   if(['restrict','unrestrict'].includes(action)&&Number(u.account_restricted)&&!financeCanReleaseReview(u))financeFail('အဓိကစီမံခန့်ခွဲသူ ချမှတ်ထားသော ကန့်သတ်ချက်ဖြစ်ပါသည်။ အဓိကစီမံခန့်ခွဲသူကသာ ပြောင်းလဲနိုင်ပါသည်။',403);
   if(action==='restrict'){accountReview=await setAccountReview(conn,id,true,payload.reason,actorOf(staff));await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'ငွေစာရင်း ယာယီကန့်သတ်: '+payload.reason])}
   if(action==='unrestrict'){
@@ -106,20 +107,28 @@ export async function financeUserAction(app,staff,id,action,body={}){
   if(action==='note')await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,payload.reason]);
   if(action==='freeze'){
    if(u.is_frozen==='true')financeFail('ဒီအကောင့်ကို ပိတ်ထားပြီးပါပြီ။ Main Admin စစ်ဆေးရန် လွှဲပေးပါ။',409);
-   await conn.query("UPDATE users SET is_frozen='true',freeze_reason=?,auth_version=COALESCE(auth_version,0)+1 WHERE user_id=?",[payload.reason,id]);
+   accountFreeze=await setAccountFreeze(conn,id,true,payload.reason,actorOf(staff));
    await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'အကောင့်ယာယီပိတ်: '+payload.reason]);
    const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_freeze',?,?,0)",[id,'您的账户暂时受到限制，请联系客服核查。','သင့်အကောင့်ကို ယာယီပိတ်ထားပါသည်။ အသေးစိတ်အတွက် ဝန်ဆောင်မှုအဖွဲ့ကို ဆက်သွယ်ပေးပါ။']);notification=insert.insertId;
+  }
+  if(action==='unfreeze'){
+   if(u.is_frozen!=='true')financeFail('အကောင့်ဝင်ခွင့်ကို ပြန်ဖွင့်ထားပြီးပါပြီ။ နောက်ဆုံးအချက်အလက်ကို ပြန်ဖတ်ပေးပါ။',409);
+   if(!financeCanUnfreeze(u))financeFail('ငွေစာရင်းဝန်ထမ်း ချမှတ်ထားသော အကောင့်ပိတ်မှုကိုသာ ပြန်ဖွင့်နိုင်ပါသည်။ အဓိကစီမံခန့်ခွဲသူထံ တင်ပြပေးပါ။',403);
+   accountFreeze=await setAccountFreeze(conn,id,false,payload.reason,actorOf(staff),payload.expected_version);
+   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်: '+payload.reason]);
+   const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_unfreeze',?,?,0)",[id,'您的账户已恢复登录，请重新登录。','သင့်အကောင့်ဝင်ခွင့်ကို ပြန်ဖွင့်ပေးပြီးပါပြီ။ အကောင့်ပြန်ဝင်ပေးပါ။']);notification=insert.insertId;
   }
   if(action==='notify'){const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_support',?,?,0)",[id,payload.ch,payload.my]);notification=insert.insertId}
   if(action==='escalate'){
    const event='finance:'+staff.id+':'+body.operation_id;await conn.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,evidence,related_refs,review_status) VALUES(?,'other',?,?,'irregular_request',?,?,?,'open')",[id,'ငွေစာရင်းမှ ထပ်မံစစ်ဆေးရန် လွှဲထားသည်',event,payload.reason,'ငွေစာရင်းဝန်ထမ်းက စစ်ဆေးရန် တင်ထားသည့်အချက်ဖြစ်သည်။ အတည်မပြုရသေးပါ။','finance staff #'+staff.id]);
   }
-  return{ok:true,result:action,user_id:id,notification_id:notification||null,...(accountReview?{account_review:accountReview.after,previous_account_review:accountReview.before}:{})};
+  return{ok:true,result:action,user_id:id,notification_id:notification||null,...(accountFreeze?{account_freeze:accountFreeze.after,previous_account_freeze:accountFreeze.before}:{}),...(accountReview?{account_review:accountReview.after,previous_account_review:accountReview.before}:{})};
  });
  if(!result.duplicate){
   if(action==='restrict'||action==='unrestrict')publishAccountReview(app,id,result.account_review);
   if(action==='notify')await app.sendPrivateNotification?.(id,{my:payload.my,ch:payload.ch},{id:result.notification_id,notification_type:'finance_support'});
-  if(action==='freeze'){const sockets=app.wsConnections?.get(String(id));if(sockets)for(const socket of sockets){try{socket.send(JSON.stringify({type:'force_logout',reason:'account_frozen'}));socket.close()}catch{}}app.wsConnections?.delete(String(id))}
+  if(action==='unfreeze')await app.sendPrivateNotification?.(id,{my:'သင့်အကောင့်ဝင်ခွင့်ကို ပြန်ဖွင့်ပေးပြီးပါပြီ။ အကောင့်ပြန်ဝင်ပေးပါ။',ch:'您的账户已恢复登录，请重新登录。'},{id:result.notification_id,notification_type:'finance_unfreeze'});
+  if(['freeze','unfreeze'].includes(action)){const sockets=app.wsConnections?.get(String(id));if(sockets)for(const socket of sockets){try{socket.send(JSON.stringify({type:'force_logout',reason:action==='freeze'?'account_frozen':'session_revoked'}));socket.close()}catch{}}app.wsConnections?.delete(String(id))}
   app.broadcastToAdmins?.('finance_user_updated',{user_id:id});
  }
  return result;

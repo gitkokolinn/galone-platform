@@ -1,4 +1,5 @@
 import './guard.js';
+import jwt from 'jsonwebtoken';
 import {snapshotPaymentOverrides,restorePaymentOverrides,setAllPaymentOverrides} from './payment-state-fixture.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import bcrypt from 'bcrypt';import {getPool} from '../src/lib/db.js';
 const base='http://127.0.0.1:4000/api';
@@ -33,9 +34,25 @@ const afterRelease=await get('/requests/withdraw/'+withdraw,staff);assert.equal(
 await act(other,'withdraw',withdraw,'claim');await act(staff,'withdraw',withdraw,'claim',{},409);await act(other,'withdraw',withdraw,'release');await act(staff,'withdraw',withdraw,'claim');
 await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'hold',{reason:'Review again'});await act(staff,'withdraw',withdraw,'release-hold',{reason:'Checked again'});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix},409);await act(staff,'withdraw',withdraw,'verify',{amount:5000});await act(staff,'withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'TEST-REF-'+suffix});assert.equal(await balance(),credited-5000);
 const cancelId=(await api('/withdraw',{method:'POST',token,body:{...account,amount:5000}})).data.withdraw_id;await act(staff,'withdraw',cancelId,'hold',{reason:'Local cancellation hold'});await act(staff,'withdraw',cancelId,'cancel',{reason_key:'player_request'});assert.equal((await get('/requests/withdraw/'+cancelId,staff)).request.on_hold,false);const[[closedHold]]=await db.query("SELECT on_hold FROM finance_request_holds WHERE request_type='withdraw' AND request_id=?",[cancelId]);assert.equal(closedHold.on_hold,0);assert.equal(await balance(),credited-5000);
-for(const action of ['unfreeze','password','bonus','balance'])await api(`/finance-staff/users/${uid}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID()},status:403});
+for(const action of ['password','bonus','balance'])await api(`/finance-staff/users/${uid}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID()},status:403});
 const body={operation_id:randomUUID(),template:'review'};await api(`/finance-staff/users/${uid}/notify`,{method:'POST',staff,body});await api(`/finance-staff/users/${uid}/notify`,{method:'POST',staff,body});const profile=await get('/users/'+uid,staff);assert.equal(profile.notifications.length,1);assert(!('password' in profile.user));assert(!('auth_version' in profile.user));
 await api(`/finance-staff/users/${uid}/freeze`,{method:'POST',staff,body:{operation_id:randomUUID(),reason:'Local fixture freeze'}});await api('/auth/me',{token,status:401});
+const frozenProfile=(await get('/users/'+uid,staff)).user;assert.equal(frozenProfile.can_unfreeze,true);const version=frozenProfile.account_freeze_version;assert(version>0);
+const reopen={operation_id:randomUUID(),reason:'Local fixture checked and corrected',expected_version:version};
+await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:{...reopen,operation_id:randomUUID(),expected_version:version-1},status:409});
+await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:reopen,headers:{'X-Finance-CSRF':'wrong'},status:403});
+const reopened=await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:reopen});assert.equal(reopened.data.account_freeze.active,false);
+assert.equal((await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:reopen})).data.duplicate,true);assert.equal((await get('/users/'+uid,staff)).user.account_freeze_version,version+1);
+await api('/auth/me',{token,status:401});const fresh=(await api('/auth/login',{method:'POST',body:{phone:'09'+suffix,password}})).data;await api('/auth/me',{token:fresh.token});
+const[[audit]]=await db.query("SELECT COUNT(*) n FROM finance_audit WHERE target_type='user' AND target_id=? AND action='unfreeze'",[uid]);assert.equal(Number(audit.n),1);const log=await get('/users/'+uid+'/history?category=staff',staff);const reopenEvents=log.data.filter(e=>e.action==='staff_unfreeze');assert.equal(reopenEvents.length,1);assert.equal(reopenEvents[0].title,'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်ခဲ့သည်');assert.equal(reopenEvents[0].detail.reason,reopen.reason);
+const[[owner]]=await db.query("SELECT id,session_version FROM admin_users WHERE role IN ('super_admin','admin') ORDER BY id LIMIT 1");const ownerToken=jwt.sign({admin_id:owner.id,version:owner.session_version},process.env.ADMIN_JWT_SECRET);
+await api(`/finance-staff/users/${uid}/freeze`,{method:'POST',staff:other,body:{operation_id:randomUUID(),reason:'Second Finance-origin freeze'}});
+const secondFreeze=(await get('/users/'+uid,staff)).user;assert.equal(secondFreeze.can_unfreeze,true);
+await api(`/admin/users/${uid}/freeze`,{method:'POST',token:ownerToken,body:{reason:'Owner takes responsibility for this freeze'}});const owned=(await get('/users/'+uid,staff)).user;assert.equal(owned.can_unfreeze,false);assert(owned.account_freeze_version>secondFreeze.account_freeze_version);
+await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:{operation_id:randomUUID(),reason:'Cannot release owner freeze',expected_version:owned.account_freeze_version},status:403});
+assert.equal((await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:reopen})).data.duplicate,true);assert.equal((await get('/users/'+uid,staff)).user.is_frozen,true);
+await api(`/admin/users/${uid}/unfreeze`,{method:'POST',token:ownerToken,body:{}});assert.equal((await get('/users/'+uid,staff)).user.is_frozen,false);
+await db.query("UPDATE users SET is_frozen='true',account_freeze_by=NULL,account_freeze_version=account_freeze_version+1 WHERE user_id=?",[uid]);const legacy=(await get('/users/'+uid,staff)).user;assert.equal(legacy.can_unfreeze,false);await api(`/finance-staff/users/${uid}/unfreeze`,{method:'POST',staff,body:{operation_id:randomUUID(),reason:'Unknown origin remains owner-only',expected_version:legacy.account_freeze_version},status:403});
 console.log('Verified original-user requests reach Finance Staff; duplicate protection, holds, claim ownership, verification, refunds, permissions and notifications.');
 }finally{await restorePaymentOverrides(db,savedPayment);if(uid){for(const table of ['finance_user_notes','notifications','fraud_alerts'])await db.query(`DELETE FROM ${table} WHERE user_id=?`,[uid]);}if(staff2id)await db.query('DELETE FROM staff_accounts WHERE id=?',[staff2id]);await db.end()}
 });
