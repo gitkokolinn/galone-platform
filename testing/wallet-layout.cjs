@@ -342,6 +342,17 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await p.locator("#recharge-amount").fill("၅၀၀၀");
         assert.equal(await p.locator("#recharge-amount").inputValue(), "5000");
       }
+      if(process.env.WALLET_FOCUS==='commission-partial'){
+        await p.goto(base+'/withdraw');await p.getByRole('button',{name:t.commission_withdraw,exact:true}).click();await p.locator('#withdraw-form').waitFor();
+        await p.locator('#withdraw-accountHolderName').fill(language==='my'?'မောင်မောင်':'测试用户');await p.locator('#withdraw-phoneNumber').fill('09123456789');
+        const dialog=p.getByRole('dialog',{name:t.wallet_review_title,exact:true});
+        for(const value of ['4999','10000.500','25001']){await p.locator('#withdraw-amount').fill(value);await submit().click();await p.locator('#withdraw-amount-error').waitFor();assert.equal(await dialog.count(),0);assert.equal(writes.length,0)}
+        await p.locator('#withdraw-amount').fill('5000');await submit().click();await dialog.waitFor();assert((await dialog.innerText()).includes('5,000'));await dialog.getByRole('button',{name:t.wallet_edit_details,exact:true}).click();
+        await p.locator('#withdraw-amount').fill(language==='my'?'၁၀၀၀၀':'１００００');assert.equal(await p.locator('#withdraw-amount').inputValue(),'10000');await geometry('commission-partial');await keyboardFields('withdraw');
+        await submit().click();await dialog.waitFor();assert((await dialog.innerText()).includes('10,000'));await reviewFitsWithoutScroll('commission-partial');
+        const proof=process.env.WALLET_PROOF_DIR||'/tmp';fs.mkdirSync(proof,{recursive:true});await p.screenshot({path:proof+'/commission-partial-'+language+'.png'});
+        await dialog.getByRole('button',{name:t.wallet_send_request,exact:true}).evaluate(b=>{b.click();b.click()});await p.locator('#wallet-latest-request').waitFor();assert.equal(writes.length,1);assert.equal(writes[0].body.amount,10000);assert(commissionBalance>writes[0].body.amount);await expectPending();assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);await c.close();console.log(`PASS ${language}: commission amount entry, minimum 5000, whole-only and available limits, partial review/edit, multilingual digits, responsive keyboard/review layouts, single submit and pending receipt. All APIs mocked.`);continue;
+      }
       if(process.env.WALLET_SERVICE_ONLY==='1'){
         const publishService=()=>{for(const ws of sockets)ws.send(JSON.stringify({type:'payment_status',data:{open:!closed,mode:closed?serviceMode:'AUTO'}}));};
         const expectServiceClosed=async(kind)=>{
@@ -401,7 +412,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           else{
             await p.locator("#withdraw-accountHolderName").fill(language==="my"?"မောင်မောင်":"测试用户");
             await p.locator("#withdraw-phoneNumber").fill("09123456789");
-            if(kind==="balance")await p.locator("#withdraw-amount").fill("5000");
+            await p.locator("#withdraw-amount").fill("5000");
           }
         };
         const reviewDialog=()=>p.getByRole("dialog",{name:t.wallet_review_title,exact:true});
@@ -681,18 +692,19 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         .locator("#withdraw-accountHolderName")
         .fill("Commission Receiver");
       await p.locator("#withdraw-phoneNumber").fill("09900000004");
-      assert.equal(await p.locator("#withdraw-amount").count(), 0);
+      for(const value of ["4999", "10000.500", "25001"]){await p.locator("#withdraw-amount").fill(value);await submit().click();await p.locator("#withdraw-amount-error").waitFor();assert.equal(await review.count(),0);assert.equal(writes.length,2);}
+      await p.locator("#withdraw-amount").fill(language==="my"?"၁၀၀၀၀":"１００００");assert.equal(await p.locator("#withdraw-amount").inputValue(),"10000");
       await geometry("commission");await keyboardFields('withdraw');
       await submit().click();
       await review.waitFor();
-      assert((await review.innerText()).includes("25,000"));
+      assert((await review.innerText()).includes("10,000"));
       await reviewFitsWithoutScroll("commission");
       await review
         .getByRole("button", { name: t.wallet_send_request, exact: true })
         .click();
       await p.locator("#wallet-latest-request").waitFor();
       assert.equal(writes.length, 3);
-      assert.equal(writes[2].body.amount, commissionBalance);
+      assert.equal(writes[2].body.amount, 10000);assert(commissionBalance>writes[2].body.amount);
       await expectPending();
       commission = [];
       commissionBalance = 3000;
@@ -868,7 +880,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.deepEqual(unexpected, []);
       assert.deepEqual(errors, []);
       console.log(
-        `PASS ${language}: 24 responsive wallet layouts; English digits in Myanmar browser locale; native/fullwidth input, last-five transaction zeroes, method/recipient switch, copy, validation, review/edit, single confirmation, pending replacement/reload, automatic completion/rejection form restoration, visible Myanmar history timestamps, commission full amount, eligibility/error, recipient retry/expiry and closed-service guards, clear blocker list, visible validation, grouped review, persistent central receipt, submission failure/uncertainty, recipient name and concise end-of-day screen. All payment mutations mocked.`,
+        `PASS ${language}: 24 responsive wallet layouts; English digits in Myanmar browser locale; native/fullwidth input, last-five transaction zeroes, method/recipient switch, copy, validation, review/edit, single confirmation, pending replacement/reload, automatic completion/rejection form restoration, visible Myanmar history timestamps, chosen partial commission amount, eligibility/error, recipient retry/expiry and closed-service guards, clear blocker list, visible validation, grouped review, persistent central receipt, submission failure/uncertainty, recipient name and concise end-of-day screen. All payment mutations mocked.`,
       );
       await c.unrouteAll({ behavior: "wait" });
       await c.close();

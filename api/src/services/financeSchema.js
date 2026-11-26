@@ -25,7 +25,7 @@ export async function ensureFinanceSchema(db) {
     ['recharge_requests','finance_status_created','status,created_at,id'],['withdraw_requests','finance_status_created','status,created_at,id'],
     ['recharge_requests','finance_status_updated','status,updated_at,id'],['withdraw_requests','finance_status_updated','status,updated_at,id'],
     ['users','finance_user_created','role,created_at,user_id'],['users','finance_user_balance','role,balance,user_id'],
-    ['recharge_requests','finance_user_status','user_id,status,id'],['withdraw_requests','finance_user_status','user_id,status,id'],
+    ['recharge_requests','finance_user_status','user_id,status,id'],['withdraw_requests','finance_user_status','user_id,status,id'],['commission_withdraw_requests','finance_user_status','user_id,status,id'],
     ['fraud_alerts','finance_type_created','review_status,risk_type,created_at,id'],['fraud_alerts','finance_reviewer_created','reviewed_by,created_at,id'],
     ['fraud_alerts','finance_review_created','review_status,created_at'],['fraud_alerts','finance_user_review','user_id,review_status'],
   ]) {
