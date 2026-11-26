@@ -165,6 +165,7 @@ export default function RequestReview() {
         <AccountViewAction as={Link} to={`/users/${user.id}`} userId={user.id}/>
       </div>
 
+      {kind==='commission'&&stillPending&&commissionDetail.data?.claimedBy&&<div className="rounded-xl border border-gold/30 bg-gold/5 p-4 text-sm text-gold" role="status">ငွေစာရင်းဝန်ထမ်း ကိုင်တွယ်နေသော မိတ်ဆက်ခထုတ် ဖြစ်ပါတယ်။ ဝန်ထမ်းက ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးမှ ဆက်လက်ဆောင်ရွက်နိုင်ပါတယ်။</div>}
       {/* the request itself */}
       {request ? (
         <div className={`rounded-xl border p-5 flex items-center gap-6 flex-wrap ${stillPending ? 'border-gold/30 bg-gold/5' : 'border-line bg-panel'}`}>
@@ -183,13 +184,13 @@ export default function RequestReview() {
             ) : (
               <div className="flex gap-2">
                 <button
-                  disabled={isFetching||kind==='commission'&&commissionDetail.isFetching} onClick={()=>setApproving(true)}
+                  disabled={isFetching||kind==='commission'&&(commissionDetail.isFetching||!!commissionDetail.data?.claimedBy)} onClick={()=>setApproving(true)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-jade text-ink text-[13px] font-medium hover:bg-jade/90 transition-colors"
                 >
                   <Check size={14} /> {t('approve')}
                 </button>
                 <button
-                  disabled={isFetching||kind==='commission'&&commissionDetail.isFetching} onClick={() => setRejecting(true)}
+                  disabled={isFetching||kind==='commission'&&(commissionDetail.isFetching||!!commissionDetail.data?.claimedBy)} onClick={() => setRejecting(true)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-coral/15 text-coral text-[13px] font-medium hover:bg-coral/25 transition-colors"
                 >
                   <X size={14} /> {t('reject')}

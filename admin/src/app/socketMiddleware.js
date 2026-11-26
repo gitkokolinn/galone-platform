@@ -18,6 +18,7 @@ const INVALIDATIONS = {
   withdraw_created: ['Withdraw', 'Dashboard'],
   withdraw_resolved: ['Withdraw', 'WithdrawHistory', 'Dashboard', 'UserList'],
   commission_withdraw_created: ['CommissionWithdraw'],
+  commission_withdraw_updated: ['CommissionWithdraw'],
   commission_withdraw_resolved: ['CommissionWithdraw', 'UserList'],
   fraud_created: ['Fraud', 'Dashboard'],
   fraud_resolved: ['Fraud', 'Dashboard'],

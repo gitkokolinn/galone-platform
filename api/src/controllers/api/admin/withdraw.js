@@ -1,4 +1,4 @@
-import {commissionGate,commissionGateText} from '../../../services/commissionGate.js'
+import {completeCommission,cancelCommission} from '../../../services/commissionPayout.js'
 'use strict'
 import { getPagination, paginated, logAdminAction } from './_shared.js'
 import { completeWithdraw, cancelWithdraw } from '../../../services/money.js'
@@ -150,46 +150,11 @@ export async function approveCommissionWithdraw(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
-  const conn = await fastify.mysql.getConnection()
-  try {
-    await conn.beginTransaction()
-
-    const [[req]] = await conn.query(
-      `SELECT id, user_id, amount, status FROM commission_withdraw_requests WHERE id = ? FOR UPDATE`, [id]
-    )
-    if (!req) { await conn.rollback(); return reply.code(404).send({ detail: 'Commission withdraw request not found' }) }
-    if (req.status !== 'pending') {
-      await conn.rollback()
-      return reply.code(400).send({ detail: `Request already ${req.status}` })
-    }
-
-    const [[user]] = await conn.query('SELECT commisionBalance FROM users WHERE user_id = ? FOR UPDATE', [req.user_id])
-    const gate=await commissionGate(fastify,conn,req.user_id,{checkPending:false,checkPayment:false});
-    if(gate){await conn.rollback();return reply.code(gate.status).send({code:gate.code,detail:['commission_unsettled','account_review'].includes(gate.code)?commissionGateText(gate.code):gate.code==='payment_closed'?'ငွေသွင်း/ငွေထုတ် ဝန်ဆောင်မှု ပိတ်ထားပါတယ်။':commissionGateText(gate.code)})}
-    if (!user || Number(user.commisionBalance) < Number(req.amount)) {
-      await conn.rollback()
-      return reply.code(400).send({ detail: 'User no longer has sufficient commission balance' })
-    }
-
-    await conn.query(
-      `UPDATE commission_withdraw_requests SET status = 'completed', updated_at = NOW() WHERE id = ?`, [id]
-    )
-    await conn.query('UPDATE users SET commisionBalance = commisionBalance - ? WHERE user_id = ?', [req.amount, req.user_id])
-
-    await conn.commit()
-
-    fastify.broadcastToUser(req.user_id, { type: 'commission_withdraw_approved', data: { id, amount: Number(req.amount) } })
-
-    await logAdminAction(fastify, request.currentAdmin.admin_id, 'approve_commission_withdraw', 'commission_withdraw_request', id, { amount: req.amount, user_id: req.user_id })
-    await fastify.emitAdminTx('commission_withdraw_resolved', { id: Number(id), userId: req.user_id, amount: Number(req.amount), status: 'completed' })
-    fastify.broadcastToAdmins('user_updated', { user_id: req.user_id })
-    return { success: true }
-  } catch (err) {
-    await conn.rollback()
-    throw err
-  } finally {
-    conn.release()
-  }
+  let r;try{r=await completeCommission(fastify,{id,actor:`admin#${request.currentAdmin.admin_id}`})}catch(e){if(e.statusCode)return reply.code(e.statusCode).send({...(e.code?{code:e.code}:{}),detail:e.message});throw e}
+  if(r.result==='not_found')return reply.code(404).send({detail:'Commission withdraw request not found'});
+  if(r.result==='already_processed')return reply.code(400).send({detail:`Request already ${r.status}`});
+  if(r.result==='claimed_by_other'||r.result==='on_hold')return reply.code(409).send({detail:r.staff_message||'ငွေစာရင်းဝန်ထမ်း ကိုင်တွယ်နေသော မိတ်ဆက်ခထုတ် ဖြစ်ပါတယ်။ ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးမှ ဆက်လုပ်ပေးပါ။'});
+  await logAdminAction(fastify,request.currentAdmin.admin_id,'approve_commission_withdraw','commission_withdraw_request',id,{amount:r.amount,user_id:r.user_id});return{success:true};
 }
 
 // POST /api/admin/withdraw/commission/:id/reject
@@ -198,21 +163,11 @@ export async function rejectCommissionWithdraw(request, reply) {
   const { id } = request.params
   const { reason = null } = request.body || {}
 
-  const conn=await fastify.mysql.getConnection();let req;
-  try{await conn.beginTransaction();[[req]]=await conn.query('SELECT id,user_id,amount,status FROM commission_withdraw_requests WHERE id=? FOR UPDATE',[id]);
-    if(!req){await conn.rollback();return reply.code(404).send({detail:'Commission withdraw request not found'})}
-    if(req.status!=='pending'){await conn.rollback();return reply.code(400).send({detail:`Request already ${req.status}`})}
-    await conn.query("UPDATE commission_withdraw_requests SET status='declined',updated_at=NOW() WHERE id=? AND status='pending'",[id]);await conn.commit();
-  }catch(error){await conn.rollback();throw error}finally{conn.release()}
-
-  fastify.broadcastToUser(req.user_id, {
-    type: 'commission_withdraw_rejected',
-    data: { id, amount: Number(req.amount), reason }
-  })
-
-  await logAdminAction(fastify, request.currentAdmin.admin_id, 'reject_commission_withdraw', 'commission_withdraw_request', id, { reason, user_id: req.user_id })
-  await fastify.emitAdminTx('commission_withdraw_resolved', { id: Number(id), userId: req.user_id, amount: Number(req.amount), status: 'rejected' })
-  return { success: true }
+  const r=await cancelCommission(fastify,{id,reason:reason||'စီမံခန့်ခွဲသူက ပယ်ဖျက်ထားပါသည်။',actor:`admin#${request.currentAdmin.admin_id}`});
+  if(r.result==='not_found')return reply.code(404).send({detail:'Commission withdraw request not found'});
+  if(r.result==='already_processed')return reply.code(400).send({detail:`Request already ${r.status}`});
+  if(r.result==='claimed_by_other')return reply.code(409).send({detail:'ငွေစာရင်းဝန်ထမ်း ကိုင်တွယ်နေသော မိတ်ဆက်ခထုတ် ဖြစ်ပါတယ်။ ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးမှ ဆက်လုပ်ပေးပါ။'});
+  await logAdminAction(fastify,request.currentAdmin.admin_id,'reject_commission_withdraw','commission_withdraw_request',id,{reason,user_id:r.user_id});return{success:true};
 }
 
 
@@ -220,5 +175,5 @@ export async function getCommissionWithdraw(request,reply){
  const id=Number(request.params.id);if(!Number.isSafeInteger(id)||id<1)return reply.code(400).send({detail:'တောင်းဆိုချက်အမှတ် မမှန်ပါ။'});
  const[[r]]=await request.server.mysql.query('SELECT c.*,u.username,u.phone FROM commission_withdraw_requests c JOIN users u ON u.user_id=c.user_id WHERE c.id=?',[id]);
  if(!r)return reply.code(404).send({detail:'တောင်းဆိုချက်ကို ရှာမတွေ့ပါ။'});
- return{id:r.id,userId:r.user_id,userName:r.username,phone:r.phone,amount:Number(r.amount),method:r.method,accName:r.acc_name,accNumber:r.acc_number,status:r.status,createdAt:r.created_at?.toISOString(),updatedAt:r.updated_at?.toISOString()||null};
+ return{id:r.id,userId:r.user_id,userName:r.username,phone:r.phone,amount:Number(r.amount),method:r.method,accName:r.acc_name,accNumber:r.acc_number,status:r.status,claimedBy:r.claimed_by,claimedAt:r.claimed_at,cancelReason:r.cancel_reason,completedBy:r.completed_by,createdAt:r.created_at?.toISOString(),updatedAt:r.updated_at?.toISOString()||null};
 }

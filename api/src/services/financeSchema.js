@@ -9,7 +9,19 @@ export async function ensureFinanceSchema(db) {
     `CREATE TABLE IF NOT EXISTS finance_audit(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,staff_id INT UNSIGNED NOT NULL,action VARCHAR(50) NOT NULL,target_type VARCHAR(30) NOT NULL,target_id BIGINT UNSIGNED NOT NULL,detail JSON NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),INDEX(created_at),INDEX(target_type,target_id)) ENGINE=InnoDB`,
   ];
   for (const sql of ddl) await db.query(sql);
+  // Preserve legacy withdrawal records while namespacing payout IDs.
+  for(const table of ['finance_withdraw_checks','finance_transfer_receipts']){
+    const[[c]]=await db.query('SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',[table,'request_type']);
+    if(!c.n)await db.query(`ALTER TABLE ${table} ADD COLUMN request_type VARCHAR(20) NOT NULL DEFAULT 'withdraw'`);
+    const[pk]=await db.query("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME='PRIMARY' ORDER BY SEQ_IN_INDEX",[table]);
+    if(pk.map(p=>p.COLUMN_NAME).join(',')!=='request_type,request_id')await db.query(`ALTER TABLE ${table} DROP PRIMARY KEY,ADD PRIMARY KEY(request_type,request_id)`);
+  }
+  for(const[name,definition]of Object.entries({claimed_by:'VARCHAR(100) NULL',claimed_at:'DATETIME NULL',processing_by:'VARCHAR(100) NULL',processing_at:'DATETIME NULL',amount_verified_at:'DATETIME NULL',completed_by:'VARCHAR(100) NULL',cancel_reason:'VARCHAR(255) NULL'})){
+    const[[c]]=await db.query("SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='commission_withdraw_requests' AND COLUMN_NAME=?",[name]);
+    if(!c.n)await db.query(`ALTER TABLE commission_withdraw_requests ADD COLUMN ${name} ${definition}`);
+  }
   for (const [table,name,cols] of [
+    ['commission_withdraw_requests','finance_status_created','status,created_at,id'],['commission_withdraw_requests','finance_status_updated','status,updated_at,id'],
     ['recharge_requests','finance_status_created','status,created_at,id'],['withdraw_requests','finance_status_created','status,created_at,id'],
     ['recharge_requests','finance_status_updated','status,updated_at,id'],['withdraw_requests','finance_status_updated','status,updated_at,id'],
     ['users','finance_user_created','role,created_at,user_id'],['users','finance_user_balance','role,balance,user_id'],

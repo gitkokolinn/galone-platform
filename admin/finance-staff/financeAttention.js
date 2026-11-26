@@ -1,5 +1,5 @@
-export const ATTENTION_TYPES=['deposit','withdraw','alerts'];
-export const attentionLabel={deposit:'ငွေသွင်း',withdraw:'ငွေထုတ်',alerts:'သတိပေးချက်'};
+export const ATTENTION_TYPES=['deposit','withdraw','commission','alerts'];
+export const attentionLabel={deposit:'ငွေသွင်း',withdraw:'ငွေထုတ်',commission:'မိတ်ဆက်ခထုတ်',alerts:'သတိပေးချက်'};
 const count=value=>Math.max(0,Math.trunc(Number(value)||0));
 export const attentionCount=(summary,key)=>count(key==='alerts'?summary?.open_alerts:summary?.[key]?.pending_count);
 export const emptyFinanceAttention=()=>({watermarks:null,unseen:{}});
@@ -23,5 +23,5 @@ export function acknowledgeFinanceAttention(state,key,through){
 export function canAcknowledgeQueue(f){
  if(f.query||f.from||f.to)return false;
  if(f.tab==='alerts')return f.status==='open'&&f.riskType==='all'&&f.reviewer==='all';
- return ['deposit','withdraw'].includes(f.tab)&&f.status==='pending'&&f.method==='all'&&!f.mine&&!f.alerts&&!f.userId&&f.dateField!=='completed';
+ return ['deposit','withdraw','commission'].includes(f.tab)&&f.status==='pending'&&f.method==='all'&&!f.mine&&!f.alerts&&!f.userId&&f.dateField!=='completed';
 }

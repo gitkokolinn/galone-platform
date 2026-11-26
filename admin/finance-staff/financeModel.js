@@ -1,5 +1,5 @@
 import {accountStates,pendingTypes,alertStates,userSorts,riskTypes,reviewStates,riskSorts} from '../../shared/financeDirectory.js';
-export const REQUEST_TABS=['deposit','withdraw'];
+export const REQUEST_TABS=['deposit','withdraw','commission'];
 export const isRequest=tab=>REQUEST_TABS.includes(tab);
 export const todayMMT=()=>new Date(Date.now()+390*60000).toISOString().slice(0,10);
 export const integerAmount=value=>{
@@ -13,9 +13,9 @@ export function dateRangeError(from,to){
  return from&&to&&from>to?'စတင်ရက်သည် ဆုံးရက်ထက် နောက်မကျရပါ။':'';
 }
 export function initialFilters(search=location.search){
- const p=new URLSearchParams(search),tab=['deposit','withdraw','users','alerts','audit'].includes(p.get('section'))?p.get('section'):'deposit';
+ const p=new URLSearchParams(search),tab=['deposit','withdraw','commission','users','alerts','audit'].includes(p.get('section'))?p.get('section'):'deposit';
  const option=(key,values,fallback)=>Object.hasOwn(values,p.get(key))?p.get(key):fallback;
- return{tab,accountState:option('account_state',accountStates,'all'),pendingType:option('pending_type',pendingTypes,'all'),alertState:option('alert_state',alertStates,'all'),balanceMin:p.get('balance_min')||'',balanceMax:p.get('balance_max')||'',sort:option('sort',tab==='alerts'?riskSorts:userSorts,tab==='alerts'?'oldest':'newest'),riskType:option('risk_type',riskTypes,'all'),reviewer:p.get('reviewer')==='mine'||/^actor:.{1,100}$/.test(p.get('reviewer')||'')?p.get('reviewer'):'all',auditStaff:p.get('staff')?.slice(0,100)||'',auditAction:/^[a-z][a-z0-9_-]{0,60}$/.test(p.get('action')||'')?p.get('action'):'',auditTargetType:['deposit','withdraw','user','risk','payment_service'].includes(p.get('target_type'))?p.get('target_type'):'',auditTargetId:/^\d+$/.test(p.get('target_id')||'')?p.get('target_id'):'',userId:/^\d+$/.test(p.get('user_id')||'')?p.get('user_id'):'',dateField:p.get('date_field')==='completed'?'completed':'created',query:p.get('q')?.slice(0,100)||'',status:(tab==='alerts'?Object.keys(reviewStates):['pending','completed','cancelled','all']).includes(p.get('status'))?p.get('status'):tab==='alerts'?'open':'pending',method:['kpay','wave'].includes(p.get('method'))?p.get('method'):'all',mine:p.get('mine')==='true',alerts:p.get('alerts')==='true',from:p.get('from')||'',to:p.get('to')||'',limit:[10,25,50].includes(Number(p.get('limit')))?Number(p.get('limit')):25,page:Math.max(1,Math.min(10000,Math.trunc(Number(p.get('page')))||1))};
+ return{tab,accountState:option('account_state',accountStates,'all'),pendingType:option('pending_type',pendingTypes,'all'),alertState:option('alert_state',alertStates,'all'),balanceMin:p.get('balance_min')||'',balanceMax:p.get('balance_max')||'',sort:option('sort',tab==='alerts'?riskSorts:userSorts,tab==='alerts'?'oldest':'newest'),riskType:option('risk_type',riskTypes,'all'),reviewer:p.get('reviewer')==='mine'||/^actor:.{1,100}$/.test(p.get('reviewer')||'')?p.get('reviewer'):'all',auditStaff:p.get('staff')?.slice(0,100)||'',auditAction:/^[a-z][a-z0-9_-]{0,60}$/.test(p.get('action')||'')?p.get('action'):'',auditTargetType:['deposit','withdraw','commission','user','risk','payment_service'].includes(p.get('target_type'))?p.get('target_type'):'',auditTargetId:/^\d+$/.test(p.get('target_id')||'')?p.get('target_id'):'',userId:/^\d+$/.test(p.get('user_id')||'')?p.get('user_id'):'',dateField:p.get('date_field')==='completed'?'completed':'created',query:p.get('q')?.slice(0,100)||'',status:(tab==='alerts'?Object.keys(reviewStates):['pending','completed','cancelled','all']).includes(p.get('status'))?p.get('status'):tab==='alerts'?'open':'pending',method:['kpay','wave'].includes(p.get('method'))?p.get('method'):'all',mine:p.get('mine')==='true',alerts:p.get('alerts')==='true',from:p.get('from')||'',to:p.get('to')||'',limit:[10,25,50].includes(Number(p.get('limit')))?Number(p.get('limit')):25,page:Math.max(1,Math.min(10000,Math.trunc(Number(p.get('page')))||1))};
 }
 export function requestParams(f,{page=true}={}){
  if(f.tab==='users'||f.tab==='alerts')return directoryParams(f,{page});
@@ -58,7 +58,7 @@ export function confirmationError(kind,fields,expected,{risk=false}={}){
 
 export function filterSummary(f,{exporting=false}={}){
  const rows=[];const add=(key,label,value)=>rows.push({key,label,value});
- if(exporting){add('type','စာရင်း',f.tab==='withdraw'?'ငွေထုတ်':'ငွေသွင်း');add('status','အခြေအနေ',({pending:'စောင့်ဆိုင်းဆဲ',completed:'အတည်ပြုပြီး',cancelled:'ပယ်ဖျက်ပြီး',all:'အားလုံး'})[f.status]||'အားလုံး')}
+ if(exporting){add('type','စာရင်း',f.tab==='commission'?'မိတ်ဆက်ခထုတ်':f.tab==='withdraw'?'ငွေထုတ်':'ငွေသွင်း');add('status','အခြေအနေ',({pending:'စောင့်ဆိုင်းဆဲ',completed:'အတည်ပြုပြီး',cancelled:'ပယ်ဖျက်ပြီး',all:'အားလုံး'})[f.status]||'အားလုံး')}
  if(exporting||f.method!=='all')add('method','ငွေလွှဲနည်း',({kpay:'KPay',wave:'Wave Money'})[f.method]||'နည်းလမ်းအားလုံး');
  if(exporting||f.dateField==='completed')add('dateField','ရက်စွဲ',f.dateField==='completed'?'အတည်ပြုသည့်နေ့အလိုက်':'တင်သည့်နေ့အလိုက်');
  if(f.from||f.to)add('dates','ရက်အပိုင်းအခြား',`${f.from||'အစမှ'} — ${f.to||'ယနေ့အထိ'}`);
