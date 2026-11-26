@@ -5,4 +5,4 @@ export const rejectionReasons={
  player_request:{label:'ကစားသူက ပယ်ဖျက်ခိုင်းထားပါသည်',my:'သင်၏တောင်းဆိုမှုအရ ပယ်ဖျက်လိုက်ပါသည်။',ch:'已按照您的要求取消申请。'},
 };
 export const rejectionReasonsByType={deposit:rejectionReasons,withdraw:{wrong_account:rejectionReasons.wrong_account,duplicate:rejectionReasons.duplicate,player_request:rejectionReasons.player_request,unable_transfer:{label:'လက်ခံအကောင့်သို့ လွှဲမရပါ',my:'ဖော်ပြထားသော လက်ခံအကောင့်သို့ ငွေလွှဲမရသဖြင့် ပယ်ဖျက်လိုက်ပါသည်။ အကောင့်အချက်အလက်ကို ပြန်စစ်ပြီး ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်ပေးပါ။',ch:'无法向所填收款账户转账，申请已取消。请核对收款资料并联系客服。'}}};
-export function rejectionFor(type,key){const options=rejectionReasonsByType[type];return options&&Object.hasOwn(options,key)?options[key]:null}
+export function rejectionFor(type,key){const options=rejectionReasonsByType[type==='commission'?'withdraw':type];return options&&Object.hasOwn(options,key)?options[key]:null}
