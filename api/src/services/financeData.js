@@ -49,12 +49,15 @@ export async function financeSummary(app,staff){
  return{...totals,open_alerts:Number(r.n),latest_open_alert_id:Number(r.latest_open_alert_id),my_withdrawals:Number(mine.n),my_commissions:Number(commissionMine.n),holds:Number(holds.n),day_start:start,server_time:new Date(),...runtimeInfo(),large_amount:500000,payment:await app.paymentState()};
 }
 export async function riskRows(db,userId){
- // Active review requirements must never disappear behind newer resolved history.
+ // One statement gives both groups the same snapshot when a review changes.
+ // Active requirements stay uncapped; resolved history keeps its latest 30.
  const columns='id,user_id,risk_type,reason,flag,evidence,related_refs,related_user_ids,review_status,reviewed_by,reviewed_at,created_at';
- const[active,resolved]=await Promise.all([
-  db.query(`SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status='open' ORDER BY created_at DESC,id DESC`,[userId]),
-  db.query(`SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status<>'open' ORDER BY created_at DESC,id DESC LIMIT 30`,[userId]),
- ]);return[...active[0],...resolved[0]];
+ const[rows]=await db.query(`SELECT ${columns} FROM (
+  SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status='open'
+  UNION ALL
+  (SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status<>'open' ORDER BY created_at DESC,id DESC LIMIT 30)
+ ) AS risks ORDER BY (review_status='open') DESC,created_at DESC,id DESC`,[userId,userId]);
+ return rows;
 }
 export async function requestDetail(app,type,id){
  kindOf(type);id=idOf(id);const[[r]]=await app.mysql.query(`SELECT r.*,u.username,u.phone,u.balance,u.commisionBalance AS commission_balance,u.withdraw_hold,u.vip_level,u.language,u.is_frozen,u.freeze_reason,u.account_restricted,u.account_restriction_reason,u.account_restriction_by,u.account_restriction_at,u.account_review_version,u.turnover_required,u.turnover_done,u.created_at AS user_created_at,h.on_hold,h.reason AS hold_reason FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id WHERE r.id=?`,[type,id]);

@@ -1,5 +1,6 @@
 import './guard.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {getPool} from '../src/lib/db.js';
+import {riskRows} from '../src/services/financeData.js';
 const db=getPool(),base='http://127.0.0.1:4000/api/finance-staff',users=[],requests=[],auditIds=[];let staff;
 async function call(path,{method='GET',body,status=200}={}){const r=await fetch(base+path,{method,headers:{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),data=await r.json();assert.equal(r.status,status,path+': '+JSON.stringify(data));return data}
 async function person(restricted=0){const tag=randomUUID().slice(0,7),[r]=await db.query("INSERT INTO users(username,phone,password,balance,commisionBalance,account_restricted) VALUES(?,?,'not-a-login-hash',25000,30000,?)",['fr'+tag,'09fr'+tag,restricted]);users.push(r.insertId);return r.insertId}
@@ -13,6 +14,19 @@ test('all open risks remain reviewable behind more than thirty newer resolved al
  for(let i=0;i<35;i++)await db.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,review_status) VALUES(?,'other','LOCAL RESOLVED',?,'shared_ip','reviewed')",[user,randomUUID()]);
  const d=await call('/requests/withdraw/'+id),profile=await call('/users/'+user);for(const data of [d,profile]){assert.equal(data.risks.length,31);assert.equal(data.risks[0].id,old.insertId);assert.equal(data.risks.filter(r=>r.review_status==='open').length,1)}
  await act('withdraw',id,'claim');await act('withdraw',id,'verify',{amount:5000,risk_checked:true});assert((await call('/requests/withdraw/'+id)).verification.current);
+});
+
+test('a concurrent review cannot return the same risk as both open and resolved',async()=>{
+ const user=await person(),[risk]=await db.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,review_status) VALUES(?,'other','LOCAL CONCURRENT REVIEW',?,'shared_ip','open')",[user,randomUUID()]);
+ let queue=Promise.resolve(),changed=false;
+ const concurrent={query:(...args)=>{
+  const read=queue.then(async()=>{const result=await db.query(...args);if(!changed){changed=true;await db.query("UPDATE fraud_alerts SET review_status='reviewed' WHERE id=?",[risk.insertId])}return result});
+  queue=read.catch(()=>{});return read;
+ }};
+ const before=await riskRows(concurrent,user);
+ assert.equal(before.length,1);assert.equal(before[0].id,risk.insertId);assert.equal(before[0].review_status,'open');
+ const after=await riskRows(db,user);
+ assert.equal(after.length,1);assert.equal(after[0].id,risk.insertId);assert.equal(after[0].review_status,'reviewed');
 });
 
 test('audit text search excludes zero-target noise and finds each typed player by name or phone',async()=>{

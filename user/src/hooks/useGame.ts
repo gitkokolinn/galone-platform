@@ -1630,13 +1630,13 @@ const useGameInternal = () => {
 
   const createCommissionWithdrawRequest = async (data: Omit<CommissionWithdrawRequest, 'user_id'>): Promise<CommissionWithdrawResponse> => {
     if (!userRef.current) throw new Error(t("user_not_connected"));
-    const sequence=balanceSequence.current,owner=String(userRef.current.user_id);
+    const owner=String(userRef.current.user_id);
     const result = await api.createCommissionWithdrawRequest({ ...data, user_id: userRef.current.user_id });
-    if(sequence===balanceSequence.current&&String(userRef.current?.user_id)===owner){
-      ++balanceSequence.current;
-      setUser(prev=>prev&&String(prev.user_id)===owner?{...prev,commission_balance:result.new_commission_balance}:prev);
+    // An idempotent replay returns the original receipt, including its historical
+    // wallet snapshot. Only a current balance read may update the wallet here.
+    if(String(userRef.current?.user_id)===owner){
+      await Promise.all([refreshBalance(),refreshPendingCommissionWithdrawals()]);
     }
-    await refreshPendingCommissionWithdrawals();
     return result;
   };
 
