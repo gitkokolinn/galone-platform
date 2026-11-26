@@ -7,6 +7,51 @@ successful translation. Attachments themselves are not sent for translation.
 
 ## Connect the provider
 
+### Main administrator setup (recommended)
+
+Open `/owner-testing/settings#support-translation` with a main **super administrator**
+account. Paste a Gemini key into the password field and choose **စမ်းသပ်ပြီး ချိတ်ဆက်မည်**.
+The server tests two synthetic messages in parallel, checks languages and immutable
+amount/reference values, then activates the setting only after both tests and
+private storage succeed. Customer messages are not used for the connection test.
+No VPS terminal or application restart is needed for this method.
+
+An existing, uniquely identified Google key in the translation integration's own
+environment fields can be tested without revealing it to the browser or entering
+it again. The owner still explicitly connects it and both probes must succeed.
+Joined setting lines from a console paste can be recognized only when the complete
+Google key has unambiguous boundaries. Other providers' credentials, unrelated
+environment variables and multiple conflicting Google keys are never selected.
+
+The key bypasses Redux/query caches and browser storage. It is never returned by
+the status API. A private AES-256-GCM encrypted record under
+`TEST_DATA_ROOT/.support-translation/settings.enc.json` survives normal deployments;
+the enclosing directory is mode 700 and the file mode 600. Encryption is derived
+from `ADMIN_JWT_SECRET` with a separate context. If that secret changes or storage
+cannot be read, dashboard-configured translation fails closed and the owner can
+re-enter the key. Protect runtime secrets with the existing private/offsite backup
+process. Do not copy this file into public web assets.
+
+Dashboard settings take precedence over environment settings, including a saved
+disabled state. Use **ဘာသာပြန် ပိတ်မည်** to disable immediately. Environment-only
+configuration below remains supported when no dashboard record exists. Neither
+mode changes Google billing plans or automatically selects a paid fallback.
+
+Only a verified super-administrator Bearer session can connect or disable; cookies
+alone cannot authorize a write. Status reads are also owner-only and `no-store`.
+Concurrent retries share the same probe; operation receipts and revision checks
+prevent a lost response from repeating a completed connection test or replacing a
+newer setting. The encrypted record includes the administrator ID and timestamp.
+Failed probes/storage leave the current working configuration unchanged. Ordinary
+messages/files continue working independently.
+
+Both chat history flags and translation requests read the same application-level
+configuration. The optional dashboard record does not alter payment, player,
+staff or wallet data. Synthetic/provider tests must still pass with the operator's
+actual key before claiming that real provider access is available.
+
+### Server environment setup (alternative)
+
 Choose one provider in the **private VPS application environment**. The key and
 provider remain server-side; neither is configured through the chat interface.
 
@@ -63,6 +108,10 @@ alone does not provide API billing or an API key.
 
 Protect the private environment file with mode `600`. After the synthetic checks
 pass, recreate the application through the installed, checked deploy launcher:
+
+When an existing managed `/data` runtime is mounted, container startup refuses a
+different `TEST_DATA_ROOT`. An accidentally joined environment line must not
+initialize and serve an empty database instead of the existing private database.
 
 ```sh
 SSH_ORIGINAL_COMMAND="deploy $(cat /opt/galone/current-release.txt)" \

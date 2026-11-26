@@ -1,6 +1,8 @@
 import {ensurePlayerDevices} from './services/playerDevices.js';
 import {ensureAccountFreezeSchema} from './services/accountFreeze.js';
 import {ensureAccountReviewSchema} from './services/accountReview.js';
+import {createSupportTranslationSettings} from './services/supportTranslationSettings.js';
+import adminSupportTranslationRoutes from './routes/api/admin/support-translation.js';
 import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
 import {ensureBetSubmissions} from './services/betSubmissions.js';
@@ -118,6 +120,9 @@ await fastify.register(cors, {
 await fastify.register(cookie)
 await fastify.register(multipart)
 await fastify.register(envPlugin)
+const translationSettings=await createSupportTranslationSettings();
+fastify.decorate('supportTranslationSettings',translationSettings);
+fastify.decorate('supportTranslationConfig',()=>translationSettings.config());
 await fastify.register(dbPlugin)
 await ensurePaymentSubmissions(fastify.mysql)
 await ensureBetSubmissions(fastify.mysql)
@@ -180,6 +185,7 @@ await fastify.register(async function adminGroup(fastify) {
   fastify.register(adminRechargeRoutes, { prefix: '/api' })
   fastify.register(adminReportsRoutes, { prefix: '/api' })
   fastify.register(adminSettingsRoutes, { prefix: '/api' })
+  fastify.register(adminSupportTranslationRoutes, { prefix: '/api' })
   fastify.register(depositReceiverRoutes, { prefix: '/api' })
   fastify.register(adminUsersRoutes, { prefix: '/api' })
   fastify.register(adminWithdrawRoutes, { prefix: '/api' })
