@@ -6,6 +6,7 @@ import './index.css'
 import './ux.css'
 import './owner.css'
 import App from './App.jsx'
+import './owner/compact.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

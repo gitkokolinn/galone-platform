@@ -1,0 +1,71 @@
+// Built owner + Finance interfaces through the real production gateway.
+// Every API/WS call is an isolated fixture; no hosted messages or money writes.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{once}=require('node:events');
+const root=path.resolve(__dirname,'..'),base='http://127.0.0.1:4293',out=process.env.OWNER_COMPACT_OUT||'/workspace/audits/owner-compact-20261128';fs.mkdirSync(out,{recursive:true});
+const empty={data:[],total:0,total_pages:1,page:1},payment={open:true,mode:'AUTO',revision:1,server_time:new Date().toISOString(),services:{deposit:{open:true,mode:'AUTO'},withdraw:{open:true,mode:'AUTO'}}};
+const translation={provider:'gemini',model:'Gemini',revision:1,enabled:false,key_present:false,can_reuse_key:false,editable:true,read_error:false,checking:false,source:'dashboard'};
+const person={id:12,name:'မြန်မာအမည်',phone:'09123456789',language:'my',balance:12000,commissionBalance:5000,isAgent:true,isFrozen:false,createdAt:'2026-11-20T00:00:00Z',accountReview:{active:true,reason:'စမ်းသပ် စာရင်းစစ်ဆေးမှု',actor:'finance#7',version:1},pendingRecharge:[],pendingWithdraw:[],rechargeHistory:[],withdrawHistory:[],bonusHistory:[],notificationHistory:[],betHistory:[]};
+(async()=>{let browser,server,dir;const checks=[],errors=[];try{
+ dir=fs.mkdtempSync('/tmp/owner-compact-gateway-');fs.mkdirSync(dir+'/preview');fs.mkdirSync(dir+'/admin');fs.mkdirSync(dir+'/user');for(const file of ['server.mjs','static-response.mjs','client-address.mjs'])fs.copyFileSync(root+'/preview/'+file,dir+'/preview/'+file);fs.symlinkSync(root+'/admin/dist',dir+'/admin/dist-preview');fs.symlinkSync(root+'/admin/dist-finance-staff',dir+'/admin/dist-finance-staff');
+ server=spawn(process.execPath,[dir+'/preview/server.mjs'],{env:{...process.env,PREVIEW_PORT:'4293',PREVIEW_API_PORT:'4000',PREVIEW_BIND:'127.0.0.1',ENABLE_TEST_ADMIN:'true',TEST_OWNER_PASSWORD:'DisposableFixturePassword2026'},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{server.stdout.on('data',d=>{if(String(d).includes('ready on port'))resolve()});server.once('error',reject);server.once('exit',code=>reject(Error('Gateway exited '+code)))});
+ assert.match((await fetch(base+'/finance-staff/?owner=1')).headers.get('content-security-policy'),/frame-ancestors 'self'/);
+ browser=await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox']});
+ async function fixture(width){
+  const c=await browser.newContext({viewport:{width,height:1000},serviceWorkers:'block',reducedMotion:'reduce'}),reads=[],writes=[],state={noteBodies:[],notes:[],noteLost:true};
+  await c.addInitScript(()=>localStorage.setItem('golone_admin_auth',JSON.stringify({token:'fixture-only-no-session',admin:{id:7,admin_id:7,name:'Fixture Owner',role:'super_admin'}})));
+  await c.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));
+  await c.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url()),p=u.pathname;if(u.origin!==base)return route.abort();if(!p.startsWith('/api/'))return route.continue();
+   const json=(value,status=200)=>route.fulfill({json:value,status});
+   if(req.method()!=='GET'){
+    writes.push(p);if(p==='/api/admin/finance/users/12/note'){
+     const body=req.postDataJSON();state.noteBodies.push(body);if(state.noteLost)return route.abort('failed');state.notes=[{id:1,note:body.reason,staff_name:'Fixture Owner',created_at:new Date().toISOString()}];return json({success:true});
+    }return json({detail:'No other fixture mutations allowed'},403);
+   }
+   reads.push(p+u.search);
+   if(p==='/api/admin/auth/me')return json({admin:{id:7,admin_id:7,name:'Fixture Owner',role:'super_admin'}});
+   if(p==='/api/admin/support-translation')return json(translation);
+   if(p==='/api/admin/deposit-receivers')return json({accounts:[],schedules:[],current:{}});
+   if(p==='/api/admin/settings')return json({video:'https://www.youtube.com/watch?v=fixture1234',video_status:'pause'});
+   if(p==='/api/admin/payment'||p==='/api/admin/finance/payment')return json(payment);
+   if(p==='/api/admin/finance/session')return json({staff:{id:7,actor:'admin#7',name:'Fixture Owner',role:'super_admin'},csrf:'fixture'});
+   if(p==='/api/admin/finance/config')return json({environment:'production',real_money:true,large_amount:500000,permissions:{payment_service:true},notifications:{},rejections:{}});
+   if(p==='/api/admin/finance/summary')return json({environment:'production',real_money:true,payment,server_time:new Date().toISOString(),deposit:{pending_count:0},withdraw:{pending_count:0},commission:{pending_count:0},open_alerts:0});
+   if(p==='/api/admin/users/12')return json(person);
+   if(p==='/api/admin/finance/users/12')return json({user:{user_id:12},notes:state.notes,notifications:[]});
+   if(p.startsWith('/api/admin/finance/operations/'))return json({found:false});
+   if(p==='/api/admin/users/12/history')return json({...empty,user_id:12,range:{as_of:new Date().toISOString()},summary:{}});
+   if(p==='/api/admin/dashboard')return json({});
+   if(p==='/api/admin/insights/users')return json({...empty,summary:{deposited:0,withdrawn:0,net:0},range:{as_of:new Date().toISOString()}});
+   return json(empty);
+  });
+  const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));return{c,p,reads,writes,state};
+ }
+ const s=await fixture(1440);try{const{p}=s;
+  await p.goto(base+'/owner-testing/settings');await p.locator('[data-owner-settings]').waitFor();
+  assert.equal(await p.locator('#support-gemini-key').count(),0);assert(!s.reads.some(x=>/support-translation|deposit-receivers/.test(x)));assert.equal(await p.locator('.admin-nav-group[open]').count(),1);
+  await p.locator('#translation-settings>summary').click();await p.locator('#support-gemini-key').fill('fixture-key-not-real');await p.locator('#translation-settings>summary').click();assert.equal(await p.locator('#support-gemini-key').isVisible(),false);await p.locator('#translation-settings>summary').click();assert.equal(await p.locator('#support-gemini-key').inputValue(),'fixture-key-not-real');assert.deepEqual(s.writes,[]);checks.push('rare settings load on demand; folding retains the key draft without sending it');
+  await p.locator('#deposit-receivers>summary').click();await p.locator('[data-deposit-receiver-settings]').waitFor();assert(s.reads.some(x=>x==='/api/admin/deposit-receivers'));assert.equal(await p.locator('[data-owner-live-settings]').count(),0);
+  await p.goto(base+'/owner-testing/settings#support-translation');await p.locator('#support-gemini-key').waitFor();assert(await p.locator('#translation-settings').getAttribute('open')!==null);
+  await p.goto(base+'/owner-testing/drawings#live-settings');await p.getByRole('textbox',{name:'YouTube တိုက်ရိုက်လင့်ခ်',exact:true}).waitFor();assert.equal(await p.locator('[data-owner-live-settings]').count(),1);assert.equal(await p.locator('#round-controls').getAttribute('open'),null);checks.push('legacy translation anchor and one canonical live editor; game controls folded');
+  await p.goto(base+'/owner-testing/users/12');await p.locator('.profile-actionbar').waitFor();await p.locator('#player-history .ph-list-meta').waitFor();assert.equal(await p.locator('.profile-wallet-metric').count(),4);assert(await p.locator('[data-account-review]').isVisible());assert.equal(await p.getByRole('button',{name:'အချက်အလက် / စကားဝှက် / အေးဂျင့်ခွင့်',exact:true}).isVisible(),false);
+  await p.locator('.profile-actionbar summary').click();await p.getByRole('button',{name:'အချက်အလက် / စကားဝှက် / အေးဂျင့်ခွင့်',exact:true}).click();await p.getByRole('dialog').waitFor();assert.equal(await p.locator('.profile-actionbar details').getAttribute('open'),null);assert.equal(await p.getByRole('dialog').locator('xpath=ancestor::details').count(),0);assert.equal(await p.getByRole('dialog').locator('label').first().evaluate(el=>getComputedStyle(el).color),'rgb(82, 103, 92)');await p.keyboard.press('Escape');await p.getByRole('dialog').waitFor({state:'detached'});checks.push('profile actions are folded, current restriction remains visible and edit dialog is outside the menu');
+  const notes=p.locator('.admin-disclosure').filter({has:p.locator('summary>span>strong').filter({hasText:'အတွင်းရေးမှတ်စုများ'})});
+  await notes.locator('summary').click();await p.getByRole('textbox',{name:'အတွင်းရေးမှတ်စု',exact:true}).fill('နောက်တစ်ကြိမ် ပြန်စစ်ရန်');await notes.locator('summary').click();await notes.locator('summary').click();assert.equal(await p.getByRole('textbox',{name:'အတွင်းရေးမှတ်စု',exact:true}).inputValue(),'နောက်တစ်ကြိမ် ပြန်စစ်ရန်');
+  await p.getByRole('button',{name:'မှတ်စု သိမ်းမည်',exact:true}).click();await p.getByRole('button',{name:'မူလမှတ်စု ပြန်ပို့မည်',exact:true}).waitFor();await notes.locator('summary').click();await notes.locator('summary').click();assert.equal(await p.getByRole('textbox',{name:'အတွင်းရေးမှတ်စု',exact:true}).getAttribute('readonly'),'');
+  s.state.noteLost=false;await p.getByRole('button',{name:'မူလမှတ်စု ပြန်ပို့မည်',exact:true}).click();await p.getByText('မှတ်စု သိမ်းပြီးပါပြီ။',{exact:true}).waitFor();assert.equal(s.state.noteBodies.length,2);assert.equal(s.state.noteBodies[0].operation_id,s.state.noteBodies[1].operation_id);checks.push('internal note draft and uncertain operation identity survive folding; retry reuses the same ID');
+  await p.goto(base+'/owner-testing/money?section=users&q=test&account_state=restricted');await p.waitForURL(/\/users\?/);assert.equal(new URL(p.url()).searchParams.get('account_state'),'restricted');await p.goto(base+'/owner-testing/money?section=audit&target_id=12');await p.waitForURL(/\/audit\?/);assert.equal(new URL(p.url()).searchParams.get('target_id'),'12');checks.push('old duplicate directory and audit links reach canonical pages with applicable filters');
+ }catch(error){await pDump(s.p,out+'/desktop-failure');throw error}finally{await s.c.close()}
+ for(const width of [1440,1024,768,390,320]){const s=await fixture(width);try{const{p}=s;
+  await p.goto(base+'/owner-testing/settings#support-translation');await p.locator('#support-gemini-key').waitFor();assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'settings overflow '+width);await p.screenshot({path:out+'/settings-'+width+'.png',fullPage:true});await p.goto(base+'/owner-testing/audit');await p.locator('[data-owner-audit]').waitFor();await p.getByRole('combobox',{name:'ရက်အပိုင်းအခြား',exact:true}).selectOption('week');await p.waitForFunction(()=>new URL(location.href).searchParams.has('from'));
+  await p.getByRole('button',{name:'ရက်သတ်မှတ်ရန်',exact:true}).click();await p.getByLabel('စတင်ရက်',{exact:true}).fill('2026-11-01');await p.getByRole('button',{name:'ပိတ်မည်',exact:true}).click();await p.getByRole('button',{name:'ရက်သတ်မှတ်ရန်',exact:true}).click();assert.equal(await p.getByLabel('စတင်ရက်',{exact:true}).inputValue(),'2026-11-01');await p.getByLabel('ဆုံးရက်',{exact:true}).fill('2026-11-05');await p.getByRole('button',{name:'ကြည့်မည်',exact:true}).click();await p.waitForURL(/from=2026-11-01/);assert.equal(await p.locator('.ow-range-custom').isVisible(),false);
+  const menu=p.locator('.admin-action-menu');await menu.locator('summary').click();const bounds=await menu.locator('.admin-action-popover').boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=width+1,'menu outside viewport '+width);await p.getByRole('combobox',{name:'ဆောင်ရွက်သည့်ဌာန',exact:true}).selectOption('finance');await p.waitForURL(/source=finance/);await p.keyboard.press('Escape');assert.equal(await menu.getAttribute('open'),null);await menu.locator('summary').click();await p.locator('h2').click();assert.equal(await menu.getAttribute('open'),null);
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'owner overflow '+width);const color=await p.locator('.admin-topbar').evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(color,'rgb(255, 255, 255)');await p.screenshot({path:out+'/audit-'+width+'.png',fullPage:true});
+  await p.goto(base+'/owner-testing/money?section=deposit');const frame=p.frameLocator('iframe');await frame.locator('.finance-workspace.owner-embedded').waitFor();assert.equal(await frame.locator('#finance-navigation nav button').count(),3);assert.equal(await frame.getByRole('button',{name:'ကစားသူများ',exact:true}).count(),0);
+  await p.goto(base+'/owner-testing/alerts');const alerts=p.frameLocator('iframe');await alerts.locator('.owner-single-section').waitFor();assert.equal(await alerts.locator('.finance-payment-controls').count(),0);assert.equal(await alerts.getByRole('combobox',{name:'ငွေစာရင်းအပိုင်းရွေးရန်',exact:true}).count(),0);assert.equal(await alerts.locator('.finance-stats').count(),0);assert(await alerts.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await p.screenshot({path:out+'/alerts-'+width+'.png',fullPage:true});
+  await p.goto(base+'/owner-testing/users/12');await p.locator('.profile-actionbar').waitFor();await p.locator('.profile-actionbar summary').click();const b=await p.locator('.profile-actionbar .admin-action-popover').boundingBox();assert(b.x>=0&&b.x+b.width<=width+1);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await p.keyboard.press('Escape');await p.screenshot({path:out+'/profile-'+width+'.png',fullPage:true});assert.deepEqual(s.writes,[]);
+ }catch(error){await pDump(s.p,out+'/failure-'+width);throw error}finally{await s.c.close()}}
+ checks.push('five widths: date editing, filters, keyboard/outside close, restrained theme, focused money/alerts, profile menus and no overflow');assert.deepEqual(errors,[]);fs.writeFileSync(out+'/results.json',JSON.stringify({checks,errors},null,2));console.log('PASS owner compact workflows',JSON.stringify(checks));
+ }finally{await browser?.close();if(server&&server.exitCode===null){server.kill('SIGTERM');await once(server,'exit')}if(dir)fs.rmSync(dir,{recursive:true,force:true})}
+})().catch(error=>{console.error(error.stack);process.exitCode=1});
+async function pDump(p,name){await p.screenshot({path:name+'.png',fullPage:true}).catch(()=>{});fs.writeFileSync(name+'.txt',await p.locator('body').innerText().catch(()=>''))}

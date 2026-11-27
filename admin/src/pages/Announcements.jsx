@@ -1,3 +1,4 @@
+import {useSelector} from 'react-redux'
 import { useState } from 'react'
 import PaymentControl from '../components/PaymentControl'
 import LiveDisplayPanel from '../components/LiveDisplayPanel'
@@ -12,10 +13,11 @@ const TABS = [
 // live area and ticker. This page owns three of them; game hours stay with the bot.
 export default function Announcements() {
   const [tab, setTab] = useState('live')
+  const role=useSelector(s=>s.auth.admin?.role)
 
   return (
     <div className="flex flex-col gap-5">
-      <PaymentControl />
+      {role!=='super_admin'&&<PaymentControl/>}
 
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-1 bg-panel border border-line rounded-lg p-1">

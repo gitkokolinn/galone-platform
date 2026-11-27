@@ -1,3 +1,5 @@
+import Disclosure from '../components/Disclosure'
+import LiveSettings from '../owner/LiveSettings'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Radio, ChevronRight, LoaderCircle } from 'lucide-react'
@@ -20,6 +22,7 @@ const FILTERS = [['all', "အားလုံး"], ['active', "လက်ရှ�
 export default function Drawings() {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
+  const role=useSelector(s=>s.auth.admin?.role)
   const socketLive = useSelector(selectIsLive)
   const [page, setPage] = useState(1)
   const [filter, setFilter] = useState('all')
@@ -39,7 +42,7 @@ export default function Drawings() {
 
   return (
     <div className="flex flex-col gap-5">
-      <TestRoundControls current={current} />
+      {role==='super_admin'&&<><Disclosure id="round-controls" title="ပွဲထိန်းချုပ်ရန်" hint="ပွဲဖွင့် / ပိတ်၊ ရလဒ်နှင့် ပယ်ဖျက်မှု"><TestRoundControls current={current}/></Disclosure><Disclosure id="live-settings" title="တိုက်ရိုက်ဗီဒီယို သတ်မှတ်ရန်" hint="YouTube လင့်ခ်နှင့် ဗီဒီယိုအဖွင့် / အပိတ်"><LiveSettings/></Disclosure></>}
       {/* current drawing — one click to watch it live */}
       {current?.id != null && (
         <Link
