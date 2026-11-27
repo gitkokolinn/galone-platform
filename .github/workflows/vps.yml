@@ -76,7 +76,7 @@ jobs:
       - name: Check compressed asset delivery and session cache boundaries
         run: node --test testing/static-serving.test.mjs
       - name: Check notification links and recipient isolation
-        run: node --test testing/owner-outcome.test.mjs testing/receiver-forms.test.mjs testing/owner-navigation.test.mjs testing/owner-campaign-intent.test.mjs testing/owner-analytics.test.mjs testing/owner-campaigns.test.mjs testing/finance-draft.test.mjs testing/commission-amount.test.mjs testing/finance-commission.test.mjs testing/finance-attention.test.mjs testing/runtime-package.test.mjs testing/finance-directory.test.mjs testing/player-history.test.mjs testing/public-recovery.test.mjs testing/finance-workspace.test.mjs testing/finance-rejections.test.mjs testing/finance-wallet-view.test.mjs testing/player-transaction.test.cjs testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/payment-phone.cjs testing/round-audio.cjs testing/live-replay-policy.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs testing/live-embed.test.mjs testing/live-staff-health.test.mjs testing/admin-credentials.test.mjs testing/admin-manual-intent.test.mjs testing/owner-admin-recovery.test.mjs testing/support-documents.test.mjs testing/support-worker.test.mjs testing/support-request.test.mjs testing/support-translation.test.mjs testing/translation-settings.test.mjs testing/live-staff-tools.test.mjs
+        run: node --test testing/ticker-intent.test.mjs testing/owner-saved-filters.test.mjs testing/owner-audit-detail.test.mjs testing/owner-operations.test.mjs testing/owner-outcome.test.mjs testing/receiver-forms.test.mjs testing/owner-navigation.test.mjs testing/owner-campaign-intent.test.mjs testing/owner-analytics.test.mjs testing/owner-campaigns.test.mjs testing/finance-draft.test.mjs testing/commission-amount.test.mjs testing/finance-commission.test.mjs testing/finance-attention.test.mjs testing/runtime-package.test.mjs testing/finance-directory.test.mjs testing/player-history.test.mjs testing/public-recovery.test.mjs testing/finance-workspace.test.mjs testing/finance-rejections.test.mjs testing/finance-wallet-view.test.mjs testing/player-transaction.test.cjs testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/payment-phone.cjs testing/round-audio.cjs testing/live-replay-policy.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs testing/live-embed.test.mjs testing/live-staff-health.test.mjs testing/admin-credentials.test.mjs testing/admin-manual-intent.test.mjs testing/owner-admin-recovery.test.mjs testing/support-documents.test.mjs testing/support-worker.test.mjs testing/support-request.test.mjs testing/support-translation.test.mjs testing/translation-settings.test.mjs testing/live-staff-tools.test.mjs
       - name: Build all five interfaces
         run: npm run build
       - name: Install browser for finance directory checks
@@ -103,12 +103,14 @@ jobs:
           OWNER_MONEY_NAV_OUT: /tmp/owner-money-nav-results
           OWNER_COMPACT_OUT: /tmp/owner-compact-results
           OWNER_TARGET_UI_OUT: /tmp/owner-target-ui-results
+          OWNER_READINESS_OUT: /tmp/owner-readiness-results
         run: |
           node testing/owner-workspace.cjs
           node testing/owner-campaign-ui.cjs
           node testing/owner-money-nav.cjs
           node testing/owner-compact.cjs
           node testing/owner-targeting-ui.cjs
+          node testing/owner-readiness.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -119,6 +121,7 @@ jobs:
             /tmp/owner-money-nav-results
             /tmp/owner-compact-results
             /tmp/owner-target-ui-results
+            /tmp/owner-readiness-results
           if-no-files-found: ignore
           retention-days: 7
       - name: Initialize disposable database and start API
