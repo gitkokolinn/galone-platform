@@ -73,6 +73,6 @@ export async function archiveCancelledBets(conn,request,kind,playId,betId){
 }
 
 export async function purgePlayerDeviceHistory(conn,userId){
- for(const table of ['player_security_events','player_request_devices','player_cancelled_bets','player_devices'])await conn.query(`DELETE FROM ${table} WHERE user_id=?`,[userId]);
+ for(const table of ['player_security_events','player_request_devices','player_cancelled_bets','player_devices','owner_activity_daily'])await conn.query(`DELETE FROM ${table} WHERE user_id=?`,[userId]);
  for(const key of seen.keys())if(key.startsWith(userId+':'))seen.delete(key);
 }

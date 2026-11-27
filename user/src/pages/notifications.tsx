@@ -1,3 +1,4 @@
+import {campaignActions} from '../../../shared/ownerCampaigns.js';
 import { moneyWording, formatDate as localizedDate, useLanguage, translate, readableError } from "../i18n";
 import { normalizeStatus, statusText, pickText } from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
@@ -128,11 +129,13 @@ const PrivateNotifCard = ({item,t,lang,onMarkSeen,busy,onOpen,expanded,game}: {i
     : type === "commission_withdraw" ? [...game.commissionWithdrawHistory,...game.pendingCommissionWithdrawals]
     : type === "withdraw" ? [...game.withdrawHistory,...game.pendingWithdrawals] : [];
   const hasPaymentDetails = paymentRows.length > 0;
+  const actionKey=item.action_url as keyof typeof campaignActions;
+  const campaignAction=actionKey && Object.hasOwn(campaignActions,actionKey) ? <Link to={actionKey} className="inbox-context-link">{campaignActions[actionKey][lang]}</Link> : undefined;
   const titles: Record<Language,Record<string,string>> = {
     ch: {commission_withdraw:translate("commission_withdraw","ch"),withdraw:"提现更新",recharge:"充值更新",bet:"投注更新",bonus:"奖励通知",win:"中奖结果",reminder:"提现条件提醒"},
     my: {commission_withdraw:"မိတ်ဆက်ခ ထုတ်ယူမှု",withdraw:"ငွေထုတ်အခြေအနေ",recharge:"ငွေသွင်းအခြေအနေ",bet:"လောင်းကြေးအခြေအနေ",bonus:"ဆုကြေးအကြောင်းကြားချက်",win:"ဆုပေါက်ရလဒ်",reminder:"ငွေထုတ်သတ်မှတ်ချက်"},
   };
-  return <NoticeRow kind="private" id={item.id} title={titles[lang][type]||t("notification")} message={lang==="ch"?item.message:(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="deposit_reminder"} category={type} hasDetails={hasPaymentDetails} action={type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}>
+  return <NoticeRow kind="private" id={item.id} title={(lang==="ch"?item.title_ch:item.title_my)||titles[lang][type]||t("notification")} message={lang==="ch"?(item.chinese_message||item.message):(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="deposit_reminder"} category={type} hasDetails={hasPaymentDetails} action={campaignAction || (type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined)}>
     {hasPaymentDetails&&<PaymentActivity game={game} kind={type} t={t}/>}
   </NoticeRow>;
 };

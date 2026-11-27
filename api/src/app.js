@@ -1,6 +1,7 @@
 import {ensurePlayerDevices} from './services/playerDevices.js';
 import {ensureOwnerAnalytics} from './services/ownerAnalytics.js';
 import ownerInsightsRoutes from './routes/api/admin/insights.js';
+import ownerCampaignRoutes from './routes/api/admin/campaigns.js';
 import {ensureAccountFreezeSchema} from './services/accountFreeze.js';
 import {ensureAccountReviewSchema} from './services/accountReview.js';
 import {createSupportTranslationSettings} from './services/supportTranslationSettings.js';
@@ -179,6 +180,7 @@ await fastify.register(async function adminGroup(fastify) {
   fastify.register(adminAuthRoutes, { prefix: '/api' })
   fastify.register(mainControlRoutes, {prefix:'/api'})
   fastify.register(ownerInsightsRoutes, {prefix:'/api'})
+  fastify.register(ownerCampaignRoutes, {prefix:'/api'})
   fastify.register(operationsRoutes, {prefix:'/api'})
   fastify.register(adminAdminsRoutes, { prefix: '/api' })
   fastify.register(adminAuthBaseRoutes, { prefix: '/api' })

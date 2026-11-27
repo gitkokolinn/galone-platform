@@ -293,6 +293,10 @@ export interface PrivateNotification {
   user_id: string;
   message: string;
   myanmar_message: string;
+  chinese_message?: string;
+  title_my?: string;
+  title_ch?: string;
+  action_url?: string;
   type: string;
   read: boolean;
   created_at: string;
@@ -1151,12 +1155,14 @@ const useGameInternal = () => {
           read: false,
           type: message.notification_type || message.type,
           myanmar_message: message.myanmar_message || '',
+          chinese_message: message.chinese_message || message.message,
+          title_my: message.title_my, title_ch: message.title_ch, action_url: message.action_url,
           created_at: message.timestamp || new Date().toISOString(),
           mode: message.mode || 'info'
         };
         setPrivateNotifications(prev => [newNotif, ...prev].slice(0, 50));
         setUnreadNotificationCount(prev => prev + 1);
-        window.dispatchEvent(new CustomEvent('galone:notice-received',{detail:{id:newNotif.id,kind:'private',message:newNotif.message,myanmar_message:newNotif.myanmar_message}}));
+        window.dispatchEvent(new CustomEvent('galone:notice-received',{detail:{id:newNotif.id,kind:'private',message:newNotif.message,myanmar_message:newNotif.myanmar_message,chinese_message:newNotif.chinese_message}}));
         break;
       }
       case 'private_notifications_history':

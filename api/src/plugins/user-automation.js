@@ -1,8 +1,10 @@
 import fp from 'fastify-plugin';
+import {ensureOwnerCampaigns,processOwnerCampaigns} from '../services/ownerCampaigns.js';
 import {ensurePushDelivery,deliverPendingPush} from '../services/pushDelivery.js';
 import {ensureRewardAutomation,syncQualifiedAgents,queueRewardPushes,queueDailyOpening} from '../services/rewardAutomation.js';
 export default fp(async function userAutomation(app){
  await ensurePushDelivery(app.mysql);await ensureRewardAutomation(app.mysql);
+ await ensureOwnerCampaigns(app.mysql);
  if(process.env.USER_AUTOMATION==='off')return;
  let running=false;
  async function tick(){
@@ -11,7 +13,7 @@ export default fp(async function userAutomation(app){
   try{
    conn=await app.mysql.getConnection();const[[lock]]=await conn.query("SELECT GET_LOCK('galone_user_automation',0) got");
    if(!lock.got)return;
-   try{await queueDailyOpening(app);await syncQualifiedAgents(app);await queueRewardPushes(app)}finally{await conn.query("SELECT RELEASE_LOCK('galone_user_automation')");conn.release();conn=null}
+   try{await processOwnerCampaigns(app);await queueDailyOpening(app);await syncQualifiedAgents(app);await queueRewardPushes(app)}finally{await conn.query("SELECT RELEASE_LOCK('galone_user_automation')");conn.release();conn=null}
    await deliverPendingPush(app);
   }catch(error){app.log.error(error,'User automation failed; pending work will retry')}
   finally{conn?.release();running=false}
