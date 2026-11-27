@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextCashbackCheck,trackOwnerJob} from '../api/src/services/ownerOperations.js';
+import {nextCashbackCheck,trackOwnerJob,ownerOperationsAttention} from '../api/src/services/ownerOperations.js';
 import cashbackJob from '../api/src/plugins/cashback-job.js';
+test('folded operation attention counts current failures and clears recovered workers',()=>{
+ const app={decorate(name,value){this[name]=value},supportTranslationSettings:{status:()=>({read_error:true})}};
+ const job=trackOwnerJob(app,'cashback');job.fail();assert.equal(ownerOperationsAttention(app,2),4);
+ job.success();assert.equal(ownerOperationsAttention(app,2),3);
+ app.supportTranslationSettings.status=()=>({read_error:false});assert.equal(ownerOperationsAttention(app,0),0);
+});
 test('cashback monitoring uses Myanmar noon, recognizes a completed day and does not hide an overdue run',()=>{
  assert.deepEqual(nextCashbackCheck(new Date('2026-11-28T05:00:00Z'),'2026-11-27'),{next_at:'2026-11-28T05:30:00.000Z',due:false});
  assert.deepEqual(nextCashbackCheck(new Date('2026-11-28T06:00:00Z'),'2026-11-27'),{next_at:'2026-11-28T05:30:00.000Z',due:true});
