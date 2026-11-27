@@ -4,6 +4,7 @@ import { EXTRA } from './translations-extra.js'
 
 const TRANSLATIONS = {
   ch: {
+    device_already_registered:'此设备已注册过账号，请使用已有账号登录。如需帮助，请联系客服。',
     bet_request_identity_required:'请重新打开页面后再提交投注。',
     bet_request_conflict:'此请求与原投注不一致，请先核对原投注。',
     password_length_invalid: '密码至少需要 6 个字符。',
@@ -79,6 +80,7 @@ const TRANSLATIONS = {
     pub_type_two: '双号'
   },
   my: {
+    device_already_registered:'ဒီစက်မှာ အကောင့်ဖွင့်ထားပြီးဖြစ်ပါတယ်။ ရှိပြီးသားအကောင့်ဖြင့် ဝင်ရောက်ပါ။ အကူအညီလိုပါက ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်ပါ။',
     bet_request_identity_required:'စာမျက်နှာကို ပြန်ဖွင့်ပြီးမှ လောင်းကြေး ပြန်တင်ပေးပါ။',
     bet_request_conflict:'မူလလောင်းကြေးနဲ့ အချက်အလက် မတူပါ။ မူလတောင်းဆိုချက်ကို အရင်ပြန်စစ်ပေးပါ။',
     password_length_invalid: 'စကားဝှက် အနည်းဆုံး 6 လုံး ထည့်ပေးပါ။',

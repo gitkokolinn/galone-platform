@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback, useRef, useMemo, createContext, creat
 import type { ReactNode } from 'react';
 import axios from 'axios';
 import {restoreSavedSession} from '../utils/sessionClient';
+import {prepareRegistrationDevice} from '../utils/registrationDevice';
 import { useDrawWait } from "./useDrawWait";
 import * as newApi from "../utils/api";
 import type { PaymentStatus, LiveDisplay, TickerInfo } from "../utils/api";
@@ -626,6 +627,7 @@ const useGameInternal = () => {
       return response.data;
     },
     register: async (data: RegisterRequest): Promise<AuthResponse> => {
+      await prepareRegistrationDevice();
       const response = await axios.post(`${API_BASE_URL_PORT}/auth/register`, data);
       return response.data;
     },

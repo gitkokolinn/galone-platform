@@ -1,4 +1,5 @@
 import {observePlayerDevice} from '../../services/playerDevices.js';
+import {registrationDeviceStatus} from '../../services/registrationDevices.js';
 import {normalizePhoneInput,validPhoneInput} from '../../services/accountIdentity.js';
 import { login, register, logout, getMe, changePassword, telegramInit, telegramConfirm, telegramPoll, telegramExchange} from "../../controllers/api/auth.js"
 import {getTranslation} from '../../plugins/translations.js'
@@ -32,6 +33,7 @@ export default async function authRoutes(fastify, opts) {
   });
   
   fastify.post('/auth/register', { preHandler: [] }, register );
+  fastify.get('/auth/registration-device',registrationDeviceStatus);
   fastify.post('/auth/login', { preHandler: [] }, login );
   fastify.post('/auth/logout', { preHandler: [fastify.optionalAuthenticate] }, logout );
   fastify.get('/auth/me', { preHandler: [fastify.authenticate] }, getMe );

@@ -5,6 +5,7 @@ import {FaUser,FaPhone,FaLock,FaEye,FaEyeSlash,FaArrowRight,FaSpinner,FaGift,FaH
 import {readableError,translate,useLanguage} from '../i18n';
 import {TEST_SERVER_ORIGIN} from '../config';
 import {requestSignal} from '../utils/requestDeadline';
+import {prepareRegistrationDevice} from '../utils/registrationDevice';
 import {loginDestination} from '../utils/loginDestination';
 import {pendingReferral,rememberReferral,clearReferral} from '../utils/referralCode';
 import {normalizeUsername,usernameProblem,passwordEnough,usernameLength,limitUsername,MAX_USERNAME_LENGTH,normalizePhoneInput,validPhoneInput} from '../utils/accountInput';
@@ -23,9 +24,11 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
  const signup=mode==='register',[language,setLanguage]=useLanguage(),t=(key:string)=>translate(key,language);
  const [params]=useSearchParams(),navigate=useNavigate(),id=useId(),form=useRef<HTMLFormElement>(null),sending=useRef(false);
  const [values,setValues]=useState<Values>(emptyValues),[errors,setErrors]=useState<Errors>({}),[busy,setBusy]=useState(false);
+ const [deviceBlocked,setDeviceBlocked]=useState(false);
  const [showPassword,setShowPassword]=useState(false),[showConfirm,setShowConfirm]=useState(false);
  const [referral,setReferral]=useState(()=>pendingReferral(params));
  useEffect(()=>setErrors({}),[language]);
+ useEffect(()=>{setDeviceBlocked(false);if(!signup)return;const controller=new AbortController();void prepareRegistrationDevice(controller.signal).catch(()=>{});return()=>controller.abort()},[signup]);
  const destination=loginDestination(params.get('next')),switchParams=new URLSearchParams({next:destination});
  if(referral)switchParams.set('ref',referral);
  const switchTo=`/${signup?'login':'register'}?${switchParams}`;
@@ -59,17 +62,18 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
   sending.current=true;setBusy(true);setErrors({});
   try{
    if(logoutPending()&&!await confirmLogout())throw Error(t('logout_server_unconfirmed'));
+   if(signup)await prepareRegistrationDevice();
    const body=signup?{username:normalizeUsername(values.username),phone:normalizePhoneInput(values.phone),password:values.password,inviteCode:referral||undefined,language}
     :{phone:values.identifier,password:values.password,rememberMe:false,language};
    const response=await fetch(`${TEST_SERVER_ORIGIN}/api/auth/${mode}`,{method:'POST',signal:requestSignal(),credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-   const data=await response.json();if(!data||typeof data!=='object'||Array.isArray(data))throw Error(t('general_error'));if(!response.ok)throw Error(readableError(data.detail,t('general_error')));
+   const data=await response.json();if(!data||typeof data!=='object'||Array.isArray(data))throw Error(t('general_error'));if(!response.ok)throw Object.assign(Error(readableError(data.detail,t('general_error'))),{code:data.code});
    if(typeof data.token!=='string'||!data.token||!data.user_id)throw Error(t('general_error'));
    localStorage.setItem('user',JSON.stringify({user_id:data.user_id,username:data.username,balance:data.balance,language:data.language||language}));
    localStorage.setItem('token',data.token);
    if(['my','ch'].includes(data.language)&&data.language!==language)setLanguage(data.language);
    if(signup)clearReferral();
    onSuccess?.();navigate(destination);
-  }catch(cause){const connection=(cause instanceof Error||cause instanceof DOMException)&&(['TimeoutError','AbortError'].includes(cause.name)||cause instanceof TypeError&&/fetch|network|load failed/i.test(cause.message));setErrors({general:connection?'auth_connection_error':readableError(cause instanceof Error?cause.message:'',t('general_error'))})}
+  }catch(cause){if(cause&&typeof cause==='object'&&'code'in cause&&cause.code==='DEVICE_ALREADY_REGISTERED')setDeviceBlocked(true);const connection=(cause instanceof Error||cause instanceof DOMException)&&(['TimeoutError','AbortError'].includes(cause.name)||cause instanceof TypeError&&/fetch|network|load failed/i.test(cause.message));setErrors({general:connection?'auth_connection_error':readableError(cause instanceof Error?cause.message:'',t('general_error'))})}
   finally{sending.current=false;setBusy(false)}
  }
 
@@ -82,10 +86,10 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
    <h1>{t(signup?'auth_register_title':'auth_login_title')}</h1>
    <p>{t(signup?'auth_register_intro':'auth_login_intro')}</p>
   </header>
-  <div className="auth-welcome-strip" data-auth-register-reward><span className="auth-gift-icon" aria-hidden="true"><FaGift/></span><SignupGiftMessage/></div>
+  {!deviceBlocked&&<div className="auth-welcome-strip" data-auth-register-reward><span className="auth-gift-icon" aria-hidden="true"><FaGift/></span><SignupGiftMessage/></div>}
   {reason&&!errors.general&&<p className="auth-message auth-message-info" role="status">{t(reason)}</p>}
-  {errors.general&&<div className="auth-message auth-message-error" role="alert"><strong>{t(errors.general==='auth_connection_error'?'auth_connection_title':signup?'auth_register_retry':'auth_login_retry')}</strong><p>{errors.general==='auth_connection_error'?t(signup?'auth_register_connection_error':'auth_connection_error'):errors.general}</p></div>}
-  <form ref={form} noValidate onSubmit={event=>void submit(event)} aria-busy={busy} className="auth-form">
+  {(errors.general||deviceBlocked)&&<div className="auth-message auth-message-error" role="alert" data-device-registration-blocked={deviceBlocked||undefined}><strong>{t(errors.general==='auth_connection_error'?'auth_connection_title':signup?'auth_register_retry':'auth_login_retry')}</strong><p>{deviceBlocked?t('device_already_registered'):errors.general==='auth_connection_error'?t(signup?'auth_register_connection_error':'auth_connection_error'):errors.general}</p>{deviceBlocked&&<Link className="auth-help-link" to="/preview/customer-service-preview"><FaHeadset aria-hidden="true"/>{t('contact_customer_service')}</Link>}</div>}
+  {!deviceBlocked&&<form ref={form} noValidate onSubmit={event=>void submit(event)} aria-busy={busy} className="auth-form">
    <fieldset disabled={busy}>
     {signup?<>
      <div className="auth-field auth-identity-field"><label htmlFor={fieldId('username')}><FaUser aria-hidden="true"/>{t('username')}<small data-username-count>{usernameLength(values.username)}/{MAX_USERNAME_LENGTH}</small></label>
@@ -100,8 +104,8 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
     {!signup&&<Link className="auth-help-link" to="/preview/customer-service-preview"><FaHeadset aria-hidden="true"/>{t('auth_password_help')}</Link>}
     <button type="submit" className="auth-submit" disabled={busy}>{busy?<FaSpinner aria-hidden="true" className="animate-spin"/>:null}<span>{t(busy?(signup?'registering':'logging_in'):(signup?'auth_register_action':'auth_login_action'))}</span>{!busy&&<FaArrowRight aria-hidden="true"/>}</button>
    </fieldset>
-  </form>
+  </form>}
   <div className="auth-switch"><p>{t(signup?'auth_already_member':'auth_new_member')}</p>{onSwitch?<button type="button" disabled={busy} onClick={onSwitch} data-login-register-bonus={!signup||undefined}>{t(signup?'auth_login_action':'auth_register_action')}<FaArrowRight aria-hidden="true"/></button>:<Link data-login-register-bonus={!signup||undefined} to={switchTo}>{t(signup?'auth_login_action':'auth_register_action')}<FaArrowRight aria-hidden="true"/></Link>}</div>
-  {signup&&<p className="auth-support-note"><FaHeadset aria-hidden="true"/><Link to="/preview/customer-service-preview">{t('auth_need_help')}</Link></p>}
+  {signup&&!deviceBlocked&&<p className="auth-support-note"><FaHeadset aria-hidden="true"/><Link to="/preview/customer-service-preview">{t('auth_need_help')}</Link></p>}
  </section>;
 }
