@@ -79,11 +79,17 @@ export function ownerUserScope(app,q={},range=ownerRange(q)){
 }
 const numericKeys=['balance','commission_balance','vip_level','period_bets','period_visits','settled_bets','settled_rounds','stake','payout','net','deposited','deposit_count','lifetime_deposited','withdrawn','commission_withdrawn','bonus','cashback','open_alerts'];
 export function shapeOwnerUser(row,app){const r={...row};for(const key of numericKeys)r[key]=Number(r[key]||0);return {...r,is_frozen:r.is_frozen==='true',is_agent:!!Number(r.is_agent),account_restricted:!!Number(r.account_restricted),online:!!app.wsConnections.get(String(r.user_id))?.size}}
-export async function ownerUsers(app,q={}){
+export async function ownerOutcomeContext(db,range){
+ const[[period]]=await db.query(`SELECT COUNT(*) bettors,COALESCE(SUM(net>0),0) winners,COALESCE(SUM(net<0),0) losers,COALESCE(SUM(net=0),0) even FROM (SELECT s.user_id,SUM(s.commision-s.amount) net FROM (${settledBets}) s JOIN users u ON u.user_id=s.user_id AND u.role='user' WHERE s.ended_at>=? AND s.ended_at<? GROUP BY s.user_id) outcomes`,[range.from,range.until]);
+ const[[latest]]=await db.query(`SELECT DATE_FORMAT(${mmtDateSql('MAX(s.ended_at)')},'%Y-%m-%d') latest_day FROM (${settledBets}) s JOIN users u ON u.user_id=s.user_id AND u.role='user' WHERE s.ended_at<?`,[dbTime(new Date())]);
+ return {...Object.fromEntries(Object.entries(period).map(([k,v])=>[k,Number(v||0)])),latest_day:latest.latest_day||null};
+}
+export async function ownerUsers(app,q={}, {emptyContext=false}={}){
  const scope=ownerUserScope(app,q),{page,limit,offset}=pageOf(q),conn=await app.mysql.getConnection();
  try{await conn.beginTransaction();const[[s]]=await conn.query(`SELECT COUNT(*) total,COALESCE(SUM(deposited),0) deposited,COALESCE(SUM(withdrawn),0) withdrawn,COALESCE(SUM(commission_withdrawn),0) commission_withdrawn,COALESCE(SUM(stake),0) stake,COALESCE(SUM(payout),0) payout,COALESCE(SUM(net),0) net,COALESCE(SUM(bonus),0) bonus,COALESCE(SUM(cashback),0) cashback,COALESCE(SUM(period_bets>0),0) played,COALESCE(SUM(period_visits>0),0) visited,COALESCE(SUM(created_at>=?),0) new_players,COALESCE(SUM(net>0),0) winners,COALESCE(SUM(net<0),0) losers,COALESCE(SUM(settled_bets>0 AND net=0),0) even,COALESCE(SUM(settled_bets>0),0) bettors FROM (SELECT ${scope.select} ${scope.sql}) scoped`,[scope.range.from,...scope.params]);
   const[rows]=await conn.query(`SELECT ${scope.select} ${scope.sql} ORDER BY ${scope.order} LIMIT ? OFFSET ?`,[...scope.params,limit,offset]);
-  const[[meta]]=await conn.query('SELECT activity_started_at FROM owner_analytics_meta WHERE id=1');await conn.commit();return {...pageResult(rows.map(r=>shapeOwnerUser(r,app)),s.total,page,limit),summary:Object.fromEntries(Object.entries(s).map(([k,v])=>[k,Number(v||0)])),range:scope.range,activity_started_at:meta?.activity_started_at||null};
+  const outcome_context=emptyContext&&!Number(s.total)&&(['won','lost','even'].includes(q.win_state)||q.net_min!==undefined||q.net_max!==undefined)?await ownerOutcomeContext(conn,scope.range):null;
+  const[[meta]]=await conn.query('SELECT activity_started_at FROM owner_analytics_meta WHERE id=1');await conn.commit();return {...pageResult(rows.map(r=>shapeOwnerUser(r,app)),s.total,page,limit),summary:Object.fromEntries(Object.entries(s).map(([k,v])=>[k,Number(v||0)])),range:scope.range,activity_started_at:meta?.activity_started_at||null,...(outcome_context?{outcome_context}:{})};
  }catch(error){await conn.rollback();throw error}finally{conn.release()}
 }
 export async function ownerUsersCsv(app,q={}){

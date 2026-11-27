@@ -37,6 +37,10 @@ test('historical play inactivity separates never-played accounts and unknown app
  const unknown=await get(url('/users',{activity:'not_visited'}));assert.equal(unknown.total,0,'old untracked visits are not labelled inactive');
  const known=await get(url('/users',{activity:'visited'}));assert.deepEqual(known.data.map(r=>r.user_id),[users[0]]);
 });
+test('empty outcome lists distinguish a quiet date from a restrictive amount without changing the selected day',async()=>{
+ const quiet=await get(url('/users',{from:'2026-11-21',to:'2026-11-21',win_state:'won'}));assert.equal(quiet.total,0);assert.equal(quiet.outcome_context.bettors,0);assert.equal(quiet.range.start,'2026-11-21');assert(quiet.outcome_context.latest_day>='2026-11-20');
+ const restricted=await get(url('/users',{win_state:'won',net_min:999999}));assert.equal(restricted.total,0);assert(restricted.outcome_context.bettors>=2);assert(restricted.outcome_context.winners>=1);
+});
 test('owner filters bind hostile input, enforce permission and reject invalid ranges and whole amounts',async()=>{
  await get('/users',401,null);for(const p of [{from:'2026-02-30'},{net_min:'1.5'},{deposit_min:'1e3'},{activity:'unknown'},{sort:'net DESC'},{inactive_days:0,activity:'inactive'}])await get(url('/users',p),400);
  assert.equal((await get(url('/users',{q:prefix+"%' OR 1=1 --"}))).total,0);

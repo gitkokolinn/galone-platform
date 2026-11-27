@@ -19,7 +19,10 @@ const person={user_id:100,username:'စမ်းသပ်သူ',phone:'09123456
    if(p==='/api/admin/settings')return json(state.settings);
    if(p==='/api/admin/dashboard')return json({drawing:state.round});
    if(p==='/api/testing/staff-events')return json({events:[],control:{mode:'running'}});
-   if(p==='/api/admin/insights/users')return json({data:[person],total:1,total_pages:1,range,summary:{deposited:0,withdrawn:0,net:-1000}});
+   if(p==='/api/admin/insights/users'){if(state.emptyOutcome&&(u.searchParams.get('from')!=='2026-11-20'||u.searchParams.has('net_min')))return json({...empty,range,summary:{deposited:0,withdrawn:0,net:0},outcome_context:{bettors:u.searchParams.get('from')==='2026-11-20'?2:0,winners:1,losers:1,even:0,latest_day:'2026-11-20'}});return json({data:[person],total:1,total_pages:1,range,summary:{deposited:0,withdrawn:0,net:-1000}})}
+   if(p==='/api/admin/recharge')return json({...empty,total:1});
+   if(p==='/api/admin/withdraw')return json({...empty,total:2});
+   if(p==='/api/admin/withdraw/commission')return json({...empty,total:state.commissionCount??3});
    if(p==='/api/admin/insights/rewards')return json({...empty,range,summary:{amount:0,claimed:0,pending:0}});
    if(p==='/api/admin/live-display')return json({mode:'youtube',presets:[],history:[]});
    if(p.startsWith('/api/admin/ticker/by-key/'))return json(state.tickerOperations.get(p.split('/').at(-1))||{found:false});
@@ -27,7 +30,7 @@ const person={user_id:100,username:'စမ်းသပ်သူ',phone:'09123456
    return json(empty);
   });const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));return{c,p,state,reads,writes};
  }
- async function test(name,run){const s=await fixture();try{await run(s);checks.push(name);console.log('PASS',name)}catch(error){await s.p.screenshot({path:out+'/failure.png',fullPage:true}).catch(()=>{});fs.writeFileSync(out+'/failure.txt',await s.p.locator('body').innerText().catch(()=>''));throw error}finally{await s.c.close()}}
+ async function test(name,run){if(process.env.OWNER_READINESS_MATCH&&!name.includes(process.env.OWNER_READINESS_MATCH))return;const s=await fixture();try{await run(s);checks.push(name);console.log('PASS',name)}catch(error){await s.p.screenshot({path:out+'/failure.png',fullPage:true}).catch(()=>{});fs.writeFileSync(out+'/failure.txt',await s.p.locator('body').innerText().catch(()=>''));throw error}finally{await s.c.close()}}
  await test('round actions require review, freeze the chosen results and reconcile an uncertain response',async({p,state,writes})=>{
   await p.goto(base+'/owner-testing/drawings#round-controls');await p.getByRole('combobox',{name:'ရလဒ် 1',exact:true}).selectOption('ဆင်');
   await p.getByRole('button',{name:'ရလဒ်ထုတ် / ဆုငွေပေး',exact:true}).click();const dialog=p.getByRole('dialog');await dialog.waitFor();assert.equal(writes.length,0);assert.match(await dialog.innerText(),/ပွဲစဉ် #35/);assert.match(await dialog.innerText(),/ဆင်၊ ဆင်၊ ငါး/);
@@ -56,6 +59,16 @@ const person={user_id:100,username:'စမ်းသပ်သူ',phone:'09123456
  });
  await test('a ticker retry reuses the persisted request identity when the first request never reached the server',async({p,state,writes})=>{
   await p.goto(base+'/owner-testing/announcements');await p.getByRole('button',{name:'ပြေးစာတန်း',exact:true}).click();const form=p.locator('[data-ticker-form]');await form.getByLabel('မြန်မာစာသား',{exact:true}).fill('ပြန်စမ်းစာ');await form.getByLabel('တရုတ်စာသား',{exact:true}).fill('重试');await form.getByRole('button',{name:'မူကြမ်း သိမ်းမည်',exact:true}).first().click();state.lostTickerBefore=true;await form.getByRole('button',{name:'မူကြမ်း သိမ်းမည်',exact:true}).last().click();await p.getByRole('button',{name:'မူလတောင်းဆိုချက် ပြန်ပို့မည်',exact:true}).click();await p.getByText('ပြေးစာတန်း သိမ်းပြီးပါပြီ။',{exact:true}).waitFor();assert.equal(writes.length,2);assert.equal(writes[0].body.client_request_id,writes[1].body.client_request_id);assert.equal(state.tickers.filter(r=>r.id===99).length,1);
+ });
+ await test('saved player filters survive reload and replace all old conditions without retaining a snapshot',async({p})=>{
+  await p.goto(base+'/owner-testing/users?from=2026-11-20&to=2026-11-20&win_state=lost&net_min=-15000&net_max=-5000');await p.locator('[data-admin-users-state=ready]').waitFor();await p.locator('summary').filter({hasText:'သိမ်းထားသော စစ်ထုတ်မှုများ'}).click();await p.getByLabel('စစ်ထုတ်မှုအမည်',{exact:true}).fill('အရှုံးများသူများ');await p.getByRole('button',{name:'လက်ရှိစစ်ထုတ်မှု သိမ်းမည်',exact:true}).click();await p.getByText('လက်ရှိစစ်ထုတ်မှု သိမ်းပြီးပါပြီ။',{exact:true}).waitFor();
+  await p.goto(base+'/owner-testing/users?from=2026-11-19&to=2026-11-19&activity=never_played&page=2');await p.locator('[data-admin-users-state=ready]').waitFor();await p.locator('summary').filter({hasText:'သိမ်းထားသော စစ်ထုတ်မှုများ'}).click();await p.locator('.owner-saved-list button').filter({hasText:'အရှုံးများသူများ'}).click();await p.waitForURL(u=>u.searchParams.get('win_state')==='lost');const q=new URL(p.url()).searchParams;assert.equal(q.get('from'),'2026-11-20');assert.equal(q.get('net_min'),'-15000');assert(!q.has('activity'));assert(!q.has('page'));assert(!q.has('as_of'));
+ });
+ await test('empty win/loss lists explain dates and bounds; the latest-day shortcut preserves the audience',async({p,state})=>{
+  state.emptyOutcome=true;await p.goto(base+'/owner-testing/users?from=2026-11-21&to=2026-11-21&win_state=lost&net_min=-15000&net_max=0');await p.getByText('ဒီရက်အတွင်း နိုင်ရှုံးတွက်ရန် ကစားမှု မရှိသေးပါ။',{exact:true}).waitFor();await p.getByRole('button',{name:'နောက်ဆုံးကစားထားသောရက် 2026-11-20 ကြည့်မည်',exact:true}).click();await p.getByText('ဒီကာလတစ်ခုလုံးတွင် နိုင်သူ 1 ယောက်၊ ရှုံးသူ 1 ယောက်၊ အရင်းကျေသူ 0 ယောက် ရှိပါသည်။',{exact:true}).waitFor();assert.equal(new URL(p.url()).searchParams.get('win_state'),'lost');await p.getByRole('button',{name:'နိုင်ရှုံးပမာဏ မကန့်သတ်ဘဲ ကြည့်မည်',exact:true}).click();await p.locator('[data-admin-users-state=ready]').waitFor();assert.equal(new URL(p.url()).searchParams.get('win_state'),'lost');assert.equal(new URL(p.url()).searchParams.get('net_min'),null);
+ });
+ await test('the main money badge includes pending commission withdrawals and updates with their events',async({p,state})=>{
+  await p.goto(base+'/owner-testing/users');const badge=p.locator('#admin-navigation a[href$="/money"] [data-admin-nav-count]');await badge.getByText('6',{exact:true}).waitFor();state.commissionCount=4;state.socket.send(JSON.stringify({type:'commission_withdraw_created',data:{id:99}}));await badge.getByText('7',{exact:true}).waitFor();
  });
  assert.deepEqual(errors,[]);fs.writeFileSync(out+'/results.json',JSON.stringify({checks,errors},null,2));
  }finally{await browser?.close();if(server)await new Promise(r=>server.close(r))}
