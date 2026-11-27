@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   LayoutGrid, Users, ArrowDownToLine, ArrowUpFromLine,
-  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone
+  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network
 } from 'lucide-react'
 import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useLogoutMutation } from '../services/adminApi'
 import { selectCurrentAdmin, loggedOut } from '../features/auth/authSlice'
@@ -25,6 +25,7 @@ export default function Sidebar({ open, onNavigate }) {
     { to: '/', label: t('dashboard'), icon: LayoutGrid, end: true },
     { to: '/drawings', label: t('drawings'), icon: Dices },
     { to: '/users', label: t('users'), icon: Users },
+    ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network}]:[]),
     { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
     { to: '/withdraw', label: t('withdraw_requests'), icon: ArrowUpFromLine, badge: withdrawData?.total, badgeColor: 'gold' },
     // { to: '/cashback', label: t('cashback'), icon: PiggyBank },

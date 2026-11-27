@@ -22,6 +22,7 @@ import RequestReview from './pages/RequestReview'
 import ToastHost from './components/ToastHost'
 import Announcements from './pages/Announcements'
 import Settings from './pages/Settings'
+import Agents,{AgentDetail} from './owner/Agents'
 
 function Shell() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -49,12 +50,13 @@ function Shell() {
     '/staff':['ဝန်ထမ်းများ','တာဝန်နှင့် ဝင်ခွင့် စီမံရန်'],
     '/audit':['လုပ်ဆောင်မှု မှတ်တမ်း',"စီမံခန့်ခွဲသူ လုပ်ဆောင်ချက်များ"],
     '/support-overview':["ကစားသူဝန်ဆောင်မှု",'စကားဝိုင်းများ စောင့်ကြည့်ရန်'],
+    '/agents':['အေးဂျင့်များ','မိတ်ဆက်မှု၊ မိတ်ဆက်ခနှင့် ပန်းတိုင်ဆုကြေး'],
   }
 
   const isUserDetail = pathname.startsWith('/users/')
   const isDrawingDetail = pathname.startsWith('/drawings/')
   const isReview = pathname.startsWith('/review/')
-  const key = isUserDetail ? '/users' : pathname
+  const key = isUserDetail ? '/users' : pathname.startsWith('/agents/')?'/agents':pathname
   const [title, subtitle] = TITLES[key] || ['စာမျက်နှာ မတွေ့ပါ', '']
   const detailTitle = isUserDetail ? [t('user_detail'), '']
     : isDrawingDetail ? [t('drawing_detail'), '']
@@ -75,6 +77,8 @@ function Shell() {
             <Route path="/drawings/:id" element={<DrawingDetail />} />
             <Route path="/users" element={<Users />} />
             <Route path="/users/:id" element={<UserDetail />} />
+            <Route path="/agents" element={<Agents />} />
+            <Route path="/agents/:id" element={<AgentDetail />} />
             <Route path="/review/:kind/:userId/:requestId" element={<RequestReview />} />
             <Route path="/recharge" element={<RechargeRequests />} />
             <Route path="/withdraw" element={<WithdrawRequests />} />

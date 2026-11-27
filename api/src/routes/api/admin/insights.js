@@ -1,4 +1,5 @@
 import {ownerUsers,ownerDaily,ownerUsersCsv,ownerRange} from '../../../services/ownerAnalytics.js';
+import {ownerAgents,ownerAgentDetail,ownerAgentsCsv} from '../../../services/ownerAgents.js';
 export default async function insights(app){
  const guards=[app.authenticateAdmin,app.requireSuperAdmin];
  app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store')});
@@ -9,6 +10,11 @@ export default async function insights(app){
   return reply.header('Content-Type','text/csv; charset=utf-8').header('Content-Disposition','attachment; filename="players.csv"').send(csv);
  });
  app.get('/admin/insights/daily',{preHandler:guards},req=>ownerDaily(app,req.query));
+ app.get('/admin/insights/agents',{preHandler:guards},req=>ownerAgents(app,req.query));
+ app.get('/admin/insights/agents/export',{preHandler:guards},async(req,reply)=>{
+  const csv=await ownerAgentsCsv(app,req.query);await app.mysql.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES(?,'export_owner_agents','report','agents',?)",[req.currentAdmin.admin_id,JSON.stringify({filters:req.query})]);return reply.header('Content-Type','text/csv; charset=utf-8').header('Content-Disposition','attachment; filename="agents.csv"').send(csv);
+ });
+ app.get('/admin/insights/agents/:id',{preHandler:guards},req=>ownerAgentDetail(app,req.params.id,req.query));
  app.get('/admin/insights/overview',{preHandler:guards},async req=>{
   const range=ownerRange(req.query),params={from:range.start,to:range.end,as_of:range.as_of,limit:10};
   const[players,daily,winners,losers]=await Promise.all([ownerUsers(app,{...params,limit:1}),ownerDaily(app,params),ownerUsers(app,{...params,win_state:'won',sort:'net_high'}),ownerUsers(app,{...params,win_state:'lost',sort:'net_low'})]);

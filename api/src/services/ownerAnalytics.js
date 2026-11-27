@@ -50,6 +50,7 @@ export function ownerUserScope(app,q={},range=ownerRange(q)){
  join(`LEFT JOIN (SELECT user_id,MAX(last_seen_at) last_seen_at FROM player_devices WHERE last_seen_at<? GROUP BY user_id) pd ON pd.user_id=u.user_id`,[range.until]);
  const lastSeen='GREATEST(COALESCE(v.last_seen_at,pd.last_seen_at),COALESCE(pd.last_seen_at,v.last_seen_at))',net='(COALESCE(g.payout,0)-COALESCE(g.stake,0))',where=[base.where,'u.created_at<?'],params=[...base.params,range.until];
  const agent=ownerChoice(q.agent,['all','yes','no'],'all');if(agent!=='all')where.push(agent==='yes'?'u.is_agent=1':'COALESCE(u.is_agent,0)=0');
+ const referrer=ownerInteger(q.referrer_id,{min:1});if(referrer!==null){const level=ownerChoice(q.referral_level,['direct','second'],'direct');where.push(level==='direct'?'u.inviter_id=?':'EXISTS(SELECT 1 FROM users parent WHERE parent.user_id=u.inviter_id AND parent.inviter_id=?)');params.push(referrer)}
  const lang=ownerChoice(q.language,['all','my','ch'],'all');if(lang!=='all'){where.push('u.language=?');params.push(lang)}
  const vip=ownerInteger(q.vip,{min:1,max:50});if(vip!==null){where.push('u.vip_level=?');params.push(vip)}
  const state=ownerChoice(q.win_state,['all','won','lost','even','unsettled'],'all');

@@ -17,8 +17,14 @@ test.before(async()=>{
  await db.query("INSERT INTO recharge_requests(user_id,method,acc_name,acc_number,transaction_number,amount,status,updated_at) VALUES(?,'kpay','LOCAL','0900000000','owner-fixture',10000,'completed','2026-11-19 17:30:00'),(?,'kpay','LOCAL','0900000000','owner-fixture',15000,'completed','2026-11-20 00:00:00'),(?,'kpay','LOCAL','0900000000','owner-fixture',99000,'pending','2026-11-20 00:00:00'),(?,'kpay','LOCAL','0900000000','owner-fixture',99000,'completed','2026-11-19 17:29:59')",[users[0],users[0],users[0],users[0]]);
  await db.query("INSERT INTO withdraw_requests(user_id,method,acc_name,acc_number,amount,status,updated_at) VALUES(?,'kpay','LOCAL','0900000000',5000,'completed','2026-11-20 00:00:00')",[users[0]]);
  await db.query("INSERT INTO owner_activity_daily(user_id,day,first_seen_at,last_seen_at) VALUES(?,'2026-11-20','2026-11-20 00:00:00','2026-11-20 01:00:00')",[users[0]]);
+ await db.query('UPDATE users SET is_agent=1,commisionBalance=5000,commision=10000 WHERE user_id=?',[users[0]]);
+ await db.query('UPDATE users SET inviter_id=? WHERE user_id IN (?,?)',[users[0],users[1],users[2]]);
+ await db.query('UPDATE users SET inviter_id=?,second_inviter_id=? WHERE user_id=?',[users[1],users[0],users[3]]);
+ await db.query("UPDATE users SET created_at='2026-11-20 00:00:00' WHERE user_id=?",[users[2]]);
+ await db.query("INSERT INTO recharge_requests(user_id,method,acc_name,acc_number,transaction_number,amount,status,updated_at) VALUES(?,'kpay','LOCAL','0900000000','owner-qualified',10000,'completed','2026-11-01 00:00:00'),(?,'kpay','LOCAL','0900000000','owner-not-qualified',99000,'pending','2026-11-20 00:00:00')",[users[1],users[2]]);
+ await db.query("INSERT INTO commission_withdraw_requests(user_id,method,acc_name,acc_number,amount,status,updated_at) VALUES(?,'kpay','LOCAL','0900000000',5000,'completed','2026-11-20 00:00:00'),(?,'kpay','LOCAL','0900000000',3000,'pending','2026-11-20 00:00:00')",[users[0],users[0]]);
 });
-test.after(async()=>{try{for(const id of users){for(const table of ['requestone','requesttwo','recharge_requests','withdraw_requests','owner_activity_daily'])await db.query('DELETE FROM '+table+' WHERE user_id=?',[id]);await db.query('DELETE FROM users WHERE user_id=?',[id])}for(const id of draws)await db.query('DELETE FROM drawing WHERE id=?',[id]);for(const id of admins){await db.query('DELETE FROM admin_audit_log WHERE admin_id=?',[id]);await db.query('DELETE FROM admin_users WHERE id=?',[id])}}finally{await db.end()}});
+test.after(async()=>{try{for(const id of users){for(const table of ['requestone','requesttwo','recharge_requests','withdraw_requests','commission_withdraw_requests','owner_activity_daily'])await db.query('DELETE FROM '+table+' WHERE user_id=?',[id]);await db.query('DELETE FROM users WHERE user_id=?',[id])}for(const id of draws)await db.query('DELETE FROM drawing WHERE id=?',[id]);for(const id of admins){await db.query('DELETE FROM admin_audit_log WHERE admin_id=?',[id]);await db.query('DELETE FROM admin_users WHERE id=?',[id])}}finally{await db.end()}});
 test('owner counts, page data and CSV share the same settled ledger without join multiplication',async()=>{
  const d=await get(url('/users',{sort:'net_high',limit:2}));assert.equal(d.total,4);assert.equal(d.summary.deposited,25000);assert.equal(d.summary.withdrawn,5000);assert.equal(d.summary.stake,4000);assert.equal(d.summary.payout,6000);assert.equal(d.summary.net,2000);assert.equal(d.summary.winners,1);assert.equal(d.summary.even,1);assert.equal(d.data[0].user_id,users[0]);assert.equal(d.data[0].stake,3000);assert.equal(d.data[0].deposit_count,2);
  const page=await get(url('/users',{sort:'net_high',limit:2,page:2}));assert.equal(page.total,4);assert(!page.data.some(r=>d.data.some(a=>a.user_id===r.user_id)));
@@ -35,4 +41,14 @@ test('owner filters bind hostile input, enforce permission and reject invalid ra
  await get('/users',401,null);for(const p of [{from:'2026-02-30'},{net_min:'1.5'},{deposit_min:'1e3'},{activity:'unknown'},{sort:'net DESC'},{inactive_days:0,activity:'inactive'}])await get(url('/users',p),400);
  assert.equal((await get(url('/users',{q:prefix+"%' OR 1=1 --"}))).total,0);
  const[a]=await db.query("INSERT INTO admin_users(name,email,password,role) VALUES('Analytics non-owner',?,'not-a-login-hash','support_admin')",[prefix+'-staff@example.test']);admins.push(a.insertId);await get(url('/users'),403,jwt.sign({admin_id:a.insertId,version:1},process.env.ADMIN_JWT_SECRET,{expiresIn:'10m'}));
+});
+test('agent reports share qualification rules, split direct/second earnings and preserve existing referral codes',async()=>{
+ const before=(await db.query('SELECT COUNT(*) n FROM agent_referral_sequence WHERE user_id IN (?)',[users]))[0][0].n;
+ const result=await get(url('/agents'));assert.equal(result.total,2);const parent=result.data.find(r=>r.user_id===users[0]),child=result.data.find(r=>r.user_id===users[1]);
+ assert.equal(parent.direct_count,2);assert.equal(parent.second_count,1);assert.equal(parent.new_direct,1);assert.equal(parent.qualified,1);assert.equal(parent.next.remaining,4);assert.equal(parent.direct_earned,0);assert.equal(parent.second_earned,10);assert.equal(parent.paid,5000);assert.equal(parent.pending,3000);assert.equal(parent.commission_balance,5000);assert.equal(child.direct_earned,20);
+ const detail=await get(url('/agents/'+users[0]));assert.equal(detail.progress.verified_players,parent.qualified);assert.equal(detail.referrals.total,2);
+ const second=await get(url('/agents/'+users[0],{referral_level:'second'}));assert.deepEqual(second.referrals.data.map(r=>r.user_id),[users[3]]);
+ const referred=await get(url('/users',{referrer_id:users[0],referral_level:'direct'}));assert.equal(referred.total,2);
+ const csv=await get(url('/agents/export'));assert(csv.includes(prefix+'0'));assert(csv.includes(prefix+'1'));
+ assert.equal((await db.query('SELECT COUNT(*) n FROM agent_referral_sequence WHERE user_id IN (?)',[users]))[0][0].n,before,'reporting must never allocate a new referral code');
 });
