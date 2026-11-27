@@ -103,6 +103,9 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
    inboxUnread=8;latestUserId=11;await refresh();await page.waitForFunction(()=>window.__audioStarts===12);await page.waitForTimeout(1900);
    inboxUnread=2;latestUserId=12;await refresh();await page.waitForFunction(()=>window.__audioStarts===24);await page.waitForTimeout(1900);inboxUnread=3;await refresh();await stable();assert.equal(await page.evaluate(()=>window.__audioStarts),24);
   });
+  await check('mute','Sound preference survives reload and can be enabled again',async()=>{
+   await reset();const sound=page.locator('.cs-inbox-header>.staff-alert-toggle');await sound.click();await page.getByRole('button',{name:'အတည်ပြုပြီး အသံပိတ်မည်',exact:true}).click();assert.equal(await sound.getAttribute('aria-pressed'),'false');await page.reload();await page.locator('.cs-conversation').first().waitFor();assert.equal(await sound.getAttribute('aria-pressed'),'false');await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');await page.reload();await page.locator('.cs-conversation').first().waitFor();assert.equal(await sound.getAttribute('aria-pressed'),'true');
+  });
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(report,null,2));
 
  }catch(error){fs.writeFileSync(path.join(out,'failure.json'),JSON.stringify({error:error.stack,errors,requests},null,2));if(page)await page.screenshot({path:path.join(out,'failure.png')}).catch(()=>{});throw error}
