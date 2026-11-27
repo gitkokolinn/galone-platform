@@ -8,7 +8,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 import { useState, useEffect, useCallback, useRef, useMemo, createContext, createElement, useContext } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
-import {restoreSavedSession} from '../utils/sessionClient';
+import {restoreSavedSession,resetPrivateRequests,privateSessionVersion,currentPrivateSession,PLAYER_SESSION_CHANGED,changedPlayerStorage,playerSessionIdentity} from '../utils/sessionClient';
 import {prepareRegistrationDevice} from '../utils/registrationDevice';
 import { useDrawWait } from "./useDrawWait";
 import * as newApi from "../utils/api";
@@ -474,6 +474,7 @@ export interface RegisterRequest {
 }
 
 export interface AuthResponse {
+  token?: string;
   success: boolean;
   message?: string;
   user_id: string;
@@ -606,6 +607,7 @@ const useGameInternal = () => {
   useEffect(() => { userRef.current = user; }, [user]);
   const isAuthenticatedRef = useRef<boolean>(false);
   const authCheckRef = useRef<Promise<boolean> | null>(null);
+  const sessionIdentityRef=useRef<string|null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const connectTimeoutRef = useRef<number | null>(null);
   const lastMessageAtRef = useRef<number>(Date.now());
@@ -756,6 +758,7 @@ const useGameInternal = () => {
   };
 
   const applyInitData = (data: InitDataResponse, sequence=balanceSequence.current) => {
+    sessionIdentityRef.current=playerSessionIdentity(localStorage.getItem('token'));
     const fresh = {
       ...data.user,
       total_wagered: (data.user as any).verified_betting_amount ?? 0,
@@ -834,39 +837,49 @@ const useGameInternal = () => {
   }, [withdrawEligibility]);
 
   const login = async (username: string, password: string, rememberMe = false) => {
+    const version=resetPrivateRequests();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
     setLoading(true); setError(null);
     try {
       if(logoutPending()&&!await confirmLogout())throw Object.assign(new Error(t('logout_server_unconfirmed')),{code:'LOGOUT_UNCONFIRMED'});
       const response = await api.login({ username, password, rememberMe });
+      if(!currentPrivateSession(version))throw new axios.CanceledError();
+      if(response.token)localStorage.setItem('token',response.token);
       const initSequence=balanceSequence.current;
       const initData = await api.getInitData(response.user_id);
+      if(!currentPrivateSession(version))throw new axios.CanceledError();
       applyInitData(initData,initSequence);
       setIsAuthenticated(true);
 
       isAuthenticatedRef.current = true;
       return response;
     } catch (err: any) {
+      if(!currentPrivateSession(version))throw err;
       const msg = err.code==='LOGOUT_UNCONFIRMED'?t('logout_server_unconfirmed'):err.response?.data?.detail || t("login_failed");
       setError(msg); throw new Error(msg);
-    } finally { setLoading(false); }
+    } finally { if(currentPrivateSession(version))setLoading(false); }
   };
 
   const register = async (username: string, phone: string, password: string, inviteCode?: string) => {
+    const version=resetPrivateRequests();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
     setLoading(true); setError(null);
     try {
       if(logoutPending()&&!await confirmLogout())throw Object.assign(new Error(t('logout_server_unconfirmed')),{code:'LOGOUT_UNCONFIRMED'});
       const response = await api.register({ username, phone, password, inviteCode });
+      if(!currentPrivateSession(version))throw new axios.CanceledError();
+      if(response.token)localStorage.setItem('token',response.token);
       const initSequence=balanceSequence.current;
       const initData = await api.getInitData(response.user_id);
+      if(!currentPrivateSession(version))throw new axios.CanceledError();
       applyInitData(initData,initSequence);
       setIsAuthenticated(true);
 
       isAuthenticatedRef.current = true;
       return response;
     } catch (err: any) {
-      const msg = err.code==='LOGOUT_UNCONFIRMED'?t('logout_server_unconfirmed'):err.response?.data?.detail || t("register_failed");
+      if(!currentPrivateSession(version))throw err;
+      const msg = err.code==='LOGOUT_UNCONFIRMED'?t('logout_server_unconfirmed'):err.code==='DEVICE_ALREADY_REGISTERED'?t('device_already_registered'):err.response?.data?.detail || t("register_failed");
       setError(msg); throw new Error(msg);
-    } finally { setLoading(false); }
+    } finally { if(currentPrivateSession(version))setLoading(false); }
   };
 
   const logout = async () => {
@@ -879,16 +892,17 @@ const useGameInternal = () => {
 
   const checkAuth = (): Promise<boolean> => {
     if (!localStorage.getItem('token')) { setLoading(false); return Promise.resolve(false); }
-    if (isAuthenticatedRef.current && userRef.current) return Promise.resolve(true);
+    if (isAuthenticatedRef.current && userRef.current){if(sessionIdentityRef.current===playerSessionIdentity(localStorage.getItem('token')))return Promise.resolve(true);disconnectUser(true)}
     if (authCheckRef.current) return authCheckRef.current;
     if (!userRef.current) setLoading(true);
-    authCheckRef.current = (async () => {
+    const version=privateSessionVersion();
+    const task = (async () => {
       try {
         const initData = await restoreSavedSession(async () => {
           const userData = await api.getCurrentUser();
           return api.getInitData(userData.user_id);
-        }, () => isMountedRef.current);
-        if (!initData || !isMountedRef.current) return false;
+        }, () => isMountedRef.current&&currentPrivateSession(version));
+        if (!initData || !isMountedRef.current||!currentPrivateSession(version)) return false;
         applyInitData(initData);
         setIsAuthenticated(true);
         userRef.current = {
@@ -898,8 +912,10 @@ const useGameInternal = () => {
         };
         isAuthenticatedRef.current = true;
         return true;
-      } finally { if(isMountedRef.current)setLoading(false);authCheckRef.current=null; }
+      } finally { if(isMountedRef.current&&currentPrivateSession(version))setLoading(false); }
     })();
+    authCheckRef.current=task;
+    const completed=()=>{if(authCheckRef.current===task)authCheckRef.current=null};void task.then(completed,completed);
     return authCheckRef.current;
   };
 
@@ -1332,38 +1348,44 @@ const useGameInternal = () => {
   }, []);
 
   const connectUser = async (id: string) => {
+    const version=resetPrivateRequests();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
     if (!userRef.current) setLoading(true);
     setError(null);
     try {
       const initSequence=balanceSequence.current;
       const initData = await api.getInitData(id);
+      if(!currentPrivateSession(version))return;
       applyInitData(initData,initSequence);
       setIsAuthenticated(true);
 
       isAuthenticatedRef.current = true;
       connectWebSocket(id);
     } catch (err) {
+      if(!currentPrivateSession(version))return;
       setError(err instanceof Error ? err.message : t("connect_user_failed"));
-    } finally { setLoading(false); }
+    } finally { if(currentPrivateSession(version))setLoading(false); }
   };
 
-  const disconnectUser = () => {
+  const disconnectUser = (preservePublic=false) => {
+    resetPrivateRequests();authCheckRef.current=null;sessionIdentityRef.current=null;
     disconnectWebSocket();
     ++balanceSequence.current;
     userRef.current = null;
     isAuthenticatedRef.current = false;
     hasConnectedRef.current = false;
-    setUser(null); setCurrentDrawing(null); setRecentBets(null);
-    setDrawingBets(null); setDrawingHistory([]);
+    setUser(null);setRecentBets(null);setDrawingBets(null);
+    if(!preservePublic){setCurrentDrawing(null);setDrawingHistory([]);setNotifications([])}
     setPendingWithdrawals([]); setWithdrawHistory([]);
     setPendingRecharges([]); setRechargeHistory([]);
-    setPersonalResult(null); setNotifications([]);
+    setPersonalResult(null);
     setPrivateNotifications([]); setUnreadNotificationCount(0);
     setIsAuthenticated(false);
     setBonuses([]); setUnclaimedBonusCount(0);
     setSystemNotifications([]); setSystemNotificationsUnreadCount(0);
     setPendingCommissionWithdrawals([]); setCommissionWithdrawHistory([]);
     setProfile(null);
+    setServerEligibility(null);lastValidEligibilityRef.current={canWithdraw:false,minRechargeHistoryMet:true,wageringRequirementMet:false,totalWagered:0,lastRechargeAmount:0,requiredWagering:0,wageringProgress:0};
+    setClaimingBonusId(null);setLoading(false);setError(null);
   };
 
   const refreshDrawing = async (signal?:AbortSignal) => {
@@ -1840,7 +1862,10 @@ const useGameInternal = () => {
 
   useEffect(() => {
     isMountedRef.current = true;
-    return () => {isMountedRef.current=false;if(liveSnapshotTimer.current!==null)clearTimeout(liveSnapshotTimer.current);liveSnapshotTimer.current=null;disconnectWebSocket();};
+    const changed=()=>{disconnectUser(true);if(localStorage.getItem('token'))void checkAuth()};
+    const storage=(event:StorageEvent)=>{if(changedPlayerStorage(event))changed()};
+    window.addEventListener(PLAYER_SESSION_CHANGED,changed);window.addEventListener('storage',storage);
+    return () => {isMountedRef.current=false;resetPrivateRequests();window.removeEventListener(PLAYER_SESSION_CHANGED,changed);window.removeEventListener('storage',storage);if(liveSnapshotTimer.current!==null)clearTimeout(liveSnapshotTimer.current);liveSnapshotTimer.current=null;disconnectWebSocket();};
   }, []);
 
   // Saved sessions warm public data while auth is verified. Truly anonymous

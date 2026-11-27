@@ -6,6 +6,7 @@ import {readableError,translate,useLanguage} from '../i18n';
 import {TEST_SERVER_ORIGIN} from '../config';
 import {requestSignal} from '../utils/requestDeadline';
 import {prepareRegistrationDevice} from '../utils/registrationDevice';
+import {announcePlayerSession,currentPrivateSession,privateSessionVersion} from '../utils/sessionClient';
 import {loginDestination} from '../utils/loginDestination';
 import {pendingReferral,rememberReferral,clearReferral} from '../utils/referralCode';
 import {normalizeUsername,usernameProblem,passwordEnough,usernameLength,limitUsername,MAX_USERNAME_LENGTH,normalizePhoneInput,validPhoneInput} from '../utils/accountInput';
@@ -27,6 +28,8 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
  const [deviceBlocked,setDeviceBlocked]=useState(false);
  const [showPassword,setShowPassword]=useState(false),[showConfirm,setShowConfirm]=useState(false);
  const [referral,setReferral]=useState(()=>pendingReferral(params));
+ const alive=useRef(true),authRequest=useRef<AbortController|null>(null);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;authRequest.current?.abort()}},[]);
  useEffect(()=>setErrors({}),[language]);
  useEffect(()=>{setDeviceBlocked(false);if(!signup)return;const controller=new AbortController();void prepareRegistrationDevice(controller.signal).catch(()=>{});return()=>controller.abort()},[signup]);
  const destination=loginDestination(params.get('next')),switchParams=new URLSearchParams({next:destination});
@@ -60,21 +63,24 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
  async function submit(event:FormEvent){
   event.preventDefault();if(sending.current||!validate())return;
   sending.current=true;setBusy(true);setErrors({});
+  const version=privateSessionVersion(),controller=new AbortController();authRequest.current=controller;
   try{
    if(logoutPending()&&!await confirmLogout())throw Error(t('logout_server_unconfirmed'));
    if(signup)await prepareRegistrationDevice();
    const body=signup?{username:normalizeUsername(values.username),phone:normalizePhoneInput(values.phone),password:values.password,inviteCode:referral||undefined,language}
     :{phone:values.identifier,password:values.password,rememberMe:false,language};
-   const response=await fetch(`${TEST_SERVER_ORIGIN}/api/auth/${mode}`,{method:'POST',signal:requestSignal(),credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const response=await fetch(`${TEST_SERVER_ORIGIN}/api/auth/${mode}`,{method:'POST',signal:requestSignal(controller.signal),credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    const data=await response.json();if(!data||typeof data!=='object'||Array.isArray(data))throw Error(t('general_error'));if(!response.ok)throw Object.assign(Error(readableError(data.detail,t('general_error'))),{code:data.code});
+   if(!alive.current||!currentPrivateSession(version))return;
    if(typeof data.token!=='string'||!data.token||!data.user_id)throw Error(t('general_error'));
    localStorage.setItem('user',JSON.stringify({user_id:data.user_id,username:data.username,balance:data.balance,language:data.language||language}));
    localStorage.setItem('token',data.token);
+   announcePlayerSession();
    if(['my','ch'].includes(data.language)&&data.language!==language)setLanguage(data.language);
    if(signup)clearReferral();
    onSuccess?.();navigate(destination);
-  }catch(cause){if(cause&&typeof cause==='object'&&'code'in cause&&cause.code==='DEVICE_ALREADY_REGISTERED')setDeviceBlocked(true);const connection=(cause instanceof Error||cause instanceof DOMException)&&(['TimeoutError','AbortError'].includes(cause.name)||cause instanceof TypeError&&/fetch|network|load failed/i.test(cause.message));setErrors({general:connection?'auth_connection_error':readableError(cause instanceof Error?cause.message:'',t('general_error'))})}
-  finally{sending.current=false;setBusy(false)}
+  }catch(cause){if(!alive.current||!currentPrivateSession(version))return;if(cause&&typeof cause==='object'&&'code'in cause&&cause.code==='DEVICE_ALREADY_REGISTERED')setDeviceBlocked(true);const connection=(cause instanceof Error||cause instanceof DOMException)&&(['TimeoutError','AbortError'].includes(cause.name)||cause instanceof TypeError&&/fetch|network|load failed/i.test(cause.message));setErrors({general:connection?'auth_connection_error':readableError(cause instanceof Error?cause.message:'',t('general_error'))})}
+  finally{if(authRequest.current===controller)authRequest.current=null;sending.current=false;if(alive.current)setBusy(false)}
  }
 
  const described=(name:keyof Values,hint?:string)=>[hint,errors[name]?fieldId(name)+'-error':null].filter(Boolean).join(' ')||undefined;
