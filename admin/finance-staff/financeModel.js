@@ -68,13 +68,14 @@ export function filterSummary(f,{exporting=false}={}){
 
 function directoryParams(f,{page=true}={}){
  const p=new URLSearchParams({q:f.query});if(f.tab==='alerts')p.set('status',f.status);if(page)p.set('page',String(f.page));
- const pairs=f.tab==='users'?[['account_state',f.accountState],['pending_type',f.pendingType],['alert_state',f.alertState]]:[['risk_type',f.riskType],['reviewer',f.reviewer]];
+ const pairs=f.tab==='users'?[['account_state',f.accountState],['pending_type',f.pendingType],['alert_state',f.alertState],['risk_type',f.riskType]]:[['risk_type',f.riskType],['reviewer',f.reviewer]];
  for(const[key,value]of pairs)if(value&&value!=='all')p.set(key,value);
  if(f.tab==='users')for(const[key,value]of [['balance_min',f.balanceMin],['balance_max',f.balanceMax]])if(value!=='')p.set(key,Number.isFinite(integerAmount(value))?String(integerAmount(value)):value);
  if(f.from)p.set('from',f.from);if(f.to)p.set('to',f.to);if(f.sort&&f.sort!==(f.tab==='alerts'?'oldest':'newest'))p.set('sort',f.sort);if(f.limit!==25)p.set('limit',String(f.limit));return p;
 }
 export function directoryFilterError(f){
  const dateError=dateRangeError(f.from,f.to);if(dateError)return dateError;if(f.tab!=='users')return '';
+ if(f.alertState==='none'&&f.riskType!=='all')return 'သတိပေးချက်အမျိုးအစား ရွေးထားပါက သတိပေးချက်ရှိသူများကို ရွေးပေးပါ။';
  const min=f.balanceMin===''?null:integerAmount(f.balanceMin),max=f.balanceMax===''?null:integerAmount(f.balanceMax);
  if(min!==null&&!Number.isFinite(min)||max!==null&&!Number.isFinite(max))return 'လက်ကျန်ငွေပမာဏကို ဒသမမပါသော ကိန်းပြည့်ဖြင့် ဖြည့်ပေးပါ။';
  return min!==null&&max!==null&&min>max?'အနည်းဆုံးပမာဏသည် အများဆုံးပမာဏထက် မကျော်ရပါ။':'';
@@ -83,7 +84,8 @@ export function directorySummary(f,reviewers=[]){
  const rows=[],add=(key,label,value,patch)=>rows.push({key,label,value,patch});
  if(f.query)add('query','ရှာထားသောစာ',f.query,{query:''});
  if(f.tab==='users'){
-  for(const[key,label,options]of [['accountState','အကောင့်',accountStates],['pendingType','စောင့်ဆိုင်းမှု',pendingTypes],['alertState','သတိပေးချက်',alertStates]])if(f[key]!=='all')add(key,label,options[f[key]],{[key]:'all'});
+  for(const[key,label,options]of [['accountState','အကောင့်',accountStates],['pendingType','စောင့်ဆိုင်းမှု',pendingTypes],['alertState','သတိပေးချက်',alertStates]])if(f[key]!=='all')add(key,label,options[f[key]],{[key]:'all',...(key==='alertState'?{riskType:'all'}:{})});
+  if(f.riskType!=='all')add('riskType','အမျိုးအစား',riskTypes[f.riskType],{riskType:'all'});
   if(f.balanceMin!==''||f.balanceMax!=='')add('balance','လက်ကျန်ငွေ',`${f.balanceMin||'0'} — ${f.balanceMax||'အကန့်အသတ်မရှိ'} ကျပ်`,{balanceMin:'',balanceMax:''});
  }else{
   if(f.status!=='open')add('status','အခြေအနေ',reviewStates[f.status],{status:'open',reviewer:'all'});

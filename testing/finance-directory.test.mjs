@@ -32,3 +32,19 @@ test('invalid balance ranges stay visible until corrected and filter chips have 
  for(const extra of [{balanceMin:'1.2'},{balanceMax:'-1'},{balanceMin:'200',balanceMax:'100'},{balanceMin:'9007199254740992'}])assert(directoryFilterError({...initialFilters('?section=users'),...extra}));
  const f={...initialFilters('?section=users'),accountState:'frozen',pendingType:'deposit',balanceMin:'0',balanceMax:'5000'},rows=directorySummary(f);assert.deepEqual(rows.find(r=>r.key==='pendingType').patch,{pendingType:'all'});assert.deepEqual(rows.find(r=>r.key==='balance').patch,{balanceMin:'',balanceMax:''});assert.equal(directoryFilterError(f),'');
 });
+
+test('any pending includes each payout channel and keeps the role predicate outside the OR group',()=>{
+ const f=financeUserFilter({pending_type:'any',account_state:'restricted'});
+ assert(f.where.startsWith("u.role='user' AND u.account_restricted=1 AND (EXISTS"));
+ for(const table of ['recharge_requests','withdraw_requests','commission_withdraw_requests'])assert(f.where.includes(table));
+ assert.equal(f.where.split(' OR ').length,3);
+});
+test('player warning types match only open alerts and contradictory choices fail clearly',()=>{
+ const f=financeUserFilter({risk_type:'duplicate_transaction_id',alert_state:'open'});assert(f.where.includes("fa.review_status='open'"));assert(f.where.includes('fa.risk_type=?'));assert.deepEqual(f.params,['duplicate_transaction_id']);
+ const legacy=financeUserFilter({risk_type:'other'});assert(legacy.where.includes('fa.risk_type IS NULL'));assert(legacy.params.includes('shared_ip'));
+ for(const q of [{risk_type:'untrusted'},{risk_type:['shared_ip']},{alert_state:'none',risk_type:'shared_ip'}])assert.throws(()=>financeUserFilter(q));
+ const model=initialFilters('?section=users&pending_type=any&alert_state=open&risk_type=shared_ip&page=3'),params=requestParams(model),chips=directorySummary(model);
+ assert.equal(params.get('pending_type'),'any');assert.equal(params.get('risk_type'),'shared_ip');assert.equal(params.get('page'),'3');assert(directoryAdvanced(model));
+ assert.deepEqual(chips.find(c=>c.key==='riskType').patch,{riskType:'all'});assert.deepEqual(chips.find(c=>c.key==='alertState').patch,{alertState:'all',riskType:'all'});
+ assert(directoryFilterError({...model,alertState:'none'}));
+});
