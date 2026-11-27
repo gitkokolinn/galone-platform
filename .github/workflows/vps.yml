@@ -100,9 +100,11 @@ jobs:
           USE_BUNDLED_CHROMIUM: '1'
           OWNER_WORKSPACE_OUT: /tmp/owner-workspace-results
           OWNER_CAMPAIGN_UI_OUT: /tmp/owner-campaign-results
+          OWNER_MONEY_NAV_OUT: /tmp/owner-money-nav-results
         run: |
           node testing/owner-workspace.cjs
           node testing/owner-campaign-ui.cjs
+          node testing/owner-money-nav.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -110,6 +112,7 @@ jobs:
           path: |
             /tmp/owner-workspace-results
             /tmp/owner-campaign-results
+            /tmp/owner-money-nav-results
           if-no-files-found: ignore
           retention-days: 7
       - name: Initialize disposable database and start API
