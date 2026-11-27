@@ -37,6 +37,7 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
  if(p.startsWith('/api/finance-staff/users/'))return json({user:{user_id:42,username:'မောင်မောင်',phone:'09123456789',balance:120000,withdraw_hold:10000,turnover_remaining:10000,withdrawable_amount:20000,withdrawal_restricted_amount:10000,deposited:20000,withdrawn:5000},deposits_total:26,deposits:rows,withdrawals:[],risks:[],notes:state.notes,notifications:state.notifications,bets:[]});
  if(p==='/api/finance-staff/alerts')return json({data:[{id:8,user_id:43,username:rows[1].username,risk_type:'shared_ip',review_status:u.searchParams.get('status')||'open',created_at:stamp(),reason:'Shared IP',evidence:'Fixture'}],total:1,page:1,total_pages:1});
  if(p==='/api/finance-staff/audit')return json({data:[{id:3,action:'claim',staff_name:'Finance Fixture',target_id:71,created_at:stamp()}],total:1,page:1,total_pages:1});
+ if(p==='/api/support-staff/notifications')return json({configured:false,public_key:null});
  throw Error('Unexpected API '+p);
  });
  const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));await p.goto(base+'/finance-staff/');if(!options.boot503&&!options.blockEntry)await p.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).waitFor();
