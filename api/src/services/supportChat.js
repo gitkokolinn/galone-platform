@@ -42,6 +42,12 @@ export async function staffMessageReceipt(app,id,staffId,clientId){
  const[[message]]=await app.mysql.query("SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE conversation_id=? AND author_role='staff' AND author_id=? AND client_id=?",[id,staffId,clientId]);
  return message?{found:true,conversation_id:id,message:(await decorateChatFiles(app.mysql,[{...message,id:Number(message.id)}]))[0]}:{found:false,conversation_id:id};
 }
+export async function userMessageReceipt(app,conversation,authorId,clientId){
+ if(typeof clientId!=='string'||!/^[-\w]{12,80}$/.test(clientId))chatFail('စာပို့အမှတ် မမှန်ပါ။');
+ if(!conversation)return{found:false};
+ const[[message]]=await app.mysql.query("SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE conversation_id=? AND author_role='user' AND author_id=? AND client_id=?",[conversation.id,authorId,clientId]);
+ return message?{found:true,conversation_id:conversation.id,message:(await decorateChatFiles(app.mysql,[{...message,id:Number(message.id)}]))[0]}:{found:false};
+}
 export async function chatHistory(app,conversation,query={},staff=false){
  const translationEnabled=(app.supportTranslationConfig?.()||supportTranslationConfig()).enabled;
  if(!conversation)return{translation_enabled:translationEnabled,conversation:null,messages:[],has_older:false,next_before:null,has_newer:false,staff_online:onlineSupport(app)};

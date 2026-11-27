@@ -6,8 +6,8 @@ import {getPool} from '../src/lib/db.js';
 import {sendChat} from '../src/services/supportChat.js';
 const db=getPool(),base='http://127.0.0.1:4000/api';
 after(()=>db.end());
-async function api(path,{body,method=body?'POST':'GET',token,staff,status=200}={}){
- const response=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Support-CSRF':staff.csrf}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
+async function api(path,{body,method=body?'POST':'GET',token,staff,cookie,status=200}={}){
+ const response=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...(staff?{Cookie:staff.cookie,'X-Support-CSRF':staff.csrf}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
  const data=await response.json();assert.equal(response.status,status,path+': '+JSON.stringify(data));return{data,response};
 }
 async function staffLogin(){const{data,response}=await api('/support-staff/login',{body:{username:process.env.TEST_SUPPORT_STAFF_USERNAME,password:process.env.TEST_SUPPORT_STAFF_PASSWORD}});return{...data,cookie:response.headers.get('set-cookie').split(';')[0]}}
@@ -36,4 +36,19 @@ test('support readiness: concurrent deletion and first message never leave an or
   const[[row]]=await db.query('SELECT c.id,u.user_id FROM support_conversations c LEFT JOIN users u ON u.user_id=c.user_id WHERE c.user_id=?',[u.user_id]);
   if(row){assert(row.user_id);assert.equal(deletion.status,409);await removeConversation(row.id)}else assert.equal(deletion.status,200);
  }
+});
+test('support readiness: member and guest receipts recover only their own accepted outgoing messages',{timeout:30000},async()=>{
+ const staff=await staffLogin(),a=await player(),b=await player(),ids=[];
+ const guest=async()=>{const r=await api('/support/guest/session',{body:{language:'my'}});return{cookie:r.response.headers.get('set-cookie').split(';')[0]}};
+ const g=await guest(),h=await guest();
+ try{
+  for(const [actor,other,prefix] of [[{token:a.token},{token:b.token},'/support/chat'],[g,h,'/support/guest/chat']]){
+   const id=randomUUID(),sent=(await api(prefix+'/messages',{...actor,body:{text:'Original accepted message',client_id:id}})).data;ids.push(sent.conversation_id);
+   await api(prefix+'/receipts/'+id,{status:401});await api(prefix+'/receipts/bad',{...actor,status:400});
+   const receipt=(await api(prefix+'/receipts/'+id,actor)).data;assert.equal(receipt.found,true);assert.equal(receipt.message.id,sent.message.id);assert.equal(receipt.message.client_id,id);
+   assert.equal((await api(prefix+'/receipts/'+id,other)).data.found,false);
+   const replyId=randomUUID();await api(`/support-staff/conversations/${sent.conversation_id}/messages`,{staff,body:{text:'Staff response',client_id:replyId}});
+   assert.equal((await api(prefix+'/receipts/'+replyId,actor)).data.found,false);
+  }
+ }finally{for(const id of ids)await removeConversation(id)}
 });

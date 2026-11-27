@@ -1308,7 +1308,7 @@
   "support_uploading": "正在上传文件",
   "support_upload_wait": "文件已上传，正在确认接收…",
   "support_upload_cancel": "停止发送",
-  "support_upload_cancelled": "已停止发送。请先查看消息记录，再重新发送。",
+  "support_upload_cancelled": "已停止上传。请查询消息是否已发送成功。",
   "username_hint": "支持缅文、中文等，1–12 个可见字符",
   "support_guest_label": "访客",
   "support_guest_help": "无需注册，可在这里留言咨询客服。",
@@ -1396,5 +1396,16 @@
   "withdraw_req_counted_body": "与输赢无关，每笔已结算的有效投注仅计算一次；已取消或退款的投注不计入。",
   "withdraw_req_protected": "原本已可提现的余额，不会因新充值而再次被锁定。",
   "history_read_failed": "暂时无法读取完整的开奖与投注记录，请重试。",
-  "replay_load_failed": "暂时无法播放此视频，请重试。"
+  "replay_load_failed": "暂时无法播放此视频，请重试。",
+  "support_receipt_failed": "暂时无法确认是否发送成功。原消息已保留，请恢复连接后重试查询。",
+  "support_pending_send": "原消息的发送结果尚未确认",
+  "support_checking_send": "正在确认发送结果…",
+  "support_check_send": "查询发送结果",
+  "support_retry_original": "重试原消息",
+  "support_original_file_required": "请重新选择原来附带的文件。",
+  "support_original_file_changed": "文件与原附件不一致，请重新选择原文件。",
+  "support_file_read_failed": "暂时无法读取文件，请重新选择原文件。",
+  "support_storage_warning": "此浏览器暂时无法保存草稿",
+  "support_storage_help": "刷新或关闭标签页之前，请先复制正在输入的文字。",
+  "support_storage_retry": "重试保存"
 }
