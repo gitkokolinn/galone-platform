@@ -1,9 +1,9 @@
-import {useRef,useState} from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import {useEffect,useRef,useState} from 'react'
+import { NavLink, useNavigate,useLocation } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   LayoutGrid, Users, ArrowDownToLine, ArrowUpFromLine,
-  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network,Bell
+  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network,Bell,ChevronDown
 } from 'lucide-react'
 import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useLogoutMutation } from '../services/adminApi'
 import { selectCurrentAdmin, loggedOut } from '../features/auth/authSlice'
@@ -15,6 +15,7 @@ export default function Sidebar({ open, onNavigate }) {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const admin = useSelector(selectCurrentAdmin)
+  const {pathname}=useLocation()
   const [logoutRequest] = useLogoutMutation()
   const [logoutError,setLogoutError]=useState(''),[loggingOut,setLoggingOut]=useState(false),logoutFlight=useRef(false)
 
@@ -29,7 +30,7 @@ export default function Sidebar({ open, onNavigate }) {
     { to: '/users', label: t('users'), icon: Users },
     ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network}]:[]),
     ...(admin?.role==='super_admin'?[{to:'/campaigns',label:'အသိပေးစာနှင့် ဆုကြေး',icon:Bell}]:[]),
-    ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:(rechargeData?.total||0)+(withdrawData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:t('fraud_alerts'),icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
+    ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:(rechargeData?.total||0)+(withdrawData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:'သတိပေးချက်များ',icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
     { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
     { to: '/withdraw', label: t('withdraw_requests'), icon: ArrowUpFromLine, badge: withdrawData?.total, badgeColor: 'gold' },
     // { to: '/cashback', label: t('cashback'), icon: PiggyBank },
@@ -61,40 +62,16 @@ export default function Sidebar({ open, onNavigate }) {
         <span className="font-display font-semibold text-[17px] tracking-tight">ဂလုံးဂလုံး စီမံခန့်ခွဲရေး</span>
       </div>
 
-      <nav className="flex-1 py-4 px-3 flex flex-col gap-0.5 overflow-y-auto">
-        {NAV.map(({ to, label, icon: Icon, end, badge, badgeColor }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `group flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13.5px] transition-colors ${
-                isActive
-                  ? 'bg-panel-raised text-text'
-                  : 'text-text-dim hover:text-text hover:bg-panel-raised/60'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon size={17} strokeWidth={1.8} className={isActive ? 'text-gold' : ''} />
-                <span className="flex-1">{label}</span>
-                {Boolean(badge) && (
-                  <span
-                    className={`tnum text-[11px] font-mono min-w-[20px] text-center px-1.5 py-0.5 rounded-full ${
-                      badgeColor === 'coral' ? 'bg-coral/20 text-coral' :
-                      badgeColor === 'jade' ? 'bg-jade/20 text-jade' :
-                      'bg-gold/20 text-gold'
-                    }`}
-                  >
-                    {badge}
-                  </span>
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
+      <nav aria-label="ပင်မလမ်းညွှန်" className="flex-1 py-3 px-3 flex flex-col gap-0.5 overflow-y-auto">
+        {(admin?.role==='super_admin'?NAV.filter(n=>['/','/users','/money','/agents','/campaigns','/alerts'].includes(n.to)):NAV).map(item=><SidebarLink key={item.to} item={item} onNavigate={onNavigate}/>)}
+        {admin?.role==='super_admin'&&<>
+          <NavGroup label="မှတ်တမ်းများ" active={['/rewards','/audit'].includes(pathname)}>
+            {NAV.filter(n=>['/rewards','/audit'].includes(n.to)).map(item=><SidebarLink key={item.to} item={item} onNavigate={onNavigate}/>)}
+          </NavGroup>
+          <NavGroup label="အခြားစီမံမှုများ" active={['/drawings','/announcements','/staff','/support-overview','/settings'].some(p=>pathname===p||pathname.startsWith(p+'/'))}>
+            {NAV.filter(n=>['/drawings','/announcements','/staff','/support-overview','/settings'].includes(n.to)).map(item=><SidebarLink key={item.to} item={item} onNavigate={onNavigate}/>)}
+          </NavGroup>
+        </>}
       </nav>
 
       <div className="p-3 border-t border-line flex flex-col gap-3">
@@ -121,3 +98,15 @@ export default function Sidebar({ open, onNavigate }) {
   )
 }
 
+
+function NavGroup({label,active,children}){
+ const[open,setOpen]=useState(active);
+ useEffect(()=>setOpen(active),[active]);
+ return <details className="admin-nav-group" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>{label}<ChevronDown size={15} aria-hidden/></summary><div>{children}</div></details>
+}
+function SidebarLink({item,onNavigate}){
+ const{to,label,icon:Icon,end,badge,badgeColor}=item;
+ return <NavLink to={to} end={end} onClick={onNavigate} className={({isActive})=>`group flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-colors ${isActive?'bg-panel-raised text-text':'text-text-dim hover:text-text hover:bg-panel-raised/60'}`}>
+  {({isActive})=><><Icon size={17} strokeWidth={1.8} className={isActive?'text-gold':''}/><span className="flex-1">{label}</span>{Boolean(badge)&&<span className={`tnum text-[11px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full ${badgeColor==='coral'?'bg-coral/20 text-coral':badgeColor==='jade'?'bg-jade/20 text-jade':'bg-gold/20 text-gold'}`}>{badge}</span>}</>}
+ </NavLink>
+}

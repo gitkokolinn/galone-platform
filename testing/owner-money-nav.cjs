@@ -33,9 +33,9 @@ fs.mkdirSync(out,{recursive:true});
    const {c,p,writes}=await fixture(width);
    try{
     const select=p.getByRole('combobox',{name:'ငွေစာရင်းအပိုင်းရွေးရန်',exact:true});
-    if(width<=800){
+    assert.equal(await p.locator('.owner-finance-section option').count(),3);assert.equal(await p.locator('#finance-navigation nav button').count(),3);if(width<=800){
      await select.waitFor();const box=await select.boundingBox();assert(box.height>=44&&box.x>=0&&box.x+box.width<=width+1);
-     for(const section of ['withdraw','commission','alerts','users','audit','deposit']){await select.selectOption(section);await p.waitForFunction(section=>new URL(location.href).searchParams.get('section')===section,section);assert.equal(await select.inputValue(),section);assert.equal(new URL(p.url()).searchParams.get('owner'),'1')}
+     for(const section of ['withdraw','commission','deposit']){await select.selectOption(section);await p.waitForFunction(section=>new URL(location.href).searchParams.get('section')===section,section);assert.equal(await select.inputValue(),section);assert.equal(new URL(p.url()).searchParams.get('owner'),'1')}
     }else{
      assert.equal(await select.isVisible(),false);await p.getByRole('button',{name:'မိတ်ဆက်ခထုတ်စာရင်း',exact:true}).click();await p.waitForURL(/section=commission/);
     }

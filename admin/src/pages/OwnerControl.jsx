@@ -86,7 +86,7 @@ function SupportContent(){
 }
 const userApi=adminApi.injectEndpoints({endpoints:b=>({ownerUser:b.mutation({query:({id,...body})=>({url:`/admin/control/users/${id}`,method:'PATCH',body}),invalidatesTags:['User','UserList']})})});
 export function OwnerUserControl({user}){const a=useSelector(selectCurrentAdmin),[open,setOpen]=useState(false);return a?.role==='super_admin'?<><button className="oc-button" onClick={()=>setOpen(true)}>အကောင့်အချက်အလက် / စကားဝှက် / ကိုယ်စားလှယ် ခွင့်</button>{open&&<UserAccountDialog user={user} close={()=>setOpen(false)}/>}</>:null}
-function UserAccountDialog({user,close}){
+export function UserAccountDialog({user,close}){
  const ref=useRef(),saving=useRef(false);
  const [form,setForm]=useState({username:user.name,phone:user.phone,is_agent:!!user.isAgent,password:'',reason:''});
  const [error,setError]=useState(null),[composing,setComposing]=useState(false),[save,{isLoading}]=userApi.useOwnerUserMutation();

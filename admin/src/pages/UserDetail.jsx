@@ -1,3 +1,6 @@
+import Disclosure from '../components/Disclosure';
+import ActionMenu from '../components/ActionMenu';
+import Notes from '../owner/Notes';
 import './playerProfile.css';
 import AccountReviewControl from '../components/AccountReviewControl';
 import DialogSurface from '../components/DialogSurface';
@@ -5,7 +8,7 @@ import QueryError from '../components/QueryError';
 import {statusLabel,ledgerTime} from '../lib/format';
 import PlayerHistory from '../../shared/PlayerHistory';
 import {axiosClient} from '../services/axiosClient';
-import {OwnerUserControl} from './OwnerControl';
+import {UserAccountDialog} from './OwnerControl';
 import { useEffect, useRef, useState,useCallback } from 'react'
 import { useSelector } from 'react-redux'
 import { selectCurrentAdmin } from '../features/auth/authSlice'
@@ -31,7 +34,7 @@ import { useToast } from '../lib/useToast'
 export default function UserDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const location=useLocation(),returnTo=/^\/(?:users(?:[/?]|$)|agents(?:[/?]|$)|campaigns(?:[/?]|$)|money(?:\?|$)|rewards(?:\?|$)|audit(?:\?|$)|\?|$)/.test(location.state?.ownerReturn||'')?location.state.ownerReturn:'/users'
+  const location=useLocation(),returnTo=/^\/(?:users(?:[/?]|$)|agents(?:[/?]|$)|campaigns(?:[/?]|$)|money(?:\?|$)|alerts(?:\?|$)|rewards(?:\?|$)|audit(?:\?|$)|\?|$)/.test(location.state?.ownerReturn||'')?location.state.ownerReturn:'/users'
   const { t } = useI18n()
   const actor = useSelector(selectCurrentAdmin)
   const actorId = String(actor?.admin_id ?? actor?.id ?? '')
@@ -39,9 +42,10 @@ export default function UserDetail() {
   const { currentData: user, isLoading, isFetching, error, refetch } = useGetUserDetailQuery(id, { skip: !validId })
   const [modal, setModal] = useState(null)
   const [freezing, setFreezing] = useState(false)
+  const [accountEdit,setAccountEdit]=useState(false),[accessConfirm,setAccessConfirm]=useState(null)
   const [manualTick, setManualTick] = useState(0)
   const toast = useToast()
-  useEffect(()=>{setModal(null);setFreezing(false);},[id])
+  useEffect(()=>{setModal(null);setFreezing(false);setAccountEdit(false);setAccessConfirm(null);},[id])
   useEffect(()=>{const change=()=>setManualTick(n=>n+1);window.addEventListener('storage',change);return()=>window.removeEventListener('storage',change)},[])
   let unresolved = [], manualReadError = ''
   if (validId && actorId) {
@@ -77,7 +81,7 @@ export default function UserDetail() {
       await unfreezeUser(id).unwrap()
       toast.success("အကောင့် ပြန်ဖွင့်ပြီးပါပြီ", user.name)
     } catch (err) {
-      toast.error(err, "အကောင့် ပြန်ဖွင့်မရသေးပါ")
+      toast.error(err, "အကောင့် ပြန်ဖွင့်မရသေးပါ");throw err
     }
   }
 
@@ -96,7 +100,7 @@ export default function UserDetail() {
       const res = await forceLogoutUser(id).unwrap()
       toast.success("အကောင့်ဝင်ထားမှု ရုပ်သိမ်းပြီးပါပြီ", res?.sockets_closed != null ? `ဝင်ထားမှု ${res.sockets_closed} ခု ရုပ်သိမ်းပြီးပါပြီ` : user.name)
     } catch (err) {
-      toast.error(err, "အကောင့်ဝင်ထားမှု ရုပ်သိမ်းမရသေးပါ")
+      toast.error(err, "အကောင့်ဝင်ထားမှု ရုပ်သိမ်းမရသေးပါ");throw err
     }
   }
 
@@ -107,7 +111,7 @@ export default function UserDetail() {
         onClick={() => navigate(returnTo)}
         className="profile-back-link"
       >
-        <ArrowLeft size={17} /> {t('all_users')}
+        <ArrowLeft size={17} /> {returnTo.startsWith('/users')?t('all_users'):'မူလစာရင်းသို့'}
       </button><span className="profile-breadcrumb">ကစားသူအကောင့် / <strong>{user.name}</strong></span><a className="profile-history-link" href="#player-history"><History size={17}/>မှတ်တမ်းကြည့်မည်<ChevronDown size={15}/></a></nav>
 
       {/* identity + balances */}
@@ -176,23 +180,21 @@ export default function UserDetail() {
         <p className="mt-1">တောင်းဆိုချက်အသစ် မတင်ခင် မူလတောင်းဆိုချက်၏ ရလဒ်ကို ပြန်စစ်ပေးပါ။ ပြန်စစ်ခြင်းက ထပ်မံပေးပို့ခြင်း မဖြစ်စေရန် ကာကွယ်ထားပါသည်။</p>
         <div className="mt-2 flex flex-wrap gap-2">{unresolved.map(intent=><button type="button" key={intent.client_request_id} onClick={()=>setModal({type:intent.kind,userId:id})} className="oc-button">{intent.kind==='bonus'?'ဆုကြေး':'လက်ကျန်ချိန်ညှိမှု'} {mmk(intent.amount)} · မူလတောင်းဆိုချက် ပြန်စစ်မည်</button>)}</div>
       </section>}
-      {/* quick actions */}
-      <div className="profile-operations"><AccountReviewControl key={id} user={user}/><section className="profile-actions-card"><header><h3>အကောင့် စီမံရန်</h3><p>ပြောင်းလဲမှုတိုင်းကို အတည်ပြုပြီးမှ ဆောင်ရွက်ပေးပါ။</p></header><div className="profile-quick-actions"><OwnerUserControl user={user}/>
-        <ActionButton icon={Gift} label={t('send_bonus')} onClick={() => actor?.role==='super_admin'?navigate('/campaigns/new?kind=bonus',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'bonus',userId:id})} accent="gold" />
-        <ActionButton icon={Bell} label={t('send_notification')} onClick={() => actor?.role==='super_admin'?navigate('/campaigns/new?kind=notification',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'notification',userId:id})} accent="neutral" />
-        <ActionButton icon={Wallet} label={t('adjust_balance')} onClick={() => setModal({type:'adjust',userId:id})} accent="jade" />
-      </div><details className="profile-access-actions"><summary>အကောင့်ဝင်ခွင့် ထိန်းချုပ်ရန်</summary><div>
-        <ActionButton
-          icon={Snowflake}
-          label={user.isFrozen ? t('unfreeze_account') : t('freeze_account')}
-          onClick={() => (user.isFrozen ? handleUnfreeze() : setFreezing(id))}
-          accent="coral"
-        />
-        <ActionButton icon={LogOut} label={t('force_logout')} onClick={handleForceLogout} accent="neutral" />
-      </div></details></section></div>
+      <div className="profile-actionbar"><span>{user.accountReview?.active?'ငွေစာရင်းစစ်ရန် ယာယီကန့်သတ်ထားသည်':user.isFrozen?'အကောင့်ဝင်ခွင့် ယာယီပိတ်ထားသည်':'အကောင့် စီမံမှုများကို လိုအပ်ချိန် ရွေးသုံးပါ။'}</span><ActionMenu label="အကောင့်အတွက် လုပ်ဆောင်ရန်">
+        {actor?.role==='super_admin'&&<button type="button" onClick={()=>setAccountEdit(true)}>အချက်အလက် / စကားဝှက် / အေးဂျင့်ခွင့်</button>}
+        <ActionButton icon={Gift} label={t('send_bonus')} onClick={()=>actor?.role==='super_admin'?navigate('/campaigns/new?kind=bonus',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'bonus',userId:id})} accent="neutral"/>
+        <ActionButton icon={Bell} label={t('send_notification')} onClick={()=>actor?.role==='super_admin'?navigate('/campaigns/new?kind=notification',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'notification',userId:id})} accent="neutral"/>
+        <ActionButton icon={Wallet} label={t('adjust_balance')} onClick={()=>setModal({type:'adjust',userId:id})} accent="neutral"/>
+        <button type="button" className="is-danger" onClick={()=>user.isFrozen?setAccessConfirm('unfreeze'):setFreezing(id)}><Snowflake size={15}/>{user.isFrozen?t('unfreeze_account'):t('freeze_account')}</button>
+        <button type="button" className="is-danger" onClick={()=>setAccessConfirm('logout')}><LogOut size={15}/>{t('force_logout')}</button>
+      </ActionMenu></div>
+      <Disclosure key={'review-'+id} title="ကစားခြင်းနှင့် ငွေထုတ်ခြင်း ယာယီကန့်သတ်မှု" hint="ငွေစာရင်း စစ်ဆေးရန် လိုအပ်ချိန် သုံးပါ" defaultOpen={!!user.accountReview?.active} badge={user.accountReview?.active?'ကန့်သတ်ထားသည်':undefined}><AccountReviewControl key={id} user={user}/></Disclosure>
+      {actor?.role==='super_admin'&&<Disclosure title="အတွင်းရေးမှတ်စုများ" hint="Main admin နှင့် ငွေစာရင်းဝန်ထမ်းတို့၏ မှတ်စု"><Notes key={id+':'+actorId} id={id} actorId={actorId}/></Disclosure>}
+      {accountEdit&&<UserAccountDialog user={user} close={()=>setAccountEdit(false)}/>}
+      {accessConfirm&&<ConfirmDialog title={accessConfirm==='unfreeze'?'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်မလား။':'ဝင်ထားသော စက်များမှ အကောင့်ထွက်မလား။'} body={user.name+' အကောင့်အတွက် ဆောင်ရွက်ပါမည်။'} confirmLabel="အတည်ပြုမည်" onConfirm={async()=>{if(accessConfirm==='unfreeze')await handleUnfreeze();else await handleForceLogout();setAccessConfirm(null)}} onClose={()=>setAccessConfirm(null)}/>}
 
       <section id="player-history" className="profile-history-section" aria-label="ကစားသူ မှတ်တမ်း">
-      <PlayerHistory key={id} userId={id} load={loadHistory} base={'/admin/users/'+id+'/history'} refreshKey={manualTick+':'+user.balance+':'+user.isFrozen}/></section>
+      <PlayerHistory view="finance" key={id} userId={id} load={loadHistory} base={'/admin/users/'+id+'/history'} refreshKey={manualTick+':'+user.balance+':'+user.isFrozen}/></section>
 
       {modal?.userId===id && <ActionModal key={`${actorId}:${id}:${modal.type}`} actorId={actorId} type={modal.type} onClose={() => {setModal(null);setManualTick(n=>n+1)}} onIntentChange={()=>setManualTick(n=>n+1)} userId={id} userName={user.name} />}
 
@@ -226,17 +228,16 @@ function UserWalletSummary({user}) {
     <dl className="profile-wallet-grid">
       {[
         ['လက်ကျန်ငွေ',amount(user.balance)], ['မိတ်ဆက်ခလက်ကျန်',amount(user.commissionBalance)],
-        ['စည်းမျဉ်းပြည့်ပြီး ထုတ်နိုင်ငွေ',amount(eligibility?.withdrawable_amount)], ['ငွေသွင်းစုစုပေါင်း',amount(user.lifetimeDeposit ?? user.lifetime_deposit)],
+        ['စည်းမျဉ်းပြည့်ပြီး ထုတ်နိုင်ငွေ',amount(eligibility?.withdrawable_amount)],
         ['ခေတ္တထိန်းထားသော ငွေထုတ်',amount(user.withdrawHold ?? user.withdraw_hold)],
-        ['လိုအပ်သေးသော ကစားပမာဏ',amount(turnover?.remaining)],
       ].map(([label,value])=><div key={label} className="profile-wallet-metric"><dt className="text-[11.5px] leading-relaxed text-text-dim">{label}</dt><dd className="mt-1 break-words text-[16px] font-semibold tnum">{value}</dd></div>)}
     </dl>
-    <div className="profile-wallet-context">{turnover && <p data-owner-turnover className="mt-3 text-[12px] leading-relaxed text-text-dim">လိုအပ်ပမာဏ {amount(turnover.required)} · ကစားပြီး {amount(turnover.done)} · {turnover.met?'သတ်မှတ်ချက် ပြည့်မီပြီးပါပြီ':'သတ်မှတ်ချက် မပြည့်သေးပါ'}</p>}
+    <Disclosure title="ငွေထုတ်သတ်မှတ်ချက်နှင့် ငွေစာရင်း အသေးစိတ်" badge={eligibility&&!eligibility.can_withdraw?'ငွေထုတ်ရန် ပြန်စစ်ရန်လို':undefined}><p className="ow-note">ငွေသွင်းစုစုပေါင်း {amount(user.lifetimeDeposit ?? user.lifetime_deposit)} · လိုအပ်သေးသော ကစားပမာဏ {amount(turnover?.remaining)}</p><div className="profile-wallet-context">{turnover && <p data-owner-turnover className="mt-3 text-[12px] leading-relaxed text-text-dim">လိုအပ်ပမာဏ {amount(turnover.required)} · ကစားပြီး {amount(turnover.done)} · {turnover.met?'သတ်မှတ်ချက် ပြည့်မီပြီးပါပြီ':'သတ်မှတ်ချက် မပြည့်သေးပါ'}</p>}
     {eligibility && <div data-owner-withdrawal-status className={`mt-3 rounded-lg border p-3 text-[12px] leading-relaxed ${eligibility.can_withdraw?'border-jade/30 text-jade':'border-gold/30 text-gold'}`}>
       <p className="font-medium">{eligibility.can_withdraw?'လက်ရှိ ငွေထုတ်စည်းမျဉ်းများ ပြည့်မီပါသည်':'ငွေထုတ်မရသေးသည့် အကြောင်းအရင်း'}</p>
       {reasons.length>0 && <ul className="mt-1 list-disc pl-4">{reasons.map(code=><li key={code}>{eligibility.messages?.[code]?.my ?? labels[code] ?? 'ငွေထုတ်သတ်မှတ်ချက် ပြန်စစ်ရန်လိုသည်'}</li>)}</ul>}
       <p className="mt-1 text-text-faint">ထုတ်မည့်ပမာဏနှင့် လက်ကျန်ကို တောင်းဆိုချိန်တွင် ထပ်စစ်ပါမည်။</p>
-    </div>}</div>
+    </div>}</div></Disclosure>
   </section>
 }
 
