@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import axios from 'axios';
 import {restoreSavedSession,resetPrivateRequests,privateSessionVersion,currentPrivateSession,PLAYER_SESSION_CHANGED,changedPlayerStorage,playerSessionIdentity} from '../utils/sessionClient';
 import {prepareRegistrationDevice} from '../utils/registrationDevice';
+import {serverConnectionSucceeded} from '../utils/connectionStatus';
 import { useDrawWait } from "./useDrawWait";
 import * as newApi from "../utils/api";
 import type { PaymentStatus, LiveDisplay, TickerInfo } from "../utils/api";
@@ -1040,7 +1041,9 @@ const useGameInternal = () => {
       if (wsRef.current !== websocket) return;
       lastMessageAtRef.current = Date.now();
       try {
-        handleWebSocketMessage(JSON.parse(event.data) as WebSocketMessage);
+        const message=JSON.parse(event.data) as WebSocketMessage;
+        if(!['pong','online_count'].includes(message.type))serverConnectionSucceeded();
+        handleWebSocketMessage(message);
       } catch (error) {
         console.error('Error parsing WebSocket message:', error);
       }

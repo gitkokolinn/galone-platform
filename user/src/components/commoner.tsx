@@ -1,4 +1,5 @@
 import AccountReviewNotice from './accountReviewNotice';
+import ConnectionStatus from './connectionStatus';
 import {PageBoundary, PageError, PageLoading} from './pageRecovery';
 import {loginUrl} from '../utils/loginDestination';
 import {PLAYER_SESSION_CHANGED,changedPlayerStorage} from '../utils/sessionClient';
@@ -269,6 +270,7 @@ const Commoner = () => {
             game={game}
           />
           <AccountReviewNotice active={!!game.user?.account_restricted} t={t}/>
+          <ConnectionStatus/>
           <BetRecovery/>
           {location.pathname !== "/" && <BackHome/>}
           <div className="route-stage">

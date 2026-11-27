@@ -2,6 +2,7 @@ import axios,{CanceledError} from 'axios';
 import {identifyPayment,acknowledgePayment} from './paymentSubmission';
 import type {AxiosRequestConfig} from 'axios';
 import {TEST_API_BASE} from '../config';
+import {serverConnectionSucceeded,serverConnectionFailed} from './connectionStatus';
 
 const origin = new URL(TEST_API_BASE);
 const language = () => localStorage.getItem('language') === 'ch' ? 'zh-CN' : 'my';
@@ -79,6 +80,7 @@ axios.interceptors.request.use(async config => {
 axios.interceptors.response.use(response => {
   if (isPlayerApi(response.config)) {
     assertPrivateResponse(response.config);
+    serverConnectionSucceeded();
     if(response.status>=200&&response.status<300)acknowledgePayment(response.config);
     const current = localStorage.getItem('token');
     if (current && String(response.config.headers?.Authorization) === `Bearer ${current}`) {
@@ -89,6 +91,7 @@ axios.interceptors.response.use(response => {
 }, async error => {
   const config = error.config;
   assertPrivateResponse(config);
+  if(isPlayerApi(config)&&!axios.isCancel(error)&&(!error.response||[502,503,504].includes(error.response.status)))serverConnectionFailed();
   const token = localStorage.getItem('token');
   if (error.response?.status === 401 && token && isPlayerApi(config) &&
       String(config.headers?.Authorization) === `Bearer ${token}` &&

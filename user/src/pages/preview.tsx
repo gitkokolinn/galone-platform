@@ -5,6 +5,7 @@ import { Outlet, useSearchParams } from "react-router-dom";
 import BackHome from "../components/backHome";
 import {useLocation} from "react-router-dom";
 import HeaderPreview from "../components/headerPreview";
+import ConnectionStatus from '../components/connectionStatus';
 import { PublicTickerBar } from "../components/tickerBar";
 import { FaTimes,FaGift,FaChevronRight } from "react-icons/fa";
 import LoginCard from "../components/cards/loginCard";
@@ -92,6 +93,7 @@ function PreviewContent() {
           onOpenLogin={openLogin}
           onOpenRegister={openRegister}
         />
+        <ConnectionStatus/>
 
         {homeActive&&<button type="button" className="preview-welcome-offer" data-preview-welcome onClick={openRegister} aria-label={translate('auth_preview_offer_action')}><FaGift aria-hidden="true"/><SignupGiftMessage/><FaChevronRight aria-hidden="true"/></button>}
 

@@ -1,0 +1,7 @@
+.app-connection-status{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:7px;flex:0 0 28px;height:28px;min-width:0;padding:2px 10px;border-bottom:1px solid #a67b304d;background:#352a17;color:#ffe0a0;font-size:12px;line-height:22px}
+.app-connection-status.offline{background:#381b1b;border-color:#b35d4c66;color:#ffd7cc}
+.app-connection-status span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-connection-status svg{width:13px;height:13px;flex:none}
+.app-connection-spin{animation:app-connection-spin 1.5s linear infinite}
+@keyframes app-connection-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.app-connection-spin{animation:none}}
