@@ -20,20 +20,21 @@ export function useRegistrationWelcome(game:Game,authChecked:boolean){
 export default function WelcomeBonus({bonus,game,covered=false}:{bonus:Bonus;game:Game;covered?:boolean}){
  const [language]=useLanguage(),t=(key:string)=>translate(key,language),id=useId();
  const [phase,setPhase]=useState<'ready'|'claiming'|'checking'|'error'>('ready'),[error,setError]=useState(''),guard=useRef(false);
+ const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  const busy=phase==='claiming'||phase==='checking';
  const dialog=useDialogFocus(!covered,()=>{});
  useEffect(()=>{if(covered)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[covered]);
  async function check(){
   if(guard.current||busy)return;
   guard.current=true;setPhase('checking');
-  try{const ok=await game.refreshBonuses();if(ok){setError('');setPhase('ready');void game.refreshBalance()}else setPhase('error')}
+  try{const ok=await game.refreshBonuses();if(!alive.current)return;if(ok){setError('');setPhase('ready');void game.refreshBalance()}else setPhase('error')}
   finally{guard.current=false}
  }
  async function claim(){
   if(guard.current||busy||game.claimingBonusId!==null)return;
   guard.current=true;setPhase('claiming');setError('');
   try{await game.claimBonus(bonus.id)}
-  catch(cause){setError(readableError(cause instanceof Error?cause.message:'',t('auth_reward_failed')));setPhase('checking');await Promise.all([game.refreshBonuses(),game.refreshBalance()]);setPhase('error')}
+  catch(cause){if(!alive.current)return;setError(readableError(cause instanceof Error?cause.message:'',t('auth_reward_failed')));setPhase('checking');await Promise.all([game.refreshBonuses(),game.refreshBalance()]);if(alive.current)setPhase('error')}
   finally{guard.current=false}
  }
  if(covered)return null;

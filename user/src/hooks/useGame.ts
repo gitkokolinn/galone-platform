@@ -589,6 +589,22 @@ const useGameInternal = () => {
     if(set.size>2000)set.delete(set.values().next().value!);return true;
   };
   const [claimingBonusId, setClaimingBonusId] = useState<number | null>(null);
+  const bonusVersion=useRef(0),bonusRead=useRef(0),claimedBonusReceipts=useRef(new Map<number,string>());
+  const bonusFlight=useRef<{id:number;version:number}|null>(null);
+  const resetBonusSession=()=>{bonusVersion.current++;bonusRead.current++;claimedBonusReceipts.current.clear();bonusFlight.current=null;setClaimingBonusId(null)};
+  const applyBonusSnapshot=(rows:Bonus[],unclaimed:number)=>{
+    if(!Array.isArray(rows))throw Error('Invalid bonus list');
+    const stalePending=rows.filter(row=>row.status==='pending'&&claimedBonusReceipts.current.has(Number(row.id))).length;
+    for(const row of rows)if(['claimed','credited'].includes(row.status))claimedBonusReceipts.current.set(Number(row.id),row.claimed_at||new Date().toISOString());
+    setBonuses(rows.map(row=>row.status==='pending'&&claimedBonusReceipts.current.has(Number(row.id))?{...row,status:'claimed',claimed_at:claimedBonusReceipts.current.get(Number(row.id))!}:row));
+    setUnclaimedBonusCount(Math.max(0,(Number(unclaimed)||0)-stalePending));
+  };
+  const acceptBonusReceipt=(id:number,at=new Date().toISOString())=>{
+    if(claimedBonusReceipts.current.has(id))return false;
+    bonusVersion.current++;claimedBonusReceipts.current.set(id,at);
+    setBonuses(rows=>rows.map(row=>Number(row.id)===id?{...row,status:'claimed',claimed_at:at}:row));
+    setUnclaimedBonusCount(count=>Math.max(0,count-1));return true;
+  };
   const [pendingCommissionWithdrawals, setPendingCommissionWithdrawals] = useState<PendingCommissionWithdrawItem[]>([]);
   const [commissionWithdrawHistory, setCommissionWithdrawHistory] = useState<CommissionWithdrawHistoryItem[]>([]);
   const [profile, setProfile] = useState<FullProfile | null>(null);
@@ -625,12 +641,13 @@ const useGameInternal = () => {
 
   const api = {
     login: async (data: LoginRequest): Promise<AuthResponse> => {
-      const response = await axios.post(`${API_BASE_URL_PORT}/auth/login`, data);
+      const {username,...rest}=data;
+      const response = await axios.post(`${API_BASE_URL_PORT}/auth/login`, {...rest,phone:username,language:getLanguage()});
       return response.data;
     },
     register: async (data: RegisterRequest): Promise<AuthResponse> => {
       await prepareRegistrationDevice();
-      const response = await axios.post(`${API_BASE_URL_PORT}/auth/register`, data);
+      const response = await axios.post(`${API_BASE_URL_PORT}/auth/register`, {...data,language:getLanguage()});
       return response.data;
     },
     logout: async (): Promise<void> => {
@@ -785,8 +802,7 @@ const useGameInternal = () => {
     setPrivateNotifications(data.private_notifications);
     setUnreadNotificationCount(data.unread_notification_count);
     setNotifications(data.public_notifications.slice().reverse());
-    setBonuses(data.bonuses ?? []);
-    setUnclaimedBonusCount(data.unclaimed_bonus_count ?? 0);
+    applyBonusSnapshot(data.bonuses??[],data.unclaimed_bonus_count??0);
     setSystemNotifications(data.system_notifications ?? []);
     setSystemNotificationsUnreadCount(data.system_notifications_unread_count ?? 0);
   };
@@ -837,7 +853,7 @@ const useGameInternal = () => {
   }, [withdrawEligibility]);
 
   const login = async (username: string, password: string, rememberMe = false) => {
-    const version=resetPrivateRequests();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
+    const version=resetPrivateRequests();resetBonusSession();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
     setLoading(true); setError(null);
     try {
       if(logoutPending()&&!await confirmLogout())throw Object.assign(new Error(t('logout_server_unconfirmed')),{code:'LOGOUT_UNCONFIRMED'});
@@ -860,7 +876,7 @@ const useGameInternal = () => {
   };
 
   const register = async (username: string, phone: string, password: string, inviteCode?: string) => {
-    const version=resetPrivateRequests();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
+    const version=resetPrivateRequests();resetBonusSession();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
     setLoading(true); setError(null);
     try {
       if(logoutPending()&&!await confirmLogout())throw Object.assign(new Error(t('logout_server_unconfirmed')),{code:'LOGOUT_UNCONFIRMED'});
@@ -1221,7 +1237,7 @@ const useGameInternal = () => {
         }
         break;
       case 'unclaimed_bonuses':
-        setUnclaimedBonusCount(message.count ?? 0);
+        if(claimedBonusReceipts.current.size)void refreshBonuses();else setUnclaimedBonusCount(message.count ?? 0);
         break;
       case 'bonus_received':
         void refreshBonuses();
@@ -1229,6 +1245,7 @@ const useGameInternal = () => {
         void refreshBalance();
         break;
       case 'new_bonus': {
+        if(claimedBonusReceipts.current.has(Number(message.bonus_id)))break;
         if (!receiveOnce('bonus',message.bonus_id)) break;
         const newBonus: Bonus = {
           id: message.bonus_id,
@@ -1244,15 +1261,9 @@ const useGameInternal = () => {
         break;
       }
       case 'bonus_claimed': {
-        setBonuses(prev =>
-          prev.map(b =>
-            b.id === message.bonus_id
-              ? { ...b, status: 'claimed', claimed_at: message.timestamp || new Date().toISOString() }
-              : b
-          )
-        );
-        setUnclaimedBonusCount(prev => Math.max(0, prev - 1));
-        if (message.new_balance !== undefined) {
+        const id=Number(message.bonus_id);if(!Number.isSafeInteger(id)||id<1){void refreshBonuses();void refreshBalance();break}
+        const first=acceptBonusReceipt(id,message.timestamp||new Date().toISOString());
+        if (first&&message.new_balance !== undefined) {
           ++balanceSequence.current;
           setUser(prev => prev ? { ...prev, balance: message.new_balance } : null);
         }
@@ -1348,7 +1359,7 @@ const useGameInternal = () => {
   }, []);
 
   const connectUser = async (id: string) => {
-    const version=resetPrivateRequests();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
+    const version=resetPrivateRequests();resetBonusSession();disconnectWebSocket();isAuthenticatedRef.current=false;hasConnectedRef.current=false;
     if (!userRef.current) setLoading(true);
     setError(null);
     try {
@@ -1367,7 +1378,7 @@ const useGameInternal = () => {
   };
 
   const disconnectUser = (preservePublic=false) => {
-    resetPrivateRequests();authCheckRef.current=null;sessionIdentityRef.current=null;
+    resetPrivateRequests();resetBonusSession();authCheckRef.current=null;sessionIdentityRef.current=null;
     disconnectWebSocket();
     ++balanceSequence.current;
     userRef.current = null;
@@ -1598,32 +1609,31 @@ const useGameInternal = () => {
 
   const refreshBonuses = async () => {
     if (!userRef.current) return;
+    const version=bonusVersion.current,read=++bonusRead.current;
     try {
       const data = await api.getBonuses(userRef.current.user_id);
-      setBonuses(data.bonuses);
-      setUnclaimedBonusCount(data.unclaimed_count);
+      if(version!==bonusVersion.current||read!==bonusRead.current)return true;
+      applyBonusSnapshot(data.bonuses,data.unclaimed_count);
       return true;
     } catch (err) { console.error('Failed to refresh bonuses:', err); return false; }
   };
 
   const claimBonus = async (bonusId: number): Promise<ClaimBonusResponse> => {
     if (!userRef.current) throw new Error(t("user_not_connected"));
-    if (claimingBonusId !== null) throw new Error(t("claiming_bonus_wait"));
+    if (bonusFlight.current) throw new Error(t("claiming_bonus_wait"));
+    const flight={id:bonusId,version:privateSessionVersion()};bonusFlight.current=flight;bonusVersion.current++;
     setClaimingBonusId(bonusId);
     try {
       const sequence=balanceSequence.current,owner=String(userRef.current.user_id);
       const result = await api.claimBonus(bonusId);
-      setBonuses(prev =>
-        prev.map(b => b.id === bonusId ? { ...b, status: 'claimed', claimed_at: new Date().toISOString() } : b)
-      );
-      setUnclaimedBonusCount(prev => Math.max(0, prev - 1));
+      acceptBonusReceipt(bonusId);
       if(sequence===balanceSequence.current&&String(userRef.current?.user_id)===owner){
         ++balanceSequence.current;
         setUser(prev=>prev&&String(prev.user_id)===owner?{...prev,balance:result.new_balance}:prev);
-      }
+      }else if(String(userRef.current?.user_id)===owner)void refreshBalance();
       return result;
     } finally {
-      setClaimingBonusId(null);
+      if(bonusFlight.current===flight){bonusFlight.current=null;if(currentPrivateSession(flight.version))setClaimingBonusId(null)}
     }
   };
 
