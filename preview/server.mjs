@@ -51,6 +51,9 @@ const server = http.createServer(async (req,res) => {
   let path;
   try { path = pathname(req); } catch { return json(res,400,{detail:'Invalid path'}); }
   if (blocked(path)) return json(res,404,{detail:'ဤလုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်ပါ။'});
+  // Only the explicit owner workspace can embed Finance, on this same origin.
+  // Standalone staff portals and the owner shell retain their framing ban.
+  if(adminEnabled&&(path==='/finance-staff'||path.startsWith('/finance-staff/'))&&new URL(req.url,'http://localhost').searchParams.get('owner')==='1')res.setHeader('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"));
   if (path === '/health' || path.startsWith('/api/')) {
     const origin = req.headers.origin;
     if (origin && ![`https://${req.headers.host}`,`http://${req.headers.host}`].includes(origin)) return json(res,403,{detail:'Origin not allowed'});
