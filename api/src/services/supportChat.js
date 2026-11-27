@@ -15,6 +15,16 @@ export async function ensureSupportSchema(db){
  if(!columns.some(c=>c.Field==='guest_id'))await db.query('ALTER TABLE support_conversations ADD guest_id BIGINT UNSIGNED NULL UNIQUE');
  if(columns.find(c=>c.Field==='user_id')?.Null==='NO')await db.query('ALTER TABLE support_conversations MODIFY user_id BIGINT UNSIGNED NULL');
  const[incomingIndexes]=await db.query("SHOW INDEX FROM support_messages WHERE Key_name='support_incoming'");if(!incomingIndexes.length)await db.query('ALTER TABLE support_messages ADD INDEX support_incoming(author_role,id),ALGORITHM=INPLACE,LOCK=NONE');
+ // Persist the first unanswered message, independently of the read cursor.
+ // Initialize legacy rows only while adding the column; ordinary boots never reset a wait.
+ if(!columns.some(c=>c.Field==='awaiting_reply_since')){
+  await db.query('ALTER TABLE support_conversations ADD awaiting_reply_since DATETIME(3) NULL, ADD INDEX support_waiting(status,awaiting_reply_since,id)');
+  await db.query(`UPDATE support_conversations c LEFT JOIN (
+   SELECT m.conversation_id,MIN(m.created_at) waiting_since FROM support_messages m
+   LEFT JOIN (SELECT conversation_id,MAX(id) last_reply FROM support_messages WHERE author_role='staff' GROUP BY conversation_id) r ON r.conversation_id=m.conversation_id
+   WHERE m.author_role='user' AND m.id>COALESCE(r.last_reply,0) GROUP BY m.conversation_id
+  ) w ON w.conversation_id=c.id SET c.awaiting_reply_since=IF(c.status='open',w.waiting_since,NULL)`);
+ }
  await ensureSupportFileSchema(db);await ensureSupportPushSchema(db);
  await ensureSupportTranslationSchema(db);
 }
@@ -78,7 +88,7 @@ export async function sendChat(app,{userId,guestId,conversationId,staffId,body,a
  }
  if(staffId&&c.assigned_to&&Number(c.assigned_to)!==staffId)chatFail('အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။ ပြန်စာ မပို့ရသေးပါ။',409);
  const[insert]=await conn.query('INSERT INTO support_messages(conversation_id,author_role,author_id,client_id,body) VALUES(?,?,?,?,?)',[c.id,role,authorId,clientId,text]);
- await conn.query("UPDATE support_conversations SET status='open',assigned_to=?,updated_at=UTC_TIMESTAMP(3) WHERE id=?",[staffId||c.assigned_to,c.id]);
+ await conn.query(`UPDATE support_conversations SET status='open',assigned_to=?,updated_at=UTC_TIMESTAMP(3),awaiting_reply_since=${staffId?'NULL':'COALESCE(awaiting_reply_since,UTC_TIMESTAMP(3))'} WHERE id=?`,[staffId||c.assigned_to,c.id]);
  if(staffId&&!c.assigned_to)await conn.query("INSERT INTO support_chat_audit(conversation_id,staff_id,action) VALUES(?,?,'claim')",[c.id,staffId]);
  if(attachment)await conn.query('INSERT INTO support_attachments(message_id,conversation_id,storage_key,original_name,mime_type,size_bytes,sha256) VALUES(?,?,?,?,?,?,?)',[insert.insertId,c.id,attachment.storage_key,attachment.original_name,attachment.mime_type,attachment.size_bytes,attachment.sha256]);
  if(!staffId)await enqueueSupportPush(conn,c,insert.insertId);
@@ -91,13 +101,14 @@ export async function readChat(app,conversation,role,lastId){
  const[changed]=await app.mysql.query(`UPDATE support_conversations SET ${column}=GREATEST(${column},?) WHERE id=? AND ${column}<?`,[id,conversation.id,id]);if(changed.affectedRows)await app.supportChanged(conversation.user_id,conversation.id);return{ok:true};
 }
 export async function listChats(app,q,staffId){
- let page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)chatFail('စာမျက်နှာ မမှန်ပါ။');const filter=q.filter||'open';if(!['open','resolved','all','mine','unassigned','unread'].includes(filter))chatFail('စာရင်းရွေးချယ်မှု မမှန်ပါ။');
+ let page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)chatFail('စာမျက်နှာ မမှန်ပါ။');const filter=q.filter||'open';if(!['open','resolved','all','mine','unassigned','unread','unanswered'].includes(filter))chatFail('စာရင်းရွေးချယ်မှု မမှန်ပါ။');
  const where=['1=1'],p=[];if(['open','resolved'].includes(filter)){where.push('c.status=?');p.push(filter)}if(filter==='mine'){where.push("c.assigned_to=? AND c.status='open'");p.push(staffId)}if(filter==='unassigned')where.push("c.assigned_to IS NULL AND c.status='open'");
+ if(filter==='unanswered')where.push("c.status='open' AND c.awaiting_reply_since IS NOT NULL");
  if(filter==='unread')where.push("EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)");
  const search=String(q.q||'').trim().slice(0,80);if(search){where.push("(u.username LIKE ? OR c.user_id=? OR CONCAT('ဧည့်သည် #',g.id) LIKE ?)");p.push('%'+search.replace(/[\\%_]/g,'\\$&')+'%',/^\d+$/.test(search)?Number(search):0,'%'+search.replace(/[\\%_]/g,'\\$&')+'%')}
  const from='FROM support_conversations c LEFT JOIN users u ON u.user_id=c.user_id LEFT JOIN support_guests g ON g.id=c.guest_id LEFT JOIN staff_accounts s ON s.id=c.assigned_to',w=where.join(' AND ');const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total ${from} WHERE ${w}`,p);const totalPages=Math.max(1,Math.ceil(Number(total)/30));page=Math.min(page,totalPages);
- const[rows]=await app.mysql.query(`SELECT c.*,${displayNameSQL} AS username,COALESCE(u.language,g.language) AS language,COALESCE(u.account_restricted,0) AS account_restricted,s.name AS assigned_name,(SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.author_role='user' AND m.id>c.staff_read_id) AS unread,(SELECT COALESCE(NULLIF(m.body,''),CONCAT('📎 ',a.original_name)) FROM support_messages m LEFT JOIN support_attachments a ON a.message_id=m.id WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message ${from} WHERE ${w} ORDER BY c.updated_at DESC,c.id DESC LIMIT 30 OFFSET ?`,[...p,(page-1)*30]);
- const[[counts]]=await app.mysql.query("SELECT COUNT(*) AS all_count,SUM(c.status='open') AS open_count,SUM(c.status='resolved') AS resolved_count,SUM(c.status='open' AND c.assigned_to=?) AS mine_count,SUM(c.status='open' AND c.assigned_to IS NULL) AS unassigned_count,SUM(EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)) AS unread_conversations,(SELECT COUNT(*) FROM support_messages m JOIN support_conversations a ON a.id=m.conversation_id WHERE m.author_role='user' AND m.id>a.staff_read_id) AS unread_count,(SELECT COALESCE(MAX(m.id),0) FROM support_messages m WHERE m.author_role='user') AS latest_user_message_id FROM support_conversations c",[staffId]);
+ const[rows]=await app.mysql.query(`SELECT c.*,GREATEST(0,TIMESTAMPDIFF(SECOND,c.awaiting_reply_since,UTC_TIMESTAMP(3))) AS waiting_seconds,${displayNameSQL} AS username,COALESCE(u.language,g.language) AS language,COALESCE(u.account_restricted,0) AS account_restricted,s.name AS assigned_name,(SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.author_role='user' AND m.id>c.staff_read_id) AS unread,(SELECT COALESCE(NULLIF(m.body,''),CONCAT('📎 ',a.original_name)) FROM support_messages m LEFT JOIN support_attachments a ON a.message_id=m.id WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message ${from} WHERE ${w} ORDER BY ${filter==='unanswered'?'c.awaiting_reply_since ASC,c.id ASC':'c.updated_at DESC,c.id DESC'} LIMIT 30 OFFSET ?`,[...p,(page-1)*30]);
+ const[[counts]]=await app.mysql.query("SELECT COUNT(*) AS all_count,SUM(c.status='open') AS open_count,SUM(c.status='resolved') AS resolved_count,SUM(c.status='open' AND c.awaiting_reply_since IS NOT NULL) AS unanswered_count,SUM(c.status='open' AND c.assigned_to=?) AS mine_count,SUM(c.status='open' AND c.assigned_to IS NULL) AS unassigned_count,SUM(EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)) AS unread_conversations,(SELECT COUNT(*) FROM support_messages m JOIN support_conversations a ON a.id=m.conversation_id WHERE m.author_role='user' AND m.id>a.staff_read_id) AS unread_count,(SELECT COALESCE(MAX(m.id),0) FROM support_messages m WHERE m.author_role='user') AS latest_user_message_id FROM support_conversations c",[staffId]);
  return{data:rows.map(r=>({...shape(r),last_message:r.last_message?.slice(0,140)})),total:Number(total),page,total_pages:totalPages,counts:Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,Number(v||0)]))};
 }
 export async function searchChat(app,conversation,query={}){
@@ -114,7 +125,7 @@ export async function searchChat(app,conversation,query={}){
 export async function chatAssignment(app,id,staffId,action){
  if(!['claim','release','resolve'].includes(action))chatFail('လုပ်ဆောင်ချက် မမှန်ပါ။');const conn=await app.mysql.getConnection();let c;
  try{await conn.beginTransaction();const[[r]]=await conn.query('SELECT * FROM support_conversations WHERE id=? FOR UPDATE',[chatId(id)]);if(!r)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);c=r;if(c.assigned_to&&Number(c.assigned_to)!==staffId)chatFail('အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။',409);if(action!=='claim'&&Number(c.assigned_to)!==staffId)chatFail('မိမိကိုင်တွယ်ထားသော စကားဝိုင်းအတွက်သာ ဖြစ်သည်။',409);
- if(action==='claim')await conn.query("UPDATE support_conversations SET assigned_to=?,status='open' WHERE id=?",[staffId,id]);else await conn.query(`UPDATE support_conversations SET assigned_to=NULL${action==='resolve'?",status='resolved'":''} WHERE id=?`,[id]);
+ if(action==='claim')await conn.query("UPDATE support_conversations SET assigned_to=?,status='open' WHERE id=?",[staffId,id]);else await conn.query(`UPDATE support_conversations SET assigned_to=NULL${action==='resolve'?",status='resolved',awaiting_reply_since=NULL":''} WHERE id=?`,[id]);
  await conn.query('INSERT INTO support_chat_audit(conversation_id,staff_id,action) VALUES(?,?,?)',[id,staffId,action]);await conn.commit();
  }catch(e){await conn.rollback();throw e}finally{conn.release()}
  await app.supportChanged(c.user_id,Number(id));return{ok:true};

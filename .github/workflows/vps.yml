@@ -17,7 +17,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       mysql:
         image: mysql:8.4
@@ -79,10 +79,36 @@ jobs:
         run: node --test testing/ticker-intent.test.mjs testing/owner-saved-filters.test.mjs testing/owner-audit-detail.test.mjs testing/owner-operations.test.mjs testing/owner-outcome.test.mjs testing/receiver-forms.test.mjs testing/owner-navigation.test.mjs testing/owner-campaign-intent.test.mjs testing/owner-analytics.test.mjs testing/owner-campaigns.test.mjs testing/finance-draft.test.mjs testing/commission-amount.test.mjs testing/finance-commission.test.mjs testing/finance-attention.test.mjs testing/runtime-package.test.mjs testing/finance-directory.test.mjs testing/player-history.test.mjs testing/public-recovery.test.mjs testing/finance-workspace.test.mjs testing/finance-rejections.test.mjs testing/finance-wallet-view.test.mjs testing/player-transaction.test.cjs testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/payment-phone.cjs testing/round-audio.cjs testing/live-replay-policy.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs testing/live-embed.test.mjs testing/live-staff-health.test.mjs testing/admin-credentials.test.mjs testing/admin-manual-intent.test.mjs testing/owner-admin-recovery.test.mjs testing/support-documents.test.mjs testing/support-worker.test.mjs testing/support-request.test.mjs testing/support-translation.test.mjs testing/translation-settings.test.mjs testing/live-staff-tools.test.mjs
       - name: Build all five interfaces
         run: npm run build
-      - name: Install browser for finance directory checks
+      - name: Install browser for all five interfaces
         run: |
           npx playwright install --with-deps chromium
           sudo apt-get install -y --no-install-recommends fonts-noto-core
+      - name: Check player sessions, signup, rewards and offline recovery in browser
+        env:
+          USE_BUNDLED_CHROMIUM: '1'
+          PLAYER_FINAL_OUT: /tmp/player-final-results
+        run: node testing/player-final-regressions.cjs
+      - name: Check live actions, support replies and finance commission workflows in browser
+        env:
+          USE_BUNDLED_CHROMIUM: '1'
+          LIVE_FINAL_OUT: /tmp/live-staff-final-results
+          SUPPORT_OUT: /tmp/support-final-results
+          FINANCE_UI_OUT: /tmp/finance-commission-results
+        run: |
+          node testing/live-staff-final.cjs
+          node testing/support-final-readiness.cjs
+          node testing/finance-commission.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: player-and-staff-browser
+          path: |
+            /tmp/player-final-results
+            /tmp/live-staff-final-results
+            /tmp/support-final-results
+            /tmp/finance-commission-results
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Check finance player filters in desktop and phone browsers
         env:
           USE_BUNDLED_CHROMIUM: '1'

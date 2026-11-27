@@ -1,6 +1,8 @@
 import AccountReviewNotice from './accountReviewNotice';
+import ConnectionStatus from './connectionStatus';
 import {PageBoundary, PageError, PageLoading} from './pageRecovery';
 import {loginUrl} from '../utils/loginDestination';
+import {PLAYER_SESSION_CHANGED,changedPlayerStorage} from '../utils/sessionClient';
 import { useLanguage, translate } from '../i18n';
 import { lazy, useEffect, useState, useRef, Suspense } from "react";
 import { useNavigate, useLocation, Outlet } from "react-router-dom";
@@ -141,6 +143,8 @@ const Commoner = () => {
     navigate("/preview");
   };
 
+  useEffect(()=>{const changed=()=>setAuthAttempt(value=>value+1),storage=(event:StorageEvent)=>{if(changedPlayerStorage(event))changed()};window.addEventListener(PLAYER_SESSION_CHANGED,changed);window.addEventListener('storage',storage);return()=>{window.removeEventListener(PLAYER_SESSION_CHANGED,changed);window.removeEventListener('storage',storage)}},[]);
+
   const retryAuth = () => {
     setAuthFailure(false);
     setAuthChecked(false);
@@ -266,6 +270,7 @@ const Commoner = () => {
             game={game}
           />
           <AccountReviewNotice active={!!game.user?.account_restricted} t={t}/>
+          <ConnectionStatus/>
           <BetRecovery/>
           {location.pathname !== "/" && <BackHome/>}
           <div className="route-stage">

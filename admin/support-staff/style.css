@@ -15,3 +15,5 @@
 /* Assignment release is a conversation action, distinct from unlocking accounts. */
 .cs-thread-actions .cs-assignment-release{min-height:42px;font-size:12px;gap:7px;padding:8px 11px}.cs-thread-actions .cs-assignment-release>span{display:inline}
 @media(max-width:760px){.cs-thread-header{flex-wrap:wrap}.cs-thread-actions{width:100%;justify-content:flex-end;padding-top:8px;border-top:1px solid #e1e8f2}.cs-thread-actions .cs-assignment-release>span,.cs-thread-actions .cs-resolve-action>span{display:inline}.cs-thread-actions button{min-height:42px;font-size:12px}}
+
+.cs-wait{color:#805d22}.cs-wait.overdue{color:#a54c23;font-weight:700}.cs-wait-order{margin:0;padding:5px 16px 7px;color:#627787;font-size:11px;line-height:1.8}.cs-conversation-bottom .cs-wait{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

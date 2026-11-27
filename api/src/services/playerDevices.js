@@ -29,6 +29,7 @@ export function deviceDescription(ua=''){
 }
 const signature=value=>crypto.createHmac('sha256',process.env.JWT_SECRET).update(value).digest('hex');
 function deviceToken(request,reply,userId,action){
+ if(request.browserDeviceHash)return request.browserDeviceHash;
  const old=request.cookies?.[cookieName],parts=typeof old==='string'?old.split('.'):[];
  let nonce;if(parts.length===2&&/^[\w-]{32}$/.test(parts[0])&&/^[a-f0-9]{64}$/.test(parts[1])&&crypto.timingSafeEqual(Buffer.from(parts[1]),Buffer.from(signature(parts[0]))))nonce=parts[0];
  if(!nonce){if(action==='seen'&&!/Mozilla\//i.test(request.headers?.['user-agent']||''))return null;
@@ -36,8 +37,12 @@ function deviceToken(request,reply,userId,action){
   nonce=action==='seen'&&auth?crypto.createHmac('sha256',process.env.JWT_SECRET).update(String(userId)+'|'+auth+'|'+String(request.headers?.['user-agent']||'')+'|'+String(request.ip||'')).digest('base64url').slice(0,32):crypto.randomBytes(24).toString('base64url');
  }
  const token=nonce+'.'+signature(nonce);reply?.setCookie?.(cookieName,token,{path:'/',httpOnly:true,sameSite:'lax',secure:request.protocol==='https'||process.env.NODE_ENV==='production',maxAge:365*86400});
- return crypto.createHash('sha256').update(nonce).digest('hex');
+ request.browserDeviceHash=crypto.createHash('sha256').update(nonce).digest('hex');
+ return request.browserDeviceHash;
 }
+// Registration and the response's device-history hook must use the same cookie,
+// including the first request before the browser has any saved identity.
+export const browserDeviceHash=(request,reply)=>deviceToken(request,reply,null,'registered');
 export async function observePlayerDevice(request,reply,userId,action='seen'){
  try{
   if(!userId)return null;const hash=deviceToken(request,reply,userId,action);if(!hash)return null;

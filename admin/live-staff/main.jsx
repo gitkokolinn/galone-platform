@@ -854,8 +854,10 @@ function App() {
               <section className="panel operations">
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">
-                  {pendingResult && <div className="auto-next" data-result-pending role="status">
-                    <Radio size={18}/><span>{pendingTilted?t.tiltedSaved:t.resultSaved}<br/>{pendingTilted?t.tiltedPublishIn:t.resultPublishIn} <strong>{publishSeconds}</strong> {t.seconds}<small className="result-pending-help">{pendingTilted?t.tiltedViewingHelp:t.resultViewingHelp}</small></span>
+                  {pendingResult && <div className="result-wait-guide" data-result-pending>
+                    <div className="result-wait-heading" role="status"><Radio size={17}/><span>{pendingTilted?'အံစောင်းကို သိမ်းဆည်းပြီးပါပြီ':t.resultSaved}</span><b>{publishSeconds}<small>{t.seconds}</small></b></div>
+                    {pendingTilted && <p className="result-wait-next">မစောင့်ဘဲ ဗီဒီယို ရိုက်ပို့နိုင်ပါပြီ။</p>}
+                    <details key={`${drawing.id}:${pendingTilted}`}><summary>ကစားသူဘက်မှာ ဘယ်အချိန်ပြမလဲ?</summary><p>{pendingTilted?t.tiltedViewingHelp:t.resultViewingHelp}</p></details>
                   </div>}
                   {autoNext && (
                     <div className="auto-next" role="status">

@@ -20,7 +20,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
  const row=(id,username)=>({id,user_id:id+1000,is_guest:false,guest_id:null,username,language,status:'open',assigned_to:7,assigned_name:staff.name,user_read_id:0,staff_read_id:0,unread:1,last_message:'Fixture inbox request',created_at:iso(),updated_at:iso()});
  const conversations=[row(101,'Fixture Alice'),row(102,'Fixture Bob')];
  const histories=new Map([[101,[{id:11,author_role:'user',client_id:'fixture-user-11',body:'Fixture incoming request',created_at:iso()}]],[102,[{id:12,author_role:'user',client_id:'fixture-user-12',body:'Second fixture request',created_at:iso()}]]]);
- const list=q=>{let data=inboxMode==='empty'?[]:conversations;const filter=q?.get('filter')||'open';if(filter==='open')data=data.filter(c=>c.status==='open');if(filter==='unread')data=data.filter(c=>c.unread>0);if(filter==='unassigned')data=data.filter(c=>!c.assigned_to&&c.status==='open');if(filter==='mine')data=data.filter(c=>c.assigned_to===7&&c.status==='open');if(filter==='resolved')data=data.filter(c=>c.status==='resolved');return{data,total:data.length,page:1,total_pages:1,counts:{latest_user_message_id:latestUserId,open_count:conversations.filter(c=>c.status==='open').length,unassigned_count:conversations.filter(c=>!c.assigned_to&&c.status==='open').length,unread_count:inboxUnread,unread_conversations:conversations.filter(c=>c.unread>0).length,mine_count:conversations.filter(c=>c.assigned_to===7&&c.status==='open').length,resolved_count:conversations.filter(c=>c.status==='resolved').length,all_count:conversations.length}}};
+ const list=q=>{let data=inboxMode==='empty'?[]:conversations;const filter=q?.get('filter')||'open';if(filter==='open')data=data.filter(c=>c.status==='open');if(filter==='unread')data=data.filter(c=>c.unread>0);if(filter==='unanswered')data=data.filter(c=>c.status==='open'&&c.awaiting_reply_since).sort((a,b)=>b.waiting_seconds-a.waiting_seconds);if(filter==='unassigned')data=data.filter(c=>!c.assigned_to&&c.status==='open');if(filter==='mine')data=data.filter(c=>c.assigned_to===7&&c.status==='open');if(filter==='resolved')data=data.filter(c=>c.status==='resolved');return{data,total:data.length,page:1,total_pages:1,counts:{unanswered_count:conversations.filter(c=>c.status==='open'&&c.awaiting_reply_since).length,latest_user_message_id:latestUserId,open_count:conversations.filter(c=>c.status==='open').length,unassigned_count:conversations.filter(c=>!c.assigned_to&&c.status==='open').length,unread_count:inboxUnread,unread_conversations:conversations.filter(c=>c.unread>0).length,mine_count:conversations.filter(c=>c.assigned_to===7&&c.status==='open').length,resolved_count:conversations.filter(c=>c.status==='resolved').length,all_count:conversations.length}}};
  try{
   if(local&&process.env.SUPPORT_SERVE!=='0'){
    const root=path.resolve(__dirname,'../admin/dist-support-staff');assert(fs.existsSync(path.join(root,'index.html')),'Build support assets through the coordinating task before this fixture');
@@ -31,7 +31,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
     response.setHeader('content-type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).on('error',()=>response.destroy()).pipe(response);
    });await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(Number(new URL(base).port)||80,new URL(base).hostname,resolve)});
   }
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
+  browser=await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
   context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block',ignoreHTTPSErrors:!local,reducedMotion:'reduce'});
   await context.addInitScript(language=>{
    if(window!==window.top)return;
@@ -91,6 +91,24 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
   const reset=async()=>{for(const release of messageHeld.splice(0))release();await page.evaluate(()=>{sessionStorage.clear();history.replaceState(null,'')});await page.reload();await page.locator('.cs-conversation').first().waitFor()};
   await page.goto(origin+'/support-staff/',{waitUntil:'domcontentloaded'});await page.locator('.cs-conversation').first().waitFor();
 
+  await check('unanswered','Unanswered queue is compact, oldest first and keeps the current reply draft',async()=>{
+   conversations[0].awaiting_reply_since=iso();conversations[0].waiting_seconds=120;
+   conversations[1].awaiting_reply_since=iso();conversations[1].waiting_seconds=1200;
+   await refresh();await page.locator('[data-support-filter=open]').waitFor();
+   await page.getByRole('button',{name:/Fixture Alice/}).click();await draft.fill('Preserve this reply');
+   for(const width of [390,320]){
+    await page.setViewportSize({width,height:844});await page.locator('.cs-thread-header button').first().click();
+    await page.locator('.cs-filter-menu summary').click();await page.locator('[data-support-filter=unanswered]').click();
+    await page.waitForFunction(()=>document.querySelector('.cs-conversation strong')?.textContent==='Fixture Bob');
+    assert((await page.locator('[data-support-wait]').first().innerText()).includes('20 မိနစ်'));
+    assert(await page.locator('.cs-wait-order').isVisible());assert(!(await page.locator('.cs-filter-menu').evaluate(e=>e.open)));
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.getByRole('button',{name:/Fixture Alice/}).click();assert.equal(await draft.inputValue(),'Preserve this reply');
+   }
+   await page.screenshot({path:out+'/unanswered-320.png'});
+   delete conversations[0].awaiting_reply_since;delete conversations[1].awaiting_reply_since;
+   await page.setViewportSize({width:1440,height:900});await page.locator('[data-support-filter=open]').click();await draft.fill('');
+  });
   await check('history','Late older history preserves the newer staff assignment and read metadata',async()=>{
    histories.set(101,[{id:500,author_role:'user',body:'Older message',created_at:iso()},{id:600,author_role:'user',body:'Current message',created_at:iso()}]);loadOlder=true;
    await reset();await page.getByRole('button',{name:/Fixture Alice/}).click();await draft.waitFor();let releaseOlder;olderGate={promise:new Promise(r=>releaseOlder=r),started:false};await page.locator('.cs-load-older').click();await wait(()=>olderGate.started);
@@ -114,7 +132,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
     let subscription=null;window.__permissionAsks=0;const notify=function(){};Object.assign(notify,{permission:'default',requestPermission:async()=>{window.__permissionAsks++;notify.permission='granted';return'granted'}});Object.defineProperty(window,'Notification',{configurable:true,value:notify});Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});
     const registration={active:{state:'activated'},pushManager:{getSubscription:async()=>subscription,subscribe:async()=>subscription={endpoint:'https://fcm.googleapis.com/fcm/send/fixture',toJSON:()=>({keys:{p256dh:'fixture',auth:'fixture'}}),unsubscribe:async()=>{subscription=null;return true}}}};
     const worker=new EventTarget();Object.assign(worker,{getRegistration:async()=>registration,register:async()=>registration,ready:Promise.resolve(registration)});Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:worker});
-   });await page.goto(origin+'/support-staff/?conversation=102');await page.locator('.cs-thread-header').waitFor();assert((await page.locator('.cs-thread-header').innerText()).includes('Fixture Bob'));assert.equal(await page.evaluate(()=>window.__permissionAsks),0);
+   });await page.goto(origin+'/support-staff/?conversation=102');await page.locator('.cs-thread-header').getByText('Fixture Bob',{exact:true}).waitFor();assert((await page.locator('.cs-thread-header').innerText()).includes('Fixture Bob'));assert.equal(await page.evaluate(()=>window.__permissionAsks),0);
    await page.getByLabel('ဝန်ထမ်းအကောင့်',{exact:true}).click();const toggle=page.locator('[data-support-push]');await toggle.click();await page.waitForFunction(()=>document.querySelector('[data-support-push]')?.getAttribute('aria-pressed')==='true');assert.equal(await page.evaluate(()=>window.__permissionAsks),1);assert(requests.some(r=>r.path.endsWith('/notifications/subscribe')&&r.csrf==='support-ux-fixture'));
    await toggle.click();await page.waitForFunction(()=>document.querySelector('[data-support-push]')?.getAttribute('aria-pressed')==='false');assert(requests.some(r=>r.path.endsWith('/notifications/unsubscribe')));
   });

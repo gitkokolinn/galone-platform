@@ -1,4 +1,6 @@
 import {normalizePhoneInput,validPhoneInput,telegramUsernameCandidate} from '../../services/accountIdentity.js';
+import {browserDeviceHash} from '../../services/playerDevices.js';
+import {reserveRegistrationDevice,bindRegistrationDevice,registrationDeviceError} from '../../services/registrationDevices.js';
 import {agentCodesEnabled,ensureAgentCode,resolveInviter,normalizeAgentCode} from '../../services/agentCodes.js';
 'use strict'
 import jwt from 'jsonwebtoken'
@@ -74,12 +76,18 @@ export async function register(request, reply) {
   const ipAddress = (forwarded ? forwarded.split(',')[0].trim() : request.ip) || 'unknown'
 
   if (normalizeAgentCode(inviteCode) === null) return reply.code(400).send({detail:getTranslation(userLanguage,'invalid_invite_code')});
+  const deviceHash=browserDeviceHash(request,reply);
   const conn = await fastify.mysql.getConnection()
   let userId, inviterId = null, inviterUsername = null, inviterIsAgent = false
   let secondInviterId = null, secondInviterUsername = null
 
   try {
     await conn.beginTransaction()
+
+    if(!await reserveRegistrationDevice(conn,deviceHash)){
+      await conn.rollback();
+      return reply.code(409).send(registrationDeviceError(userLanguage));
+    }
 
     const [existingUsername] = await conn.query('SELECT user_id FROM users WHERE username = ? OR phone = ?', [username,username])
     if (existingUsername.length) {
@@ -125,6 +133,7 @@ export async function register(request, reply) {
       VALUES (?, ?, ?, 0, ?, ?, NOW(), ?, ?)
     `, [username, phone, hashed, inviterId, secondInviterId, ipAddress, userLanguage])
     userId = result.insertId
+    await bindRegistrationDevice(conn,deviceHash,userId)
     if(agentCodesEnabled())await ensureAgentCode(conn,userId)
 
     await createBonusForUser(conn, userId, REGISTER_BONUS_AMOUNT, getTranslation(userLanguage, 'register_bonus_description'), 'register')

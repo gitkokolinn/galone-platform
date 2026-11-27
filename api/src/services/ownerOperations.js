@@ -4,6 +4,14 @@ export function trackOwnerJob(app,name){
  const state={running:false,failed:false,last_started_at:null,last_success_at:null,last_failed_at:null};app.ownerJobRuns.set(name,state);
  return {start(){state.running=true;state.last_started_at=new Date().toISOString()},success(){state.failed=false;state.last_success_at=new Date().toISOString()},fail(){state.failed=true;state.last_failed_at=new Date().toISOString()},finish(){state.running=false}};
 }
+// Count work needing current attention, not historical push failures. The
+// overview supplies its cheap indexed campaign count without loading this panel.
+export function ownerOperationsAttention(app,partialCampaigns=0){
+ return Math.max(0,Number(partialCampaigns)||0)
+  +Number(!!app.ownerJobRuns?.get('cashback')?.failed)
+  +Number(!!app.ownerJobRuns?.get('automation')?.failed)
+  +Number(!!app.supportTranslationSettings?.status()?.read_error);
+}
 export function nextCashbackCheck(now,lastRun){
  const today=mmtDateStr(now),[y,m,d]=today.split('-').map(Number),due=mmtWallToUtc(y,m,d,12),completed=lastRun===today;
  return {next_at:new Date(due.getTime()+(completed?86400000:0)).toISOString(),due:!completed&&now>=due};

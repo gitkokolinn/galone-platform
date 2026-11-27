@@ -371,6 +371,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 import { useState, useEffect, useCallback, useRef, useMemo, createContext, createElement, useContext } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
+import {serverConnectionSucceeded} from '../utils/connectionStatus';
 import { useDrawWait } from './useDrawWait';
 import * as newApi from '../utils/api';
 import type { LiveDisplay } from '../utils/api';
@@ -594,7 +595,7 @@ const usePreviewGameInternal = () => {
       socket.onmessage = event => {
         if (!mounted.current || wsRef.current !== socket) return;
         lastMessageAt.current = Date.now();
-        try { handleWebSocketMessage(JSON.parse(event.data)); }
+        try { const message=JSON.parse(event.data);if(!['pong','online_count'].includes(message.type))serverConnectionSucceeded();handleWebSocketMessage(message); }
         catch (error) { console.error('Error parsing WebSocket message:', error); }
       };
       const disconnected = () => {

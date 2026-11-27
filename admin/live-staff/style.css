@@ -1686,3 +1686,9 @@ dialog::backdrop {
 @media(max-width:400px){.live-settings{gap:12px}.stream-section-heading h3{font-size:14px}.stream-current{padding:8px 10px}.stream-field-heading label{font-size:12px}.live-settings .stream-start{font-size:13px}.live-settings .stream-url-entry input{font-size:16px}.stream-audio{padding-top:12px}}
 .stream-state,.stream-draft-badge{font-size:12px}.stream-current>span{font-size:12px}.stream-link-help{font-size:12px}
 .notice small{display:block;margin-top:4px;font-size:12px;line-height:1.8}
+
+/* Keep the next action visible; longer viewing rules are available on demand. */
+.result-wait-guide{padding:10px 12px;border:1px solid #cfdef7;border-radius:10px;background:#f1f6ff;color:#49699b;min-width:0;font-size:12px;line-height:1.8}
+.result-wait-heading{display:flex;align-items:center;gap:7px;min-width:0}.result-wait-heading>svg{flex-shrink:0}.result-wait-heading>span{flex:1;min-width:0}.result-wait-heading>b{display:flex;align-items:baseline;gap:4px;white-space:nowrap;font-size:22px;color:var(--accent);font-variant-numeric:tabular-nums}.result-wait-heading>b small{font-size:11px;font-weight:400}
+.result-wait-next{margin:4px 0;color:#285644;font-size:12px}.result-wait-guide details{margin-top:5px}.result-wait-guide summary{cursor:pointer;font-size:11px;min-height:32px;display:flex;align-items:center;gap:6px}.result-wait-guide summary:before{content:'▸'}.result-wait-guide details[open] summary:before{content:'▾'}.result-wait-guide summary:focus-visible{outline:2px solid #d59e24;outline-offset:2px}.result-wait-guide details p{margin:3px 0 0;font-size:12px;line-height:1.9}
+@media(max-width:700px){.result-wait-guide{padding:8px 10px}.result-wait-heading{font-size:11px}.result-wait-heading>b{font-size:20px}}

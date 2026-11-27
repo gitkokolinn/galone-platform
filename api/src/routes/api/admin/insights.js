@@ -1,5 +1,5 @@
 import {ownerRewards} from '../../../services/ownerRewards.js';
-import {ownerOperations} from '../../../services/ownerOperations.js';
+import {ownerOperations,ownerOperationsAttention} from '../../../services/ownerOperations.js';
 import {ownerUsers,ownerDaily,ownerUsersCsv,ownerRange} from '../../../services/ownerAnalytics.js';
 import {ownerAgents,ownerAgentDetail,ownerAgentsCsv} from '../../../services/ownerAgents.js';
 export default async function insights(app){
@@ -23,7 +23,8 @@ export default async function insights(app){
  app.get('/admin/insights/overview',{preHandler:guards},async req=>{
   const range=ownerRange(req.query),params={from:range.start,to:range.end,as_of:range.as_of,limit:10};
   const[players,daily,winners,losers]=await Promise.all([ownerUsers(app,{...params,limit:1}),ownerDaily(app,params),ownerUsers(app,{...params,win_state:'won',sort:'net_high'}),ownerUsers(app,{...params,win_state:'lost',sort:'net_low'})]);
-  const[[attention]]=await app.mysql.query(`SELECT (SELECT COUNT(*) FROM recharge_requests WHERE status='pending') deposits,(SELECT COUNT(*) FROM withdraw_requests WHERE status='pending') withdrawals,(SELECT COUNT(*) FROM commission_withdraw_requests WHERE status='pending') commissions,(SELECT COUNT(*) FROM fraud_alerts WHERE review_status='open') alerts,(SELECT COUNT(*) FROM support_conversations WHERE status='open') chats`);
+  const[[attention]]=await app.mysql.query(`SELECT (SELECT COUNT(*) FROM recharge_requests WHERE status='pending') deposits,(SELECT COUNT(*) FROM withdraw_requests WHERE status='pending') withdrawals,(SELECT COUNT(*) FROM commission_withdraw_requests WHERE status='pending') commissions,(SELECT COUNT(*) FROM fraud_alerts WHERE review_status='open') alerts,(SELECT COUNT(*) FROM support_conversations WHERE status='open') chats,(SELECT COUNT(*) FROM owner_campaigns WHERE state='partial') operations`);
+  attention.operations=ownerOperationsAttention(app,attention.operations);
   let comparison=null;
   if(req.query.compare==='true'){
    const offset=range.days*86400000,from=new Date(Date.parse(range.start)-offset).toISOString().slice(0,10),to=new Date(Date.parse(range.end)-offset).toISOString().slice(0,10);
