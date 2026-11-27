@@ -31,7 +31,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
     response.setHeader('content-type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).on('error',()=>response.destroy()).pipe(response);
    });await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(Number(new URL(base).port)||80,new URL(base).hostname,resolve)});
   }
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
+  browser=await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
   context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block',ignoreHTTPSErrors:!local,reducedMotion:'reduce'});
   await context.addInitScript(language=>{
    if(window!==window.top)return;

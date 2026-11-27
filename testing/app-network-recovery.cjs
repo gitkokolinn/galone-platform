@@ -249,7 +249,7 @@ async function compiledChecks(browser, base) {
 (async () => {
   let browser, server;
   try {
-    browser = await chromium.launch({executablePath: '/usr/bin/chromium', args: ['--no-sandbox'], ...(hosted && process.env.HTTPS_PROXY ? {proxy: {server: process.env.HTTPS_PROXY}} : {})});
+    browser = await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}), args: ['--no-sandbox'], ...(hosted && process.env.HTTPS_PROXY ? {proxy: {server: process.env.HTTPS_PROXY}} : {})});
     if (process.env.APP_RECOVERY_SKIP_COMPONENT !== '1') await componentChecks(browser);
     if (process.env.APP_RECOVERY_COMPONENT_ONLY !== '1') {
       let base = configuredBase;

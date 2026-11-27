@@ -17,7 +17,7 @@ const root=resolve(__dirname,'..');
   </script>`);
   server=await createServer({configFile:false,root:directory,define:{'import.meta.env.VITE_PUBLIC_PREVIEW':'"true"'},server:{host:'127.0.0.1',port:0,fs:{allow:[resolve(root,'user')]}}});await server.listen();
   const base='http://127.0.0.1:'+server.httpServer.address().port;
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox']});
   async function pageWithSession(){
    const context=await browser.newContext(),state={authStatus:200,authChecks:0,renewed:null,slowRequests:0,userId:'7',holdPrivate:false,holdPublic:false,releases:[],heldPrivate:0},errors=[];
    await context.addInitScript(()=>{if(!sessionStorage.getItem('session-fixture-initialized')){localStorage.setItem('token','saved-login');localStorage.setItem('language','my');sessionStorage.setItem('session-fixture-initialized','true')}});
