@@ -10,7 +10,7 @@ test('staff push is private, transactional, deduplicated and revoked with sessio
  const request=async(path,body,headers={Cookie:cookie,'X-Support-CSRF':csrf})=>fetch(base+'/support-staff'+path,{method:body?'POST':'GET',headers:{...headers,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
  assert.equal((await request('/notifications',null,{})).status,401);assert.equal((await request('/notifications/subscribe',subscription,{Cookie:cookie})).status,403);assert.equal((await request('/notifications/subscribe',{...subscription,endpoint:'https://127.0.0.1/private'})).status,400);
  assert.equal((await request('/notifications/subscribe',subscription)).status,200);
- const[[stored]]=await db.query('SELECT * FROM support_push_subscriptions WHERE endpoint=?',[subscription.endpoint]);assert.equal(Number(stored.staff_id),Number(staff.id));
+ const[[stored]]=await db.query('SELECT * FROM support_push_subscriptions WHERE endpoint=?',[subscription.endpoint]);assert.equal(Number(stored.staff_id),Number(staff.id));await assert.rejects(subscribeSupportPush(db,{...staff,session_version:Number(staff.session_version)+1},subscription),{statusCode:401});
  const conversations=[],sent=[];const app={mysql:db,supportChanged:async()=>{},log:{error(){}}};let other;
  try{
   const[result]=await db.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES('Push fixture',?,'unused','support_staff')",['push-'+randomUUID()]);other=result.insertId;

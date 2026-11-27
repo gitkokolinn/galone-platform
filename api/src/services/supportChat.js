@@ -14,6 +14,7 @@ export async function ensureSupportSchema(db){
  const[columns]=await db.query('SHOW COLUMNS FROM support_conversations');
  if(!columns.some(c=>c.Field==='guest_id'))await db.query('ALTER TABLE support_conversations ADD guest_id BIGINT UNSIGNED NULL UNIQUE');
  if(columns.find(c=>c.Field==='user_id')?.Null==='NO')await db.query('ALTER TABLE support_conversations MODIFY user_id BIGINT UNSIGNED NULL');
+ const[incomingIndexes]=await db.query("SHOW INDEX FROM support_messages WHERE Key_name='support_incoming'");if(!incomingIndexes.length)await db.query('ALTER TABLE support_messages ADD INDEX support_incoming(author_role,id),ALGORITHM=INPLACE,LOCK=NONE');
  await ensureSupportFileSchema(db);await ensureSupportPushSchema(db);
  await ensureSupportTranslationSchema(db);
 }

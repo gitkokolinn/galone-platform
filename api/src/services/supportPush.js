@@ -18,9 +18,10 @@ export async function ensureSupportPushSchema(db){
 }
 export async function subscribeSupportPush(db,staff,body){
  const {endpoint,keys}=validateSubscription(body);
- await db.query(`INSERT INTO support_push_subscriptions(staff_id,session_version,session_expires_at,endpoint_hash,endpoint,subscription_keys)
- VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE staff_id=VALUES(staff_id),session_version=VALUES(session_version),session_expires_at=VALUES(session_expires_at),subscription_keys=VALUES(subscription_keys),updated_at=UTC_TIMESTAMP()`,[staff.id,staff.session_version,new Date(Number.isFinite(staff.expires)?staff.expires:Date.now()+SESSION_MAX_AGE*1000),hash(endpoint),endpoint,JSON.stringify(keys)]);
- return{ok:true};
+ const conn=await db.getConnection();try{await conn.beginTransaction();const[[current]]=await conn.query("SELECT session_version FROM staff_accounts WHERE id=? AND role='support_staff' AND is_active=1 FOR UPDATE",[staff.id]);if(!current||Number(current.session_version)!==Number(staff.session_version))throw Object.assign(Error('ဝန်ထမ်းဝင်ခွင့် သက်တမ်းကုန်ပါပြီ။ ပြန်ဝင်ပေးပါ။'),{statusCode:401});
+ await conn.query(`INSERT INTO support_push_subscriptions(staff_id,session_version,session_expires_at,endpoint_hash,endpoint,subscription_keys)
+ VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE staff_id=VALUES(staff_id),session_version=VALUES(session_version),session_expires_at=VALUES(session_expires_at),subscription_keys=VALUES(subscription_keys),updated_at=UTC_TIMESTAMP()`,[staff.id,staff.session_version,new Date(Number.isFinite(staff.expires)?staff.expires:Date.now()+SESSION_MAX_AGE*1000),hash(endpoint),endpoint,JSON.stringify(keys)]);await conn.commit();
+ }catch(error){await conn.rollback();throw error}finally{conn.release()}return{ok:true};
 }
 export async function unsubscribeSupportPush(db,staffId,endpoint){
  if(typeof endpoint!=='string'||endpoint.length>2048)throw Object.assign(Error('အသိပေးချက် အချက်အလက် မမှန်ပါ။'),{statusCode:400});

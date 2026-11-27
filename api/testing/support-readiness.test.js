@@ -1,7 +1,7 @@
 import './guard.js';
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {getPool} from '../src/lib/db.js';
 import {sendChat} from '../src/services/supportChat.js';
 const db=getPool(),base='http://127.0.0.1:4000/api';
@@ -39,7 +39,7 @@ test('support readiness: concurrent deletion and first message never leave an or
 });
 test('support readiness: member and guest receipts recover only their own accepted outgoing messages',{timeout:30000},async()=>{
  const staff=await staffLogin(),a=await player(),b=await player(),ids=[];
- const guest=async()=>{const r=await api('/support/guest/session',{body:{language:'my'}});return{cookie:r.response.headers.get('set-cookie').split(';')[0]}};
+ const guest=async()=>{const token=randomBytes(32).toString('hex'),[row]=await db.query("INSERT INTO support_guests(session_hash,language,expires_at) VALUES(?,'my',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY))",[createHash('sha256').update(token).digest('hex')]);return{cookie:'galone_support_guest='+token,guestId:row.insertId}};
  const g=await guest(),h=await guest();
  try{
   for(const [actor,other,prefix] of [[{token:a.token},{token:b.token},'/support/chat'],[g,h,'/support/guest/chat']]){
@@ -50,7 +50,7 @@ test('support readiness: member and guest receipts recover only their own accept
    const replyId=randomUUID();await api(`/support-staff/conversations/${sent.conversation_id}/messages`,{staff,body:{text:'Staff response',client_id:replyId}});
    assert.equal((await api(prefix+'/receipts/'+replyId,actor)).data.found,false);
   }
- }finally{for(const id of ids)await removeConversation(id)}
+ }finally{for(const id of ids)await removeConversation(id);await db.query('DELETE FROM support_guests WHERE id IN (?,?)',[g.guestId,h.guestId])}
 });
 test('support readiness: conversation search finds original text and filenames without changing read state',{timeout:30000},async()=>{
  const staff=await staffLogin(),a=await player(),b=await player(),ids=[];
