@@ -3,8 +3,9 @@ import {mkdir,lstat,readFile,open,rename,unlink,chmod} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {supportTranslationConfig,translateChatBody} from './supportTranslation.js';
 import {normalizeTranslationKey,validTranslationKey,googleTranslationKey} from '../../../shared/supportTranslationKey.js';
+import {GEMINI_TRANSLATION_MODEL,LEGACY_GEMINI_TRANSLATION_MODEL,TRANSLATION_PROBES,translationProbeMeaning} from '../../../shared/supportTranslationPolicy.js';
 
-const MODEL='gemini-3.5-flash-lite',DOMAIN='galone-support-translation-settings-v1';
+const MODEL=GEMINI_TRANSLATION_MODEL,DOMAIN='galone-support-translation-settings-v1';
 const fail=(code,statusCode=503)=>{throw Object.assign(Error('ဘာသာပြန်ချိတ်ဆက်မှုကို မပြောင်းနိုင်သေးပါ။ ပြန်စမ်းပေးပါ။'),{code,statusCode})};
 const validKey=validTranslationKey;
 const disabled=()=>({enabled:false,provider:'off',key:'',model:MODEL});
@@ -20,7 +21,7 @@ function unseal(raw,secret){
  const cipher=createDecipheriv('aes-256-gcm',hkdfSync('sha256',secret,Buffer.from(v.salt,'base64'),DOMAIN,32),Buffer.from(v.iv,'base64'));
  cipher.setAAD(Buffer.from(DOMAIN));cipher.setAuthTag(Buffer.from(v.tag,'base64'));
  const value=JSON.parse(Buffer.concat([cipher.update(Buffer.from(v.body,'base64')),cipher.final()]));
- if(!Number.isSafeInteger(value.revision)||value.revision<1||!['gemini','off'].includes(value.config?.provider)||typeof value.config.enabled!=='boolean'||value.config.enabled!==(value.config.provider==='gemini')||value.config.model!==MODEL||value.config.enabled&&!validKey(value.config.key)||!value.config.enabled&&value.config.key!=='')throw Error('Invalid settings');
+ if(!Number.isSafeInteger(value.revision)||value.revision<1||!['gemini','off'].includes(value.config?.provider)||typeof value.config.enabled!=='boolean'||value.config.enabled!==(value.config.provider==='gemini')||![MODEL,LEGACY_GEMINI_TRANSLATION_MODEL].includes(value.config.model)||value.config.enabled&&!validKey(value.config.key)||!value.config.enabled&&value.config.key!=='')throw Error('Invalid settings');
  return value;
 }
 
@@ -54,7 +55,7 @@ export async function createSupportTranslationSettings({env=process.env,director
  }
  const status=()=>{
   const c=config(),provider=['gemini','openai'].includes(c.provider)?c.provider:'off';
-  return {enabled:!!c.enabled,provider,model:provider==='gemini'?MODEL:provider==='openai'?'OpenAI':'',key_present:!!(c.key||reusableKey()),can_reuse_key:!!reusableKey(),revision:saved?.revision||0,source:saved?'dashboard':'environment',editable:available,read_error:readError,checking:!!pending,tested_at:saved?.tested_at||null,last_operation_id:saved?.last_operation?.id||null};
+  return {enabled:!!c.enabled,provider,model:provider==='gemini'&&[MODEL,LEGACY_GEMINI_TRANSLATION_MODEL].includes(c.model)?c.model:provider==='openai'?'OpenAI':'',key_present:!!(c.key||reusableKey()),can_reuse_key:!!reusableKey(),revision:saved?.revision||0,source:saved?'dashboard':'environment',editable:available,read_error:readError,checking:!!pending,tested_at:saved?.tested_at||null,last_operation_id:saved?.last_operation?.id||null};
  };
  async function persist(value){
   let temporary,handle;
@@ -66,7 +67,7 @@ export async function createSupportTranslationSettings({env=process.env,director
   finally{if(handle)await handle.close().catch(()=>{});if(temporary)await unlink(temporary).catch(()=>{})}
  }
  async function probe(candidate){
-  const results=await Promise.allSettled([['my','您好，请核对编号 AG001 和金额 10,000。'],['ch','မင်္ဂလာပါ။ AG001 နှင့် 10,000 ကို စစ်ဆေးပေးပါ။']].map(async([target,body])=>{
+  const results=await Promise.allSettled(TRANSLATION_PROBES.map(async({target,body})=>{
    let providerStatus,providerCode;
    try{
     const text=await translateChatBody(body,target,{config:candidate,timeoutMs:probeTimeoutMs,fetcher:async(...args)=>{
@@ -75,6 +76,7 @@ export async function createSupportTranslationSettings({env=process.env,director
      return response;
     }});
     if(!text.includes('AG001')||!text.includes('10,000'))fail('translation_values_changed');
+    if(!translationProbeMeaning(text,target))fail('translation_quality_failed');
    }catch(error){
     const code=providerCode|| (providerStatus===429?'translation_quota_exceeded':[401,403].includes(providerStatus)?'translation_access_denied':providerStatus===404?'translation_model_unavailable':error.name==='TimeoutError'?'translation_timeout':/^translation_[a-z_]+$/.test(error.code||'')?error.code:'translation_provider_unavailable');
     fail(code);

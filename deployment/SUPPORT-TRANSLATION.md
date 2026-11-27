@@ -15,8 +15,9 @@ Both legacy standard keys and current `AQ.` authorization keys are accepted as
 opaque, header-safe values. Copied surrounding whitespace/quotes are removed;
 the credential itself is preserved. Browser and server share the same validation
 and permit values up to 4,096 characters. Google performs actual authentication.
-The server tests two synthetic messages in parallel, checks languages and immutable
-amount/reference values, then activates the setting only after both tests and
+The server tests two synthetic messages in parallel, checks languages, a meal
+question, a negative cancellation instruction and immutable amount/reference
+values, then activates the setting only after both tests and
 private storage succeed. Customer messages are not used for the connection test.
 No VPS terminal or application restart is needed for this method.
 
@@ -68,7 +69,7 @@ settings instead of adding duplicate entries:
 ```dotenv
 SUPPORT_TRANSLATION_PROVIDER=gemini
 SUPPORT_TRANSLATION_API_KEY=<your private Gemini API key>
-SUPPORT_TRANSLATION_MODEL=gemini-3.5-flash-lite
+SUPPORT_TRANSLATION_MODEL=gemini-3.8-flash
 ```
 
 An existing server-side `GEMINI_API_KEY` can be used instead. An OpenAI credential
@@ -77,6 +78,15 @@ Free-tier text model; actual access and quotas depend on the Google project and
 supported region. Free-tier quotas are shared by keys in the same project, and
 Google's unpaid-service data-use terms apply. Do not enable billing or change a
 Google plan as part of this application configuration.
+
+The dashboard uses Gemini 3.8 Flash with low thinking for short translations.
+Existing encrypted 3.5 Flash-Lite settings remain readable; reconnecting with the
+existing key upgrades only after both new probes pass. A failed upgrade retains
+the previous setting. The connection smoke checks reject the reported
+Myanmar-looking nonsense and removal of the Chinese negation; they do not prove
+every future translation is accurate. Review originals for consequential wording.
+Google currently documents Free-tier input/output for this model at
+https://aistudio.google.com/docs/models/gemini-3.8-flash#pricing.
 
 After the checked Gemini-capable image is deployed, validate the private settings
 before activating them. This command uses only two synthetic support messages and
@@ -149,7 +159,11 @@ connected. Messages and attachments continue to work normally. Setting
   translation to be rejected, leaving the original visible.
 - Original/translated text is rendered as text. A message cannot supply tools,
   HTML or instructions for executing application operations.
-- Successful translations are stored by message, target language and source hash.
+- Successful translations are stored by message, target language and a hash of
+  source text, provider, model and translation policy revision. A prompt/model
+  change invalidates older output lazily as each message is viewed. No bulk
+  retranslation or original-message edits occur. Disabling translation also stops
+  serving cached translations through its API.
   Concurrent readers share one in-process provider call; later views use the
   database cache. Failed calls back off before another attempt.
 - The provider request has an 8-second deadline. Browser work is limited to two

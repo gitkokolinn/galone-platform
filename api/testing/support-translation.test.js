@@ -13,7 +13,7 @@ async function api(path,{body,token,staff,cookie,status=200,headers={}}={}){
 }
 for(const provider of ['openai','gemini'])test(`${provider}: private chat translations preserve originals and cache member/guest results with ownership, CSRF and role checks`,{timeout:30000},async()=>{
  const db=getPool(),stamp=String(Date.now()).slice(-8),conversations=[];let providerCalls=0;
- const app={mysql:db,supportTranslationConfig:()=>({enabled:true,provider,key:'disposable-fixture',model:provider==='gemini'?'gemini-3.5-flash-lite':'gpt-4.1-mini'}),supportTranslationFetch:async(_url,{body})=>{
+ const app={mysql:db,supportTranslationConfig:()=>({enabled:true,provider,key:'disposable-fixture',model:provider==='gemini'?'gemini-3.8-flash':'gpt-4.1-mini'}),supportTranslationFetch:async(_url,{body})=>{
   providerCalls++;const request=JSON.parse(body),gemini=provider==='gemini',instruction=gemini?request.systemInstruction.parts[0].text:request.messages[0].content,text=JSON.parse(gemini?request.contents[0].parts[0].text:request.messages[1].content).message,tokens=text.match(/⟦KEEP_[^⟧]+⟧/g)||[];
   const content=JSON.stringify({text:(instruction.includes('Simplified Chinese')?'请核对 ':'စစ်ဆေးပေးပါ ')+tokens.join(' ')});
   return new Response(JSON.stringify(gemini?{candidates:[{finishReason:'STOP',content:{parts:[{text:content}]}}]}:{choices:[{finish_reason:'stop',message:{content}}]}));
@@ -27,11 +27,11 @@ for(const provider of ['openai','gemini'])test(`${provider}: private chat transl
    const original='请核对 10,000 和 +959123456，编号 AG001',sent=(await api(actor.prefix+'/chat/messages',{...actor,body:{text:original,client_id:randomUUID(),owner_id:actor.owner}})).data;conversations.push(sent.conversation_id);
    const staffPath=`/support-staff/conversations/${sent.conversation_id}/messages/${sent.message.id}/translation`;
    await api(staffPath,{body:{language:'my'},status:401});await api(staffPath,{token:member.token,body:{language:'my'},status:401});await api(staffPath,{staff,body:{language:'my'},headers:{'X-Support-CSRF':'wrong'},status:403});
-   const translated=await translateSupportMessage(app,{conversationId:sent.conversation_id,messageId:sent.message.id,target:'my',reader:'staff'});assert.equal(translated.text,'စစ်ဆေးပေးပါ 10,000 +959123456 AG001');assert.deepEqual((await api(staffPath,{staff,body:{language:'my'}})).data,translated);
+   const translated=await translateSupportMessage(app,{conversationId:sent.conversation_id,messageId:sent.message.id,target:'my',reader:'staff'});assert.equal(translated.text,'စစ်ဆေးပေးပါ 10,000 +959123456 AG001');assert.deepEqual(await translateSupportMessage(app,{conversationId:sent.conversation_id,messageId:sent.message.id,target:'my',reader:'staff'}),translated);await api(staffPath,{staff,body:{language:'my'},status:503});
    await api(staffPath,{staff,body:{language:'en'},status:400});
    const reply=(await api(`/support-staff/conversations/${sent.conversation_id}/messages`,{staff,body:{text:'ငွေ 10,000 ကျပ်ကို စစ်ဆေးပေးပါ။',client_id:randomUUID()}})).data;
    const userPath=actor.prefix+`/chat/messages/${reply.message.id}/translation`;await translateSupportMessage(app,{conversationId:sent.conversation_id,messageId:reply.message.id,target:'ch',reader:'user'});
-   const answer=await api(userPath,{...actor,body:{language:'ch'}});assert.equal(answer.data.text,'请核对 10,000');await api(userPath,{...actor,body:{language:'ch'}});
+   const answer=await translateSupportMessage(app,{conversationId:sent.conversation_id,messageId:reply.message.id,target:'ch',reader:'user'});assert.equal(answer.text,'请核对 10,000');await api(userPath,{...actor,body:{language:'ch'},status:503});
    await api(userPath,{...(actor.token?{token:foreign.token}:{cookie:guest2.cookie}),body:{language:'ch'},status:404});
    await api(actor.prefix+`/chat/messages/${sent.message.id}/translation`,{...actor,body:{language:'ch'},status:404});
    const history=(await api(actor.prefix+'/chat',actor)).data;assert.equal(history.translation_enabled,false);assert.equal(history.messages.find(m=>m.id===sent.message.id).body,original);assert.equal(history.messages.find(m=>m.id===reply.message.id).body,reply.message.body);
