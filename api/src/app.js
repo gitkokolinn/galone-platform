@@ -1,4 +1,6 @@
 import {ensurePlayerDevices} from './services/playerDevices.js';
+import {ensureOwnerAnalytics} from './services/ownerAnalytics.js';
+import ownerInsightsRoutes from './routes/api/admin/insights.js';
 import {ensureAccountFreezeSchema} from './services/accountFreeze.js';
 import {ensureAccountReviewSchema} from './services/accountReview.js';
 import {createSupportTranslationSettings} from './services/supportTranslationSettings.js';
@@ -176,6 +178,7 @@ await fastify.register(async function apiGroup(fastify) {
 await fastify.register(async function adminGroup(fastify) {
   fastify.register(adminAuthRoutes, { prefix: '/api' })
   fastify.register(mainControlRoutes, {prefix:'/api'})
+  fastify.register(ownerInsightsRoutes, {prefix:'/api'})
   fastify.register(operationsRoutes, {prefix:'/api'})
   fastify.register(adminAdminsRoutes, { prefix: '/api' })
   fastify.register(adminAuthBaseRoutes, { prefix: '/api' })
@@ -204,6 +207,7 @@ await fastify.register(liveStaffRoutes, {prefix: '/api/live-staff'})
 await fastify.register(financeStaffRoutes, {prefix: '/api/finance-staff'})
 // History indexes depend on the finance audit tables, including on a fresh install.
 await ensurePlayerDevices(fastify.mysql)
+await ensureOwnerAnalytics(fastify.mysql)
 initSupportEvents(fastify)
 await fastify.register(supportRoutes, {prefix:'/api/support'})
 await fastify.register(guestSupportRoutes, {prefix:'/api/support/guest'})
