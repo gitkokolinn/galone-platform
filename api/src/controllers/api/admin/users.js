@@ -176,6 +176,10 @@ export async function deleteUser(request, reply) {
   const connection=await fastify.mysql.getConnection()
   try {
     await connection.beginTransaction()
+    const [[player]]=await connection.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[id])
+    if(!player){await connection.rollback();return reply.code(404).send({detail:'ကစားသူအကောင့် မတွေ့ပါ။'})}
+    const [[chat]]=await connection.query('SELECT id FROM support_conversations WHERE user_id=? LIMIT 1',[id])
+    if(chat){await connection.rollback();return reply.code(409).send({code:'support_history_exists',detail:'ဖောက်သည်ဝန်ဆောင်မှု စကားဝိုင်းမှတ်တမ်းရှိသဖြင့် အကောင့်ကို ဖျက်မရပါ။ လိုအပ်ပါက ယာယီပိတ်ထားနိုင်ပါသည်။'})}
     await connection.query('DELETE FROM users WHERE user_id = ?', [id])
     await purgePlayerDeviceHistory(connection,id)
     await connection.commit()

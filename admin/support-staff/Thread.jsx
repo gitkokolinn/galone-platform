@@ -11,7 +11,7 @@ import Attachment from './Attachment';
 import ConversationActions from './ConversationActions';
 import SupportNotice from './SupportNotice';
 import {chatDay,insertReply,shouldSendOnEnter,supportPhoneLayout} from './chatLayout';
-import {when,fileSize} from './viewHelpers';
+import {when,fileSize,supportDisplayName} from './viewHelpers';
 export default function Thread({id,support,workspace,onBack}){
  const composer=useComposer(workspace,id),{draft,file,pending}=composer,setDraft=value=>workspace.setDraft(id,value),setFile=value=>workspace.setFile(id,value);
  const fileInput=useRef(null),upload=useRef(null),mounted=useRef(true),sendSequence=useRef(0),actionPending=useRef(false),actionRequest=useRef(null),fileSelection=useRef(0);
@@ -93,7 +93,7 @@ export default function Thread({id,support,workspace,onBack}){
  async function older(){if(olderBusy)return;setOlderBusy(true);const el=view.current,oldHeight=el?.scrollHeight||0,oldTop=el?.scrollTop||0;try{await thread.older();requestAnimationFrame(()=>{if(el)el.scrollTop=oldTop+el.scrollHeight-oldHeight})}catch(e){support.tell(e.message,true)}finally{setOlderBusy(false)}}
  const chinese=c?.language==='ch',templates=chinese?[['နှုတ်ဆက်ရန်','您好，请问有什么可以帮助您？'],['စစ်ဆေးနေကြောင်း','我们正在核查您的问题，请稍候。']]:[['နှုတ်ဆက်ရန်','မင်္ဂလာပါ။ ဘာကူညီပေးရမလဲ။'],['စစ်ဆေးနေကြောင်း','သင့်မေးခွန်းကို စစ်ဆေးပေးနေပါသည်။ ခဏစောင့်ပေးပါ။']];
  function insertQuickReply(text){const value=insertReply(draft,text,input.current?.selectionStart??draft.length,input.current?.selectionEnd??draft.length);if(!value){setReplyError('စာလုံးရေ 2,000 ထက် မကျော်အောင် လက်ရှိစာကို အရင်လျှော့ပေးပါ။');return}setDraft(value.text);setQuickReplies(false);setReplyError('');requestAnimationFrame(()=>{input.current?.focus();input.current?.setSelectionRange(value.caret,value.caret)})}
- return <section className="cs-thread" aria-label="စကားပြောခန်း"><header className="cs-thread-header"><button className="cs-back cs-icon" aria-label="စကားဝိုင်းစာရင်းသို့" onClick={onBack}><ArrowLeft size={22}/></button><span className="cs-user-avatar"><UserRound size={21}/></span><div className="cs-thread-identity"><h2>{c?.username||'စာဖတ်နေသည်…'}</h2><p>{c?.is_guest?'ဧည့်သည် #'+c.guest_id:'#'+(c?.user_id||'—')} · {chinese?'တရုတ်ဘာသာ':'မြန်မာဘာသာ'}</p></div><ConversationActions conversation={c} mine={mine} busy={actionBusy||busy} onAction={kind=>void action(kind)} onRefresh={()=>void thread.refresh()} onReplies={()=>setQuickReplies(v=>!v)}/></header>
+ return <section className="cs-thread" aria-label="စကားပြောခန်း"><header className="cs-thread-header"><button className="cs-back cs-icon" aria-label="စကားဝိုင်းစာရင်းသို့" onClick={onBack}><ArrowLeft size={22}/></button><span className="cs-user-avatar"><UserRound size={21}/></span><div className="cs-thread-identity"><h2>{c?supportDisplayName(c):'စာဖတ်နေသည်…'}</h2><p>{c?.is_guest?'ဧည့်သည် #'+c.guest_id:'#'+(c?.user_id||'—')} · {chinese?'တရုတ်ဘာသာ':'မြန်မာဘာသာ'}</p></div><ConversationActions conversation={c} mine={mine} busy={actionBusy||busy} onAction={kind=>void action(kind)} onRefresh={()=>void thread.refresh()} onReplies={()=>setQuickReplies(v=>!v)}/></header>
  {c&&<div className={'cs-thread-status '+(other?'other':mine?'owned':'')}><span className="cs-status-dot"/><span>{c.status==='resolved'?'ဖြေရှင်းပြီး':mine?'မိမိကိုင်တွယ်နေသည်':c.assigned_name?c.assigned_name+' ကိုင်တွယ်နေသည်':'ပြန်စာပို့လျှင် မိမိကိုင်တွယ်မှုအဖြစ် သတ်မှတ်ပါမည်။'}</span></div>}
 
  <SupportNotice support={support}/>
