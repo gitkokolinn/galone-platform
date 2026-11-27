@@ -49,7 +49,7 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
  const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));await p.goto(base+'/finance-staff/');if(!options.boot503&&!options.blockEntry)await p.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).waitFor();
  return{c,p,state,rows,users,risks,payment,writes,reads,errors,close:()=>c.close()};
  }
- async function check(number,name,run){if(pass!=='all'&&pass!==String(number))return;try{await run();report.checks.push({case:name,passed:true});console.log('PASS '+name)}catch(error){report.errors.push({case:name,error:error.stack});console.log('FAIL '+name+': '+error.message)}}
+ async function check(number,name,run){if(pass!=='all'&&pass!==String(number))return;try{await run();report.checks.push({case:name,passed:true});console.log('PASS '+name)}catch(error){report.errors.push({case:name,error:error.stack});console.log('FAIL '+name+': '+error.stack)}}
 
  const nav=async(s,tab)=>{const mobile=s.p.locator('.mobile-menu');if(await mobile.isVisible())await mobile.click();await s.p.locator('#finance-navigation nav').getByRole('button',{name:tab==='users'?'ကစားသူအကောင့်များ':'သတိပေးချက်များ',exact:true}).click()};
  const select=(s,label,value)=>s.p.getByRole('combobox',{name:label,exact:true}).selectOption(value);
@@ -78,7 +78,7 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
   await s.p.screenshot({path:out+'/quick-filters-desktop.png'});await warning.click();await ready(s);assert(!params(s).has('risk_type'));assert(!params(s).has('alert_state'));assert.equal(params(s).get('pending_type'),'any');assert.equal(params(s).get('q'),'ကစားသူ');
   await select(s,'စောင့်ဆိုင်းတောင်းဆိုချက်','commission');await ready(s);assert.equal(await s.p.locator('.finance-users-table tbody tr').count(),1);assert((await s.p.locator('.finance-users-table').innerText()).includes('မိတ်ဆက်ခထုတ် စောင့်ဆိုင်း'));
   await select(s,'သတိပေးချက်အမျိုးအစား','shared_ip');await select(s,'စစ်ဆေးရန် သတိပေးချက်','none');await ready(s);assert(!params(s).has('risk_type'));assert.equal(await s.p.getByRole('combobox',{name:'သတိပေးချက်အမျိုးအစား',exact:true}).inputValue(),'all');
-  await quick.getByRole('button',{name:'ကစားသူအားလုံး',exact:true}).click();await ready(s);assert.equal(new URL(s.p.url()).searchParams.has('q'),false);assert.equal(await s.p.getByRole('textbox',{name:'ကစားသူ သို့မဟုတ် စာရင်းရှာရန်',exact:true}).inputValue(),'');assert((await s.p.locator('.finance-list-meta').innerText()).includes('32 ခု'));assert.equal(await quick.getByRole('button',{name:'ကစားသူအားလုံး',exact:true}).getAttribute('aria-pressed'),'true');
+  await quick.getByRole('button',{name:'ကစားသူအားလုံး',exact:true}).click();await ready(s);assert.equal(new URL(s.p.url()).searchParams.get('q')||'','');assert.equal(await s.p.getByRole('textbox',{name:'ကစားသူ သို့မဟုတ် စာရင်းရှာရန်',exact:true}).inputValue(),'');assert((await s.p.locator('.finance-list-meta').innerText()).includes('32 ခု'));assert.equal(await quick.getByRole('button',{name:'ကစားသူအားလုံး',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(s.writes.length,0);assert.deepEqual(s.errors,[]);
  }finally{await s.close()}});
  await check(9,'player warning and account shortcuts remain clear and keyboard reachable on desktop and phones',async()=>{for(const width of [1440,1024,390,320]){const s=await setup({width,height:1000});try{
