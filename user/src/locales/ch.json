@@ -1408,5 +1408,6 @@
   "support_storage_warning": "此浏览器暂时无法保存草稿",
   "support_storage_help": "刷新或关闭标签页之前，请先复制正在输入的文字。",
   "support_storage_retry": "重试保存",
-  "support_file_empty": "不能发送空文件，请选择包含内容的文件。"
+  "support_file_empty": "不能发送空文件，请选择包含内容的文件。",
+  "support_close_image": "关闭图片预览"
 }
