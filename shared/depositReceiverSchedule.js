@@ -17,4 +17,3 @@ export function receiverSchedulesOverlap(a,b) {
  for(let d=-1;d<=2;d++)for(const [x,y]of dailyParts(daily))if(overlap([midnight+d*86400000+x*60000,midnight+d*86400000+y*60000],[start,end]))return true;
  return false;
 }
-
