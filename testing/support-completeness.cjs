@@ -35,7 +35,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
   context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block',ignoreHTTPSErrors:!local,reducedMotion:'reduce'});
   await context.addInitScript(language=>{
    if(window!==window.top)return;
-   localStorage.setItem('language',language);
+   localStorage.setItem('language',language);localStorage.setItem('support:language',language);
    Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined});Object.defineProperty(window,'webkitAudioContext',{configurable:true,value:undefined});
    class SilentAudio extends EventTarget{play(){return Promise.resolve()}pause(){}load(){}}window.Audio=SilentAudio;
    window.__supportFetch=[];const nativeFetch=window.fetch.bind(window);

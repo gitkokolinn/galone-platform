@@ -94,6 +94,10 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
    conversations[0].assigned_to=8;conversations[0].assigned_name='Other staff';conversations[0].user_read_id=600;await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.waitForFunction(()=>document.querySelector('#cs-message-input')?.disabled===true);
    releaseOlder();await page.locator('[data-support-message="500"]').waitFor();assert(await draft.isDisabled());assert((await page.locator('.cs-thread-status').innerText()).includes('Other staff'));olderGate=null;loadOlder=false;
   });
+  await check('language','The public Chinese language preference cannot suppress Burmese staff translation',async()=>{
+   translationEnabled=true;conversations[0].assigned_to=7;conversations[0].language='ch';histories.set(101,[{id:901,author_role:'user',body:'你吃过了吗？',created_at:iso()}]);
+   await page.evaluate(()=>{localStorage.setItem('language','ch');localStorage.removeItem('support:language')});await reset();await page.getByRole('button',{name:/Fixture Alice/}).click();await page.waitForFunction(()=>document.querySelector('[data-support-message="901"] .cs-translated-copy>p')?.textContent?.includes('ငွေ'));assert.match(await page.locator('[data-support-message="901"] .cs-translated-copy>p').innerText(),/ငွေ/);assert(requests.some(r=>r.path.endsWith('/translation')));translationEnabled=false;
+  });
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(report,null,2));
 
  }catch(error){fs.writeFileSync(path.join(out,'failure.json'),JSON.stringify({error:error.stack,errors,requests},null,2));if(page)await page.screenshot({path:path.join(out,'failure.png')}).catch(()=>{});throw error}
