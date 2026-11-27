@@ -10,7 +10,7 @@ import { useEffect, useRef, useState,useCallback } from 'react'
 import { useSelector } from 'react-redux'
 import { selectCurrentAdmin } from '../features/auth/authSlice'
 import {loadManualIntent,prepareManualIntent,markManualIntentUnknown,completeManualIntent} from '../lib/manualActionIntent'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate,useLocation } from 'react-router-dom'
 import {
   ArrowLeft, Snowflake, LogOut, Gift, Bell, Wallet, ShieldCheck, LoaderCircle, History, ChevronDown
 } from 'lucide-react'
@@ -31,6 +31,7 @@ import { useToast } from '../lib/useToast'
 export default function UserDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location=useLocation(),returnTo=/^\/(?:users(?:\?|$)|agents(?:[/?]|$)|\?(?:.*))/.test(location.state?.ownerReturn||'')?location.state.ownerReturn:'/users'
   const { t } = useI18n()
   const actor = useSelector(selectCurrentAdmin)
   const actorId = String(actor?.admin_id ?? actor?.id ?? '')
@@ -57,7 +58,7 @@ export default function UserDetail() {
   const [approveWithdraw] = useApproveWithdrawMutation()
   const [rejectWithdraw] = useRejectWithdrawMutation()
 
-  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate(returnTo)} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   if (!user && (isLoading || isFetching)) {
     return (
@@ -67,7 +68,7 @@ export default function UserDetail() {
       </div>
     )
   }
-  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate(returnTo)} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   const hasPending = user.pendingRecharge.length > 0 || user.pendingWithdraw.length > 0
 
@@ -103,7 +104,7 @@ export default function UserDetail() {
     <div className="player-profile-page">
       {error && <QueryError error={error} retry={refetch} busy={isFetching}/>}
       <nav className="profile-page-nav" aria-label="ကစားသူအကောင့် လမ်းညွှန်"><button
-        onClick={() => navigate('/users')}
+        onClick={() => navigate(returnTo)}
         className="profile-back-link"
       >
         <ArrowLeft size={17} /> {t('all_users')}

@@ -9,10 +9,16 @@ import { mmk } from '../lib/format'
 import { useI18n } from '../lib/i18n.jsx'
 import Pagination from '../components/Pagination'
 import QueryError from '../components/QueryError'
+import OwnerPlayers from '../owner/Players'
+import {selectCurrentAdmin} from '../features/auth/authSlice'
 
 const PAGE_SIZE = 8
 
 export default function Users() {
+  const actor=useSelector(selectCurrentAdmin)
+  return actor?.role==='super_admin'?<OwnerPlayers/>:<LegacyUsers/>
+}
+function LegacyUsers() {
   const { t } = useI18n()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState(()=>new URLSearchParams(location.search).get('filter')==='frozen'?'frozen':'all')

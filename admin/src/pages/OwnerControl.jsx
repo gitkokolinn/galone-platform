@@ -1,4 +1,5 @@
 import AccountViewAction from '../../shared/AccountViewAction';
+import OwnerOverview from '../owner/Overview';
 import PaymentControl from '../components/PaymentControl';
 import ErrorBox from '../components/QueryError';
 import {MAX_USERNAME_LENGTH,normalizeUsername,usernameLength,usernameIssue} from '../../../shared/accountIdentity.js';
@@ -21,7 +22,7 @@ const number=v=>Number(v||0).toLocaleString('en-US');
 const roleNames={super_admin:"အဓိက စီမံခန့်ခွဲသူ",support_admin:"စီမံခန့်ခွဲသူ ဝန်ထမ်း",live_staff:"တိုက်ရိုက် ဝန်ထမ်း",finance_staff:'ငွေသွင်း / ငွေထုတ်',support_staff:"ကစားသူဝန်ဆောင်မှု"};
 const portals=[{icon:Radio,name:"တိုက်ရိုက် ထိန်းချုပ်ရေး",text:"ပွဲစဉ်၊ ရလဒ်၊ တိုက်ရိုက် နှင့် အံစောင်းဗီဒီယို",url:'/live-staff/'},{icon:Wallet,name:'ငွေသွင်း / ငွေထုတ်',text:'တောင်းဆိုချက်၊ ငွေလွှဲအမှတ်နှင့် စစ်ဆေးချက်',url:'/finance-staff/'},{icon:MessagesSquare,name:"ကစားသူဝန်ဆောင်မှု",text:"ကစားသူနှင့် စကားပြော၊ စာဟောင်းနှင့် စကားဝိုင်း",url:'/support-staff/'}];
 function Guard({children}){const a=useSelector(selectCurrentAdmin);return a?.role==='super_admin'?children:<div className="oc-card">ဒီနေရာကို အဓိက စီမံခန့်ခွဲသူ သာ သုံးနိုင်ပါတယ်။ <Link to="/users">ကစားသူများ ကြည့်မည် →</Link></div>}
-export function OwnerDashboard(){const a=useSelector(selectCurrentAdmin);return a?.role==='super_admin'?<Overview/>:<div className="oc-card"><h2>ဂလုံးဂလုံး စီမံခန့်ခွဲရေး</h2><p>ကစားသူနှင့် တောင်းဆိုချက်များကို ဘယ်ဘက်မှ ရွေးချယ်ပါ။</p><Link to="/users">ကစားသူများ →</Link></div>}
+export function OwnerDashboard(){const a=useSelector(selectCurrentAdmin);return a?.role==='super_admin'?<OwnerOverview/>:<div className="oc-card"><h2>ဂလုံးဂလုံး စီမံခန့်ခွဲရေး</h2><p>ကစားသူနှင့် တောင်းဆိုချက်များကို ဘယ်ဘက်မှ ရွေးချယ်ပါ။</p><Link to="/users">ကစားသူများ →</Link></div>}
 function Overview(){
  const today=()=>new Date(Date.now()+23400000).toISOString().slice(0,10),[draft,setDraft]=useState({start:today(),end:today()}),[range,setRange]=useState(draft);
  const{data:d,isLoading,isFetching,error,refetch}=api.useOwnerOverviewQuery(range,{pollingInterval:30000,refetchOnFocus:true});
