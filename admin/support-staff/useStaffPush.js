@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {waitForStaffWorker,staffPushError} from './pushRegistration';
 const available=()=>typeof Notification!=='undefined'&&'serviceWorker'in navigator&&'PushManager'in window;
 const bytes=value=>{const raw=atob(value.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0))};
 const bounded=(promise,signal)=>new Promise((resolve,reject)=>{const abort=()=>reject(Error('ချိတ်ဆက်ချိန် ကြာနေပါသည်။ ပြန်စမ်းပေးပါ။'));if(signal.aborted)return abort();signal.addEventListener('abort',abort,{once:true});Promise.resolve(promise).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort))});
@@ -26,11 +27,11 @@ export default function useStaffPush(support){
    const settings=config.current?.configured?config.current:await support.request('/notifications');config.current=settings;if(!alive.current)return;
    if(!settings.configured||!settings.public_key)throw Error('အသိပေးချက် ဝန်ဆောင်မှု မချိတ်ဆက်ရသေးပါ။ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပေးပါ။');
    const deadline=AbortSignal.timeout(12000),registration=await bounded(navigator.serviceWorker.register('/support-staff/support-sw.js',{scope:'/support-staff/'}),deadline);
-   await bounded(navigator.serviceWorker.ready,deadline);
+   await waitForStaffWorker(registration,deadline);
    const subscription=await bounded(registration.pushManager.getSubscription(),deadline)||await bounded(registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(settings.public_key)}),deadline);
    if(!alive.current||deadline.aborted)return;await support.request('/notifications/subscribe',{method:'POST',body:{endpoint:subscription.endpoint,subscription_keys:subscription.toJSON().keys},signal:deadline});
    try{localStorage.setItem(preference,'true')}catch{}if(alive.current)setState({enabled:true,busy:false,error:'',configured:true});
-  }catch(error){if(alive.current)setState(p=>({...p,error:error.message||'အသိပေးချက် ဖွင့်၍မရသေးပါ။ ပြန်စမ်းပေးပါ။'}))}
+  }catch(error){if(alive.current)setState(p=>({...p,error:staffPushError(error)}))}
   finally{busy.current=false;if(alive.current)setState(p=>({...p,busy:false}))}
  }
  return{...state,supported:available(),toggle};
