@@ -1,3 +1,4 @@
+import {checkPDF,checkZIP} from './supportDocuments.js';
 import {imageSize} from 'image-size';
 import {randomUUID,createHash} from 'node:crypto';
 import {mkdir,writeFile,unlink,stat} from 'node:fs/promises';
@@ -23,8 +24,8 @@ export function checkedChatFile(filename,buffer){
  else if(ext==='.png'&&starts([137,80,78,71,13,10,26,10]))mime='image/png';
  else if(ext==='.gif'&&/^GIF8[79]a/.test(buffer.subarray(0,6).toString('ascii')))mime='image/gif';
  else if(ext==='.webp'&&buffer.subarray(0,4).toString()==='RIFF'&&buffer.subarray(8,12).toString()==='WEBP')mime='image/webp';
- else if(ext==='.pdf'&&buffer.subarray(0,5).toString()==='%PDF-')mime='application/pdf';
- else if(['.zip','.docx','.xlsx'].includes(ext)&&starts([80,75,3,4]))mime=ext==='.docx'?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':ext==='.xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/zip';
+ else if(ext==='.pdf'){checkPDF(buffer);mime='application/pdf'}
+ else if(['.zip','.docx','.xlsx'].includes(ext)){checkZIP(buffer,ext);mime=ext==='.docx'?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':ext==='.xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/zip'}
  else if(['.txt','.csv'].includes(ext)){try{const text=new TextDecoder('utf-8',{fatal:true}).decode(buffer);if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text))throw Error();mime=ext==='.csv'?'text/csv':'text/plain'}catch{fail('စာသားဖိုင်ကို UTF-8 ပုံစံဖြင့်သာ ပို့နိုင်ပါသည်။')}}
  if(!mime)fail('ဤဖိုင်အမျိုးအစားကို မပို့နိုင်ပါ။ ပုံ၊ PDF၊ စာသား၊ CSV၊ DOCX၊ XLSX သို့မဟုတ် ZIP ဖိုင်ကို ရွေးပါ။',415);
  if(mime.startsWith('image/')){let size;try{size=imageSize(buffer)}catch{fail('ပုံဖိုင် ပျက်နေပါသည်။ အခြားပုံကို ရွေးပေးပါ။',415)}if(!size.width||!size.height||size.width*size.height>25000000)fail('ပုံအရွယ်အစား ကြီးနေပါသည်။ အရွယ်လျှော့ပြီး ပြန်ပို့ပေးပါ။',413)}
