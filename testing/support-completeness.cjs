@@ -35,7 +35,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
   context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block',ignoreHTTPSErrors:!local,reducedMotion:'reduce'});
   await context.addInitScript(language=>{
    if(window!==window.top)return;
-   localStorage.setItem('language',language);
+   localStorage.setItem('language',language);localStorage.setItem('support:language',language);
    Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined});Object.defineProperty(window,'webkitAudioContext',{configurable:true,value:undefined});
    class SilentAudio extends EventTarget{play(){return Promise.resolve()}pause(){}load(){}}window.Audio=SilentAudio;
    window.__supportFetch=[];const nativeFetch=window.fetch.bind(window);
@@ -61,6 +61,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
    const request=route.request(),url=new URL(request.url()),pathname=url.pathname;if(url.origin!==origin)return route.abort();
    if(!pathname.startsWith('/api/'))return route.continue();requests.push({path:pathname,query:url.search,method:request.method(),at:Date.now()});
    const json=(body,status=200)=>route.fulfill({status,json:body}).catch(()=>{});
+   if(pathname==='/api/support-staff/notifications')return json({configured:false,public_key:null});
    if(pathname==='/api/support-staff/session')return sessionValid?json({staff,csrf:'support-ux-fixture'}):json({detail:'ပြန်ဝင်ပေးပါ'},401);
    if(pathname==='/api/support-staff/logout'){if(logoutMode==='success'){sessionValid=false;return json({ok:true})}await new Promise(resolve=>logoutHeld.push(resolve));return json({detail:'ချိတ်ဆက်မှု မရသေးပါ'},503)}
    if(pathname==='/api/support-staff/conversations'){
@@ -87,6 +88,13 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
   const wait=fn=>new Promise((resolve,reject)=>{const end=Date.now()+8000;const tick=()=>{if(fn())resolve();else if(Date.now()>end)reject(Error('Fixture condition deadline'));else setTimeout(tick,20)};tick()});
   const reset=async()=>{for(const release of messageHeld.splice(0))release();await page.evaluate(()=>{sessionStorage.clear();history.replaceState(null,'')});await page.reload();await page.locator('.cs-conversation').first().waitFor()};
   await page.goto(origin+'/support-staff/',{waitUntil:'domcontentloaded'});await page.locator('.cs-conversation').first().waitFor();
+  await check('identity','missing legacy names stay usable and a rendering failure offers recovery without discarding saved drafts',async()=>{
+   conversations[0].username=null;await refresh();await page.getByRole('button',{name:/ကစားသူ #1101/}).waitFor();assert.equal(await page.locator('.cs-conversation').count(),2);
+   await page.getByRole('button',{name:/ကစားသူ #1101/}).click();await draft.waitFor();await draft.fill('သိမ်းထားသော ပြန်စာ');const previous=errors.length;
+   histories.get(101).push({id:900,author_role:'user',body:'Invalid attachment fixture',created_at:iso(),attachment:{id:801,name:'bad.png',mime:null,bytes:68}});await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.getByRole('button',{name:'ပြန်ဖွင့်မည်',exact:true}).waitFor();
+   assert((await page.locator('[role=alert]').innerText()).includes('စာမျက်နှာ'));assert(errors.slice(previous).every(e=>e.includes('startsWith')));errors.splice(previous);
+   histories.get(101).pop();conversations[0].username='Fixture Alice';await page.getByRole('button',{name:'ပြန်ဖွင့်မည်',exact:true}).click();await draft.waitFor();assert.equal(await draft.inputValue(),'သိမ်းထားသော ပြန်စာ');await reset();
+  });
   await check('outbox','lost acknowledgements reconcile after navigation/reload; an uncommitted retry reuses its original ID',async()=>{
    messageMode='commit-hold';await page.getByRole('button',{name:/Fixture Alice/}).click();await draft.fill('Lost receipt on navigation');await send.click();await wait(()=>sent.length===1);await page.getByRole('button',{name:/Fixture Bob/}).click();await page.locator('[data-support-message="12"]').waitFor();await page.getByRole('button',{name:/Fixture Alice/}).click();await page.locator('.cs-pending-send').waitFor({state:'detached'});assert.equal(await draft.inputValue(),'');assert.equal(sent.length,1);assert.equal(await page.locator('.cs-message.mine p').filter({hasText:'Lost receipt on navigation'}).count(),1);for(const release of messageHeld.splice(0))release();
    await draft.fill('Lost receipt on reload');await send.click();await wait(()=>sent.length===2);await page.reload();await page.locator('#cs-message-input').waitFor();await page.locator('.cs-pending-send').waitFor({state:'detached'});assert.equal(await draft.inputValue(),'');assert.equal(sent.length,2);for(const release of messageHeld.splice(0))release();

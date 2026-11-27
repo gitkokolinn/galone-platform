@@ -132,3 +132,5 @@ test('new loading, retry, validation and upload states have MY and CH feedback',
   const value=supportText(key,language);assert(value.length>0,language+':'+key);assert(!/[၀-၉]/u.test(value),language+':'+key+' uses English numbers');
  }
 });
+
+test('inbox timestamps distinguish Myanmar days and preserve full dates for older conversations',async()=>{const{inboxWhen}=await import('../admin/support-staff/viewHelpers.js');const now=new Date('2026-11-27T12:00:00Z');assert.equal(inboxWhen('2026-11-27T01:23:00Z',now),'07:53');assert.equal(inboxWhen('2026-11-26T01:00:00Z',now),'မနေ့က');assert.equal(inboxWhen('2025-11-26T01:00:00Z',now),'26/11/2025');assert.equal(inboxWhen('broken',now),'—')});

@@ -6,6 +6,7 @@ const BASE='/api/support-staff';
 export function useSupport(){
  const[session,setSession]=useState(null),[ready,setReady]=useState(false),[bootError,setBootError]=useState(false),[bootAttempt,setBootAttempt]=useState(0),[loggingOut,setLoggingOut]=useState(false),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true),logoutTask=useRef(null);
  const invalidate=useCallback(()=>setTick(n=>n+1),[]);
+ useEffect(()=>{if(!('serviceWorker'in navigator))return;const message=event=>{if(event.data?.type==='support_push')invalidate();if(event.data?.type==='support_open')window.dispatchEvent(new CustomEvent('support:open-conversation',{detail:event.data.conversation_id}))};navigator.serviceWorker.addEventListener('message',message);return()=>navigator.serviceWorker.removeEventListener('message',message)},[invalidate]);
  const tell=useCallback((text,error=false)=>{setNotice({text,error});clearTimeout(timer.current);timer.current=setTimeout(()=>setNotice(null),error?7000:3500)},[]);
  const request=useCallback(async(path,{method='GET',body,signal,onProgress}={})=>{
   const gen=epoch.current;let response;
@@ -73,7 +74,7 @@ export function useThread(support,id){const[state,setState]=useState({id:null,da
  useEffect(()=>{if(id)void refresh()},[support.tick,refresh,id]);
  async function send(text,clientId,file,options={}){const gen=generation.current,form=file?new FormData():null;if(form){form.append('text',text);form.append('client_id',clientId);form.append('file',file)}const data=await support.request(`/conversations/${id}/`+(form?'attachments':'messages'),{method:'POST',body:form||{text,client_id:clientId},...options});if(gen===generation.current){messages.current=merge(messages.current,[data.message]);setState(p=>({...p,data:p.data?{...p.data,messages:messages.current}:p.data}));void refresh();support.invalidate()}return data}
  async function markRead(last){if(last<=readTo.current)return;const gen=generation.current;readTo.current=last;try{await support.request(`/conversations/${id}/read`,{method:'POST',body:{last_id:last}});if(gen===generation.current)support.invalidate()}catch{if(gen===generation.current)readTo.current=0}}
- async function older(){const first=messages.current[0]?.id;if(!first)return;const gen=generation.current,data=await support.request(`/conversations/${id}/messages?before=${first}`);if(gen===generation.current){messages.current=merge(messages.current,data.messages);setState(p=>({...p,data:{...data,messages:messages.current}}))}}
+ async function older(){const first=messages.current[0]?.id;if(!first)return;const gen=generation.current,data=await support.request(`/conversations/${id}/messages?before=${first}`);if(gen===generation.current){messages.current=merge(messages.current,data.messages);setState(p=>({...p,data:p.data?{...p.data,messages:messages.current,has_older:data.has_older,next_before:data.next_before}:p.data}))}}
  function accept(message){messages.current=merge(messages.current,[message]);setState(p=>({...p,data:p.data?{...p.data,messages:messages.current}:p.data}));void refresh();support.invalidate()}
  return{accept,data:state.id===id?state.data:null,error:state.id===id?state.error:'',loading:state.id!==id||state.loading,refresh,send,older,markRead};
 }

@@ -5,9 +5,9 @@ export default function useConversationNavigation(staffId){
  useEffect(()=>{
   if(!staffId){setSelected(null);return}
   const key='support:last:'+staffId;
-  let restored=null;try{restored=valid(sessionStorage.getItem(key))}catch{}
+  const requested=valid(new URLSearchParams(location.search).get('conversation'));let restored=requested;try{restored??=valid(sessionStorage.getItem(key))}catch{}if(requested){const url=new URL(location.href);url.searchParams.delete('conversation');history.replaceState(history.state,'',url)}
   const current=history.state?.supportStaff===staffId;
-  if(current){setSelected(valid(history.state.conversation));return}
+  if(current&&!requested){setSelected(valid(history.state.conversation));return}
   history.replaceState({...history.state,supportStaff:staffId,conversation:null,supportThreadEntry:false},'');
   if(restored){history.pushState({...history.state,conversation:restored,supportThreadEntry:true},'');setSelected(restored)}
  },[staffId]);
@@ -21,6 +21,7 @@ export default function useConversationNavigation(staffId){
   history.pushState({...history.state,supportStaff:staffId,conversation:next,supportThreadEntry:true},'');setSelected(next);
   try{sessionStorage.setItem('support:last:'+staffId,next)}catch{}
  },[staffId,selected]);
+ useEffect(()=>{const receive=event=>{const id=valid(event.detail);if(!id)return;if(!staffId){const url=new URL(location.href);url.searchParams.set('conversation',id);history.replaceState(history.state,'',url)}else open(id)};window.addEventListener('support:open-conversation',receive);return()=>window.removeEventListener('support:open-conversation',receive)},[open,staffId]);
  const back=useCallback(()=>{
   // The in-app Back control always returns to the inbox. Browser Back can
   // still retrace a desktop conversation-to-conversation selection.
