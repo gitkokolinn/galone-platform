@@ -95,7 +95,7 @@ export default fp(async function cashbackJob(fastify) {
       if (!lock.got) return
       try {
         const [[done]] = await conn.query('SELECT run_date FROM cashback_runs WHERE run_date = ?', [today])
-        if (done) return
+        if (done) { status.success(); return }
         status.start()
         const forDate = addDaysStr(today, -1)
         const result = await generateCashback(fastify, forDate)
