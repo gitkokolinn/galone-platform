@@ -6,6 +6,7 @@ test('Myanmar calendar ranges include midnight and clamp current-day reads to on
  const r=ownerRange({from:'2026-11-26',to:'2026-11-27'},now);
  assert.equal(r.from,'2026-11-25 17:30:00');assert.equal(r.until,'2026-11-27 05:30:00');assert.equal(r.days,2);
  const past=ownerRange({from:'2026-11-20',to:'2026-11-20'},now);assert.equal(past.until,'2026-11-20 17:30:00');
+ const precise=ownerRange({},new Date('2026-11-27T05:30:00.321Z'));assert.equal(precise.until,'2026-11-27 05:30:00.321');
  for(const q of [{from:'2026-02-30'},{from:'2026-11-27',to:'2026-11-20'},{from:'2020-01-01',to:'2026-11-20'},{from:'2026-11-28'},{as_of:'invalid'}])assert.throws(()=>ownerRange(q,now));
 });
 test('whole amounts accept existing keyboard numerals and reject decimal, exponent and unsafe values',()=>{

@@ -271,7 +271,7 @@ export async function adjustBalance(request, reply) {
       await rememberManualAction(conn,key,status,body);await conn.commit()
       return reply.code(status).send(body)
     }
-    if (cents===null || cents===0n) return await reject(400,'ပမာဏကို ဒသမ 2 နေရာအထိ မှန်ကန်စွာ ထည့်ပေးပါ။ သုညပမာဏ မဖြစ်ရပါ။')
+    if (cents===null || cents===0n || cents%100n!==0n) return await reject(400,'ပမာဏကို ကျပ်အပြည့် ကိန်းပြည့်ဖြင့် ထည့်ပေးပါ။ သုညပမာဏ မဖြစ်ရပါ။')
     if (!reason || reason.length>1000) return await reject(400,'လက်ကျန်ပြင်ဆင်ရသည့် အကြောင်းအရင်းကို စာလုံး 1000 အတွင်း ထည့်ပေးပါ။')
     const [[user]] = await conn.query('SELECT balance FROM users WHERE user_id = ? FOR UPDATE', [id])
     if (!user) return await reject(404,'ကစားသူအကောင့် မတွေ့ပါ။')
@@ -328,7 +328,7 @@ export async function sendBonus(request, reply) {
     const prior=await reserveManualAction(conn,key)
     if(prior){await conn.commit();return reply.code(prior.status).send(prior.body)}
     const reject=async(status,detail)=>{const body={detail,action_rejected:true,client_request_id:key.id};await rememberManualAction(conn,key,status,body);await conn.commit();return reply.code(status).send(body)}
-    if(cents===null||cents<=0n)return await reject(400,'ဆုကြေးပမာဏကို သုညထက်ကြီးသော ကိန်းဂဏန်း၊ ဒသမ 2 နေရာအထိ ထည့်ပေးပါ။')
+    if(cents===null||cents<=0n||cents%100n!==0n)return await reject(400,'ဆုကြေးပမာဏကို သုညထက်ကြီးသော ကျပ်အပြည့် ကိန်းပြည့်ဖြင့် ထည့်ပေးပါ။')
     if(reason.length>1000)return await reject(400,'အကြောင်းအရင်းကို စာလုံး 1000 အတွင်း ထည့်ပေးပါ။')
     const[[user]]=await conn.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[id])
     if(!user)return await reject(404,'ကစားသူအကောင့် မတွေ့ပါ။')

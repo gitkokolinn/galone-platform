@@ -29,7 +29,7 @@ test('owner counts, page data and CSV share the same settled ledger without join
  const d=await get(url('/users',{sort:'net_high',limit:2}));assert.equal(d.total,4);assert.equal(d.summary.deposited,25000);assert.equal(d.summary.withdrawn,5000);assert.equal(d.summary.stake,4000);assert.equal(d.summary.payout,6000);assert.equal(d.summary.net,2000);assert.equal(d.summary.winners,1);assert.equal(d.summary.even,1);assert.equal(d.data[0].user_id,users[0]);assert.equal(d.data[0].stake,3000);assert.equal(d.data[0].deposit_count,2);
  const page=await get(url('/users',{sort:'net_high',limit:2,page:2}));assert.equal(page.total,4);assert(!page.data.some(r=>d.data.some(a=>a.user_id===r.user_id)));
  const winners=await get(url('/users',{win_state:'won'}));assert.deepEqual(winners.data.map(r=>r.user_id),[users[0]]);assert.equal(winners.summary.net,2000);
- const csv=await get(url('/users/export',{win_state:'won'}));assert(csv.includes(prefix+'0'));assert(!csv.includes(prefix+'1'));assert(csv.includes('"25000.00"'));assert.equal(csv.split('\r\n').length,2);
+ const csv=await get(url('/users/export',{win_state:'won'}));assert(csv.includes(prefix+'0'));assert(!csv.includes(prefix+'1'));assert(csv.includes('"25000"'));assert.equal(csv.split('\r\n').length,2);
 });
 test('historical play inactivity separates never-played accounts and unknown app visits',async()=>{
  const inactive=await get(url('/users',{activity:'inactive',inactive_days:7}));assert.deepEqual(inactive.data.map(r=>r.user_id),[users[1]]);

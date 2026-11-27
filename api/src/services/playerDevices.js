@@ -41,7 +41,7 @@ function deviceToken(request,reply,userId,action){
 export async function observePlayerDevice(request,reply,userId,action='seen'){
  try{
   if(!userId)return null;const hash=deviceToken(request,reply,userId,action);if(!hash)return null;
-  const key=userId+':'+hash,old=seen.get(key),now=Date.now();if(action==='seen'&&old&&now-old.at<300000){request.playerDeviceId=old.id;return old.id}
+  const key=userId+':'+hash,old=seen.get(key),now=Date.now();if(action==='seen'&&old&&now-old.at<300000&&Math.floor((now+390*60000)/86400000)===Math.floor((old.at+390*60000)/86400000)){request.playerDeviceId=old.id;return old.id}
   if(action==='seen'&&pendingSeen.has(key)){const id=await pendingSeen.get(key);request.playerDeviceId=id;return id}
   const info=deviceDescription(request.headers?.['user-agent']),ip=String(request.ip||'unknown').slice(0,64),db=request.server.mysql;
   const operation=(async()=>{const[result]=await db.query(`INSERT INTO player_devices(user_id,device_hash,os,browser,kind,user_agent,first_ip,last_ip) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),os=VALUES(os),browser=VALUES(browser),kind=VALUES(kind),user_agent=VALUES(user_agent),last_ip=VALUES(last_ip),last_seen_at=UTC_TIMESTAMP(3)`,[userId,hash,info.os,info.browser,info.kind,info.user_agent,ip,ip]);

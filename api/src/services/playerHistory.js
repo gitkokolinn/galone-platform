@@ -77,7 +77,7 @@ export async function playerHistory(db,userId,raw={},mode='events'){
  return {user_id:id,registered_at:user.created_at,tracking_started_at:user.tracking_started_at,range,summary:numeric(summary),data,total,page:q.page,limit:q.limit,total_pages:Math.max(1,Math.ceil(total/q.limit))};
 }
 
-export const historyCsvCell=value=>{let text=String(value??'');if(/^[\s]*[=+\-@]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"'};
+export const historyCsvCell=value=>{let text=String(value??'');if(!(typeof value==='number'&&Number.isFinite(value))&&/^[\s]*[=+\-@]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"'};
 const csvTime=value=>{const d=new Date(value);if(!value||!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,numberingSystem:'latn'}).format(d)};
 export async function exportPlayerHistory(db,userId,raw={}){
  const id=idOf(userId),q=historyQuery(raw),[[user]]=await db.query("SELECT user_id FROM users WHERE user_id=? AND role='user'",[id]);if(!user)financeFail('ကစားသူအကောင့် မတွေ့ပါ။',404);

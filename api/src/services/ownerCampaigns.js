@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {ownerUserScope,ownerInteger,ownerChoice} from './ownerAnalytics.js';
+import {ownerUserScope,ownerInteger,ownerChoice,ownerRange} from './ownerAnalytics.js';
 import {dateToDbStr} from '../lib/time.js';
 import {enqueueUserPush} from './pushDelivery.js';
 import {pageOf,pageResult,idOf} from './financeData.js';
@@ -27,6 +27,7 @@ export function campaignPayload(body,now=new Date()){
  const amount=kind==='bonus'?ownerInteger(body.amount,{min:1,max:Number.MAX_SAFE_INTEGER}):null;if(kind==='bonus'&&amount===null)fail('ပေးမည့်ဆုကြေးပမာဏကို ကိန်းပြည့်ဖြင့် ဖြည့်ပေးပါ။');
  const scheduled=body.scheduled_at?new Date(body.scheduled_at):null;
  if(body.scheduled_at&&(typeof body.scheduled_at!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/.test(body.scheduled_at)))fail('ပို့မည့်အချိန်ကို အချိန်ဇုန်နှင့်တကွ ပြန်ရွေးပေးပါ။');
+ if(body.scheduled_at&&(!/^\d{4}-\d{2}-\d{2}/.test(body.scheduled_at)||!Number.isFinite(Date.parse(body.scheduled_at.slice(0,10)))||new Date(body.scheduled_at.slice(0,10)).toISOString().slice(0,10)!==body.scheduled_at.slice(0,10)))fail('ပို့မည့်ရက်ကို ပြန်စစ်ပေးပါ။');
  if(scheduled&&(!Number.isFinite(scheduled.getTime())||scheduled.getTime()<now.getTime()-60000||scheduled.getTime()>now.getTime()+366*86400000))fail('ပို့မည့်အချိန်ကို ယခုမှ 366 ရက်အတွင်း ရွေးပေးပါ။');
  const url=body.url||'';if(!campaignDestinations.includes(url))fail('အသိပေးစာမှ သွားမည့်နေရာကို ပြန်ရွေးပေးပါ။');
  const payload={kind,title_my:text(body.title_my,200),title_ch:text(body.title_ch,200),body_my:text(body.body_my,2000),body_ch:text(body.body_ch,2000),reason:text(body.reason,1000),amount,url,scheduled_at:scheduled?.toISOString()||null};
@@ -35,6 +36,7 @@ export function campaignPayload(body,now=new Date()){
 export async function ensureOwnerCampaigns(db){
  await db.query(`CREATE TABLE IF NOT EXISTS owner_campaigns(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,creator_id BIGINT UNSIGNED NOT NULL,client_request_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,fingerprint CHAR(64) NOT NULL,kind VARCHAR(20) NOT NULL,payload JSON NOT NULL,selection JSON NOT NULL,state VARCHAR(20) NOT NULL DEFAULT 'draft',version INT UNSIGNED NOT NULL DEFAULT 1,target_count INT UNSIGNED NOT NULL DEFAULT 0,scheduled_at DATETIME(3) NULL,draft_expires_at DATETIME(3) NOT NULL,started_at DATETIME(3) NULL,completed_at DATETIME(3) NULL,cancel_reason VARCHAR(1000) NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),UNIQUE KEY owner_campaign_identity(creator_id,client_request_id),KEY owner_campaign_due(state,scheduled_at,id)) ENGINE=InnoDB`);
  await db.query(`CREATE TABLE IF NOT EXISTS owner_campaign_recipients(campaign_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,username VARCHAR(150) NOT NULL,state VARCHAR(20) NOT NULL DEFAULT 'pending',attempts INT UNSIGNED NOT NULL DEFAULT 0,last_error VARCHAR(100) NULL,notification_id BIGINT UNSIGNED NULL,bonus_id BIGINT UNSIGNED NULL,event_key VARCHAR(190) NULL,completed_at DATETIME(3) NULL,PRIMARY KEY(campaign_id,user_id),KEY owner_campaign_pending(campaign_id,state,user_id),KEY owner_campaign_user(user_id,campaign_id)) ENGINE=InnoDB`);
+ const[[index]]=await db.query("SELECT COUNT(*) n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='owner_campaign_recipients' AND INDEX_NAME='owner_campaign_bonus'");if(!Number(index.n))await db.query('ALTER TABLE owner_campaign_recipients ADD INDEX owner_campaign_bonus(bonus_id)');
  await db.query(`CREATE TABLE IF NOT EXISTS owner_notification_meta(notification_id BIGINT UNSIGNED PRIMARY KEY,campaign_id BIGINT UNSIGNED NULL,title_my VARCHAR(200) NULL,title_ch VARCHAR(200) NULL,action_url VARCHAR(255) NULL,KEY owner_notification_campaign(campaign_id,notification_id)) ENGINE=InnoDB`);
 }
 const audit=(conn,actor,action,id,detail)=>conn.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES(?,?,'campaign',?,?)",[actor,action,String(id),JSON.stringify(detail)]);
@@ -67,9 +69,10 @@ export async function campaignList(app,q={}){
  const{page,limit,offset}=pageOf(q),where=['1=1'],params=[];
  const state=ownerChoice(q.state,['all','draft','scheduled','running','completed','partial','cancelled','expired'],'all'),kind=ownerChoice(q.kind,['all','notification','bonus'],'all');
  if(state!=='all'){where.push('c.state=?');params.push(state)}if(kind!=='all'){where.push('c.kind=?');params.push(kind)}
+ if(q.from||q.to){const r=ownerRange(q);where.push('c.created_at>=? AND c.created_at<?');params.push(r.from,r.until)}
  if(q.q){where.push("(JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.title_my')) LIKE ? OR c.id=?)");params.push('%'+String(q.q).slice(0,100)+'%',/^\d+$/.test(q.q)?Number(q.q):0)}
  const[[{total}]]=await app.mysql.query('SELECT COUNT(*) total FROM owner_campaigns c WHERE '+where.join(' AND '),params);
- const[rows]=await app.mysql.query(`SELECT c.*,a.name creator_name,(SELECT COUNT(*) FROM owner_campaign_recipients r WHERE r.campaign_id=c.id AND r.state='processed') processed,(SELECT COUNT(*) FROM owner_campaign_recipients r WHERE r.campaign_id=c.id AND r.state='failed') failed FROM owner_campaigns c LEFT JOIN admin_users a ON a.id=c.creator_id WHERE ${where.join(' AND ')} ORDER BY c.id DESC LIMIT ? OFFSET ?`,[...params,limit,offset]);return {...pageResult(rows.map(campaignShape),total,page,limit),automation_enabled:process.env.USER_AUTOMATION!=='off'};
+ const[rows]=await app.mysql.query(`SELECT c.id,c.creator_id,c.kind,c.state,c.version,c.target_count,c.scheduled_at,c.created_at,c.completed_at,JSON_OBJECT('title_my',JSON_EXTRACT(c.payload,'$.title_my'),'title_ch',JSON_EXTRACT(c.payload,'$.title_ch'),'amount',JSON_EXTRACT(c.payload,'$.amount'),'scheduled_at',JSON_EXTRACT(c.payload,'$.scheduled_at')) payload,JSON_OBJECT('mode',JSON_EXTRACT(c.selection,'$.mode')) selection,a.name creator_name,(SELECT COUNT(*) FROM owner_campaign_recipients r WHERE r.campaign_id=c.id AND r.state='processed') processed,(SELECT COUNT(*) FROM owner_campaign_recipients r WHERE r.campaign_id=c.id AND r.state='failed') failed FROM owner_campaigns c LEFT JOIN admin_users a ON a.id=c.creator_id WHERE ${where.join(' AND ')} ORDER BY c.id DESC LIMIT ? OFFSET ?`,[...params,limit,offset]);return {...pageResult(rows.map(campaignShape),total,page,limit),automation_enabled:process.env.USER_AUTOMATION!=='off'};
 }
 export async function campaignAction(app,actor,id,action,body={}){
  id=idOf(id);const conn=await app.mysql.getConnection();

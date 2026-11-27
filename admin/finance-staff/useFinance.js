@@ -3,7 +3,9 @@ import {restoreSession} from '../shared/restoreSession';
 import {useAlerts} from '../shared/useAlerts';
 import {useCallback,useEffect,useRef,useState} from 'react';
 
-const API='/api/finance-staff';
+export const ownerMode=new URLSearchParams(location.search).get('owner')==='1';
+const API=ownerMode?'/api/admin/finance':'/api/finance-staff';
+const ownerToken=()=>{try{return JSON.parse(localStorage.getItem('golone_admin_auth')||'{}').token||''}catch{return ''}};
 const TIMEOUT_TEXT='ဆာဗာအဖြေ ပြန်လာရန် ကြာနေပါတယ်။ ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
 const NETWORK_TEXT='ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
 
@@ -25,7 +27,7 @@ export function useFinance(){
   // never cancels a read, but an abandoned path/session still can.
   const deadline=AbortSignal.timeout(12000),attempt=signal?AbortSignal.any([signal,deadline]):deadline;
   try{
-   const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:JSON.stringify(body)}:{})});
+   const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(ownerMode?{Authorization:'Bearer '+ownerToken()}:{}),...(body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:JSON.stringify(body)}:{})});
    let data;try{data=format==='text'&&response.ok?await response.text():await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}
    if(generation!==epoch.current)throw new DOMException('Stale session','AbortError');
    if(!response.ok){
@@ -43,7 +45,7 @@ export function useFinance(){
  },[clearSession]);
  useEffect(()=>{
   mounted.current=true;setStartupError('');const abort=new AbortController();
-  void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal,maxRetryMs:30000,onRetry:()=>{if(!abort.signal.aborted)setStartupError('ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ ဝင်ထားသောအကောင့်ကို ဆက်ထိန်းထားပြီး အလိုအလျောက် ပြန်စစ်နေပါတယ်။')}}).then(d=>{if(abort.signal.aborted)return;if(d){csrf.current=d.csrf;alerts.enable();setSession(d.staff)}setReady(true)});
+  void restoreSession(signal=>request('/session',{signal}),{signal:abort.signal,maxRetryMs:30000,onRetry:()=>{if(!abort.signal.aborted)setStartupError('ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ ဝင်ထားသောအကောင့်ကို ဆက်ထိန်းထားပြီး အလိုအလျောက် ပြန်စစ်နေပါတယ်။')}}).then(d=>{if(abort.signal.aborted)return;if(d){csrf.current=d.csrf;if(!ownerMode)alerts.enable();setSession(d.staff)}setReady(true)});
   return()=>{mounted.current=false;epoch.current++;abort.abort();clearTimeout(noticeTimer.current)};
  },[request,sessionAttempt]);
  const refresh=useCallback(async()=>{
@@ -51,7 +53,7 @@ export function useFinance(){
   try{
    const data=await request('/summary');if(!mounted.current||generation!==epoch.current)return;
    setSummary(data);setSummaryError('');setConnected(true);lastGood.current=Date.now();
-   const observed=observeFinanceAttention(attentionState.current,data);attentionState.current=observed.state;setAttention(observed.state.unseen);if(observed.arrivals.length)alerts.play();
+   const observed=observeFinanceAttention(attentionState.current,data);attentionState.current=observed.state;setAttention(observed.state.unseen);if(observed.arrivals.length&&!ownerMode)alerts.play();
   }catch(error){if(mounted.current&&generation===epoch.current){setConnected(false);setSummaryError(error.message)}}finally{polling.current=false;if(mounted.current&&generation===epoch.current)setRefreshing(false)}
  },[request,alerts.play]);
  const refreshConfig=useCallback(async(signal)=>{
@@ -69,7 +71,7 @@ export function useFinance(){
  },[session,request,refresh,refreshConfig]);
  async function login(values){
   epoch.current++;logoutFlight.current=null;setLoggingOut(false);setLogoutError('');
-  const d=await request('/login',{method:'POST',body:values});csrf.current=d.csrf;alerts.enable();setSession(d.staff);
+  const d=await request('/login',{method:'POST',body:values});csrf.current=d.csrf;if(!ownerMode)alerts.enable();setSession(d.staff);
  }
  async function logout(){
   if(logoutFlight.current)return false;

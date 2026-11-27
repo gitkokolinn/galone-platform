@@ -72,6 +72,7 @@ export function prepareManualIntent(actorId,kind,userId,payload){
       throw new Error('ယခင်တောင်းဆိုချက်၏ အဖြေကို မသိရသေးပါ။ မူလအချက်အလက်ဖြင့် ပြန်စစ်ပေးပါ။');
     return previous;
   }
+  if(!/\.00$/.test(next.amount))throw new Error('ပမာဏကို ကျပ်အပြည့် ကိန်းပြည့်ဖြင့် ထည့်ပေးပါ။');
   const intent={actor_id:String(actorId),user_id:String(userId),kind,...next,client_request_id:identity(),state:'pending',created_at:new Date().toISOString()};
   persist(key+':request:'+intent.client_request_id,intent);return intent;
 }

@@ -2,7 +2,7 @@ import {campaignPreview,campaignList,campaignDetail,campaignAction} from '../../
 import {translateChatBody,supportTranslationResponse} from '../../../services/supportTranslation.js';
 export default async function ownerCampaignRoutes(app){
  const guards=[app.authenticateAdmin,app.requireSuperAdmin];
- app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store')});
+ app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store');if(!/^Bearer \S+$/i.test(req.headers.authorization||''))return reply.code(401).send({detail:'စီမံခန့်ခွဲသူအကောင့်မှ ပြန်ဝင်ပေးပါ။'})});
  app.get('/admin/campaigns',{preHandler:guards},req=>campaignList(app,req.query));
  app.get('/admin/campaigns/by-key/:key',{preHandler:guards},async req=>{
   const[[row]]=await app.mysql.query('SELECT id FROM owner_campaigns WHERE creator_id=? AND client_request_id=?',[req.currentAdmin.admin_id,req.params.key]);

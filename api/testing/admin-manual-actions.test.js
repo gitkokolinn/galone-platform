@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import {getPool} from '../src/lib/db.js';
+import {manualActionIdentity,reserveManualAction,rememberManualAction} from '../src/services/adminManualActions.js';
 import {enqueueUserPush} from '../src/services/pushDelivery.js';
 
 const base='http://127.0.0.1:4000/api';
@@ -20,12 +21,12 @@ test('owner manual adjustments and bonuses retain one atomic outcome across conc
       const[u]=await db.query("INSERT INTO users(username,phone,password,balance,language) VALUES(?,?,'not-a-login-hash',1000,'my')",['manual'+stamp.slice(-5)+i,'09manual'+stamp+i]);users.push(u.insertId);
     }
     const[owner,other]=admins,[user,target]=users;
-    const adjustment={amount:'100.25',reason:'တစ်ကြိမ်သာ ချိန်ညှိရန် — 测试',client_request_id:randomUUID()};
+    const adjustment={amount:'100',reason:'တစ်ကြိမ်သာ ချိန်ညှိရန် — 测试',client_request_id:randomUUID()};
     const concurrent=await Promise.all(Array.from({length:8},()=>send(owner,user,'adjust',adjustment)));
     assert(concurrent.every(x=>x.status===200),JSON.stringify(concurrent));
     for(const result of concurrent)assert.deepEqual(result.body,concurrent[0].body);
-    assert.equal(concurrent[0].body.new_balance,1100.25);
-    const[[balance]]=await db.query('SELECT balance FROM users WHERE user_id=?',[user]);assert.equal(balance.balance,'1100.25');
+    assert.equal(concurrent[0].body.new_balance,1100);
+    const[[balance]]=await db.query('SELECT balance FROM users WHERE user_id=?',[user]);assert.equal(balance.balance,'1100.00');
     const[[count]]=await db.query("SELECT COUNT(*) n FROM transactions WHERE user_id=? AND type='admin_adjustment'",[user]);assert.equal(Number(count.n),1);
     const[[notice]]=await db.query("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND type='admin_adjustment'",[user]);assert.equal(Number(notice.n),1);
     const[[audit]]=await db.query("SELECT COUNT(*) n FROM admin_audit_log WHERE admin_id=? AND action='adjust_balance' AND target_id=?",[owner,String(user)]);assert.equal(Number(audit.n),1);
@@ -34,14 +35,14 @@ test('owner manual adjustments and bonuses retain one atomic outcome across conc
     assert.equal((await send(owner,target,'adjust',adjustment)).status,409,'same actor/key cannot target another user');
     assert.equal((await send(owner,user,'bonus',adjustment)).status,409,'same actor/key cannot become another operation');
     const independent=await send(other,user,'adjust',adjustment);assert.equal(independent.status,200,'another actor has an independent identity namespace');
-    assert.equal(independent.body.new_balance,1200.5);
-    assert.deepEqual((await send(owner,user,'adjust',{...adjustment,amount:100.25})).body,concurrent[0].body,'replay returns original result, never a recalculated current balance');
+    assert.equal(independent.body.new_balance,1200);
+    assert.deepEqual((await send(owner,user,'adjust',{...adjustment,amount:100})).body,concurrent[0].body,'replay returns original result, never a recalculated current balance');
     const missing=await send(owner,user,'adjust',{amount:1,reason:'missing identity'});assert.equal(missing.status,400);
     for(const id of ['bad','x'.repeat(65)])assert.equal((await send(owner,user,'adjust',{...adjustment,client_request_id:id})).status,400);
 
     // The successful response body is discarded; its durable acknowledgement
     // must still be recoverable without producing another award or receipt.
-    const bonus={amount:250.5,reason:'ဆုကြေး — 奖励',client_request_id:randomUUID()};
+    const bonus={amount:250,reason:'ဆုကြေး — 奖励',client_request_id:randomUUID()};
     const lost=await fetch(`${base}/admin/users/${user}/bonus`,{method:'POST',headers:{Authorization:'Bearer '+auth(owner),'Content-Type':'application/json'},body:JSON.stringify(bonus)});
     assert.equal(lost.status,200);await lost.body.cancel();
     const rewards=await Promise.all(Array.from({length:6},()=>send(owner,user,'bonus',bonus)));
@@ -65,9 +66,16 @@ test('owner manual adjustments and bonuses retain one atomic outcome across conc
     assert.deepEqual(await send(owner,user,'adjust',rejected),first);
     const[[unchanged]]=await db.query('SELECT balance FROM users WHERE user_id=?',[user]);assert.equal(unchanged.balance,'10000.00');
     const caseKey='Manual-'+randomUUID();
-    assert.equal((await send(owner,target,'adjust',{amount:'0.10',reason:'case identity',client_request_id:caseKey})).status,200);
-    assert.equal((await send(owner,target,'adjust',{amount:'0.10',reason:'case identity',client_request_id:caseKey.toUpperCase()})).status,200,'ASCII binary identity does not alias key case');
-    const[[precise]]=await db.query('SELECT balance FROM users WHERE user_id=?',[target]);assert.equal(precise.balance,'1000.20');
+    assert.equal((await send(owner,target,'adjust',{amount:'1',reason:'case identity',client_request_id:caseKey})).status,200);
+    assert.equal((await send(owner,target,'adjust',{amount:'1',reason:'case identity',client_request_id:caseKey.toUpperCase()})).status,200,'ASCII binary identity does not alias key case');
+    const[[precise]]=await db.query('SELECT balance FROM users WHERE user_id=?',[target]);assert.equal(precise.balance,'1002.00');
+    assert.equal((await send(owner,target,'adjust',{amount:'1.25',reason:'fraction rejected',client_request_id:randomUUID()})).status,400);
+    assert.equal((await send(owner,target,'bonus',{amount:'1.25',reason:'fraction rejected',client_request_id:randomUUID()})).status,400);
+    // An old, already committed fractional receipt remains replayable after the
+    // new integer-only entry rule. It must never be re-executed.
+    const legacy={amount:'100.25',reason:'legacy receipt',client_request_id:randomUUID()},legacyKey=manualActionIdentity({body:legacy,currentAdmin:{admin_id:owner},params:{id:String(target)}},'adjust',{amount:'100.25',reason:legacy.reason}),conn=await db.getConnection();
+    try{await conn.beginTransaction();await reserveManualAction(conn,legacyKey);await rememberManualAction(conn,legacyKey,200,{success:true,new_balance:1100.25,client_request_id:legacy.client_request_id});await conn.commit()}finally{conn.release()}
+    const old=await send(owner,target,'adjust',legacy);assert.equal(old.status,200);assert.equal(old.body.new_balance,1100.25);assert.equal((await db.query('SELECT balance FROM users WHERE user_id=?',[target]))[0][0].balance,'1002.00');
     const detail=await fetch(`${base}/admin/users/${user}`,{headers:{Authorization:'Bearer '+auth(owner)}});assert.equal(detail.status,200);const summary=await detail.json();
     assert.equal(summary.vipLevel,1);assert.equal(summary.withdrawHold,0);assert.equal(summary.turnover.remaining,0);assert.equal(summary.withdrawalEligibility.turnover.met,true);
   }finally{

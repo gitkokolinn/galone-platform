@@ -5,7 +5,7 @@ import {setAccountReview,publishAccountReview,financeCanReleaseReview} from './a
 import {refreshRequestMessage} from './requestMessages.js';
 import crypto from 'node:crypto';
 import {financeFail,equal} from './financeAuth.js';
-import {TABLES,actorOf,idOf,textOf,fingerprint,digest,auditFinance,kindOf} from './financeData.js';
+import {TABLES,actorOf,operationTable,idOf,textOf,fingerprint,digest,auditFinance,kindOf} from './financeData.js';
 import {approveDeposit,cancelDeposit,claimWithdraw,completeWithdraw,cancelWithdraw} from './money.js';
 import {financeHold} from './financeWalletPolicy.js';
 import {reviewRisk} from './risk.js';
@@ -25,11 +25,11 @@ function checkReview(secret,staff,type,row,token){
 }
 export async function financeOperation(app,staff,operationId,action,type,id,payload,fn){
  if(typeof operationId!=='string'||!/^[-\w]{12,80}$/.test(operationId))financeFail('လုပ်ဆောင်ချက် အမှတ်မမှန်ပါ။ စာမျက်နှာကို ပြန်ဖွင့်ပေးပါ။');
- const hash=digest(payload),conn=await app.mysql.getConnection();
+ const table=operationTable(staff),hash=digest(payload),conn=await app.mysql.getConnection();
  try{
   await conn.beginTransaction();
-  try{await conn.query('INSERT INTO finance_operations(staff_id,operation_id,action,target_type,target_id,request_hash) VALUES(?,?,?,?,?,?)',[staff.id,operationId,action,type,id,hash])}catch(e){if(e.code!=='ER_DUP_ENTRY')throw e;await conn.rollback();const[[old]]=await conn.query('SELECT action,target_type,target_id,request_hash,response FROM finance_operations WHERE staff_id=? AND operation_id=?',[staff.id,operationId]);if(!old||old.action!==action||old.target_type!==type||Number(old.target_id)!==id||old.request_hash!==hash)financeFail('လုပ်ဆောင်ချက်အမှတ်ကို မတူသောအချက်အလက်ဖြင့် ပြန်သုံးမရပါ။',409);let response=old.response;if(typeof response==='string')response=JSON.parse(response);return{...response,duplicate:true}}
-  const result=await fn(conn);await auditFinance(conn,staff,action,type,id,payload);await conn.query('UPDATE finance_operations SET response=? WHERE staff_id=? AND operation_id=?',[JSON.stringify(result),staff.id,operationId]);await conn.commit();return{...result,duplicate:false};
+  try{await conn.query(`INSERT INTO ${table}(staff_id,operation_id,action,target_type,target_id,request_hash) VALUES(?,?,?,?,?,?)`,[staff.id,operationId,action,type,id,hash])}catch(e){if(e.code!=='ER_DUP_ENTRY')throw e;await conn.rollback();const[[old]]=await conn.query(`SELECT action,target_type,target_id,request_hash,response FROM ${table} WHERE staff_id=? AND operation_id=?`,[staff.id,operationId]);if(!old||old.action!==action||old.target_type!==type||Number(old.target_id)!==id||old.request_hash!==hash)financeFail('လုပ်ဆောင်ချက်အမှတ်ကို မတူသောအချက်အလက်ဖြင့် ပြန်သုံးမရပါ။',409);let response=old.response;if(typeof response==='string')response=JSON.parse(response);return{...response,duplicate:true}}
+  const result=await fn(conn);await auditFinance(conn,staff,action,type,id,payload);await conn.query(`UPDATE ${table} SET response=? WHERE staff_id=? AND operation_id=?`,[JSON.stringify(result),staff.id,operationId]);await conn.commit();return{...result,duplicate:false};
  }catch(e){await conn.rollback().catch(()=>{});throw e}finally{conn.release()}
 }
 async function lockedRequest(conn,type,id){const[[r]]=await conn.query(`SELECT * FROM ${TABLES[type]} WHERE id=? FOR UPDATE`,[id]);if(!r)financeFail('တောင်းဆိုချက်ကို ရှာမတွေ့ပါ။',404);if(r.status!=='pending')financeFail('ဒီတောင်းဆိုချက်ကို ဆောင်ရွက်ပြီးပါပြီ။ စာရင်းအသစ်ကို ပြန်စစ်ပေးပါ။',409);return r}
@@ -44,10 +44,10 @@ function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=fals
   if(type==='commission'&&frozen){if(Number(u.commisionBalance)<Number(r.amount))financeFail('မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။',409);const gate=await commissionGate(app,conn,r.user_id,{checkPending:false,checkPayment:false});if(gate)financeFail(commissionGateText(gate.code),gate.status);}
   if(claim&&r.claimed_by!==actorOf(staff))financeFail('ဒီငွေထုတ်ကို ကိုယ်တိုင်ကိုင်တွယ်ထားမှ ဆက်လုပ်နိုင်ပါသည်။',409);
   if(risk){const[[a]]=await conn.query("SELECT COUNT(*) AS n FROM fraud_alerts WHERE user_id=? AND review_status='open'",[r.user_id]);if(a.n&&body.risk_checked!==true)financeFail('ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။')}
-  if(verification){const[[v]]=await conn.query('SELECT * FROM finance_withdraw_checks WHERE request_type=? AND request_id=? FOR UPDATE',[type,r.id]);if(!v||Number(v.staff_id)!==staff.id||v.fingerprint!==fingerprint(type,r)||Date.now()-new Date(v.verified_at).getTime()>15*60000||!r.amount_verified_at)financeFail('လက်ခံသူနှင့် ပမာဏကို ကိုယ်တိုင် ထပ်စစ်ပေးပါ။',409)}
+  if(verification){const[[v]]=await conn.query('SELECT * FROM finance_withdraw_checks WHERE request_type=? AND request_id=? FOR UPDATE',[type,r.id]);if(!v||Number(v.staff_id)!==staff.id||v.actor_kind!==(staff.kind==='owner'?'owner':'finance')||v.fingerprint!==fingerprint(type,r)||Date.now()-new Date(v.verified_at).getTime()>15*60000||!r.amount_verified_at)financeFail('လက်ခံသူနှင့် ပမာဏကို ကိုယ်တိုင် ထပ်စစ်ပေးပါ။',409)}
   if(receipt){
    if(body.bank_checked!==true)financeFail('ငွေလွှဲစစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။');const ref=textOf(body.transfer_reference,120);if(ref.length<4)financeFail('ငွေလွှဲမှတ်တမ်းအမှတ်ကို အပြည့်အစုံ ထည့်ပေးပါ။');
-   const hash=digest([r.method,ref.replace(/\s/g,'').toLowerCase()]);try{await conn.query('INSERT INTO finance_transfer_receipts(request_type,request_id,staff_id,method,reference,reference_hash) VALUES(?,?,?,?,?,?)',[type,r.id,staff.id,r.method,ref,hash])}catch(e){if(e.code==='ER_DUP_ENTRY')financeFail('ဒီငွေလွှဲမှတ်တမ်းအမှတ်ကို အသုံးပြုပြီးပါပြီ။ ထပ်မလွှဲမိစေရန် ပြန်စစ်ပေးပါ။',409);throw e}
+   const hash=digest([r.method,ref.replace(/\s/g,'').toLowerCase()]);try{await conn.query('INSERT INTO finance_transfer_receipts(request_type,request_id,staff_id,method,reference,reference_hash,actor_kind) VALUES(?,?,?,?,?,?,?)',[type,r.id,staff.id,r.method,ref,hash,staff.kind==='owner'?'owner':'finance'])}catch(e){if(e.code==='ER_DUP_ENTRY')financeFail('ဒီငွေလွှဲမှတ်တမ်းအမှတ်ကို အသုံးပြုပြီးပါပြီ။ ထပ်မလွှဲမိစေရန် ပြန်စစ်ပေးပါ။',409);throw e}
   }
   await auditFinance(conn,staff,'wallet_review',type,r.id,{fingerprint:fingerprint(type,r),intent:body.action});
  };
@@ -55,7 +55,7 @@ function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=fals
 export async function financeWalletAction(app,staff,secret,type,id,action,body={}){
  kindOf(type);id=idOf(id);body={...body,action};const actor=actorOf(staff);let result;
  if(action==='hold'||action==='release-hold'){
-  const reason=textOf(body.reason);return financeOperation(app,staff,body.operation_id,action,type,id,{reason},async conn=>{const r=await lockedRequest(conn,type,id);checkReview(secret,staff,type,r,body.review_token);await conn.query('INSERT INTO finance_request_holds(request_type,request_id,on_hold,reason,staff_id,updated_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE on_hold=VALUES(on_hold),reason=VALUES(reason),staff_id=VALUES(staff_id),updated_at=VALUES(updated_at)',[type,id,action==='hold'?1:0,reason,staff.id]);if(type!=='deposit'){await conn.query(`UPDATE ${TABLES[type]} SET amount_verified_at=NULL WHERE id=?`,[id]);await conn.query('DELETE FROM finance_withdraw_checks WHERE request_type=? AND request_id=?',[type,id])}await conn.query('INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES(?,?,?,?,?)',[type,id,action==='hold'?'finance_hold':'finance_release_hold',actor,JSON.stringify({reason})]);return{ok:true,result:action}});
+  const reason=textOf(body.reason);return financeOperation(app,staff,body.operation_id,action,type,id,{reason},async conn=>{const r=await lockedRequest(conn,type,id);checkReview(secret,staff,type,r,body.review_token);await conn.query('INSERT INTO finance_request_holds(request_type,request_id,on_hold,reason,staff_id,actor_kind,updated_at) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE on_hold=VALUES(on_hold),reason=VALUES(reason),staff_id=VALUES(staff_id),actor_kind=VALUES(actor_kind),updated_at=VALUES(updated_at)',[type,id,action==='hold'?1:0,reason,staff.id,staff.kind==='owner'?'owner':'finance']);if(type!=='deposit'){await conn.query(`UPDATE ${TABLES[type]} SET amount_verified_at=NULL WHERE id=?`,[id]);await conn.query('DELETE FROM finance_withdraw_checks WHERE request_type=? AND request_id=?',[type,id])}await conn.query('INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES(?,?,?,?,?)',[type,id,action==='hold'?'finance_hold':'finance_release_hold',actor,JSON.stringify({reason})]);return{ok:true,result:action}});
  }
  if(type!=='deposit'&&action==='release'){
   const result=await financeOperation(app,staff,body.operation_id,action,type,id,{},async conn=>{
@@ -70,7 +70,7 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
  }
  if(type!=='deposit'&&action==='verify'){
   const amount=Number(body.amount);if(!Number.isSafeInteger(amount)||amount<=0)financeFail('ပမာဏကို ကျပ်အပြည့်ဖြင့် ထည့်ပေးပါ။');
-  return financeOperation(app,staff,body.operation_id,action,type,id,{amount},async conn=>{const r=await lockedRequest(conn,type,id);await reviewGuard(app,staff,secret,type,body,{risk:true,claim:true})(conn,r);if(amount!==Number(r.amount))financeFail('ထည့်ထားသောပမာဏနှင့် တောင်းဆိုချက်ပမာဏ မတူပါ။ ပြန်စစ်ပေးပါ။',409);await conn.query(`UPDATE ${TABLES[type]} SET amount_verified_at=UTC_TIMESTAMP() WHERE id=?`,[id]);await conn.query('INSERT INTO finance_withdraw_checks(request_type,request_id,staff_id,fingerprint,verified_at) VALUES(?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE staff_id=VALUES(staff_id),fingerprint=VALUES(fingerprint),verified_at=VALUES(verified_at)',[type,id,staff.id,fingerprint(type,r)]);await conn.query("INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES(?,?,'finance_verified',?,?)",[type,id,actor,JSON.stringify({amount})]);return{ok:true,result:'amount_ok'}});
+  return financeOperation(app,staff,body.operation_id,action,type,id,{amount},async conn=>{const r=await lockedRequest(conn,type,id);await reviewGuard(app,staff,secret,type,body,{risk:true,claim:true})(conn,r);if(amount!==Number(r.amount))financeFail('ထည့်ထားသောပမာဏနှင့် တောင်းဆိုချက်ပမာဏ မတူပါ။ ပြန်စစ်ပေးပါ။',409);await conn.query(`UPDATE ${TABLES[type]} SET amount_verified_at=UTC_TIMESTAMP() WHERE id=?`,[id]);await conn.query('INSERT INTO finance_withdraw_checks(request_type,request_id,staff_id,fingerprint,actor_kind,verified_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE staff_id=VALUES(staff_id),fingerprint=VALUES(fingerprint),actor_kind=VALUES(actor_kind),verified_at=VALUES(verified_at)',[type,id,staff.id,fingerprint(type,r),staff.kind==='owner'?'owner':'finance']);await conn.query("INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES(?,?,'finance_verified',?,?)",[type,id,actor,JSON.stringify({amount})]);return{ok:true,result:'amount_ok'}});
  }
  if(type==='deposit'&&action==='approve'){
   const amount=Number(body.amount);if(!Number.isSafeInteger(amount)||amount<5000||body.bank_checked!==true)financeFail('လက်ခံငွေစစ်ပြီးကြောင်း အမှန်ခြစ်ပြီး ပမာဏကို ထည့်ပေးပါ။');
@@ -97,25 +97,25 @@ export async function financeUserAction(app,staff,id,action,body={}){
  const result=await financeOperation(app,staff,body.operation_id,action,'user',id,payload,async conn=>{
   const[[u]]=await conn.query("SELECT user_id,is_frozen,account_freeze_by,account_freeze_version,account_restricted,account_restriction_by,account_review_version FROM users WHERE user_id=? AND role='user' FOR UPDATE",[id]);if(!u)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
   let notification,accountReview,accountFreeze;
-  if(['restrict','unrestrict'].includes(action)&&Number(u.account_restricted)&&!financeCanReleaseReview(u))financeFail('အဓိကစီမံခန့်ခွဲသူ ချမှတ်ထားသော ကန့်သတ်ချက်ဖြစ်ပါသည်။ အဓိကစီမံခန့်ခွဲသူကသာ ပြောင်းလဲနိုင်ပါသည်။',403);
-  if(action==='restrict'){accountReview=await setAccountReview(conn,id,true,payload.reason,actorOf(staff));await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'ငွေစာရင်း ယာယီကန့်သတ်: '+payload.reason])}
+  if(['restrict','unrestrict'].includes(action)&&Number(u.account_restricted)&&staff.kind!=='owner'&&!financeCanReleaseReview(u))financeFail('အဓိကစီမံခန့်ခွဲသူ ချမှတ်ထားသော ကန့်သတ်ချက်ဖြစ်ပါသည်။ အဓိကစီမံခန့်ခွဲသူကသာ ပြောင်းလဲနိုင်ပါသည်။',403);
+  if(action==='restrict'){accountReview=await setAccountReview(conn,id,true,payload.reason,actorOf(staff));await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,actor_kind,note) VALUES(?,?,?,?)',[id,staff.id,staff.kind==='owner'?'owner':'finance','ငွေစာရင်း ယာယီကန့်သတ်: '+payload.reason])}
   if(action==='unrestrict'){
-   if(!financeCanReleaseReview(u))financeFail('ဒီအကောင့်မှာ ဖြေလွှတ်ရန် ငွေစာရင်းကန့်သတ်ချက် မရှိတော့ပါ။ နောက်ဆုံးအချက်အလက်ကို ပြန်ဖတ်ပေးပါ။',409);
+   if(!Number(u.account_restricted)||staff.kind!=='owner'&&!financeCanReleaseReview(u))financeFail('ဒီအကောင့်မှာ ဖြေလွှတ်ရန် ငွေစာရင်းကန့်သတ်ချက် မရှိတော့ပါ။ နောက်ဆုံးအချက်အလက်ကို ပြန်ဖတ်ပေးပါ။',409);
    accountReview=await setAccountReview(conn,id,false,payload.reason,actorOf(staff),payload.expected_version);
-   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'ငွေစာရင်း ကန့်သတ်ချက်ဖြေလွှတ်: '+payload.reason]);
+   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,actor_kind,note) VALUES(?,?,?,?)',[id,staff.id,staff.kind==='owner'?'owner':'finance','ငွေစာရင်း ကန့်သတ်ချက်ဖြေလွှတ်: '+payload.reason]);
   }
-  if(action==='note')await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,payload.reason]);
+  if(action==='note')await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,actor_kind,note) VALUES(?,?,?,?)',[id,staff.id,staff.kind==='owner'?'owner':'finance',payload.reason]);
   if(action==='freeze'){
    if(u.is_frozen==='true')financeFail('ဒီအကောင့်ကို ပိတ်ထားပြီးပါပြီ။ Main Admin စစ်ဆေးရန် လွှဲပေးပါ။',409);
    accountFreeze=await setAccountFreeze(conn,id,true,payload.reason,actorOf(staff));
-   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'အကောင့်ယာယီပိတ်: '+payload.reason]);
+   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,actor_kind,note) VALUES(?,?,?,?)',[id,staff.id,staff.kind==='owner'?'owner':'finance','အကောင့်ယာယီပိတ်: '+payload.reason]);
    const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_freeze',?,?,0)",[id,'您的账户暂时受到限制，请联系客服核查。','သင့်အကောင့်ကို ယာယီပိတ်ထားပါသည်။ အသေးစိတ်အတွက် ဝန်ဆောင်မှုအဖွဲ့ကို ဆက်သွယ်ပေးပါ။']);notification=insert.insertId;
   }
   if(action==='unfreeze'){
    if(u.is_frozen!=='true')financeFail('အကောင့်ဝင်ခွင့်ကို ပြန်ဖွင့်ထားပြီးပါပြီ။ နောက်ဆုံးအချက်အလက်ကို ပြန်ဖတ်ပေးပါ။',409);
-   if(!financeCanUnfreeze(u))financeFail('ငွေစာရင်းဝန်ထမ်း ချမှတ်ထားသော အကောင့်ပိတ်မှုကိုသာ ပြန်ဖွင့်နိုင်ပါသည်။ အဓိကစီမံခန့်ခွဲသူထံ တင်ပြပေးပါ။',403);
+   if(staff.kind!=='owner'&&!financeCanUnfreeze(u))financeFail('ငွေစာရင်းဝန်ထမ်း ချမှတ်ထားသော အကောင့်ပိတ်မှုကိုသာ ပြန်ဖွင့်နိုင်ပါသည်။ အဓိကစီမံခန့်ခွဲသူထံ တင်ပြပေးပါ။',403);
    accountFreeze=await setAccountFreeze(conn,id,false,payload.reason,actorOf(staff),payload.expected_version);
-   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,note) VALUES(?,?,?)',[id,staff.id,'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်: '+payload.reason]);
+   await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,actor_kind,note) VALUES(?,?,?,?)',[id,staff.id,staff.kind==='owner'?'owner':'finance','အကောင့်ဝင်ခွင့် ပြန်ဖွင့်: '+payload.reason]);
    const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_unfreeze',?,?,0)",[id,'您的账户已恢复登录，请重新登录。','သင့်အကောင့်ဝင်ခွင့်ကို ပြန်ဖွင့်ပေးပြီးပါပြီ။ အကောင့်ပြန်ဝင်ပေးပါ။']);notification=insert.insertId;
   }
   if(action==='notify'){const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_support',?,?,0)",[id,payload.ch,payload.my]);notification=insert.insertId}

@@ -1,12 +1,21 @@
+import crypto from 'node:crypto';
 import {playerDevices} from '../../services/playerDevices.js';
 import {playerHistory,exportPlayerHistory} from '../../services/playerHistory.js';
 import {runtimeInfo} from '../../services/runtime.js';
 import {ensureFinanceSchema} from '../../services/financeSchema.js';
 import {registerFinanceAuth,financeFail} from '../../services/financeAuth.js';
-import {TABLES,actorOf,kindOf,idOf,dateOf,requestFilter,requestSort,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit,staffNames,financeDirectoryOptions} from '../../services/financeData.js';
+import {TABLES,actorOf,operationTable,kindOf,idOf,dateOf,requestFilter,requestSort,auditFinance,financeSummary,listFinanceRequests,requestDetail,listFinanceUsers,financeUser,listFinanceRisks,listFinanceAudit,staffNames,financeDirectoryOptions} from '../../services/financeData.js';
 import {mintReview,financeWalletAction,financeUserAction,financeRiskReview,notificationTemplates,rejectionReasons,rejectionReasonsByType} from '../../services/financeControl.js';
-export default async function financeStaffRoutes(app){
- await ensureFinanceSchema(app.mysql);const{secret}=await registerFinanceAuth(app);
+export default async function financeStaffRoutes(app,options={}){
+ await ensureFinanceSchema(app.mysql);let secret;
+ if(options.owner){
+  secret=crypto.createHmac('sha256',process.env.ADMIN_JWT_SECRET).update('owner-finance-review-v1').digest('hex');
+  app.addHook('onRequest',async(req,reply)=>{
+   reply.header('Cache-Control','no-store');if(!/^Bearer \S+$/i.test(req.headers.authorization||''))return reply.code(401).send({detail:'စီမံခန့်ခွဲသူအကောင့်မှ ပြန်ဝင်ပေးပါ။'});await app.authenticateAdmin(req,reply);if(reply.sent)return;await app.requireSuperAdmin(req,reply);if(reply.sent)return;
+   req.financeStaff={id:Number(req.currentAdmin.admin_id),name:req.currentAdmin.name,role:'super_admin',kind:'owner',csrf:req.headers.authorization,actor:'admin#'+req.currentAdmin.admin_id};
+  });
+  app.get('/session',async req=>({staff:{id:req.financeStaff.id,name:req.financeStaff.name,actor:actorOf(req.financeStaff),role:'super_admin'},csrf:'',...runtimeInfo()}));
+ }else ({secret}=await registerFinanceAuth(app));
  app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,rejections_by_type:rejectionReasonsByType,permissions:{approve_deposit:true,complete_withdraw:true,complete_commission:true,hold:true,notify:true,note:true,freeze:true,unfreeze:'finance_origin',change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true,release_account_review:'finance_origin'},large_amount:500000,...runtimeInfo()}));
  app.get('/summary',async req=>financeSummary(app,req.financeStaff));
  app.get('/payment',async()=>app.paymentState());
@@ -24,7 +33,7 @@ export default async function financeStaffRoutes(app){
  app.post('/requests/:type/:id/:action',async req=>financeWalletAction(app,req.financeStaff,secret,kindOf(req.params.type),req.params.id,req.params.action,req.body));
  app.get('/operations/:operationId',async req=>{
   const id=req.params.operationId;if(!/^[-\w]{12,80}$/.test(id))financeFail('လုပ်ဆောင်ချက်အမှတ် မမှန်ပါ။');
-  const[[row]]=await app.mysql.query('SELECT action,target_type,target_id,response FROM finance_operations WHERE staff_id=? AND operation_id=?',[req.financeStaff.id,id]);
+  const[[row]]=await app.mysql.query(`SELECT action,target_type,target_id,response FROM ${operationTable(req.financeStaff)} WHERE staff_id=? AND operation_id=?`,[req.financeStaff.id,id]);
   return row?.response?{found:true,action:row.action,target_type:row.target_type,target_id:Number(row.target_id),user_id:Number(row.target_id),result:typeof row.response==='string'?JSON.parse(row.response):row.response}:{found:false};
  });
  app.get('/users',async req=>listFinanceUsers(app,req.query));
@@ -37,7 +46,15 @@ export default async function financeStaffRoutes(app){
  app.get('/alerts',async req=>listFinanceRisks(app,req.query,req.financeStaff));
  app.get('/directory-options',async()=>financeDirectoryOptions(app));
  app.post('/alerts/:id/review',async req=>financeRiskReview(app,req.financeStaff,req.params.id,req.body||{}));
- app.get('/audit',async req=>listFinanceAudit(app,req.query,req.financeStaff));
+ app.get('/audit',async req=>{
+  if(!options.owner)return listFinanceAudit(app,req.query,req.financeStaff);
+  const {pageOf,pageResult}=await import('../../services/financeData.js'),{page,limit,offset}=pageOf(req.query),w=["a.target_type IN ('deposit','withdraw','commission','user','risk','payment_service')"],p=[];
+  if(req.query.mine==='true'){w.push('a.admin_id=?');p.push(req.financeStaff.id)}
+  for(const k of ['action','target_type','target_id'])if(req.query[k]){w.push('a.'+k+'=?');p.push(req.query[k])}
+  for(const[k,sign]of [['from','>='],['to','<']])if(req.query[k]){w.push('a.created_at'+sign+'?');p.push(dateOf(req.query[k],k==='to'))}
+  if(req.query.q){w.push('(a.detail LIKE ? OR u.name LIKE ?)');p.push('%'+String(req.query.q).slice(0,100)+'%','%'+String(req.query.q).slice(0,100)+'%')}
+  const joins=' FROM admin_audit_log a LEFT JOIN admin_users u ON u.id=a.admin_id WHERE '+w.join(' AND '),[[{total}]]=await app.mysql.query('SELECT COUNT(*) total'+joins,p),[rows]=await app.mysql.query('SELECT a.*,a.admin_id AS staff_id,u.name AS staff_name'+joins+' ORDER BY a.id DESC LIMIT ? OFFSET ?',[...p,limit,offset]);return pageResult(rows,total,page,limit);
+ });
  app.get('/export/:type',async(req,reply)=>{
   const type=kindOf(req.params.type),today=new Date(Date.now()+390*60000).toISOString().slice(0,10),q={...req.query,from:req.query.from||today,to:req.query.to||today};
   const start=dateOf(q.from),end=dateOf(q.to,true);if(end-start>31*86400000)financeFail('ဒေါင်းလုဒ်အတွက် 31 ရက်အတွင်း ရက်အပိုင်းအခြားကို ရွေးပေးပါ။');

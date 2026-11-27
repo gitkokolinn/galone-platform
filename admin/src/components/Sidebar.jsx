@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   LayoutGrid, Users, ArrowDownToLine, ArrowUpFromLine,
-  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network
+  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network,Bell
 } from 'lucide-react'
 import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useLogoutMutation } from '../services/adminApi'
 import { selectCurrentAdmin, loggedOut } from '../features/auth/authSlice'
@@ -26,10 +26,12 @@ export default function Sidebar({ open, onNavigate }) {
     { to: '/drawings', label: t('drawings'), icon: Dices },
     { to: '/users', label: t('users'), icon: Users },
     ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network}]:[]),
+    ...(admin?.role==='super_admin'?[{to:'/campaigns',label:'အသိပေးစာနှင့် ဆုကြေး',icon:Bell}]:[]),
+    ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:(rechargeData?.total||0)+(withdrawData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:t('fraud_alerts'),icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
     { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
     { to: '/withdraw', label: t('withdraw_requests'), icon: ArrowUpFromLine, badge: withdrawData?.total, badgeColor: 'gold' },
     // { to: '/cashback', label: t('cashback'), icon: PiggyBank },
-    { to: '/fraud', label: t('fraud_alerts'), icon: ShieldAlert, badge: fraudData?.total, badgeColor: 'coral' },
+    { to: '/fraud', label: t('fraud_alerts'), icon: ShieldAlert, badge: fraudData?.total, badgeColor: 'coral' }]),
     { to: '/announcements', label: t('announcements'), icon: Megaphone },
     ...(admin?.role==='super_admin'?[{to:'/staff',label:'ဝန်ထမ်းများ',icon:Users},{to:'/support-overview',label:"ကစားသူဝန်ဆောင်မှု",icon:Users},{to:'/audit',label:'လုပ်ဆောင်မှု မှတ်တမ်း',icon:FileBarChart}]:[]),
     { to: '/settings', label: t('settings'), icon: Settings },

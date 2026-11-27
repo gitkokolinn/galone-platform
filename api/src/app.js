@@ -181,6 +181,7 @@ await fastify.register(async function adminGroup(fastify) {
   fastify.register(mainControlRoutes, {prefix:'/api'})
   fastify.register(ownerInsightsRoutes, {prefix:'/api'})
   fastify.register(ownerCampaignRoutes, {prefix:'/api'})
+  fastify.register(financeStaffRoutes, {prefix:'/api/admin/finance',owner:true})
   fastify.register(operationsRoutes, {prefix:'/api'})
   fastify.register(adminAdminsRoutes, { prefix: '/api' })
   fastify.register(adminAuthBaseRoutes, { prefix: '/api' })

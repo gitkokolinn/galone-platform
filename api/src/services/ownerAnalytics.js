@@ -4,6 +4,7 @@ import {historyCsvCell} from './playerHistory.js';
 
 const fail=message=>{throw Object.assign(Error(message),{statusCode:400})};
 const dayMs=86400000;
+const dbTime=date=>dateToDbStr(date)+(date.getUTCMilliseconds()?'.'+String(date.getUTCMilliseconds()).padStart(3,'0'):'');
 const day=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number(value.slice(0,4))>=1000&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 export function ownerRange(q={},now=new Date()){
  const start=q.from||q.start||mmtDateStr(now),end=q.to||q.end||start;
@@ -14,7 +15,7 @@ export function ownerRange(q={},now=new Date()){
  if(!Number.isFinite(asOf.getTime())||asOf.getTime()>now.getTime()+60000)fail('စာရင်းကြည့်သည့်အချိန်ကို ပြန်စစ်ပေးပါ။');
  const untilDate=new Date(Math.min(endDate.getTime(),asOf.getTime()));
  if(fromDate>=untilDate)fail('အနာဂတ်ရက်အတွက် စာရင်းမရှိသေးပါ။ ရက်ရွေးမှုကို ပြန်စစ်ပေးပါ။');
- return {start,end,days,fromDate,untilDate,from:dateToDbStr(fromDate),until:dateToDbStr(untilDate),as_of:untilDate.toISOString(),timezone:'Asia/Yangon'};
+ return {start,end,days,fromDate,untilDate,from:dbTime(fromDate),until:dbTime(untilDate),as_of:untilDate.toISOString(),timezone:'Asia/Yangon'};
 }
 export function ownerInteger(value,{signed=false,min=null,max=null}={}){
  if(value===undefined||value===null||value==='')return null;
@@ -26,6 +27,10 @@ export const ownerChoice=(value,choices,fallback)=>{if(value===undefined||value=
 export const settledBets=`SELECT b.user_id,b.play_id,b.amount,b.commision,d.ended_at FROM (SELECT user_id,play_id,amount,commision,status FROM requestone UNION ALL SELECT user_id,play_id,amount,commision,status FROM requesttwo) b JOIN drawing d ON d.id=b.play_id WHERE b.status IN ('true','false','won','lost') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund')`;
 const placedBets=`SELECT user_id,created_at FROM requestone UNION ALL SELECT user_id,created_at FROM requesttwo UNION ALL SELECT user_id,placed_at created_at FROM player_cancelled_bets`;
 export async function ensureOwnerAnalytics(db){
+ for(const[table,name,columns]of[['bonuses','owner_award_date','created_at,id'],['bonuses','owner_claim_date','claimed_at,id'],['daily_cashback','owner_award_date','created_at,id'],['daily_cashback','owner_claim_date','claimed_at,id']]){
+  const[[index]]=await db.query('SELECT COUNT(*) n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=?',[table,name]);if(!Number(index.n))try{await db.query(`ALTER TABLE ${table} ADD INDEX ${name} (${columns})`)}catch(error){if(error.code!=='ER_DUP_KEYNAME')throw error}
+ }
+
  await db.query(`CREATE TABLE IF NOT EXISTS owner_activity_daily(user_id BIGINT UNSIGNED NOT NULL,day DATE NOT NULL,first_seen_at DATETIME(3) NOT NULL,last_seen_at DATETIME(3) NOT NULL,PRIMARY KEY(user_id,day),KEY owner_activity_day(day,user_id)) ENGINE=InnoDB`);
  await db.query(`CREATE TABLE IF NOT EXISTS owner_analytics_meta(id TINYINT PRIMARY KEY,activity_started_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB`);
  await db.query('INSERT IGNORE INTO owner_analytics_meta(id) VALUES(1)');
@@ -76,7 +81,7 @@ const numericKeys=['balance','commission_balance','vip_level','period_bets','per
 export function shapeOwnerUser(row,app){const r={...row};for(const key of numericKeys)r[key]=Number(r[key]||0);return {...r,is_frozen:r.is_frozen==='true',is_agent:!!Number(r.is_agent),account_restricted:!!Number(r.account_restricted),online:!!app.wsConnections.get(String(r.user_id))?.size}}
 export async function ownerUsers(app,q={}){
  const scope=ownerUserScope(app,q),{page,limit,offset}=pageOf(q),conn=await app.mysql.getConnection();
- try{await conn.beginTransaction();const[[s]]=await conn.query(`SELECT COUNT(*) total,COALESCE(SUM(deposited),0) deposited,COALESCE(SUM(withdrawn),0) withdrawn,COALESCE(SUM(commission_withdrawn),0) commission_withdrawn,COALESCE(SUM(stake),0) stake,COALESCE(SUM(payout),0) payout,COALESCE(SUM(net),0) net,COALESCE(SUM(bonus),0) bonus,COALESCE(SUM(cashback),0) cashback,COALESCE(SUM(period_bets>0),0) played,COALESCE(SUM(period_visits>0),0) visited,COALESCE(SUM(created_at>=?),0) new_players,COALESCE(SUM(net>0),0) winners,COALESCE(SUM(net<0),0) losers,COALESCE(SUM(settled_bets>0 AND net=0),0) even FROM (SELECT ${scope.select} ${scope.sql}) scoped`,[scope.range.from,...scope.params]);
+ try{await conn.beginTransaction();const[[s]]=await conn.query(`SELECT COUNT(*) total,COALESCE(SUM(deposited),0) deposited,COALESCE(SUM(withdrawn),0) withdrawn,COALESCE(SUM(commission_withdrawn),0) commission_withdrawn,COALESCE(SUM(stake),0) stake,COALESCE(SUM(payout),0) payout,COALESCE(SUM(net),0) net,COALESCE(SUM(bonus),0) bonus,COALESCE(SUM(cashback),0) cashback,COALESCE(SUM(period_bets>0),0) played,COALESCE(SUM(period_visits>0),0) visited,COALESCE(SUM(created_at>=?),0) new_players,COALESCE(SUM(net>0),0) winners,COALESCE(SUM(net<0),0) losers,COALESCE(SUM(settled_bets>0 AND net=0),0) even,COALESCE(SUM(settled_bets>0),0) bettors FROM (SELECT ${scope.select} ${scope.sql}) scoped`,[scope.range.from,...scope.params]);
   const[rows]=await conn.query(`SELECT ${scope.select} ${scope.sql} ORDER BY ${scope.order} LIMIT ? OFFSET ?`,[...scope.params,limit,offset]);
   const[[meta]]=await conn.query('SELECT activity_started_at FROM owner_analytics_meta WHERE id=1');await conn.commit();return {...pageResult(rows.map(r=>shapeOwnerUser(r,app)),s.total,page,limit),summary:Object.fromEntries(Object.entries(s).map(([k,v])=>[k,Number(v||0)])),range:scope.range,activity_started_at:meta?.activity_started_at||null};
  }catch(error){await conn.rollback();throw error}finally{conn.release()}
@@ -85,20 +90,20 @@ export async function ownerUsersCsv(app,q={}){
  const s=ownerUserScope(app,q),[rows]=await app.mysql.query(`SELECT ${s.select} ${s.sql} ORDER BY ${s.order} LIMIT 10001`,s.params);
  if(rows.length>10000)fail('စာရင်း 10,000 ထက်များနေပါသည်။ ရက် သို့မဟုတ် စစ်ထုတ်မှုကို ထပ်ရွေးပေးပါ။');
  const head=['ကစားသူအမှတ်','အမည်','ဖုန်း','လက်ကျန်ငွေ (လက်ရှိ)','VIP','ငွေသွင်းပြီး','ငွေထုတ်ပြီး','ပြီးဆုံးလောင်းကြေး','ရလဒ်မှပြန်ရငွေ','အသားတင်နိုင်ရှုံး','ရယူပြီးဆုကြေး','ရယူပြီးရှုံးငွေဆုကြေး','ထုတ်ပြီးမိတ်ဆက်ခ'];
- return '\uFEFF'+[head,...rows.map(r=>[r.user_id,r.username,r.phone,r.balance,r.vip_level,r.deposited,r.withdrawn,r.stake,r.payout,r.net,r.bonus,r.cashback,r.commission_withdrawn])].map(row=>row.map(historyCsvCell).join(',')).join('\r\n');
+ return '\uFEFF'+[head,...rows.map(r=>[r.user_id,r.username,r.phone,Number(r.balance),r.vip_level,Number(r.deposited),Number(r.withdrawn),Number(r.stake),Number(r.payout),Number(r.net),Number(r.bonus),Number(r.cashback),Number(r.commission_withdrawn)])].map(row=>row.map(historyCsvCell).join(',')).join('\r\n');
 }
 
 export async function ownerDaily(app,q={}){
  const r=ownerRange(q),queries=[];
  const add=(sql,params=[r.from,r.until])=>queries.push(app.mysql.query(sql,params).then(([rows])=>rows));
- add(`SELECT ${mmtDateSql('ended_at')} day,SUM(s.amount) stake,SUM(s.commision) payout FROM (${settledBets}) s JOIN users u ON u.user_id=s.user_id AND u.role='user' WHERE ended_at>=? AND ended_at<? GROUP BY day`);
- for(const[key,table]of[['deposited','recharge_requests'],['withdrawn','withdraw_requests'],['commission_withdrawn','commission_withdraw_requests']])add(`SELECT ${mmtDateSql('r.updated_at')} day,SUM(r.amount) ${key} FROM ${table} r JOIN users u ON u.user_id=r.user_id AND u.role='user' WHERE r.status='completed' AND r.updated_at>=? AND r.updated_at<? GROUP BY day`);
+ add(`SELECT ${mmtDateSql('ended_at')} day,SUM(s.amount) stake,SUM(s.commision) payout,COUNT(*) bet_count FROM (${settledBets}) s JOIN users u ON u.user_id=s.user_id AND u.role='user' WHERE ended_at>=? AND ended_at<? GROUP BY day`);
+ for(const[key,table]of[['deposited','recharge_requests'],['withdrawn','withdraw_requests'],['commission_withdrawn','commission_withdraw_requests']])add(`SELECT ${mmtDateSql('r.updated_at')} day,SUM(r.amount) ${key},COUNT(*) ${key}_count FROM ${table} r JOIN users u ON u.user_id=r.user_id AND u.role='user' WHERE r.status='completed' AND r.updated_at>=? AND r.updated_at<? GROUP BY day`);
  add(`SELECT ${mmtDateSql('created_at')} day,COUNT(*) new_players FROM users WHERE role='user' AND created_at>=? AND created_at<? GROUP BY day`);
  add(`SELECT ${mmtDateSql('a.created_at')} day,COUNT(DISTINCT a.user_id) played FROM (${placedBets}) a JOIN users u ON u.user_id=a.user_id AND u.role='user' WHERE a.created_at>=? AND a.created_at<? GROUP BY day`);
  add(`SELECT a.day,COUNT(*) visited FROM owner_activity_daily a JOIN users u ON u.user_id=a.user_id AND u.role='user' WHERE a.day>=? AND a.day<=? AND a.first_seen_at<? GROUP BY a.day`,[r.start,r.end,r.until]);
- add(`SELECT ${mmtDateSql('b.claimed_at')} day,SUM(b.amount) bonus FROM bonuses b JOIN users u ON u.user_id=b.user_id AND u.role='user' WHERE b.status IN ('claimed','credited') AND b.claimed_at>=? AND b.claimed_at<? GROUP BY day`);
+ add(`SELECT ${mmtDateSql('b.claimed_at')} day,SUM(b.amount) bonus,COUNT(*) bonus_count FROM bonuses b JOIN users u ON u.user_id=b.user_id AND u.role='user' WHERE b.status IN ('claimed','credited') AND b.claimed_at>=? AND b.claimed_at<? GROUP BY day`);
  add(`SELECT ${mmtDateSql('b.claimed_at')} day,SUM(b.cashback_amount) cashback FROM daily_cashback b JOIN users u ON u.user_id=b.user_id AND u.role='user' WHERE b.status='credited' AND b.claimed_at>=? AND b.claimed_at<? GROUP BY day`);
- const buckets=new Map();for(let i=0;i<r.days;i++){const d=new Date(Date.parse(r.start)+i*dayMs).toISOString().slice(0,10);buckets.set(d,{day:d,stake:0,payout:0,deposited:0,withdrawn:0,commission_withdrawn:0,new_players:0,played:0,visited:0,bonus:0,cashback:0})}
+ const buckets=new Map();for(let i=0;i<r.days;i++){const d=new Date(Date.parse(r.start)+i*dayMs).toISOString().slice(0,10);buckets.set(d,{day:d,stake:0,payout:0,bet_count:0,bonus_count:0,deposited_count:0,withdrawn_count:0,commission_withdrawn_count:0,deposited:0,withdrawn:0,commission_withdrawn:0,new_players:0,played:0,visited:0,bonus:0,cashback:0})}
  for(const rows of await Promise.all(queries))for(const row of rows){const key=row.day instanceof Date?row.day.toISOString().slice(0,10):String(row.day).slice(0,10),bucket=buckets.get(key);if(bucket)for(const[k,v]of Object.entries(row))if(k!=='day')bucket[k]=Number(v||0)}
  return {range:r,data:[...buckets.values()].map(d=>({...d,player_net:d.payout-d.stake,game_gross:d.stake-d.payout,cash_flow:d.deposited-d.withdrawn-d.commission_withdrawn}))};
 }

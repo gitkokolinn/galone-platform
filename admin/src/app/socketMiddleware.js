@@ -1,4 +1,4 @@
-import { credentialsSet, loggedOut, selectToken } from '../features/auth/authSlice'
+import { credentialsSet, loggedOut, selectToken,selectCurrentAdmin } from '../features/auth/authSlice'
 import { socketStatusChanged, socketMessageReceived } from '../features/socket/socketSlice'
 import { toastPushed } from '../features/toast/toastSlice'
 import { adminApi } from '../services/adminApi'
@@ -13,6 +13,7 @@ const WS_BASE = SERVER_ORIGIN.replace(/^http/, 'ws')
 // Every list/queue refetches when one of these events arrives. Event names
 // are listed in BACKEND_NEEDED.md — the backend must emit exactly these.
 const INVALIDATIONS = {
+  owner_campaign_updated:['OwnerCampaign','Dashboard','UserList'],
   recharge_created: ['Recharge', 'Dashboard'],
   recharge_resolved: ['Recharge', 'RechargeHistory', 'Dashboard', 'UserList'],
   withdraw_created: ['Withdraw', 'Dashboard'],
@@ -97,7 +98,7 @@ export function createSocketMiddleware() {
         invalidateSoon(store, [
           'Dashboard', 'Recharge', 'Withdraw', 'CommissionWithdraw', 'Fraud',
           'UserList', 'Cashback', 'Drawing', 'DrawingBets',
-          'Payment', 'LiveDisplay', 'Ticker',
+          'Payment', 'LiveDisplay', 'Ticker','OwnerCampaign','Admin',
         ], 100)
       }
     }
@@ -202,7 +203,12 @@ export function createSocketMiddleware() {
     }
 
     if (TOASTS[type]) {
-      store.dispatch(toastPushed({ kind: 'alert', ...TOASTS[type](data) }))
+      const toast=TOASTS[type](data);
+      if(selectCurrentAdmin(store.getState())?.role==='super_admin'){
+        const commission=type==='commission_withdraw_created'||['commission','commission_withdraw'].includes(data.kind);
+        toast.to=type==='fraud_created'?'/alerts':commission?'/money?section=commission':toast.to==='/recharge'?'/money?section=deposit':toast.to==='/withdraw'?'/money?section=withdraw':toast.to;
+      }
+      store.dispatch(toastPushed({kind:'alert',...toast}))
     }
 
     if (INVALIDATIONS[type]) {

@@ -8,7 +8,7 @@ export const winNames={all:'နိုင်ရှုံး အားလုံး
 export const sortNames={newest:'အကောင့်သစ် အရင်',last_active:'နောက်ဆုံး App အသုံးပြုချိန်',last_played:'နောက်ဆုံးကစားချိန်',net_high:'နိုင်ငွေများသူ အရင်',net_low:'ရှုံးငွေများသူ အရင်',stake_high:'လောင်းကြေးများသူ အရင်',deposit_high:'ငွေသွင်းများသူ အရင်',balance_high:'လက်ကျန်များသူ အရင်',balance_low:'လက်ကျန်နည်းသူ အရင်'};
 export function useOwnerFilters(){
  const[search,setSearch]=useSearchParams(),raw=search.toString(),ref=useRef(raw);ref.current=raw;
- const filters={from:today(),to:today(),...Object.fromEntries(search)},[query,setQuery]=useState(filters.q||'');
+ const filters={from:today(),to:today(),limit:window.matchMedia('(max-width:700px)').matches?10:25,...Object.fromEntries(search)},[query,setQuery]=useState(filters.q||'');
  const update=useCallback(patch=>setSearch(previous=>{const p=new URLSearchParams(previous);for(const[k,v]of Object.entries(patch))if(v===undefined||v===null||v===''||v==='all')p.delete(k);else p.set(k,String(v));if(!Object.hasOwn(patch,'page')){p.delete('page');p.delete('as_of')}return p},{replace:true}),[setSearch]);
  useEffect(()=>{setQuery(new URLSearchParams(raw).get('q')||'')},[raw]);
  useEffect(()=>{const timer=setTimeout(()=>{if(query!==(new URLSearchParams(ref.current).get('q')||''))update({q:query})},300);return()=>clearTimeout(timer)},[query,update]);
