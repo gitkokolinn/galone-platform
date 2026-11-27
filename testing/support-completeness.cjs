@@ -61,6 +61,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
    const request=route.request(),url=new URL(request.url()),pathname=url.pathname;if(url.origin!==origin)return route.abort();
    if(!pathname.startsWith('/api/'))return route.continue();requests.push({path:pathname,query:url.search,method:request.method(),at:Date.now()});
    const json=(body,status=200)=>route.fulfill({status,json:body}).catch(()=>{});
+   if(pathname==='/api/support-staff/notifications')return json({configured:false,public_key:null});
    if(pathname==='/api/support-staff/session')return sessionValid?json({staff,csrf:'support-ux-fixture'}):json({detail:'ပြန်ဝင်ပေးပါ'},401);
    if(pathname==='/api/support-staff/logout'){if(logoutMode==='success'){sessionValid=false;return json({ok:true})}await new Promise(resolve=>logoutHeld.push(resolve));return json({detail:'ချိတ်ဆက်မှု မရသေးပါ'},503)}
    if(pathname==='/api/support-staff/conversations'){

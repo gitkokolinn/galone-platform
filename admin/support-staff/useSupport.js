@@ -6,6 +6,7 @@ const BASE='/api/support-staff';
 export function useSupport(){
  const[session,setSession]=useState(null),[ready,setReady]=useState(false),[bootError,setBootError]=useState(false),[bootAttempt,setBootAttempt]=useState(0),[loggingOut,setLoggingOut]=useState(false),[connected,setConnected]=useState(false),[tick,setTick]=useState(0),[notice,setNotice]=useState(null);const csrf=useRef(''),epoch=useRef(0),timer=useRef(null),alive=useRef(true),logoutTask=useRef(null);
  const invalidate=useCallback(()=>setTick(n=>n+1),[]);
+ useEffect(()=>{if(!('serviceWorker'in navigator))return;const message=event=>{if(event.data?.type==='support_push')invalidate();if(event.data?.type==='support_open')window.dispatchEvent(new CustomEvent('support:open-conversation',{detail:event.data.conversation_id}))};navigator.serviceWorker.addEventListener('message',message);return()=>navigator.serviceWorker.removeEventListener('message',message)},[invalidate]);
  const tell=useCallback((text,error=false)=>{setNotice({text,error});clearTimeout(timer.current);timer.current=setTimeout(()=>setNotice(null),error?7000:3500)},[]);
  const request=useCallback(async(path,{method='GET',body,signal,onProgress}={})=>{
   const gen=epoch.current;let response;

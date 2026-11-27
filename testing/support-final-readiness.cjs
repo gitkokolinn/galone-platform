@@ -16,7 +16,7 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
 
 (async()=>{
  let server,browser,context,page;const errors=[],requests=[],held=[],checkpoints=[];
- let olderGate=null,loadOlder=false,latestUserId=10;let inboxMode='ready',inboxUnread=7,messageMode='success',queuePages=0,sessionValid=true,logoutMode='error';const messageHeld=[],sent=[],readEvents=[],logoutHeld=[];let nextMessageId=1000,translationEnabled=false,translationMode='ready';
+ let olderGate=null,loadOlder=false,latestUserId=10,pushConfigured=false;let inboxMode='ready',inboxUnread=7,messageMode='success',queuePages=0,sessionValid=true,logoutMode='error';const messageHeld=[],sent=[],readEvents=[],logoutHeld=[];let nextMessageId=1000,translationEnabled=false,translationMode='ready';
  const row=(id,username)=>({id,user_id:id+1000,is_guest:false,guest_id:null,username,language,status:'open',assigned_to:7,assigned_name:staff.name,user_read_id:0,staff_read_id:0,unread:1,last_message:'Fixture inbox request',created_at:iso(),updated_at:iso()});
  const conversations=[row(101,'Fixture Alice'),row(102,'Fixture Bob')];
  const histories=new Map([[101,[{id:11,author_role:'user',client_id:'fixture-user-11',body:'Fixture incoming request',created_at:iso()}]],[102,[{id:12,author_role:'user',client_id:'fixture-user-12',body:'Second fixture request',created_at:iso()}]]]);
@@ -59,8 +59,10 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
   await context.routeWebSocket('**/*',socket=>socket.onMessage(raw=>{try{if(JSON.parse(raw).type==='ping')socket.send(JSON.stringify({type:'pong'}))}catch{}}));
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url()),pathname=url.pathname;if(url.origin!==origin)return route.abort();
-   if(!pathname.startsWith('/api/'))return route.continue();requests.push({path:pathname,query:url.search,method:request.method(),at:Date.now()});
+   if(!pathname.startsWith('/api/'))return route.continue();requests.push({path:pathname,query:url.search,method:request.method(),csrf:request.headers()['x-support-csrf'],at:Date.now()});
    const json=(body,status=200)=>route.fulfill({status,json:body}).catch(()=>{});
+   if(pathname==='/api/support-staff/notifications')return json({configured:pushConfigured,public_key:pushConfigured?'AQID':null});
+   if(pathname==='/api/support-staff/notifications/subscribe'||pathname==='/api/support-staff/notifications/unsubscribe')return json({ok:true});
    if(pathname==='/api/support-staff/session')return sessionValid?json({staff,csrf:'support-ux-fixture'}):json({detail:'ပြန်ဝင်ပေးပါ'},401);
    if(pathname==='/api/support-staff/logout'){if(logoutMode==='success'){sessionValid=false;return json({ok:true})}await new Promise(resolve=>logoutHeld.push(resolve));return json({detail:'ချိတ်ဆက်မှု မရသေးပါ'},503)}
    if(pathname==='/api/support-staff/conversations'){
@@ -105,6 +107,15 @@ const iso=()=>new Date().toISOString(),staff={id:7,name:'Fixture Support',userna
   });
   await check('mute','Sound preference survives reload and can be enabled again',async()=>{
    await reset();const sound=page.locator('.cs-inbox-header>.staff-alert-toggle');await sound.click();await page.getByRole('button',{name:'အတည်ပြုပြီး အသံပိတ်မည်',exact:true}).click();assert.equal(await sound.getAttribute('aria-pressed'),'false');await page.reload();await page.locator('.cs-conversation').first().waitFor();assert.equal(await sound.getAttribute('aria-pressed'),'false');await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');await page.reload();await page.locator('.cs-conversation').first().waitFor();assert.equal(await sound.getAttribute('aria-pressed'),'true');
+  });
+  await check('push','Staff opts in to background notifications explicitly and opens the correct deep-linked chat',async()=>{
+   pushConfigured=true;await page.addInitScript(()=>{
+    let subscription=null;window.__permissionAsks=0;const notify=function(){};Object.assign(notify,{permission:'default',requestPermission:async()=>{window.__permissionAsks++;notify.permission='granted';return'granted'}});Object.defineProperty(window,'Notification',{configurable:true,value:notify});Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});
+    const registration={pushManager:{getSubscription:async()=>subscription,subscribe:async()=>subscription={endpoint:'https://fcm.googleapis.com/fcm/send/fixture',toJSON:()=>({keys:{p256dh:'fixture',auth:'fixture'}}),unsubscribe:async()=>{subscription=null;return true}}}};
+    const worker=new EventTarget();Object.assign(worker,{getRegistration:async()=>registration,register:async()=>registration,ready:Promise.resolve(registration)});Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:worker});
+   });await page.goto(origin+'/support-staff/?conversation=102');await page.locator('.cs-thread-header').waitFor();assert((await page.locator('.cs-thread-header').innerText()).includes('Fixture Bob'));assert.equal(await page.evaluate(()=>window.__permissionAsks),0);
+   await page.getByLabel('ဝန်ထမ်းအကောင့်',{exact:true}).click();const toggle=page.locator('[data-support-push]');await toggle.click();await page.waitForFunction(()=>document.querySelector('[data-support-push]')?.getAttribute('aria-pressed')==='true');assert.equal(await page.evaluate(()=>window.__permissionAsks),1);assert(requests.some(r=>r.path.endsWith('/notifications/subscribe')&&r.csrf==='support-ux-fixture'));
+   await toggle.click();await page.waitForFunction(()=>document.querySelector('[data-support-push]')?.getAttribute('aria-pressed')==='false');assert(requests.some(r=>r.path.endsWith('/notifications/unsubscribe')));
   });
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(report,null,2));
 

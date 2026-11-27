@@ -1,3 +1,4 @@
+import {ensureSupportPushSchema,enqueueSupportPush} from './supportPush.js';
 import {ensureSupportTranslationSchema,supportTranslationConfig} from './supportTranslation.js';
 import {ensureSupportFileSchema,decorateChatFiles,attachmentView} from './supportFiles.js';
 export const chatFail=(detail,statusCode=400)=>{throw Object.assign(new Error(detail),{statusCode})};
@@ -13,7 +14,7 @@ export async function ensureSupportSchema(db){
  const[columns]=await db.query('SHOW COLUMNS FROM support_conversations');
  if(!columns.some(c=>c.Field==='guest_id'))await db.query('ALTER TABLE support_conversations ADD guest_id BIGINT UNSIGNED NULL UNIQUE');
  if(columns.find(c=>c.Field==='user_id')?.Null==='NO')await db.query('ALTER TABLE support_conversations MODIFY user_id BIGINT UNSIGNED NULL');
- await ensureSupportFileSchema(db);
+ await ensureSupportFileSchema(db);await ensureSupportPushSchema(db);
  await ensureSupportTranslationSchema(db);
 }
 export function initSupportEvents(app){
@@ -79,6 +80,7 @@ export async function sendChat(app,{userId,guestId,conversationId,staffId,body,a
  await conn.query("UPDATE support_conversations SET status='open',assigned_to=?,updated_at=UTC_TIMESTAMP(3) WHERE id=?",[staffId||c.assigned_to,c.id]);
  if(staffId&&!c.assigned_to)await conn.query("INSERT INTO support_chat_audit(conversation_id,staff_id,action) VALUES(?,?,'claim')",[c.id,staffId]);
  if(attachment)await conn.query('INSERT INTO support_attachments(message_id,conversation_id,storage_key,original_name,mime_type,size_bytes,sha256) VALUES(?,?,?,?,?,?,?)',[insert.insertId,c.id,attachment.storage_key,attachment.original_name,attachment.mime_type,attachment.size_bytes,attachment.sha256]);
+ if(!staffId)await enqueueSupportPush(conn,c,insert.insertId);
  const[[message]]=await conn.query('SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE id=?',[insert.insertId]);await conn.commit();result={message:(await decorateChatFiles(conn,[{...message,id:Number(message.id)}]))[0],conversation_id:Number(c.id),duplicate:false};userId=c.user_id==null?null:Number(c.user_id);
  }catch(e){await conn.rollback();throw e}finally{conn.release()}
  await app.supportChanged(userId,result.conversation_id);return result;

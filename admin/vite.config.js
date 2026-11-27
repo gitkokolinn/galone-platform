@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
       ? {
           root: fileURLToPath(new URL("./" + folder, import.meta.url)),
           publicDir: fileURLToPath(
-            new URL("./public/live-staff", import.meta.url),
+            new URL(support?"./public/support-staff":"./public/live-staff", import.meta.url),
           ),
           build: {
             outDir: fileURLToPath(
