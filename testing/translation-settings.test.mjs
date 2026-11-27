@@ -10,7 +10,7 @@ import {createSupportTranslationSettings} from '../api/src/services/supportTrans
 import {chatHistory} from '../api/src/services/supportChat.js';
 import {translationSettingsRequest,translationSettingsSnapshot} from '../admin/src/lib/translationSettings.js';
 import {MAX_TRANSLATION_KEY_LENGTH,normalizeTranslationKey,validTranslationKey,googleTranslationKey} from '../shared/supportTranslationKey.js';
-import {LEGACY_GEMINI_TRANSLATION_MODEL,GEMINI_TRANSLATION_MODEL} from '../shared/supportTranslationPolicy.js';
+import {GEMINI_TRANSLATION_MODEL} from '../shared/supportTranslationPolicy.js';
 
 const secret='isolated-translation-settings-secret-at-least-32',apiKey='disposable_gemini_key_fixture_20261127';
 const intent=(revision=0,api_key=apiKey)=>({request_id:randomUUID(),revision,api_key});
@@ -65,14 +65,14 @@ test('connect checks both synthetic directions, preserves values, encrypts priva
  const fixture=providerFixture(),controller=await create(directory,fixture),input=intent();
  assert.equal(controller.status().enabled,false);const result=await controller.connect(input,7);
  assert.equal(result.enabled,true);assert.equal(result.checking,false);assert.equal(result.revision,1);assert.equal(result.last_operation_id,input.request_id);assert.equal(fixture.calls.length,2);assert(!JSON.stringify(result).includes(apiKey));
- assert(fixture.calls.every(call=>call.headers['x-goog-api-key']===apiKey));assert(fixture.calls.every(call=>call.url==='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent'));
+ assert(fixture.calls.every(call=>call.headers['x-goog-api-key']===apiKey));assert(fixture.calls.every(call=>call.url==='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'));
  const file=join(directory,'settings.enc.json'),raw=await readFile(file,'utf8');assert(!raw.includes(apiKey));assert(!raw.includes('AG001'));assert.equal((await stat(file)).mode&0o777,0o600);assert.equal((await stat(directory)).mode&0o777,0o700);
  const restored=await create(directory,fixture);assert.equal(restored.config().key,apiKey);assert.equal(restored.status().enabled,true);
  assert.equal((await chatHistory({supportTranslationConfig:()=>restored.config(),supportSockets:new Set()},null)).translation_enabled,true);
 }));
 test('owner can test a unique existing Google key or a joined setting line without revealing or re-entering the credential',async()=>{
  for(const googleKey of ['AIza'+'a'.repeat(35),'AQ.'+'Ab_9-'.repeat(150)+'.signed+/=']){
- for(const env of [{SUPPORT_TRANSLATION_API_KEY:googleKey},{GEMINI_API_KEY:googleKey},{SUPPORT_TRANSLATION_PROVIDER:'geminiSUPPORT_TRANSLATION_API_KEY='+googleKey+'SUPPORT_TRANSLATION_MODEL=gemini-3.8-flash'}])await temporary(async directory=>{
+ for(const env of [{SUPPORT_TRANSLATION_API_KEY:googleKey},{GEMINI_API_KEY:googleKey},{SUPPORT_TRANSLATION_PROVIDER:'geminiSUPPORT_TRANSLATION_API_KEY='+googleKey+'SUPPORT_TRANSLATION_MODEL=gemini-3.5-flash-lite'}])await temporary(async directory=>{
   const fixture=providerFixture(),controller=await create(directory,{...fixture,env});assert.equal(controller.status().can_reuse_key,true);assert(!JSON.stringify(controller.status()).includes(googleKey));
   await controller.connect({revision:0,request_id:randomUUID(),use_existing_key:true},7);assert.equal(controller.config().key,googleKey);assert.equal(fixture.calls.length,2);
  });
@@ -115,17 +115,17 @@ test('Myanmar-looking gibberish and a Chinese instruction with its negation remo
   assert.equal(await readFile(join(directory,'settings.enc.json'),'utf8'),before);assert.equal(controller.config().key,apiKey);
  }
 }));
-test('a saved legacy model remains readable and is upgraded only after the new model passes both probes',async()=>temporary(async directory=>{
+test('a saved alternate model remains readable and changes only after the default passes both probes',async()=>temporary(async directory=>{
  const fixture=providerFixture(),controller=await create(directory,fixture);await controller.connect(intent(),7);
  const file=join(directory,'settings.enc.json'),domain='galone-support-translation-settings-v1',v=JSON.parse(await readFile(file,'utf8'));
  const decipher=createDecipheriv('aes-256-gcm',hkdfSync('sha256',secret,Buffer.from(v.salt,'base64'),domain,32),Buffer.from(v.iv,'base64'));
  decipher.setAAD(Buffer.from(domain));decipher.setAuthTag(Buffer.from(v.tag,'base64'));
- const legacy=JSON.parse(Buffer.concat([decipher.update(Buffer.from(v.body,'base64')),decipher.final()]));legacy.config.model=LEGACY_GEMINI_TRANSLATION_MODEL;
+ const legacy=JSON.parse(Buffer.concat([decipher.update(Buffer.from(v.body,'base64')),decipher.final()]));legacy.config.model='gemini-3.8-flash';
  const salt=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',hkdfSync('sha256',secret,salt,domain,32),iv);cipher.setAAD(Buffer.from(domain));
  const body=Buffer.concat([cipher.update(JSON.stringify(legacy)),cipher.final()]);
  await writeFile(file,JSON.stringify({version:1,salt:salt.toString('base64'),iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),body:body.toString('base64')}));
- const restored=await create(directory,fixture);assert.equal(restored.status().read_error,false);assert.equal(restored.status().model,LEGACY_GEMINI_TRANSLATION_MODEL);assert.equal(restored.config().key,apiKey);
- const failed=await create(directory,{fetcher:async()=>new Response('{}',{status:429})});await assert.rejects(failed.connect({request_id:randomUUID(),revision:1,use_existing_key:true},7),{code:'translation_quota_exceeded'});assert.equal(failed.config().model,LEGACY_GEMINI_TRANSLATION_MODEL);
+ const restored=await create(directory,fixture);assert.equal(restored.status().read_error,false);assert.equal(restored.status().model,'gemini-3.8-flash');assert.equal(restored.config().key,apiKey);
+ const failed=await create(directory,{fetcher:async()=>new Response('{}',{status:429})});await assert.rejects(failed.connect({request_id:randomUUID(),revision:1,use_existing_key:true},7),{code:'translation_quota_exceeded'});assert.equal(failed.config().model,'gemini-3.8-flash');
  await restored.connect({request_id:randomUUID(),revision:1,use_existing_key:true},7);assert.equal(restored.config().model,GEMINI_TRANSLATION_MODEL);assert.equal(restored.status().revision,2);assert.equal((await create(directory)).config().model,GEMINI_TRANSLATION_MODEL);
 }));
 test('disabling persists immediately without provider calls and overrides an environment fallback until the owner reconnects',async()=>temporary(async directory=>{

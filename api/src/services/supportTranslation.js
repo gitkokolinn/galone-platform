@@ -40,7 +40,6 @@ export async function translateChatBody(body,target,{config=supportTranslationCo
   url=`https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`;
   headers={'x-goog-api-key':config.key,'Content-Type':'application/json'};
   payload={systemInstruction:{parts:[{text:instruction}]},contents:[{role:'user',parts:[{text:message}]}],generationConfig:{temperature:0,maxOutputTokens:2500,responseMimeType:'application/json',responseJsonSchema:schema}};
-  if(config.model===GEMINI_TRANSLATION_MODEL)payload.generationConfig.thinkingConfig={thinkingLevel:'low'};
  }else{
   url='https://api.openai.com/v1/chat/completions';
   headers={Authorization:'Bearer '+config.key,'Content-Type':'application/json'};
