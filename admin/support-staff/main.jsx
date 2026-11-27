@@ -13,7 +13,7 @@ import{Headphones,Search,RefreshCw,MessageCircle,Inbox,X}from'lucide-react';
 import{useSupport,useInbox}from'./useSupport';import './style.css';import './mobile.css';
 function App(){
  const alerts=useAlerts();
- const support=useSupport(),[filter,setFilter]=useState('open'),[search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1),[busy,setBusy]=useState(false),[loginError,setLoginError]=useState(''),unread=useRef(null);
+ const support=useSupport(),[filter,setFilter]=useState('open'),[search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1),[busy,setBusy]=useState(false),[loginError,setLoginError]=useState(''),unread=useRef({staff:null,id:null});
  const workspace=useMemo(()=>createComposerStore(support.session?.id),[support.session?.id]);
  const{selected,open:openConversation,back:backToInbox}=useConversationNavigation(support.session?.id);
  const inbox=useInbox(support,filter,query,page),t=key=>supportText(key,support.language);
@@ -22,7 +22,7 @@ function App(){
  const inboxState=searchPending||correctingPage?'loading':inbox.error?'error':!inbox.data?'loading':inbox.data.data.length?'ready':'empty';
  useLayoutEffect(()=>{const update=()=>{document.documentElement.style.setProperty('--cs-viewport-height',(window.visualViewport?.height||innerHeight)+'px');document.documentElement.style.setProperty('--cs-viewport-offset',(window.visualViewport?.offsetTop||0)+'px')};update();window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);window.addEventListener('resize',update);return()=>{window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update);window.removeEventListener('resize',update)}},[]);
  useEffect(()=>{if(search.trim()===query)return;const timer=setTimeout(()=>{setQuery(search.trim());setPage(1)},300);return()=>clearTimeout(timer)},[search,query]);
- useEffect(()=>{const n=inbox.data?.counts?.unread_count;if(n===undefined)return;if(unread.current!==null&&n>unread.current)alerts.play();unread.current=n},[inbox.data,alerts.play]);
+ useEffect(()=>{const n=Number(inbox.data?.counts?.latest_user_message_id);if(!Number.isSafeInteger(n)||n<0)return;const previous=unread.current;if(previous.staff===support.session?.id&&previous.id!==null&&n>previous.id)alerts.play();unread.current={staff:support.session?.id,id:previous.staff===support.session?.id?Math.max(n,previous.id||0):n}},[inbox.data,support.session?.id,alerts.play]);
 
  async function login(e){e.preventDefault();setBusy(true);setLoginError('');try{await support.login(Object.fromEntries(new FormData(e.target)));alerts.enable()}catch(e){setLoginError(e.message)}finally{setBusy(false)}}
  if(!support.ready)return <div className="cs-login-shell"><div className="cs-restore" role="status"><Headphones size={30}/><h1>ဝင်ခွင့် စစ်ဆေးနေသည်…</h1>{support.bootError&&<><p>ချိတ်ဆက်မှု မတည်ငြိမ်သေးပါ။ အကောင့်ဝင်ထားမှုကို ထိန်းထားပြီး ပြန်ချိတ်ဆက်နေပါတယ်။</p><button type="button" onClick={support.retrySession}><RefreshCw size={18}/>ယခုပြန်ကြိုးစားမည်</button></>}</div></div>;
