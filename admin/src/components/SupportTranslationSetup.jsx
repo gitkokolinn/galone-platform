@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {Languages,CheckCircle2,RefreshCw,Link2,LoaderCircle} from 'lucide-react';
 import {axiosClient} from '../services/axiosClient';
 import {translationSettingsRequest,translationSetupErrors} from '../lib/translationSettings';
+import {normalizeTranslationKey,validTranslationKey,MAX_TRANSLATION_KEY_LENGTH} from '../../../shared/supportTranslationKey.js';
 
 export default function SupportTranslationSetup(){
  const [snapshot,setSnapshot]=useState(null),[key,setKey]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(null),[notice,setNotice]=useState('');
@@ -23,8 +24,8 @@ export default function SupportTranslationSetup(){
  },[read]);
  async function change(action){
   if(busy||!snapshot||loading)return;
-  const normalized=key.trim();
-  if(action==='connect'&&!(snapshot.can_reuse_key&&!normalized)&&!/^[A-Za-z0-9_-]{20,512}$/.test(normalized)){setError({code:'translation_key_invalid'});return}
+  const normalized=normalizeTranslationKey(key);
+  if(action==='connect'&&!(snapshot.can_reuse_key&&!normalized)&&!validTranslationKey(normalized)){setError({code:'translation_key_invalid'});return}
   if(!intent.current||intent.current.action!==action||intent.current.key!==normalized)intent.current={action,key:normalized,revision:snapshot.revision,request_id:crypto.randomUUID()};
   const operation=intent.current,controller=new AbortController(),id=++generation.current;writeController.current=controller;readController.current?.abort();setBusy(true);setError(null);setNotice('');
   try{
@@ -42,7 +43,7 @@ export default function SupportTranslationSetup(){
   {snapshot?.read_error&&<p className="translation-setup-error" role="alert">သိမ်းထားသော ချိတ်ဆက်မှု ဖတ်မရသေးပါ။ Key အသစ်ထည့်ပြီး ပြန်ချိတ်ဆက်နိုင်ပါသည်။</p>}
   {snapshot&&!snapshot.editable&&<p className="translation-setup-error" role="alert">Server ၏ လုံခြုံစွာ သိမ်းဆည်းမှုကို မသုံးနိုင်သေးပါ။ ခဏအကြာ ပြန်စစ်ပေးပါ။</p>}
   {snapshot&&snapshot.editable&&<form autoComplete="off" onSubmit={e=>{e.preventDefault();document.activeElement?.blur();void change('connect')}}>
-   <label htmlFor="support-gemini-key">Gemini API key<input id="support-gemini-key" name="gemini-api-key" type="password" autoComplete="new-password" spellCheck={false} autoCapitalize="none" maxLength={512} value={key} onChange={e=>{setKey(e.target.value);intent.current=null;setError(null)}} disabled={busy||loading||snapshot.checking} placeholder={snapshot.can_reuse_key?'ရှိပြီးသား key သုံးမည်':'API key ကို ကူးထည့်ပါ'} aria-describedby="translation-key-help" aria-invalid={error?.code==='translation_key_invalid'||undefined}/></label>
+   <label htmlFor="support-gemini-key">Gemini API key<input id="support-gemini-key" name="gemini-api-key" type="password" autoComplete="new-password" spellCheck={false} autoCapitalize="none" maxLength={MAX_TRANSLATION_KEY_LENGTH} value={key} onChange={e=>{setKey(e.target.value);intent.current=null;setError(null)}} disabled={busy||loading||snapshot.checking} placeholder={snapshot.can_reuse_key?'ရှိပြီးသား key သုံးမည်':'API key ကို ကူးထည့်ပါ'} aria-describedby="translation-key-help" aria-invalid={error?.code==='translation_key_invalid'||undefined}/></label>
    <p id="translation-key-help" className="translation-setup-help">{snapshot.can_reuse_key?'Key ရှိပြီးသားဖြစ်လို့ အသစ်ထည့်စရာမလိုပါ။ ':'Key ကို လုံခြုံစွာ သိမ်းပေးပါမည်။ '}နမူနာစာ 2 ခုနှင့် စမ်းသပ်အောင်မြင်မှ ဘာသာပြန်ဖွင့်ပေးပါမည်။</p>
    <div className="translation-setup-actions"><button className="oc-primary" type="submit" disabled={busy||loading||snapshot.checking||!key.trim()&&!snapshot.can_reuse_key}>{busy?<LoaderCircle size={18} aria-hidden="true"/>:<Languages size={18} aria-hidden="true"/>}{busy?'စမ်းသပ်နေပါသည်…':'စမ်းသပ်ပြီး ချိတ်ဆက်မည်'}</button>{snapshot.enabled&&<button className="oc-button" type="button" disabled={busy||loading||snapshot.checking} onClick={()=>void change('disable')}>ဘာသာပြန် ပိတ်မည်</button>}<a href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Google AI Studio မှ key ယူရန်</a></div>
   </form>}

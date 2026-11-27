@@ -9,6 +9,7 @@ import {spawnSync} from 'node:child_process';
 import {createSupportTranslationSettings} from '../api/src/services/supportTranslationSettings.js';
 import {chatHistory} from '../api/src/services/supportChat.js';
 import {translationSettingsRequest,translationSettingsSnapshot} from '../admin/src/lib/translationSettings.js';
+import {MAX_TRANSLATION_KEY_LENGTH,normalizeTranslationKey,validTranslationKey,googleTranslationKey} from '../shared/supportTranslationKey.js';
 
 const secret='isolated-translation-settings-secret-at-least-32',apiKey='disposable_gemini_key_fixture_20261127';
 const intent=(revision=0,api_key=apiKey)=>({request_id:randomUUID(),revision,api_key});
@@ -25,6 +26,22 @@ function providerFixture(){
 }
 async function temporary(run){const directory=await mkdtemp(join(tmpdir(),'galone-translation-settings-'));try{return await run(directory)}finally{await rm(directory,{recursive:true,force:true})}}
 const create=(directory,options={})=>createSupportTranslationSettings({directory,secret,env:{},...options});
+
+test('shared credential validation accepts opaque AQ authorization keys, padding, long values and copied wrappers without changing their bytes',()=>{
+ const old='AIza'+'a'.repeat(35),auth='AQ.'+'Ab_9-'.repeat(180)+'.signed+/=';
+ for(const key of [old,auth]){assert(validTranslationKey(key));assert.equal(googleTranslationKey(key),key);assert.equal(normalizeTranslationKey('  "'+key+'"  '),key);assert.equal(normalizeTranslationKey("  '"+key+"'  "),key)}
+ assert(auth.length>512);assert(validTranslationKey('AQ.'+'x'.repeat(MAX_TRANSLATION_KEY_LENGTH-3)));
+ for(const key of ['',auth+'\r\nInjected: value','AQ. key with spaces inside',auth+'\u200b','မြန်မာစာ'.repeat(20),'x'.repeat(MAX_TRANSLATION_KEY_LENGTH+1)])assert(!validTranslationKey(key));
+ assert.equal(googleTranslationKey('sk-other-provider-private-key'),'');
+});
+
+test('a long AQ key reaches native Google headers byte-for-byte and survives encrypted reload',async()=>temporary(async directory=>{
+ const auth='AQ.'+'Ab_9-'.repeat(180)+'.signed+/=',fixture=providerFixture(),controller=await create(directory,fixture);
+ const status=await controller.connect(intent(0,'  "'+auth+'"  '),7);assert.equal(status.enabled,true);assert.equal(controller.config().key,auth);assert.equal(fixture.calls.length,2);
+ for(const call of fixture.calls){assert.equal(call.headers['x-goog-api-key'],auth);assert.equal(call.headers.Authorization,undefined);assert(!call.url.includes(auth));assert(!JSON.stringify(call.request).includes(auth))}
+ assert(!JSON.stringify(status).includes(auth));assert(!(await readFile(join(directory,'settings.enc.json'),'utf8')).includes(auth));
+ assert.equal((await create(directory)).config().key,auth);
+}));
 
 test('an edited runtime root cannot initialize an empty database while the managed persistent runtime exists',async()=>temporary(async directory=>{
  const source=await readFile(new URL('../preview/start.sh',import.meta.url),'utf8');
@@ -53,15 +70,16 @@ test('connect checks both synthetic directions, preserves values, encrypts priva
  assert.equal((await chatHistory({supportTranslationConfig:()=>restored.config(),supportSockets:new Set()},null)).translation_enabled,true);
 }));
 test('owner can test a unique existing Google key or a joined setting line without revealing or re-entering the credential',async()=>{
- const googleKey='AIza'+'a'.repeat(35);
+ for(const googleKey of ['AIza'+'a'.repeat(35),'AQ.'+'Ab_9-'.repeat(150)+'.signed+/=']){
  for(const env of [{SUPPORT_TRANSLATION_API_KEY:googleKey},{GEMINI_API_KEY:googleKey},{SUPPORT_TRANSLATION_PROVIDER:'geminiSUPPORT_TRANSLATION_API_KEY='+googleKey+'SUPPORT_TRANSLATION_MODEL=gemini-3.5-flash-lite'}])await temporary(async directory=>{
   const fixture=providerFixture(),controller=await create(directory,{...fixture,env});assert.equal(controller.status().can_reuse_key,true);assert(!JSON.stringify(controller.status()).includes(googleKey));
   await controller.connect({revision:0,request_id:randomUUID(),use_existing_key:true},7);assert.equal(controller.config().key,googleKey);assert.equal(fixture.calls.length,2);
  });
+ }
 });
 test('existing-key reuse does not select OpenAI credentials, unrelated secrets or ambiguous Google keys',async()=>{
  const googleKey='AIza'+'a'.repeat(35),other='AIza'+'b'.repeat(35);
- for(const env of [{SUPPORT_TRANSLATION_PROVIDER:'openai',SUPPORT_TRANSLATION_API_KEY:apiKey},{OPENAI_API_KEY:googleKey},{SUPPORT_TRANSLATION_API_KEY:googleKey,GEMINI_API_KEY:other}])await temporary(async directory=>{
+ for(const env of [{SUPPORT_TRANSLATION_PROVIDER:'openai',SUPPORT_TRANSLATION_API_KEY:apiKey},{OPENAI_API_KEY:googleKey},{SUPPORT_TRANSLATION_API_KEY:googleKey,GEMINI_API_KEY:other},{SUPPORT_TRANSLATION_API_KEY:googleKey,GEMINI_API_KEY:'AQ.'+'b'.repeat(800)}])await temporary(async directory=>{
   const fixture=providerFixture(),controller=await create(directory,{...fixture,env});assert.equal(controller.status().can_reuse_key,false);await assert.rejects(controller.connect({revision:0,request_id:randomUUID(),use_existing_key:true},7),{code:'translation_key_invalid'});assert.equal(fixture.calls.length,0);
  });
 });
@@ -130,5 +148,7 @@ test('real admin JWT guards restrict key configuration to the owner; cookies alo
   const saved=await app.inject({method:'POST',url:url+'/connect',headers,payload:input});assert.equal(saved.statusCode,200,saved.body);assert.equal(saved.json().enabled,true);assert(!saved.body.includes(apiKey));
   const repeat=await app.inject({method:'POST',url:url+'/connect',headers,payload:input});assert.equal(repeat.statusCode,200);assert.equal(fixture.calls.length,2);
   const off=await app.inject({method:'POST',url:url+'/disable',headers,payload:intent(1)});assert.equal(off.statusCode,200);assert.equal(off.json().enabled,false);
+  const authKey='AQ.'+'Ab9_-'.repeat(600)+'.signed+/=';
+  const authSaved=await app.inject({method:'POST',url:url+'/connect',headers,payload:intent(2,authKey)});assert.equal(authSaved.statusCode,200,authSaved.body);assert.equal(authSaved.json().enabled,true);assert.equal(controller.config().key,authKey);assert(!authSaved.body.includes(authKey));
  }finally{await app.close()}
 }));
