@@ -2,10 +2,11 @@ import {createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes,randomUU
 import {mkdir,lstat,readFile,open,rename,unlink,chmod} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {supportTranslationConfig,translateChatBody} from './supportTranslation.js';
+import {normalizeTranslationKey,validTranslationKey,googleTranslationKey} from '../../../shared/supportTranslationKey.js';
 
 const MODEL='gemini-3.5-flash-lite',DOMAIN='galone-support-translation-settings-v1';
 const fail=(code,statusCode=503)=>{throw Object.assign(Error('ဘာသာပြန်ချိတ်ဆက်မှုကို မပြောင်းနိုင်သေးပါ။ ပြန်စမ်းပေးပါ။'),{code,statusCode})};
-const validKey=key=>typeof key==='string'&&/^[A-Za-z0-9_-]{20,512}$/.test(key);
+const validKey=validTranslationKey;
 const disabled=()=>({enabled:false,provider:'off',key:'',model:MODEL});
 function seal(value,secret){
  const salt=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',hkdfSync('sha256',secret,salt,DOMAIN,32),iv);
@@ -41,11 +42,13 @@ export async function createSupportTranslationSettings({env=process.env,director
   const keys=new Set();
   for(const value of [env.SUPPORT_TRANSLATION_API_KEY,env.GEMINI_API_KEY]){
    if(typeof value!=='string')continue;
-   const match=/^(["']?)(AIza[A-Za-z0-9_-]{35})\1$/.exec(value.trim());if(match)keys.add(match[2]);
+   const key=googleTranslationKey(value.split(/SUPPORT_TRANSLATION_(?:MODEL|PROVIDER|API_KEY)=/)[0]);if(key)keys.add(key);
   }
   for(const value of [env.SUPPORT_TRANSLATION_API_KEY,env.SUPPORT_TRANSLATION_PROVIDER,env.SUPPORT_TRANSLATION_MODEL]){
    if(typeof value!=='string')continue;
-   for(const match of value.matchAll(/(?:^|SUPPORT_TRANSLATION_API_KEY=)(AIza[A-Za-z0-9_-]{35})(?=$|SUPPORT_TRANSLATION_MODEL=)/g))keys.add(match[1]);
+   for(const part of value.split('SUPPORT_TRANSLATION_API_KEY=').slice(1)){
+    const key=googleTranslationKey(part.split(/SUPPORT_TRANSLATION_(?:MODEL|PROVIDER|API_KEY)=/)[0]);if(key)keys.add(key);
+   }
   }
   return keys.size===1?[...keys][0]:'';
  }
@@ -82,7 +85,7 @@ export async function createSupportTranslationSettings({env=process.env,director
  async function change(type,input,actorId){
   if(!available)fail('translation_storage_unavailable');
   if(!input||!/^[-\w]{12,80}$/.test(input.request_id||'')||!Number.isSafeInteger(input.revision)||input.revision<0||!Number.isSafeInteger(actorId)||actorId<1)fail('translation_settings_invalid',400);
-  const key=type==='connect'?(input.use_existing_key===true&&input.api_key===undefined?reusableKey():typeof input.api_key==='string'?input.api_key.trim():''):'';
+  const key=type==='connect'?(input.use_existing_key===true&&input.api_key===undefined?reusableKey():normalizeTranslationKey(input.api_key)):'';
   if(type==='connect'&&!validKey(key))fail('translation_key_invalid',400);
   const digest=createHmac('sha256',secret).update(type+'|'+input.revision+'|'+key).digest('hex');
   if(saved?.last_operation?.id===input.request_id){if(saved.last_operation.digest!==digest)fail('translation_settings_conflict',409);return status()}

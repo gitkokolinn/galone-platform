@@ -11,6 +11,10 @@ successful translation. Attachments themselves are not sent for translation.
 
 Open `/owner-testing/settings#support-translation` with a main **super administrator**
 account. Paste a Gemini key into the password field and choose **စမ်းသပ်ပြီး ချိတ်ဆက်မည်**.
+Both legacy standard keys and current `AQ.` authorization keys are accepted as
+opaque, header-safe values. Copied surrounding whitespace/quotes are removed;
+the credential itself is preserved. Browser and server share the same validation
+and permit values up to 4,096 characters. Google performs actual authentication.
 The server tests two synthetic messages in parallel, checks languages and immutable
 amount/reference values, then activates the setting only after both tests and
 private storage succeed. Customer messages are not used for the connection test.
