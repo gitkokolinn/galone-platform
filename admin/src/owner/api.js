@@ -4,6 +4,7 @@ export const insightsApi=adminApi.injectEndpoints({endpoints:b=>({
  ownerInsights:b.query({query:params=>({url:'/admin/insights/overview',params}),providesTags:['Dashboard','UserList']}),
  ownerRewards:b.query({query:params=>({url:'/admin/insights/rewards',params}),providesTags:['OwnerCampaign','UserList']}),
  ownerAuditLog:b.query({query:params=>({url:'/admin/control/audit',params}),providesTags:['Admin','OwnerCampaign']}),
+ ownerAuditDetail:b.query({query:key=>({url:'/admin/control/audit/'+key}),providesTags:['Admin','OwnerCampaign']}),
  ownerFinancialUser:b.query({query:id=>({url:'/admin/finance/users/'+id}),providesTags:['UserList']}),
  ownerDaily:b.query({query:params=>({url:'/admin/insights/daily',params}),providesTags:['Dashboard']}),
  ownerAgents:b.query({query:params=>({url:'/admin/insights/agents',params}),providesTags:['UserList']}),

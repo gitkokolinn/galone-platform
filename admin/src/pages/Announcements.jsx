@@ -1,5 +1,5 @@
 import {useSelector} from 'react-redux'
-import { useState } from 'react'
+import {useSearchParams} from 'react-router-dom'
 import PaymentControl from '../components/PaymentControl'
 import LiveDisplayPanel from '../components/LiveDisplayPanel'
 import TickerPanel from '../components/TickerPanel'
@@ -12,7 +12,7 @@ const TABS = [
 // Four independent switches exist on the platform: payment hours, game hours,
 // live area and ticker. This page owns three of them; game hours stay with the bot.
 export default function Announcements() {
-  const [tab, setTab] = useState('live')
+  const[search,setSearch]=useSearchParams();const tab=search.get('tab')==='ticker'?'ticker':'live';const setTab=value=>setSearch({...Object.fromEntries(search),tab:value},{replace:true})
   const role=useSelector(s=>s.auth.admin?.role)
 
   return (

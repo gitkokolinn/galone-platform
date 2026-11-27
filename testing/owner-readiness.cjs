@@ -25,6 +25,8 @@ const person={user_id:100,username:'စမ်းသပ်သူ',phone:'09123456
    if(p==='/api/admin/withdraw/commission')return json({...empty,total:state.commissionCount??3});
    if(p==='/api/admin/insights/rewards')return json({...empty,range,summary:{amount:0,claimed:0,pending:0}});
    if(p==='/api/admin/live-display')return json({mode:'youtube',presets:[],history:[]});
+   if(p==='/api/admin/control/audit')return json({data:[{id:'admin-1',action:'adjust_balance',target_type:'user',target_id:'100',admin_name:'Fixture Owner',created_at:'2026-11-20T00:00:00Z'}],total:1,total_pages:1,range});
+   if(p==='/api/admin/control/audit/admin-1'){if(state.auditFail)return json({detail:'မှတ်တမ်းဖတ်မရသေးပါ။'},503);return json({id:'admin-1',actor:'Fixture Owner',created_at:'2026-11-20T00:00:00Z',details:[{key:'reason',label:'ဆောင်ရွက်ရသည့်အကြောင်း',kind:'text',value:'စာရင်းစစ်ပြီး ပြင်ဆင်ခြင်း။ '.repeat(8)},{key:'old_balance',label:'မူလလက်ကျန်ငွေ',kind:'money',value:'12000'},{key:'new_balance',label:'ပြင်ပြီးလက်ကျန်ငွေ',kind:'money',value:'10000'}]})}
    if(p.startsWith('/api/admin/ticker/by-key/'))return json(state.tickerOperations.get(p.split('/').at(-1))||{found:false});
    if(p==='/api/admin/ticker'){const page=Number(u.searchParams.get('page')||1),limit=Number(u.searchParams.get('limit')||20),rows=state.tickers.filter(r=>!u.searchParams.get('status')||r.status===u.searchParams.get('status'));return json({data:rows.slice((page-1)*limit,page*limit),page,total:rows.length,total_pages:Math.ceil(rows.length/limit)||1,presets:[]})}
    return json(empty);
@@ -69,6 +71,10 @@ const person={user_id:100,username:'စမ်းသပ်သူ',phone:'09123456
  });
  await test('the main money badge includes pending commission withdrawals and updates with their events',async({p,state})=>{
   await p.goto(base+'/owner-testing/users');const badge=p.locator('#admin-navigation a[href$="/money"] [data-admin-nav-count]');await badge.getByText('6',{exact:true}).waitFor();state.commissionCount=4;state.socket.send(JSON.stringify({type:'commission_withdraw_created',data:{id:99}}));await badge.getByText('7',{exact:true}).waitFor();
+ });
+ await test('audit details load only when opened, retry a failed read and display before/after balances on every width',async({p,state,reads})=>{
+  await p.goto(base+'/owner-testing/audit?from=2026-11-20&to=2026-11-20');await p.getByText('admin-1',{exact:true}).waitFor();assert.equal(reads.filter(r=>r.startsWith('/api/admin/control/audit/admin-1')).length,0);state.auditFail=true;await p.getByRole('button',{name:'မှတ်တမ်းအသေးစိတ်',exact:true}).click();await p.locator('[data-owner-audit-detail] [data-admin-query-error]').waitFor();state.auditFail=false;await p.locator('[data-owner-audit-detail]').getByRole('button',{name:'ပြန်စမ်းမည်',exact:true}).click();await p.locator('[data-owner-audit-detail]').getByText('12,000 ကျပ်',{exact:true}).waitFor();await p.locator('[data-owner-audit-detail]').getByText('10,000 ကျပ်',{exact:true}).waitFor();
+  for(const width of [1440,1024,768,390,320]){await p.setViewportSize({width,height:950});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'audit overflow '+width);await p.screenshot({path:out+'/audit-detail-'+width+'.png',fullPage:true})}
  });
  assert.deepEqual(errors,[]);fs.writeFileSync(out+'/results.json',JSON.stringify({checks,errors},null,2));
  }finally{await browser?.close();if(server)await new Promise(r=>server.close(r))}
