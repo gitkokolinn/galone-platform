@@ -77,12 +77,19 @@ const balanceOf=value=>{if(value==null||value==='')return null;if(typeof value!=
 export function financeUserFilter(q={}){
  const w=["u.role='user'"],params=[],search=String(q.q||'').trim().slice(0,100);
  if(search){w.push('(u.username LIKE ? OR u.phone LIKE ? OR u.user_id=?)');params.push(like(search),like(search),/^\d+$/.test(search)&&Number.isSafeInteger(Number(search))?Number(search):0)}
- const account=optionOf(q.account_state,accountStates,'all'),pending=optionOf(q.pending_type,pendingTypes,'all'),alerts=optionOf(q.alert_state,alertStates,'all'),sort=optionOf(q.sort,userSorts,'newest');
+ const account=optionOf(q.account_state,accountStates,'all'),pending=optionOf(q.pending_type,pendingTypes,'all'),alerts=optionOf(q.alert_state,alertStates,'all'),sort=optionOf(q.sort,userSorts,'newest'),risk=optionOf(q.risk_type,riskTypes,'all');
  if(account==='normal')w.push("COALESCE(u.is_frozen,'false')<>'true' AND COALESCE(u.account_restricted,0)=0");
  if(account==='restricted')w.push('u.account_restricted=1');if(account==='frozen'||q.frozen==='true')w.push("u.is_frozen='true'");
  const deposit="EXISTS(SELECT 1 FROM recharge_requests pd WHERE pd.user_id=u.user_id AND pd.status='pending')",withdraw="EXISTS(SELECT 1 FROM withdraw_requests pw WHERE pw.user_id=u.user_id AND pw.status='pending')",commission="EXISTS(SELECT 1 FROM commission_withdraw_requests pc WHERE pc.user_id=u.user_id AND pc.status='pending')";
+ if(pending==='any')w.push('('+deposit+' OR '+withdraw+' OR '+commission+')');
  if(pending==='deposit')w.push(deposit);if(pending==='withdraw')w.push(withdraw);if(pending==='commission')w.push(commission);if(pending==='none')w.push('NOT '+deposit+' AND NOT '+withdraw+' AND NOT '+commission);
- if(alerts!=='all')w.push((alerts==='none'?'NOT ':'')+"EXISTS(SELECT 1 FROM fraud_alerts fa WHERE fa.user_id=u.user_id AND fa.review_status='open')");
+ if(alerts==='none'&&risk!=='all')financeFail('သတိပေးချက်အမျိုးအစား ရွေးထားပါက သတိပေးချက်ရှိသူများကို ရွေးပေးပါ။');
+ if(alerts!=='all'||risk!=='all'){
+  let predicate="fa.user_id=u.user_id AND fa.review_status='open'";
+  if(risk==='other'){const known=Object.keys(riskTypes).filter(k=>!['all','other'].includes(k));predicate+=' AND (fa.risk_type IS NULL OR fa.risk_type NOT IN ('+known.map(()=>'?').join(',')+'))';params.push(...known)}
+  else if(risk!=='all'){predicate+=' AND fa.risk_type=?';params.push(risk)}
+  w.push((alerts==='none'?'NOT ':'')+'EXISTS(SELECT 1 FROM fraud_alerts fa WHERE '+predicate+')');
+ }
  const{from,to}=rangeOf(q);if(from){w.push('u.created_at>=?');params.push(from)}if(to){w.push('u.created_at<?');params.push(to)}
  const min=balanceOf(q.balance_min),max=balanceOf(q.balance_max);if(min!==null&&max!==null&&min>max)financeFail('အနည်းဆုံးပမာဏသည် အများဆုံးပမာဏထက် မကျော်ရပါ။');if(min!==null){w.push('u.balance>=?');params.push(min)}if(max!==null){w.push('u.balance<=?');params.push(max)}
  const order={newest:'u.created_at DESC,u.user_id DESC',last_active:'last_active_at DESC,u.user_id DESC',balance_high:'u.balance DESC,u.user_id DESC',balance_low:'u.balance ASC,u.user_id ASC'}[sort];

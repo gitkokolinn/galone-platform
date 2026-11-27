@@ -67,6 +67,7 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: |
+          npm ci
           npm --prefix api ci
           npm --prefix user ci
           npm --prefix admin ci
@@ -78,6 +79,22 @@ jobs:
         run: node --test testing/finance-draft.test.mjs testing/commission-amount.test.mjs testing/finance-commission.test.mjs testing/finance-attention.test.mjs testing/runtime-package.test.mjs testing/finance-directory.test.mjs testing/player-history.test.mjs testing/public-recovery.test.mjs testing/finance-workspace.test.mjs testing/finance-rejections.test.mjs testing/finance-wallet-view.test.mjs testing/player-transaction.test.cjs testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/payment-phone.cjs testing/round-audio.cjs testing/live-replay-policy.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs testing/live-embed.test.mjs testing/live-staff-health.test.mjs testing/admin-credentials.test.mjs testing/admin-manual-intent.test.mjs testing/owner-admin-recovery.test.mjs testing/support-documents.test.mjs testing/support-worker.test.mjs testing/support-request.test.mjs testing/support-translation.test.mjs testing/translation-settings.test.mjs testing/live-staff-tools.test.mjs
       - name: Build all five interfaces
         run: npm run build
+      - name: Install browser for finance directory checks
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends fonts-noto-core
+      - name: Check finance player filters in desktop and phone browsers
+        env:
+          USE_BUNDLED_CHROMIUM: '1'
+          FINANCE_UI_OUT: /tmp/finance-directory-results
+        run: node testing/finance-directory.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: finance-directory-browser
+          path: /tmp/finance-directory-results
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Initialize disposable database and start API
         run: |
           npm --prefix api run db:init
@@ -121,6 +138,28 @@ jobs:
           for host in galonegalone.com www.galonegalone.com galonegalonebet.com www.galonegalonebet.com; do
             curl -fsS --retry 4 --retry-delay 3 "https://$host/health"
           done
+
+      - name: Verify published finance filters
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,time,urllib.request,urllib.error
+          origin='https://galonegalone.com'
+          def read(path):
+              request=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache'})
+              with urllib.request.urlopen(request,timeout=20) as response:return response.read().decode()
+          for attempt in range(4):
+              html=read('/finance-staff/?release='+os.environ['RELEASE_SHA'])
+              assets=re.findall(r'src="([^"]+\.js)"',html)
+              scripts='\n'.join(read(path) for path in assets)
+              if 'data-user-quick-filters' in scripts and 'pending_type' in scripts and 'risk_type' in scripts:break
+              if attempt==3:raise SystemExit('Published finance filters do not match the new release')
+              time.sleep(3)
+          try:read('/api/finance-staff/users?pending_type=any&alert_state=open&risk_type=shared_ip');raise AssertionError('Anonymous player directory access succeeded')
+          except urllib.error.HTTPError as error:assert error.code==401,error.code
+          print('Published player shortcuts found; anonymous finance directory access remains protected')
+          PY
       - name: Remove temporary SSH identity
         if: always()
         run: rm -f ~/.ssh/galone_deploy
