@@ -1,6 +1,6 @@
 import {useEffect,useRef} from 'react';
 import {ChevronDown,Check,X} from 'lucide-react';
-export const supportFilters=[['open','လက်ရှိ','open_count'],['unread','မဖတ်ရသေး','unread_conversations'],['unassigned','မကိုင်ရသေး','unassigned_count'],['mine','မိမိကိုင်ထား','mine_count'],['resolved','ဖြေရှင်းပြီး','resolved_count'],['all','အားလုံး','all_count']];
+export const supportFilters=[['open','လက်ရှိ','open_count'],['unread','မဖတ်ရသေး','unread_conversations'],['unanswered','မဖြေရသေး','unanswered_count'],['unassigned','မကိုင်ရသေး','unassigned_count'],['mine','မိမိကိုင်ထား','mine_count'],['resolved','ဖြေရှင်းပြီး','resolved_count'],['all','အားလုံး','all_count']];
 const count=value=>value==null?null:Math.max(0,Math.trunc(Number(value)||0));
 function Counter({value}){const n=count(value);return n===null?null:<b className="cs-filter-count">{n>99?'99+':n.toLocaleString('en-US')}</b>}
 export default function SupportFilters({filter,counts,onChange}){
