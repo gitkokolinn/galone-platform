@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import {supportFileIssue} from '../../../shared/supportFiles.js';
 import {createComposerStore,fingerprintFile,sameFile} from '../../../shared/supportComposer.js';
 import type {PendingChatSend} from '../../../shared/supportComposer.js';
 import type {ChatMessage,useSupportChat} from './useSupportChat';
@@ -69,8 +70,7 @@ export function useSupportComposer(owner:string|number|undefined,chat:Chat,t:(ke
  async function selectFile(file:File){
   if(!current())return;
   if(sendingGuard.current)return;
-  if(!/\.(jpe?g|png|gif|webp|pdf|txt|csv|docx|xlsx|zip)$/i.test(file.name)){store.setFile(0,null);setError(labels.current('support_file_type'));return}
-  if(file.size>10*1024*1024){setError(labels.current('support_file_limit'));return}
+  const issue=supportFileIssue(file);if(issue){setError(labels.current('support_'+issue));return}
   const intent=store.get(0).pending;
   if(intent){
    if(!intent.file){setError(labels.current('support_pending_send'));return}

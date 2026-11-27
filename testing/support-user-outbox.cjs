@@ -64,6 +64,12 @@ const now=()=>new Date().toISOString(),report={checks:[],errors:[],mode:'Real st
     assert(s.state.sent.every(m=>m.client_id===s.state.sent[0].client_id));assert.equal(await s.p.locator('.support-message.mine').count(),1);
    }finally{await s.close()}
   });
+  for(const member of [true,false])await check((member?'Member':'Guest')+' rejects empty/invalid files and preserves the previous valid selection',async()=>{
+   const s=await setup(member,'my');try{await s.p.goto(origin+(member?'/customer-service':'/preview/customer-service-preview'));await s.p.locator('#support-message-input').waitFor();const picker=s.p.locator('.support-composer input[type=file]');
+    await picker.setInputFiles({name:'empty.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)});await s.p.locator('.support-composer [role=alert]').waitFor();assert.equal(await s.p.locator('.support-selected-file').count(),0);assert(await s.p.locator('.support-compose-row button[type=submit]').isDisabled());
+    await picker.setInputFiles({name:'valid.txt',mimeType:'text/plain',buffer:Buffer.from('Real content')});await s.p.locator('.support-selected-file').waitFor();await picker.setInputFiles({name:'bad.exe',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});assert((await s.p.locator('.support-selected-file').innerText()).includes('valid.txt'));assert(await s.p.locator('.support-compose-row button[type=submit]').isEnabled());assert.equal(s.writes.filter(w=>w.path.endsWith('/attachments')).length,0);
+   }finally{await s.close()}
+  });
   assert.deepEqual(report.errors,[]);
  }finally{await browser.close();if(server)await new Promise(resolve=>server.close(resolve));fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(report,null,2))}
 })().catch(error=>{console.error(error.stack);process.exitCode=1});

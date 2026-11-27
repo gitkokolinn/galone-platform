@@ -1407,5 +1407,6 @@
   "support_file_read_failed": "ဖိုင်ကို ဖတ်မရသေးပါ။ မူလဖိုင်ကို ပြန်ရွေးပေးပါ။",
   "support_storage_warning": "ဤ browser မှာ စာကို ယာယီသိမ်းမရသေးပါ",
   "support_storage_help": "Refresh လုပ်ခြင်း၊ tab ပိတ်ခြင်းမပြုမီ ရေးထားသောစာကို ကူးယူထားပေးပါ။",
-  "support_storage_retry": "သိမ်းရန် ပြန်ကြိုးစားမည်"
+  "support_storage_retry": "သိမ်းရန် ပြန်ကြိုးစားမည်",
+  "support_file_empty": "အလွတ်ဖိုင်ကို ပို့၍မရပါ။ အကြောင်းအရာပါသော ဖိုင်ကို ရွေးပေးပါ။"
 }
