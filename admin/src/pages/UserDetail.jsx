@@ -62,7 +62,7 @@ export default function UserDetail() {
   const [approveWithdraw] = useApproveWithdrawMutation()
   const [rejectWithdraw] = useRejectWithdrawMutation()
 
-  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate(returnTo)} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate(returnTo,{state:location.state?.ownerReturnState})} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   if (!user && (isLoading || isFetching)) {
     return (
@@ -72,7 +72,7 @@ export default function UserDetail() {
       </div>
     )
   }
-  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate(returnTo)} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate(returnTo,{state:location.state?.ownerReturnState})} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   const hasPending = user.pendingRecharge.length > 0 || user.pendingWithdraw.length > 0
 
@@ -108,7 +108,7 @@ export default function UserDetail() {
     <div className="player-profile-page">
       {error && <QueryError error={error} retry={refetch} busy={isFetching}/>}
       <nav className="profile-page-nav" aria-label="ကစားသူအကောင့် လမ်းညွှန်"><button
-        onClick={() => navigate(returnTo)}
+        onClick={() => navigate(returnTo,{state:location.state?.ownerReturnState})}
         className="profile-back-link"
       >
         <ArrowLeft size={17} /> {returnTo.startsWith('/users')?t('all_users'):'မူလစာရင်းသို့'}
