@@ -12,9 +12,9 @@ export async function getNotificationItem(request, reply) {
   if (!['private','system'].includes(kind) || !Number.isSafeInteger(Number(id)) || Number(id)<=0) return reply.code(400).send({detail:'invalid_notification'})
   const db=request.server.mysql, userId=request.currentUser.user_id
   if(kind==='private'){
-    const [[row]]=await db.query('SELECT * FROM notifications WHERE id=? AND user_id=?',[id,userId])
+    const [[row]]=await db.query('SELECT n.*,m.title_my,m.title_ch,m.action_url FROM notifications n LEFT JOIN owner_notification_meta m ON m.notification_id=n.id WHERE n.id=? AND n.user_id=?',[id,userId])
     if(!row)return reply.code(404).send({detail:'notification_not_found'})
-    return {notification:{id:row.id,user_id:row.user_id,type:row.type,message:row.notification,myanmar_message:row.myanmar_notification,mode:row.mode,read:Boolean(row.is_seen),created_at:row.created_at?.toISOString()??null}}
+    return {notification:{id:row.id,user_id:row.user_id,type:row.type,message:row.notification,myanmar_message:row.myanmar_notification,chinese_message:row.notification,title_my:row.title_my,title_ch:row.title_ch,action_url:row.action_url,mode:row.mode,read:Boolean(row.is_seen),created_at:row.created_at?.toISOString()??null}}
   }
   const [[row]]=await db.query(`SELECT n.*,CASE WHEN n.user_id IS NULL THEN (r.notification_id IS NOT NULL) ELSE n.is_seen END AS seen
     FROM system_notifications n LEFT JOIN system_notification_reads r ON r.notification_id=n.id AND r.user_id=?

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState,useCallback } from 'react'
 import { useSelector } from 'react-redux'
 import { selectCurrentAdmin } from '../features/auth/authSlice'
 import {loadManualIntent,prepareManualIntent,markManualIntentUnknown,completeManualIntent} from '../lib/manualActionIntent'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate,useLocation,Link } from 'react-router-dom'
 import {
   ArrowLeft, Snowflake, LogOut, Gift, Bell, Wallet, ShieldCheck, LoaderCircle, History, ChevronDown
 } from 'lucide-react'
@@ -31,6 +31,7 @@ import { useToast } from '../lib/useToast'
 export default function UserDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location=useLocation(),returnTo=/^\/(?:users(?:[/?]|$)|agents(?:[/?]|$)|campaigns(?:[/?]|$)|money(?:\?|$)|rewards(?:\?|$)|audit(?:\?|$)|\?|$)/.test(location.state?.ownerReturn||'')?location.state.ownerReturn:'/users'
   const { t } = useI18n()
   const actor = useSelector(selectCurrentAdmin)
   const actorId = String(actor?.admin_id ?? actor?.id ?? '')
@@ -57,7 +58,7 @@ export default function UserDetail() {
   const [approveWithdraw] = useApproveWithdrawMutation()
   const [rejectWithdraw] = useRejectWithdrawMutation()
 
-  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+  if (!validId) return <div className="flex flex-col gap-4"><QueryError error={{data:{detail:'အကောင့်လင့်ခ် မမှန်ပါ။ ကစားသူစာရင်းမှ ပြန်ရွေးပေးပါ။'}}}/><button type="button" onClick={()=>navigate(returnTo)} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   if (!user && (isLoading || isFetching)) {
     return (
@@ -67,7 +68,7 @@ export default function UserDetail() {
       </div>
     )
   }
-  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate('/users')} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
+  if (!user || String(user.id) !== String(id) || [403,404].includes(Number(error?.status))) return <div className="flex flex-col gap-4"><QueryError error={error || {data:{detail:'အကောင့်အချက်အလက် ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။'}}} retry={refetch} busy={isFetching}/><button type="button" onClick={()=>navigate(returnTo)} className="oc-button w-fit"><ArrowLeft size={15}/>ကစားသူစာရင်းသို့</button></div>
 
   const hasPending = user.pendingRecharge.length > 0 || user.pendingWithdraw.length > 0
 
@@ -103,7 +104,7 @@ export default function UserDetail() {
     <div className="player-profile-page">
       {error && <QueryError error={error} retry={refetch} busy={isFetching}/>}
       <nav className="profile-page-nav" aria-label="ကစားသူအကောင့် လမ်းညွှန်"><button
-        onClick={() => navigate('/users')}
+        onClick={() => navigate(returnTo)}
         className="profile-back-link"
       >
         <ArrowLeft size={17} /> {t('all_users')}
@@ -143,7 +144,7 @@ export default function UserDetail() {
         <div className="rounded-xl border border-coral/30 bg-coral/5 p-5">
           <h3 className="text-[13px] font-medium text-coral mb-3">{t('needs_action')}</h3>
           <div className="flex flex-col divide-y divide-coral/15">
-            {user.pendingRecharge.map(r => (
+            {user.pendingRecharge.map(r => actor?.role==='super_admin'?<div className="flex flex-wrap justify-between items-center gap-3 py-3" key={'r'+r.id}><span>{t('recharge')} · {r.method} · {Number(r.amount).toLocaleString('en-US')} ကျပ်</span><Link className="oc-button" to={'/money?section=deposit&status=pending&user_id='+id+'&review_type=deposit&review_id='+r.id}>စစ်ဆေးဆောင်ရွက်မည်</Link></div>:(
               <PendingRow
                 key={`r${r.id}`}
                 label={`${t('recharge')} · ${r.method}`}
@@ -154,7 +155,7 @@ export default function UserDetail() {
                 onReject={() => rejectRecharge({ id: r.id, reason: null })}
               />
             ))}
-            {user.pendingWithdraw.map(r => (
+            {user.pendingWithdraw.map(r => actor?.role==='super_admin'?<div className="flex flex-wrap justify-between items-center gap-3 py-3" key={'w'+r.id}><span>{t('withdraw')} · {r.method} · {Number(r.amount).toLocaleString('en-US')} ကျပ်</span><Link className="oc-button" to={'/money?section=withdraw&status=pending&user_id='+id+'&review_type=withdraw&review_id='+r.id}>စစ်ဆေးဆောင်ရွက်မည်</Link></div>:(
               <PendingRow
                 key={`w${r.id}`}
                 label={`${t('withdraw')} · ${r.method}`}
@@ -177,8 +178,8 @@ export default function UserDetail() {
       </section>}
       {/* quick actions */}
       <div className="profile-operations"><AccountReviewControl key={id} user={user}/><section className="profile-actions-card"><header><h3>အကောင့် စီမံရန်</h3><p>ပြောင်းလဲမှုတိုင်းကို အတည်ပြုပြီးမှ ဆောင်ရွက်ပေးပါ။</p></header><div className="profile-quick-actions"><OwnerUserControl user={user}/>
-        <ActionButton icon={Gift} label={t('send_bonus')} onClick={() => setModal({type:'bonus',userId:id})} accent="gold" />
-        <ActionButton icon={Bell} label={t('send_notification')} onClick={() => setModal({type:'notification',userId:id})} accent="neutral" />
+        <ActionButton icon={Gift} label={t('send_bonus')} onClick={() => actor?.role==='super_admin'?navigate('/campaigns/new?kind=bonus',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'bonus',userId:id})} accent="gold" />
+        <ActionButton icon={Bell} label={t('send_notification')} onClick={() => actor?.role==='super_admin'?navigate('/campaigns/new?kind=notification',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'notification',userId:id})} accent="neutral" />
         <ActionButton icon={Wallet} label={t('adjust_balance')} onClick={() => setModal({type:'adjust',userId:id})} accent="jade" />
       </div><details className="profile-access-actions"><summary>အကောင့်ဝင်ခွင့် ထိန်းချုပ်ရန်</summary><div>
         <ActionButton
@@ -383,7 +384,7 @@ function ActionModal({ type, onClose, onIntentChange, actorId, userId, userName 
               <input
                 id={`owner-action-${type}-${f.key}`}
                 type={f.type}
-                step={f.type==='number'?'0.01':undefined}
+                step={f.type==='number'?'1':undefined}
                 maxLength={f.key==='reason'?1000:f.key==='title'?200:2000}
                 disabled={isLoading || manual&&(!!intent || !!initial.error)}
                 value={form[f.key] || ''}

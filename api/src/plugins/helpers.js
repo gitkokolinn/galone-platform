@@ -266,14 +266,14 @@ async function fetchPrivateNotifications(conn, userId, limit = 20, lang = 'ch', 
   if(unreadOnly)filters.push('is_seen = 0')
   if(beforeId){filters.push('id < ?');values.push(beforeId)}
   const [rows] = await conn.query(`
-    SELECT id, user_id, type, notification, created_at, is_seen, mode, myanmar_notification
-    FROM notifications WHERE ${filters.join(' AND ')} ORDER BY id DESC LIMIT ?
+    SELECT n.id, n.user_id, n.type, n.notification, n.created_at, n.is_seen, n.mode, n.myanmar_notification,m.title_my,m.title_ch,m.action_url
+    FROM notifications n LEFT JOIN owner_notification_meta m ON m.notification_id=n.id WHERE ${filters.join(' AND ')} ORDER BY n.id DESC LIMIT ?
   `, [...values, limit])
   const notifications = rows.map(n => ({
     id: n.id, user_id: n.user_id, type: n.type,
     message: lang === 'my' && n.myanmar_notification ? n.myanmar_notification : n.notification,
     created_at: n.created_at ? n.created_at.toISOString() : null,
-    read: Boolean(n.is_seen), mode: n.mode, myanmar_message: n.myanmar_notification
+    read: Boolean(n.is_seen), mode: n.mode, myanmar_message: n.myanmar_notification,chinese_message:n.notification,title_my:n.title_my,title_ch:n.title_ch,action_url:n.action_url
   }))
   const [[counts]] = await conn.query(
     `SELECT COUNT(*) total,COALESCE(SUM(is_seen=0),0) unread FROM notifications WHERE user_id = ?`, [userId]
@@ -311,12 +311,12 @@ async function insertPublicNotification(fastify, conn, userId, message, type, my
 
 async function fetchUserBonuses(conn, userId, limit = 20, {pendingOnly=false,beforeId} = {}) {
   limit = boundedInteger(limit,20,101)
-  const filters=['user_id = ?'],values=[userId]
-  if(pendingOnly)filters.push("status = 'pending'")
-  if(beforeId){filters.push('id < ?');values.push(beforeId)}
+  const filters=['b.user_id = ?'],values=[userId]
+  if(pendingOnly)filters.push("b.status = 'pending'")
+  if(beforeId){filters.push('b.id < ?');values.push(beforeId)}
   const [rows] = await conn.query(`
-    SELECT id, amount, description, status, bonus_type, created_at, claimed_at
-    FROM bonuses WHERE ${filters.join(' AND ')} ORDER BY id DESC LIMIT ?
+    SELECT b.id,b.amount,COALESCE(IF(u.language='ch',JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.body_ch')),JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.body_my'))),b.description) description,b.status,b.bonus_type,b.created_at,b.claimed_at
+    FROM bonuses b LEFT JOIN owner_campaign_recipients r ON r.bonus_id=b.id LEFT JOIN owner_campaigns c ON c.id=r.campaign_id LEFT JOIN users u ON u.user_id=b.user_id WHERE ${filters.join(' AND ')} ORDER BY b.id DESC LIMIT ?
   `, [...values, limit])
   return rows.map(r => ({
     id: r.id, amount: Number(r.amount), description: r.description,

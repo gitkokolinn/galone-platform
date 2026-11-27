@@ -1,10 +1,10 @@
 import {AlertProvider} from '../shared/AlertProvider';
 import {OwnerDashboard,StaffManagement,OwnerAudit,SupportOverview} from './pages/OwnerControl';
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Routes, Route, useLocation, useNavigate, Link, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useLocation, useNavigate,useParams, Link, Navigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { I18nProvider, useI18n } from './lib/i18n.jsx'
-import { selectIsAuthenticated } from './features/auth/authSlice'
+import { selectIsAuthenticated,selectCurrentAdmin } from './features/auth/authSlice'
 import { socketInitRequested } from './app/socketMiddleware'
 import ProtectedRoute from './components/ProtectedRoute'
 import Sidebar from './components/Sidebar'
@@ -22,7 +22,14 @@ import RequestReview from './pages/RequestReview'
 import ToastHost from './components/ToastHost'
 import Announcements from './pages/Announcements'
 import Settings from './pages/Settings'
+import Audit from './owner/Audit'
+import Money from './owner/Money'
+import Rewards from './owner/Rewards'
+import Agents,{AgentDetail} from './owner/Agents'
+import Campaigns,{CampaignNew,CampaignDetail} from './owner/Campaigns'
 
+function OwnerMoneyRedirect({section,children}){const actor=useSelector(selectCurrentAdmin);return actor?.role==='super_admin'?<Navigate replace to={'/money?section='+section}/>:children}
+function ReviewRoute(){const actor=useSelector(selectCurrentAdmin),{kind,userId,requestId}=useParams(),section={recharge:'deposit',withdraw:'withdraw',commission:'commission'}[kind];return actor?.role==='super_admin'&&section?<Navigate replace to={'/money?section='+section+'&user_id='+encodeURIComponent(userId)+'&review_type='+section+'&review_id='+encodeURIComponent(requestId)}/>:<RequestReview/>}
 function Shell() {
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
@@ -49,12 +56,17 @@ function Shell() {
     '/staff':['ဝန်ထမ်းများ','တာဝန်နှင့် ဝင်ခွင့် စီမံရန်'],
     '/audit':['လုပ်ဆောင်မှု မှတ်တမ်း',"စီမံခန့်ခွဲသူ လုပ်ဆောင်ချက်များ"],
     '/support-overview':["ကစားသူဝန်ဆောင်မှု",'စကားဝိုင်းများ စောင့်ကြည့်ရန်'],
+    '/money':['ငွေသွင်း / ငွေထုတ်','တောင်းဆိုချက်များ စစ်ဆေးဆောင်ရွက်ရန်'],
+    '/alerts':['သတိပေးချက်များ','စစ်ဆေးရန်လိုအပ်သော အချက်များ'],
+    '/rewards':['ဆုကြေးမှတ်တမ်း','ပေးထားသောဆုကြေးနှင့် ကစားသူရယူမှု'],
+    '/agents':['အေးဂျင့်များ','မိတ်ဆက်မှု၊ မိတ်ဆက်ခနှင့် ပန်းတိုင်ဆုကြေး'],
+    '/campaigns':['အသိပေးစာနှင့် ဆုကြေး','လက်ခံသူ၊ ပို့ချိန်နှင့် ပေးပို့မှုမှတ်တမ်း'],
   }
 
   const isUserDetail = pathname.startsWith('/users/')
   const isDrawingDetail = pathname.startsWith('/drawings/')
   const isReview = pathname.startsWith('/review/')
-  const key = isUserDetail ? '/users' : pathname
+  const key = isUserDetail ? '/users' : pathname.startsWith('/agents/')?'/agents':pathname.startsWith('/campaigns/')?'/campaigns':pathname
   const [title, subtitle] = TITLES[key] || ['စာမျက်နှာ မတွေ့ပါ', '']
   const detailTitle = isUserDetail ? [t('user_detail'), '']
     : isDrawingDetail ? [t('drawing_detail'), '']
@@ -75,16 +87,24 @@ function Shell() {
             <Route path="/drawings/:id" element={<DrawingDetail />} />
             <Route path="/users" element={<Users />} />
             <Route path="/users/:id" element={<UserDetail />} />
-            <Route path="/review/:kind/:userId/:requestId" element={<RequestReview />} />
-            <Route path="/recharge" element={<RechargeRequests />} />
-            <Route path="/withdraw" element={<WithdrawRequests />} />
+            <Route path="/money" element={<Money key="money"/>}/>
+            <Route path="/alerts" element={<Money key="alerts"/>}/>
+            <Route path="/rewards" element={<Rewards/>}/>
+            <Route path="/agents" element={<Agents />} />
+            <Route path="/agents/:id" element={<AgentDetail />} />
+            <Route path="/campaigns" element={<Campaigns />} />
+            <Route path="/campaigns/new" element={<CampaignNew />} />
+            <Route path="/campaigns/:id" element={<CampaignDetail />} />
+            <Route path="/review/:kind/:userId/:requestId" element={<ReviewRoute />} />
+            <Route path="/recharge" element={<OwnerMoneyRedirect section="deposit"><RechargeRequests/></OwnerMoneyRedirect>} />
+            <Route path="/withdraw" element={<OwnerMoneyRedirect section="withdraw"><WithdrawRequests/></OwnerMoneyRedirect>} />
             <Route path="/cashback" element={<Cashback />} />
-            <Route path="/fraud" element={<Fraud />} />
+            <Route path="/fraud" element={<OwnerMoneyRedirect section="alerts"><Fraud/></OwnerMoneyRedirect>} />
             <Route path="/announcements" element={<Announcements />} />
             <Route path="/reports" element={<Navigate to="/" replace/>} />
             <Route path="/activity" element={<Navigate to="/" replace/>} />
             <Route path="/staff" element={<StaffManagement />} />
-            <Route path="/audit" element={<OwnerAudit />} />
+            <Route path="/audit" element={<Audit />} />
             <Route path="/support-overview" element={<SupportOverview />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<NotFound />} />

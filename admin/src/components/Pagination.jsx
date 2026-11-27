@@ -21,15 +21,16 @@ export default function Pagination({ page, totalPages, onChange }) {
   }
 
   return (
-    <div className="flex items-center justify-between pt-1">
+    <nav aria-label="စာမျက်နှာရွေးရန်" className="owner-pagination flex flex-wrap items-center justify-between gap-3 pt-1">
       <span className="text-[11.5px] text-text-faint tnum">
         {t('page')} {page} {t('of')} {totalPages}
       </span>
       <div className="flex items-center gap-1">
         <button
+          type="button" aria-label="ရှေ့စာမျက်နှာ"
           onClick={() => onChange(Math.max(1, page - 1))}
           disabled={page === 1}
-          className="w-7 h-7 rounded-md flex items-center justify-center border border-line text-text-dim hover:text-text disabled:opacity-30 disabled:hover:text-text-dim transition-colors"
+          className="w-10 h-10 rounded-md flex items-center justify-center border border-line text-text-dim hover:text-text disabled:opacity-30 disabled:hover:text-text-dim transition-colors"
         >
           <ChevronLeft size={13} />
         </button>
@@ -39,8 +40,9 @@ export default function Pagination({ page, totalPages, onChange }) {
           ) : (
             <button
               key={p}
+              type="button" aria-label={`စာမျက်နှာ ${p}`} aria-current={p===page?'page':undefined}
               onClick={() => onChange(p)}
-              className={`w-7 h-7 rounded-md flex items-center justify-center text-[12px] tnum transition-colors ${
+              className={`w-10 h-10 rounded-md flex items-center justify-center text-[12px] tnum transition-colors ${
                 p === page ? 'bg-gold text-ink font-medium' : 'text-text-dim hover:text-text border border-line'
               }`}
             >
@@ -49,14 +51,15 @@ export default function Pagination({ page, totalPages, onChange }) {
           )
         )}
         <button
+          type="button" aria-label="နောက်စာမျက်နှာ"
           onClick={() => onChange(Math.min(totalPages, page + 1))}
           disabled={page === totalPages}
-          className="w-7 h-7 rounded-md flex items-center justify-center border border-line text-text-dim hover:text-text disabled:opacity-30 disabled:hover:text-text-dim transition-colors"
+          className="w-10 h-10 rounded-md flex items-center justify-center border border-line text-text-dim hover:text-text disabled:opacity-30 disabled:hover:text-text-dim transition-colors"
         >
           <ChevronRight size={13} />
         </button>
       </div>
-    </div>
+    </nav>
   )
 }
 

@@ -1,4 +1,4 @@
-import {syncAgentMilestones} from './agentProgram.js';
+import {syncAgentMilestones,agentQualification} from './agentProgram.js';
 import {enqueueUserPush} from './pushDelivery.js';
 import {mmtDateStr,mmtMinuteOfDay} from '../lib/time.js';
 export async function ensureRewardAutomation(db){
@@ -14,9 +14,7 @@ export async function syncQualifiedAgents(app){
  // as Agent Center exclude pending, cancelled, refunded and unplayed accounts.
  const[agents]=await app.mysql.query(`SELECT u.inviter_id user_id,COUNT(*) verified FROM users u
  WHERE u.inviter_id IS NOT NULL AND u.inviter_id>0
- AND (SELECT COALESCE(SUM(r.amount),0) FROM recharge_requests r WHERE r.user_id=u.user_id AND r.status='completed')>=10000
- AND (EXISTS(SELECT 1 FROM requestone b JOIN drawing d ON d.id=b.play_id WHERE b.user_id=u.user_id AND b.status IN ('true','false') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund'))
- OR EXISTS(SELECT 1 FROM requesttwo b JOIN drawing d ON d.id=b.play_id WHERE b.user_id=u.user_id AND b.status IN ('true','false') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund')))
+ AND ${agentQualification('u')}
  GROUP BY u.inviter_id HAVING verified>=5 AND COALESCE((SELECT MAX(m.threshold) FROM agent_referral_milestones m WHERE m.user_id=u.inviter_id),0)<IF(verified<10,5,FLOOR(verified/10)*10) ORDER BY u.inviter_id LIMIT 50`);
  for(const agent of agents){
   try{const result=await syncAgentMilestones(app.mysql,agent.user_id);app.broadcastToUser?.(agent.user_id,{type:'bonus_received',data:{agent_progress:result}})}

@@ -1,8 +1,9 @@
+import {useRef,useState} from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   LayoutGrid, Users, ArrowDownToLine, ArrowUpFromLine,
-  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone
+  PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network,Bell
 } from 'lucide-react'
 import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useLogoutMutation } from '../services/adminApi'
 import { selectCurrentAdmin, loggedOut } from '../features/auth/authSlice'
@@ -15,6 +16,7 @@ export default function Sidebar({ open, onNavigate }) {
   const navigate = useNavigate()
   const admin = useSelector(selectCurrentAdmin)
   const [logoutRequest] = useLogoutMutation()
+  const [logoutError,setLogoutError]=useState(''),[loggingOut,setLoggingOut]=useState(false),logoutFlight=useRef(false)
 
   // limit:1 — we only need `total` for the badge, not the rows themselves
   const { data: rechargeData } = useGetRechargeQuery({ page: 1, limit: 1, status: 'pending' })
@@ -25,19 +27,26 @@ export default function Sidebar({ open, onNavigate }) {
     { to: '/', label: t('dashboard'), icon: LayoutGrid, end: true },
     { to: '/drawings', label: t('drawings'), icon: Dices },
     { to: '/users', label: t('users'), icon: Users },
+    ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network}]:[]),
+    ...(admin?.role==='super_admin'?[{to:'/campaigns',label:'အသိပေးစာနှင့် ဆုကြေး',icon:Bell}]:[]),
+    ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:(rechargeData?.total||0)+(withdrawData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:t('fraud_alerts'),icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
     { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
     { to: '/withdraw', label: t('withdraw_requests'), icon: ArrowUpFromLine, badge: withdrawData?.total, badgeColor: 'gold' },
     // { to: '/cashback', label: t('cashback'), icon: PiggyBank },
-    { to: '/fraud', label: t('fraud_alerts'), icon: ShieldAlert, badge: fraudData?.total, badgeColor: 'coral' },
+    { to: '/fraud', label: t('fraud_alerts'), icon: ShieldAlert, badge: fraudData?.total, badgeColor: 'coral' }]),
     { to: '/announcements', label: t('announcements'), icon: Megaphone },
     ...(admin?.role==='super_admin'?[{to:'/staff',label:'ဝန်ထမ်းများ',icon:Users},{to:'/support-overview',label:"ကစားသူဝန်ဆောင်မှု",icon:Users},{to:'/audit',label:'လုပ်ဆောင်မှု မှတ်တမ်း',icon:FileBarChart}]:[]),
     { to: '/settings', label: t('settings'), icon: Settings },
   ]
 
   async function handleLogout() {
-    try { await logoutRequest().unwrap() } catch { /* token may already be dead — log out locally regardless */ }
-    dispatch(loggedOut())
-    navigate('/login', { replace: true })
+    if(logoutFlight.current)return;
+    logoutFlight.current=true;setLoggingOut(true);setLogoutError('');
+    try{
+      try{await logoutRequest().unwrap()}catch(error){if(error?.status!==401)throw error}
+      dispatch(loggedOut());navigate('/login',{replace:true});
+    }catch{setLogoutError('အကောင့်ထွက်မှုကို အတည်မပြုနိုင်သေးပါ။ ချိတ်ဆက်မှုစစ်ပြီး ထွက်မည်ကို ပြန်နှိပ်ပေးပါ။')}
+    finally{logoutFlight.current=false;setLoggingOut(false)}
   }
 
   const initials = admin?.name ? admin.name.split(' ').map(n => n[0]).slice(0, 2).join('') : '—'
@@ -89,6 +98,7 @@ export default function Sidebar({ open, onNavigate }) {
       </nav>
 
       <div className="p-3 border-t border-line flex flex-col gap-3">
+        {logoutError&&<p role="alert" data-owner-logout-error className="text-coral text-[12px] leading-relaxed">{logoutError}</p>}
 
         <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-panel-raised">
           <div className="w-7 h-7 rounded-full bg-jade/20 flex items-center justify-center text-[11px] font-medium text-jade shrink-0">
@@ -100,8 +110,8 @@ export default function Sidebar({ open, onNavigate }) {
           </div>
           <button
             onClick={handleLogout}
-            title="အကောင့်ထွက်ရန်"
-            className="w-7 h-7 rounded-md flex items-center justify-center text-text-faint hover:text-coral hover:bg-coral/10 transition-colors shrink-0"
+            title="အကောင့်ထွက်ရန်" aria-label="အကောင့်မှထွက်ရန်" disabled={loggingOut} aria-busy={loggingOut}
+            className="w-11 h-11 rounded-md flex items-center justify-center text-text-faint disabled:opacity-50 hover:text-coral hover:bg-coral/10 transition-colors shrink-0"
           >
             <LogOut size={14} />
           </button>

@@ -35,7 +35,7 @@ const axiosBaseQuery =
 export const adminApi = createApi({
   reducerPath: 'adminApi',
   baseQuery: axiosBaseQuery(),
-  tagTypes: ['ReportByDate',
+  tagTypes: ['ReportByDate','OwnerCampaign',
     'Me', 'Dashboard', 'UserList', 'User',
     'Recharge', 'RechargeHistory',
     'Withdraw', 'WithdrawHistory', 'CommissionWithdraw',

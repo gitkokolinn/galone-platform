@@ -30,9 +30,9 @@ export function listPath(f){
  return `/audit?${requestParams(f)}`;
 }
 export function waitLabel(created){const ms=Date.now()-Date.parse(created);if(!Number.isFinite(ms)||ms<0)return 'ယခုလေးတင်';const minutes=Math.floor(ms/60000);return minutes<1?'ယခုလေးတင်':minutes<60?`${minutes} မိနစ် စောင့်ဆိုင်းဆဲ`:`${Math.floor(minutes/60)} နာရီ ${minutes%60} မိနစ် စောင့်ဆိုင်းဆဲ`}
-export function verificationReady(detail,staffId){
+export function verificationReady(detail,staffId,actorKind='finance'){
  const v=detail?.verification,now=Date.parse(detail?.server_time)||Date.now(),at=Date.parse(v?.verified_at);
- return !!(v?.current&&Number(v.staff_id)===Number(staffId)&&Number.isFinite(at)&&now-at>=0&&now-at<15*60000);
+ return !!(v?.current&&(v.actor_kind||'finance')===actorKind&&Number(v.staff_id)===Number(staffId)&&Number.isFinite(at)&&now-at>=0&&now-at<15*60000);
 }
 export function outcomeReached(action,detail,actor,staffId){
  const r=detail?.request;if(!r)return false;
@@ -40,7 +40,7 @@ export function outcomeReached(action,detail,actor,staffId){
  if(action==='cancel')return r.status==='cancelled';
  if(action==='claim')return r.claimed_by===actor;
  if(action==='release')return !r.claimed_by;
- if(action==='verify')return verificationReady(detail,staffId);
+ if(action==='verify')return verificationReady(detail,staffId,String(actor).startsWith('admin#')?'owner':'finance');
  if(action==='hold')return r.on_hold===true;
  if(action==='release-hold')return r.on_hold===false;
  return false;

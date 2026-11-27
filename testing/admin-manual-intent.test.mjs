@@ -12,19 +12,19 @@ function withStorage(run){
   try{return run(fixture);}finally{if(before)Object.defineProperty(globalThis,'localStorage',before);else delete globalThis.localStorage;}
 }
 test('manual intent keeps one identity and exact payload through unknown response and reload',()=>withStorage(()=>{
-  const first=prepareManualIntent(7,'adjust',12,{amount:'100.20',reason:' မြန်မာ / 中文 '});
-  assert.equal(first.amount,'100.20');assert.equal(first.reason,'မြန်မာ / 中文');assert.equal(first.state,'pending');
+  const first=prepareManualIntent(7,'adjust',12,{amount:'100.00',reason:' မြန်မာ / 中文 '});
+  assert.equal(first.amount,'100.00');assert.equal(first.reason,'မြန်မာ / 中文');assert.equal(first.state,'pending');
   assert.match(first.client_request_id,/^[A-Za-z0-9-]{16,64}$/);
   assert.deepEqual(loadManualIntent(7,'adjust',12),first);
   const unknown=markManualIntentUnknown(7,'adjust',12,first.client_request_id);assert.equal(unknown.state,'unknown');
-  assert.deepEqual(prepareManualIntent(7,'adjust',12,{amount:100.2,reason:'မြန်မာ / 中文'}),unknown);
+  assert.deepEqual(prepareManualIntent(7,'adjust',12,{amount:100,reason:'မြန်မာ / 中文'}),unknown);
   assert.equal(loadManualIntent(7,'adjust',12).client_request_id,first.client_request_id);
   assert.throws(()=>prepareManualIntent(7,'adjust',12,{amount:101,reason:first.reason}),/ယခင်တောင်းဆိုချက်/);
-  assert.throws(()=>prepareManualIntent(7,'adjust',12,{amount:100.2,reason:'changed'}),/ယခင်တောင်းဆိုချက်/);
+  assert.throws(()=>prepareManualIntent(7,'adjust',12,{amount:100,reason:'changed'}),/ယခင်တောင်းဆိုချက်/);
   assert.equal(completeManualIntent(7,'adjust',12,'wrong-request-id'),false);
   assert.equal(loadManualIntent(7,'adjust',12).client_request_id,first.client_request_id);
   assert.equal(completeManualIntent(7,'adjust',12,first.client_request_id),true);assert.equal(loadManualIntent(7,'adjust',12),null);
-  assert.notEqual(prepareManualIntent(7,'adjust',12,{amount:100.2,reason:first.reason}).client_request_id,first.client_request_id,'a new explicit intent is possible only after the acknowledged one is removed');
+  assert.notEqual(prepareManualIntent(7,'adjust',12,{amount:100,reason:first.reason}).client_request_id,first.client_request_id,'a new explicit intent is possible only after the acknowledged one is removed');
 }));
 test('manual intent actor, target and operation scopes cannot accidentally share a pending form',()=>withStorage(()=>{
   const a=prepareManualIntent(7,'bonus',12,{amount:100});
@@ -60,7 +60,7 @@ test('manual intent persistence fails closed before dispatch on blocked, corrupt
   s.values.set(key,JSON.stringify({...first,client_request_id:1234567890123456}));assert.throws(()=>loadManualIntent(7,'bonus',12));
 }));
 test('invalid manual amounts/reasons never reserve a browser identity',()=>withStorage(s=>{
-  for(const amount of ['0','-1','1.001','NaN','Infinity','1e3',''])assert.throws(()=>prepareManualIntent(7,'bonus',12,{amount}));
+  for(const amount of ['0','-1','1.25','1.001','NaN','Infinity','1e3',''])assert.throws(()=>prepareManualIntent(7,'bonus',12,{amount}));
   assert.throws(()=>prepareManualIntent(7,'adjust',12,{amount:10,reason:' '}));
   assert.equal(s.values.size,0);
 }));
@@ -79,3 +79,5 @@ test('manual SQL money arithmetic keeps decimal cents exact and rejects extra pr
   assert.equal(decimalMoney(moneyCents('9999999999999999.99')),'9999999999999999.99');
   for(const input of [null,{},NaN,Infinity,'1.001','10000000000000000'])assert.equal(moneyCents(input),null);
 });
+
+test('legacy fractional browser intents retain their original identity for receipt recovery',()=>withStorage(s=>{const first=prepareManualIntent(7,'adjust',12,{amount:100,reason:'legacy'}),key=[...s.values.keys()][0],old={...first,amount:'100.25'};s.values.set(key,JSON.stringify(old));assert.deepEqual(prepareManualIntent(7,'adjust',12,{amount:'100.25',reason:'legacy'}),old)}));

@@ -9,6 +9,11 @@ export async function ensureFinanceSchema(db) {
     `CREATE TABLE IF NOT EXISTS finance_audit(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,staff_id INT UNSIGNED NOT NULL,action VARCHAR(50) NOT NULL,target_type VARCHAR(30) NOT NULL,target_id BIGINT UNSIGNED NOT NULL,detail JSON NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),INDEX(created_at),INDEX(target_type,target_id)) ENGINE=InnoDB`,
   ];
   for (const sql of ddl) await db.query(sql);
+  await db.query('CREATE TABLE IF NOT EXISTS owner_finance_operations LIKE finance_operations');
+  for(const table of ['finance_request_holds','finance_withdraw_checks','finance_transfer_receipts','finance_user_notes']){
+    const[[column]]=await db.query('SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',[table,'actor_kind']);
+    if(!Number(column.n))await db.query(`ALTER TABLE ${table} ADD COLUMN actor_kind VARCHAR(10) NOT NULL DEFAULT 'finance'`);
+  }
   // Preserve legacy withdrawal records while namespacing payout IDs.
   for(const table of ['finance_withdraw_checks','finance_transfer_receipts']){
     const[[c]]=await db.query('SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',[table,'request_type']);

@@ -7,13 +7,14 @@ import {runtimeInfo} from './runtime.js';
 import crypto from 'node:crypto';
 import {financeFail} from './financeAuth.js';
 export const TABLES={deposit:'recharge_requests',withdraw:'withdraw_requests',commission:'commission_withdraw_requests'};
-export const actorOf=staff=>'finance#'+staff.id;
+export const actorOf=staff=>(staff.kind==='owner'?'admin#':'finance#')+staff.id;
+export const operationTable=staff=>staff.kind==='owner'?'owner_finance_operations':'finance_operations';
 export const idOf=value=>{const id=Number(value);if(!Number.isSafeInteger(id)||id<1)financeFail('အမှတ် မမှန်ပါ။');return id};
 export const textOf=(value,max=1000)=>{if(typeof value!=='string'||!value.trim()||value.trim().length>max)financeFail('အကြောင်းအရာကို သတ်မှတ်ထားသော အရှည်အတွင်း ဖြည့်ပေးပါ။');return value.trim()};
 export function kindOf(value){if(!Object.hasOwn(TABLES,value))financeFail('ငွေသွင်း၊ ငွေထုတ် သို့မဟုတ် မိတ်ဆက်ခထုတ်ကို ရွေးပေးပါ။');return value}
 export const fingerprint=(type,r)=>crypto.createHash('sha256').update(JSON.stringify([type,String(r.id),String(r.user_id),String(r.amount),r.method,r.acc_name,r.acc_number,r.transaction_number??null,r.pending_edit_amount??null])).digest('hex');
 export const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
-export async function auditFinance(db,staff,action,type,id,detail={}){await db.query('INSERT INTO finance_audit(staff_id,action,target_type,target_id,detail) VALUES(?,?,?,?,?)',[staff.id,action,type,id,JSON.stringify(detail)])}
+export async function auditFinance(db,staff,action,type,id,detail={}){if(staff.kind==='owner'){await db.query('INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES(?,?,?,?,?)',[staff.id,action,type,id,JSON.stringify(detail)]);return}await db.query('INSERT INTO finance_audit(staff_id,action,target_type,target_id,detail) VALUES(?,?,?,?,?)',[staff.id,action,type,id,JSON.stringify(detail)])}
 export function pageOf(q={}){const page=Number(q.page||1),limit=Number(q.limit||25);if(!Number.isInteger(page)||page<1||page>10000||!Number.isInteger(limit)||limit<1||limit>100)financeFail('စာမျက်နှာ အမှတ် မမှန်ပါ။');return{page,limit,offset:(page-1)*limit}}
 export function dateOf(s,end=false){if(!s)return null;if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||!Number.isFinite(Date.parse(s+'T00:00:00Z'))||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)financeFail('ရက်စွဲ မမှန်ပါ။');return new Date(Date.parse(s+'T00:00:00+06:30')+(end?86400000:0))}
 const like=q=>'%'+q.replace(/[\\%_]/g,'\\$&')+'%';
@@ -30,7 +31,7 @@ export function requestFilter(type,q={},actor){
  return{where:w.join(' AND '),params:p};
 }
 export const pageResult=(data,total,page,limit)=>({data,total:Number(total),page,limit,total_pages:Math.max(1,Math.ceil(Number(total)/limit))});
-export async function staffNames(db){const[rows]=await db.query("SELECT id,name FROM staff_accounts WHERE role IN ('finance_staff','live_staff')");return Object.fromEntries(rows.map(r=>['finance#'+r.id,r.name]))}
+export async function staffNames(db){const[rows]=await db.query("SELECT id,name FROM staff_accounts WHERE role IN ('finance_staff','live_staff')");const[owners]=await db.query('SELECT id,name FROM admin_users');return Object.fromEntries([...rows.map(r=>['finance#'+r.id,r.name]),...owners.map(r=>['admin#'+r.id,r.name])])}
 function shapeRequest(type,row,names={}){const n={...row,type,status:type==='commission'&&row.status==='declined'?'cancelled':row.status,amount:Number(row.amount),balance:Number(row.balance||0),withdraw_hold:Number(row.withdraw_hold||0),open_alerts:Number(row.open_alerts||0),account_restricted:!!Number(row.account_restricted),can_release_account_review:financeCanReleaseReview(row),is_frozen:row.is_frozen==='true',on_hold:row.status==='pending'&&!!row.on_hold,processing_name:names[row.processing_by]||row.processing_by||null,claimed_name:names[row.claimed_by]||row.claimed_by||null};for(const k of ['original_amount','pending_edit_amount','bonus_amount'])if(k in n)n[k]=n[k]==null?null:Number(n[k]);return n}
 export function requestSort(q={}){const field=q.date_field==='completed'?'r.updated_at':'r.created_at',order=q.status==='pending'&&q.date_field!=='completed'?'ASC':'DESC';return `${field} ${order},r.id ${order}`}
 export async function listFinanceRequests(app,type,q={},actor){
@@ -64,12 +65,12 @@ export async function riskRows(db,userId){
 export async function requestDetail(app,type,id){
  kindOf(type);id=idOf(id);const[[r]]=await app.mysql.query(`SELECT r.*,u.username,u.phone,u.balance,u.commisionBalance AS commission_balance,u.withdraw_hold,u.vip_level,u.language,u.is_frozen,u.freeze_reason,u.account_freeze_by,u.account_freeze_at,u.account_freeze_version,u.account_restricted,u.account_restriction_reason,u.account_restriction_by,u.account_restriction_at,u.account_review_version,u.turnover_required,u.turnover_done,u.created_at AS user_created_at,h.on_hold,h.reason AS hold_reason FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id WHERE r.id=?`,[type,id]);
  if(!r)financeFail('ဒီတောင်းဆိုချက်ကို ရှာမတွေ့ပါ။',404);
- const[risks,audit,notes,names]=await Promise.all([riskRows(app.mysql,r.user_id),app.mysql.query('SELECT id,action,actor,detail,created_at FROM request_audit WHERE request_type=? AND request_id=? ORDER BY id DESC LIMIT 50',[type,id]),app.mysql.query('SELECT n.id,n.note,n.created_at,s.name AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 20',[r.user_id]),staffNames(app.mysql)]);
- const[[check]]=type!=='deposit'?await app.mysql.query('SELECT staff_id,verified_at,fingerprint FROM finance_withdraw_checks WHERE request_type=? AND request_id=?',[type,id]):[[null]];
+ const[risks,audit,notes,names]=await Promise.all([riskRows(app.mysql,r.user_id),app.mysql.query('SELECT id,action,actor,detail,created_at FROM request_audit WHERE request_type=? AND request_id=? ORDER BY id DESC LIMIT 50',[type,id]),app.mysql.query("SELECT n.id,n.note,n.created_at,COALESCE(a.name,s.name) AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id AND n.actor_kind='finance' LEFT JOIN admin_users a ON a.id=n.staff_id AND n.actor_kind='owner' WHERE n.user_id=? ORDER BY n.id DESC LIMIT 20",[r.user_id]),staffNames(app.mysql)]);
+ const[[check]]=type!=='deposit'?await app.mysql.query('SELECT staff_id,actor_kind,verified_at,fingerprint FROM finance_withdraw_checks WHERE request_type=? AND request_id=?',[type,id]):[[null]];
  const[[receipt]]=type!=='deposit'?await app.mysql.query('SELECT reference,created_at FROM finance_transfer_receipts WHERE request_type=? AND request_id=?',[type,id]):[[null]];
  let eligibility=null;if(type==='commission'&&r.status==='pending'){const gate=await commissionGate(app,app.mysql,r.user_id,{checkPending:false,checkPayment:false});eligibility=gate?{ok:false,code:gate.code,message:commissionGateText(gate.code)}:r.is_frozen==='true'?{ok:false,code:'account_frozen',message:'အကောင့် ယာယီပိတ်ထားသဖြင့် မိတ်ဆက်ခထုတ် အတည်ပြုမရပါ။'}:Number(r.commission_balance)<Number(r.amount)?{ok:false,code:'insufficient_commission',message:'မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။'}:{ok:true};}
  const safe=shapeRequest(type,r,names);for(const k of ['tg_chat_id','tg_message_id','tg_base_text','reminder_3_at','reminder_5_at','reminder_10_at'])delete safe[k];
- return{request:safe,eligibility,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt:receipt||null,review_fingerprint:fingerprint(type,r),server_time:new Date()};
+ return{request:safe,eligibility,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{actor_kind:check.actor_kind,staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt:receipt||null,review_fingerprint:fingerprint(type,r),server_time:new Date()};
 }
 const optionOf=(value,options,fallback)=>{if(value==null||value==='')return fallback;if(typeof value!=='string'||!Object.hasOwn(options,value))financeFail('စစ်ထုတ်မှု ရွေးချယ်ချက် မမှန်ပါ။');return value};
 const rangeOf=q=>{const from=dateOf(q.from),to=dateOf(q.to,true);if(from&&to&&from>=to)financeFail('စတင်ရက်နှင့် ဆုံးရက်ကို ပြန်စစ်ပေးပါ။');return{from,to}};
@@ -109,7 +110,7 @@ export async function financeUser(app,id){
  const[deposits,withdrawals,risks,notes,notifications,bets]=await Promise.all([
   app.mysql.query('SELECT id,amount,method,status,created_at,updated_at FROM recharge_requests WHERE user_id=? ORDER BY id DESC LIMIT 20',[id]),
   app.mysql.query('SELECT id,amount,method,status,created_at,updated_at FROM withdraw_requests WHERE user_id=? ORDER BY id DESC LIMIT 20',[id]),riskRows(app.mysql,id),
-  app.mysql.query('SELECT n.id,n.note,n.created_at,s.name AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 30',[id]),
+  app.mysql.query("SELECT n.id,n.note,n.created_at,COALESCE(a.name,s.name) AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id AND n.actor_kind='finance' LEFT JOIN admin_users a ON a.id=n.staff_id AND n.actor_kind='owner' WHERE n.user_id=? ORDER BY n.id DESC LIMIT 30",[id]),
   app.mysql.query("SELECT id,type,myanmar_notification,notification,is_seen,created_at FROM notifications WHERE user_id=? AND type IN ('finance_support','finance_freeze','finance_unfreeze') ORDER BY id DESC LIMIT 20",[id]),
   app.mysql.query("SELECT 'one' AS kind,id,play_id,amount,status,created_at FROM requestone WHERE user_id=? UNION ALL SELECT 'two',id,play_id,amount,status,created_at FROM requesttwo WHERE user_id=? ORDER BY created_at DESC LIMIT 20",[id,id]),
  ]);

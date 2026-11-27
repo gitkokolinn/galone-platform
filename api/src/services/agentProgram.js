@@ -3,11 +3,14 @@ export const AGENT_PROGRAM={direct_rate:2,second_rate:1,min_deposit:10000,first_
 ],continuation:{after:100,step:10,amount:30000}};
 export function nextAgentTarget(verified){return AGENT_PROGRAM.milestones.find(m=>m.players>verified)??{players:(Math.floor(verified/10)+1)*10,amount:AGENT_PROGRAM.continuation.amount}}
 export function earnedAgentTargets(verified){const targets=AGENT_PROGRAM.milestones.filter(m=>m.players<=verified);for(let players=110;players<=verified;players+=10)targets.push({players,amount:AGENT_PROGRAM.continuation.amount});return targets}
+export function agentQualification(alias='u'){
+ if(!/^[a-zA-Z]+$/.test(alias))throw Error('Invalid internal qualification alias');
+ return `${alias}.role='user' AND (SELECT COALESCE(SUM(r.amount),0) FROM recharge_requests r WHERE r.user_id=${alias}.user_id AND r.status='completed')>=${AGENT_PROGRAM.min_deposit}
+ AND (EXISTS(SELECT 1 FROM requestone b JOIN drawing d ON d.id=b.play_id WHERE b.user_id=${alias}.user_id AND b.status IN ('true','false') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund'))
+ OR EXISTS(SELECT 1 FROM requesttwo b JOIN drawing d ON d.id=b.play_id WHERE b.user_id=${alias}.user_id AND b.status IN ('true','false') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund')))`;
+}
 export async function agentProgress(db,userId){
- const [[row]]=await db.query(`SELECT COUNT(*) verified_players FROM users u WHERE u.inviter_id=?
- AND (SELECT COALESCE(SUM(r.amount),0) FROM recharge_requests r WHERE r.user_id=u.user_id AND r.status='completed')>=?
- AND (EXISTS(SELECT 1 FROM requestone b JOIN drawing d ON d.id=b.play_id WHERE b.user_id=u.user_id AND b.status IN ('true','false') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund'))
- OR EXISTS(SELECT 1 FROM requesttwo b JOIN drawing d ON d.id=b.play_id WHERE b.user_id=u.user_id AND b.status IN ('true','false') AND d.status='closed' AND d.resultOne NOT IN ('none','refund') AND d.resultTwo NOT IN ('none','refund') AND d.resultThree NOT IN ('none','refund')))`,[userId,AGENT_PROGRAM.min_deposit]);
+ const [[row]]=await db.query(`SELECT COUNT(*) verified_players FROM users u WHERE u.inviter_id=? AND ${agentQualification('u')}`,[userId]);
  const verified=Number(row.verified_players);
  const [rewards]=await db.query('SELECT m.threshold,m.amount,m.bonus_id,b.status FROM agent_referral_milestones m JOIN bonuses b ON b.id=m.bonus_id WHERE m.user_id=? ORDER BY m.threshold',[userId]);
  const next=nextAgentTarget(verified);

@@ -46,3 +46,16 @@ test('gateway serves byte-correct compressed public assets while keeping HTML an
   if(api)await new Promise(resolve=>api.close(resolve));await rm(directory,{recursive:true,force:true});
  }
 });
+
+test('only an enabled, explicit owner Finance frame permits same-origin ancestors; standalone portals stay unframeable',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'galone-framing-')),preview=join(directory,'preview');let gateway;
+ try{
+  await mkdir(preview,{recursive:true});for(const file of ['server.mjs','client-address.mjs','static-response.mjs'])await cp(new URL('../preview/'+file,import.meta.url),join(preview,file));
+  for(const folder of ['user/dist-preview','admin/dist-preview','admin/dist-finance-staff','admin/dist-support-staff']){await mkdir(join(directory,folder),{recursive:true});await writeFile(join(directory,folder,'index.html'),'<!doctype html><main>fixture</main>')}
+  const reservation=http.createServer();reservation.listen(0,'127.0.0.1');await once(reservation,'listening');const port=reservation.address().port;await new Promise(resolve=>reservation.close(resolve));
+  gateway=spawn(process.execPath,[join(preview,'server.mjs')],{env:{...process.env,PREVIEW_PORT:String(port),PREVIEW_API_PORT:'4000',PREVIEW_BIND:'127.0.0.1',ENABLE_TEST_ADMIN:'true',TEST_OWNER_PASSWORD:'DisposableFramingFixture2026'},stdio:'ignore'});
+  let ready=false;for(let i=0;i<80;i++){if(gateway.exitCode!==null)throw Error('Gateway failed');try{ready=(await request(port,'/')).status===200;if(ready)break}catch{}await pause(25)}assert(ready);
+  for(const path of ['/','/owner-testing/','/finance-staff/','/support-staff/?owner=1']){const r=await request(port,path);assert.equal(r.status,200);assert.match(r.headers['content-security-policy'],/frame-ancestors 'none'/,path)}
+  const frame=await request(port,'/finance-staff/?owner=1');assert.equal(frame.status,200);assert.match(frame.headers['content-security-policy'],/frame-ancestors 'self'/);assert.doesNotMatch(frame.headers['content-security-policy'],/frame-ancestors \*/);assert.match(frame.headers['content-security-policy'],/object-src 'none'/);
+ }finally{if(gateway&&gateway.exitCode===null){gateway.kill('SIGTERM');await once(gateway,'exit')}await rm(directory,{recursive:true,force:true})}
+});
