@@ -1,5 +1,6 @@
-export const GEMINI_TRANSLATION_MODEL='gemini-3.8-flash';
-export const LEGACY_GEMINI_TRANSLATION_MODEL='gemini-3.5-flash-lite';
+export const GEMINI_TRANSLATION_MODEL='gemini-3.5-flash-lite';
+// Read records from the previous release without silently changing their model.
+export const STORED_GEMINI_TRANSLATION_MODELS=[GEMINI_TRANSLATION_MODEL,'gemini-3.8-flash'];
 export const TRANSLATION_REVISION='natural-unicode-v2';
 // Fixed, non-customer examples exercise meaning as well as immutable values.
 // These are smoke checks, not a claim that arbitrary translations are perfect.

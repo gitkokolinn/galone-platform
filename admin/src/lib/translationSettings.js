@@ -1,4 +1,4 @@
-import {GEMINI_TRANSLATION_MODEL,LEGACY_GEMINI_TRANSLATION_MODEL} from '../../../shared/supportTranslationPolicy.js';
+import {STORED_GEMINI_TRANSLATION_MODELS} from '../../../shared/supportTranslationPolicy.js';
 export const translationSetupErrors={
  translation_key_invalid:'Google AI Studio က API key အပြည့်အစုံကို ပြန်ကူးထည့်ပေးပါ။',
  translation_access_denied:'Gemini က ဝင်ခွင့်မပြုသေးပါ။ API key နှင့် ဝန်ဆောင်မှုအသုံးပြုခွင့်ကို စစ်ဆေးပေးပါ။',
@@ -16,7 +16,7 @@ export const translationSetupErrors={
 };
 export function translationSettingsSnapshot(value){
  if(!value||!['gemini','openai','off'].includes(value.provider)||!Number.isSafeInteger(value.revision)||value.revision<0||!['enabled','key_present','can_reuse_key','editable','read_error','checking'].every(k=>typeof value[k]==='boolean')||!['dashboard','environment'].includes(value.source))throw Error('Invalid translation status');
- return {enabled:value.enabled,provider:value.provider,model:value.provider==='gemini'?[GEMINI_TRANSLATION_MODEL,LEGACY_GEMINI_TRANSLATION_MODEL].includes(value.model)?value.model:'Gemini':value.provider==='openai'?'OpenAI':'',revision:value.revision,key_present:value.key_present,can_reuse_key:value.can_reuse_key,editable:value.editable,read_error:value.read_error,checking:value.checking,source:value.source,tested_at:typeof value.tested_at==='string'&&Number.isFinite(Date.parse(value.tested_at))?value.tested_at:null,last_operation_id:typeof value.last_operation_id==='string'&&/^[-\w]{12,80}$/.test(value.last_operation_id)?value.last_operation_id:null};
+ return {enabled:value.enabled,provider:value.provider,model:value.provider==='gemini'?STORED_GEMINI_TRANSLATION_MODELS.includes(value.model)?value.model:'Gemini':value.provider==='openai'?'OpenAI':'',revision:value.revision,key_present:value.key_present,can_reuse_key:value.can_reuse_key,editable:value.editable,read_error:value.read_error,checking:value.checking,source:value.source,tested_at:typeof value.tested_at==='string'&&Number.isFinite(Date.parse(value.tested_at))?value.tested_at:null,last_operation_id:typeof value.last_operation_id==='string'&&/^[-\w]{12,80}$/.test(value.last_operation_id)?value.last_operation_id:null};
 }
 // Keys intentionally bypass RTK/Redux, toast payloads and browser persistence.
 // Never retain or display the raw Axios error: its request config contains data.

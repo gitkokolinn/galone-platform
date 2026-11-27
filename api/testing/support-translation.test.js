@@ -13,7 +13,7 @@ async function api(path,{body,token,staff,cookie,status=200,headers={}}={}){
 }
 for(const provider of ['openai','gemini'])test(`${provider}: private chat translations preserve originals and cache member/guest results with ownership, CSRF and role checks`,{timeout:30000},async()=>{
  const db=getPool(),stamp=String(Date.now()).slice(-8),conversations=[];let providerCalls=0;
- const app={mysql:db,supportTranslationConfig:()=>({enabled:true,provider,key:'disposable-fixture',model:provider==='gemini'?'gemini-3.8-flash':'gpt-4.1-mini'}),supportTranslationFetch:async(_url,{body})=>{
+ const app={mysql:db,supportTranslationConfig:()=>({enabled:true,provider,key:'disposable-fixture',model:provider==='gemini'?'gemini-3.5-flash-lite':'gpt-4.1-mini'}),supportTranslationFetch:async(_url,{body})=>{
   providerCalls++;const request=JSON.parse(body),gemini=provider==='gemini',instruction=gemini?request.systemInstruction.parts[0].text:request.messages[0].content,text=JSON.parse(gemini?request.contents[0].parts[0].text:request.messages[1].content).message,tokens=text.match(/⟦KEEP_[^⟧]+⟧/g)||[];
   const content=JSON.stringify({text:(instruction.includes('Simplified Chinese')?'请核对 ':'စစ်ဆေးပေးပါ ')+tokens.join(' ')});
   return new Response(JSON.stringify(gemini?{candidates:[{finishReason:'STOP',content:{parts:[{text:content}]}}]}:{choices:[{finish_reason:'stop',message:{content}}]}));

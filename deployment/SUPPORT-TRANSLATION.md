@@ -69,7 +69,7 @@ settings instead of adding duplicate entries:
 ```dotenv
 SUPPORT_TRANSLATION_PROVIDER=gemini
 SUPPORT_TRANSLATION_API_KEY=<your private Gemini API key>
-SUPPORT_TRANSLATION_MODEL=gemini-3.8-flash
+SUPPORT_TRANSLATION_MODEL=gemini-3.5-flash-lite
 ```
 
 An existing server-side `GEMINI_API_KEY` can be used instead. An OpenAI credential
@@ -79,14 +79,15 @@ supported region. Free-tier quotas are shared by keys in the same project, and
 Google's unpaid-service data-use terms apply. Do not enable billing or change a
 Google plan as part of this application configuration.
 
-The dashboard uses Gemini 3.8 Flash with low thinking for short translations.
-Existing encrypted 3.5 Flash-Lite settings remain readable; reconnecting with the
-existing key upgrades only after both new probes pass. A failed upgrade retains
-the previous setting. The connection smoke checks reject the reported
+The dashboard retains Gemini 3.5 Flash-Lite, validated with the revised translation
+instructions. Reconnecting with the existing key activates the default only after
+both probes pass. A failed connection test retains the previous setting.
+Previously saved model records remain readable without silently changing them.
+The connection smoke checks reject the reported
 Myanmar-looking nonsense and removal of the Chinese negation; they do not prove
 every future translation is accurate. Review originals for consequential wording.
 Google currently documents Free-tier input/output for this model at
-https://aistudio.google.com/docs/models/gemini-3.8-flash#pricing.
+https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing.
 
 After the checked Gemini-capable image is deployed, validate the private settings
 before activating them. This command uses only two synthetic support messages and
