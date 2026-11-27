@@ -52,3 +52,20 @@ test('support readiness: member and guest receipts recover only their own accept
   }
  }finally{for(const id of ids)await removeConversation(id)}
 });
+test('support readiness: conversation search finds original text and filenames without changing read state',{timeout:30000},async()=>{
+ const staff=await staffLogin(),a=await player(),b=await player(),ids=[];
+ try{
+  const first=(await api('/support/chat/messages',{token:a.token,body:{text:'မြန်မာစာ 100% = _ စစ်ဆေးရန်',client_id:randomUUID()}})).data;ids.push(first.conversation_id);
+  const second=(await api('/support/chat/messages',{token:b.token,body:{text:'Other account secret',client_id:randomUUID()}})).data;ids.push(second.conversation_id);
+  for(let n=0;n<23;n++)await db.query("INSERT INTO support_messages(conversation_id,author_role,author_id,client_id,body) VALUES(?,'user',?,?,?)",[first.conversation_id,a.user_id,randomUUID(),'搜索 中文 '+n]);
+  const[m]=await db.query("INSERT INTO support_messages(conversation_id,author_role,author_id,client_id,body) VALUES(?,'staff',?,?,'')",[first.conversation_id,staff.staff.id,randomUUID()]);
+  await db.query("INSERT INTO support_attachments(message_id,conversation_id,storage_key,original_name,mime_type,size_bytes,sha256) VALUES(?,?,?,?, 'text/plain',4,?)",[m.insertId,first.conversation_id,randomUUID(),'ငွေလွှဲ.txt','0'.repeat(64)]);
+  const path=`/support-staff/conversations/${first.conversation_id}/search?q=`;
+  await api(path+'secret',{status:401});await api(path,{staff,status:400});await api(path+'x'.repeat(101),{staff,status:400});
+  assert.equal((await api(path+encodeURIComponent('100% = _'),{staff})).data.messages[0].id,first.message.id);
+  const page=(await api(path+encodeURIComponent('中文'),{staff})).data;assert.equal(page.messages.length,20);assert.equal(page.total,23);assert(page.has_more);
+  const older=(await api(path+encodeURIComponent('中文')+'&before='+page.next_before,{staff})).data;assert.equal(older.messages.length,3);assert(!older.has_more);assert(!page.messages.some(m=>older.messages.some(o=>o.id===m.id)));
+  assert.equal((await api(path+encodeURIComponent('ငွေလွှဲ'),{staff})).data.messages[0].attachment.name,'ငွေလွှဲ.txt');assert.equal((await api(path+'secret',{staff})).data.total,0);
+  assert.equal((await api(`/support-staff/conversations/${first.conversation_id}/messages`,{staff})).data.conversation.staff_read_id,0);
+ }finally{for(const id of ids){await db.query('DELETE FROM support_attachments WHERE conversation_id=?',[id]);await removeConversation(id)}}
+});

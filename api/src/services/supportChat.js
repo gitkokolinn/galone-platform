@@ -99,6 +99,17 @@ export async function listChats(app,q,staffId){
  const[[counts]]=await app.mysql.query("SELECT COUNT(*) AS all_count,SUM(c.status='open') AS open_count,SUM(c.status='resolved') AS resolved_count,SUM(c.status='open' AND c.assigned_to=?) AS mine_count,SUM(c.status='open' AND c.assigned_to IS NULL) AS unassigned_count,SUM(EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)) AS unread_conversations,(SELECT COUNT(*) FROM support_messages m JOIN support_conversations a ON a.id=m.conversation_id WHERE m.author_role='user' AND m.id>a.staff_read_id) AS unread_count,(SELECT COALESCE(MAX(m.id),0) FROM support_messages m WHERE m.author_role='user') AS latest_user_message_id FROM support_conversations c",[staffId]);
  return{data:rows.map(r=>({...shape(r),last_message:r.last_message?.slice(0,140)})),total:Number(total),page,total_pages:totalPages,counts:Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,Number(v||0)]))};
 }
+export async function searchChat(app,conversation,query={}){
+ if(!conversation)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);
+ const text=typeof query.q==='string'?query.q.trim():'';
+ if(!text||[...text].length>100)chatFail('ရှာဖွေမည့် စာသားကို စာလုံးရေ 100 အတွင်း ရေးပေးပါ။');
+ const before=query.before?chatId(query.before):null,pattern='%'+text.replace(/[=%_]/g,'=$&')+'%';
+ const from="FROM support_messages m LEFT JOIN support_attachments a ON a.message_id=m.id WHERE m.conversation_id=? AND (m.body LIKE ? ESCAPE '=' OR a.original_name LIKE ? ESCAPE '=')",params=[conversation.id,pattern,pattern];
+ const[[{total}]]=await app.mysql.query('SELECT COUNT(*) total '+from,params);
+ const[rows]=await app.mysql.query('SELECT m.id,m.author_role,m.body,m.created_at '+from+(before?' AND m.id<?':'')+' ORDER BY m.id DESC LIMIT 21',[...params,...(before?[before]:[])]);
+ const messages=await decorateChatFiles(app.mysql,rows.slice(0,20).map(m=>({...m,id:Number(m.id)})));
+ return{messages,total:Number(total),has_more:rows.length>20,next_before:messages.at(-1)?.id||null};
+}
 export async function chatAssignment(app,id,staffId,action){
  if(!['claim','release','resolve'].includes(action))chatFail('လုပ်ဆောင်ချက် မမှန်ပါ။');const conn=await app.mysql.getConnection();let c;
  try{await conn.beginTransaction();const[[r]]=await conn.query('SELECT * FROM support_conversations WHERE id=? FOR UPDATE',[chatId(id)]);if(!r)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);c=r;if(c.assigned_to&&Number(c.assigned_to)!==staffId)chatFail('အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။',409);if(action!=='claim'&&Number(c.assigned_to)!==staffId)chatFail('မိမိကိုင်တွယ်ထားသော စကားဝိုင်းအတွက်သာ ဖြစ်သည်။',409);
