@@ -6,7 +6,7 @@ import { Radio, ChevronRight, LoaderCircle } from 'lucide-react'
 import { useGetDrawingsQuery, useGetDashboardQuery } from '../services/adminApi'
 import { selectIsLive } from '../features/socket/socketSlice'
 import { useSelector } from 'react-redux'
-import { mmk, dateTime } from '../lib/format'
+import { mmk, dateTime, statusLabel } from '../lib/format'
 import { pick, drawingResults, isLiveStatus } from '../lib/pick'
 import { animalLabel } from '../lib/animals'
 import { useNewIds } from '../lib/useNewIds'
@@ -53,7 +53,7 @@ export default function Drawings() {
           <div className="flex-1 min-w-0">
             <div className="text-[13px] font-medium">ပွဲစဉ် #{current.id}</div>
             <div className="text-[11.5px] text-text-faint">
-              {current.betting_state?.icon} {current.status} — လောင်းကြေးများကို တိုက်ရိုက်ကြည့်ရန်
+              {current.betting_state?.icon} {statusLabel(current.status)} — လောင်းကြေးများကို တိုက်ရိုက်ကြည့်ရန်
             </div>
           </div>
           <ChevronRight size={15} className="text-text-faint group-hover:text-text transition-colors" />

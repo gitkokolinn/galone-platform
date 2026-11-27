@@ -21,9 +21,10 @@ export default function Cashback() {
   const { t } = useI18n()
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState(undefined)
-  const { data, error, isLoading, isFetching, refetch } = useGetCashbackQuery({ page, limit: PAGE_SIZE, status })
+  const { currentData:data, error, isLoading:initialLoading, isFetching, refetch } = useGetCashbackQuery({ page, limit: PAGE_SIZE, status })
+  const isLoading=!data&&(initialLoading||isFetching)
 
-  const items = data?.data || []
+  const items = error?[]:data?.data || []
   const fresh = useNewIds(items)
   const unclaimed = items.filter(c => c.status === 'pending').reduce((s, c) => s + Number(c.amount || 0), 0)
 
