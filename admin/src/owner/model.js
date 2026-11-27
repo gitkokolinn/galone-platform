@@ -12,6 +12,7 @@ export function useOwnerFilters(){
  const update=useCallback(patch=>setSearch(previous=>{const p=new URLSearchParams(previous);for(const[k,v]of Object.entries(patch))if(v===undefined||v===null||v===''||v==='all')p.delete(k);else p.set(k,String(v));if(!Object.hasOwn(patch,'page')){p.delete('page');p.delete('as_of')}return p},{replace:true,state:location.state}),[setSearch,location.state]);
  useEffect(()=>{setQuery(new URLSearchParams(raw).get('q')||'')},[raw]);
  useEffect(()=>{const timer=setTimeout(()=>{if(query!==(new URLSearchParams(ref.current).get('q')||''))update({q:query})},300);return()=>clearTimeout(timer)},[query,update]);
- return {filters,query,setQuery,update,search,reset:()=>{setQuery('');setSearch({from:filters.from,to:filters.to},{replace:true,state:location.state})}};
+ const replaceFilters=next=>{setQuery(next.q||'');setSearch(next,{replace:true,state:location.state})};
+ return {filters,query,setQuery,update,replaceFilters,search,reset:()=>{setQuery('');setSearch({from:filters.from,to:filters.to},{replace:true,state:location.state})}};
 }
 export const ownerLink=(path,filters,patch={})=>path+'?'+new URLSearchParams({from:filters.from,to:filters.to,...patch});

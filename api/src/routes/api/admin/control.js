@@ -1,4 +1,5 @@
 import {ownerRange,ownerChoice} from '../../../services/ownerAnalytics.js';
+import {ownerAuditDetail} from '../../../services/ownerAudit.js';
 import {pageOf,pageResult} from '../../../services/financeData.js';
 import {normalizePhoneInput,validPhoneInput} from '../../../services/accountIdentity.js';
 import {runtimeInfo} from '../../../services/runtime.js';
@@ -10,6 +11,7 @@ function period(q){const today=new Date(Date.now()+23400000).toISOString().slice
 export default async function control(app){
  app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store')});
  const guards=[app.authenticateAdmin,app.requireSuperAdmin];
+ app.get('/admin/control/audit/:key',{preHandler:guards},req=>ownerAuditDetail(app,req.params.key));
  const audit=async(conn,req,action,type,id,detail)=>{await conn.query('INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,UTC_TIMESTAMP())',[req.currentAdmin.admin_id,action,type,String(id),JSON.stringify(detail)])};
  app.get('/admin/control/staff',{preHandler:guards},async()=>{const[staff]=await app.mysql.query('SELECT id,name,username,role,is_active,created_at FROM staff_accounts ORDER BY id DESC');const[admins]=await app.mysql.query('SELECT id,name,email,role,is_active,created_at FROM admin_users ORDER BY id DESC');return{staff,admins}});
  app.post('/admin/control/staff',{preHandler:guards},async(req,reply)=>{const b=req.body||{};if(typeof b.name!=='string'||!b.name.trim()||b.name.length>100||typeof b.username!=='string'||!(/^[a-zA-Z0-9_.-]{3,80}$/).test(b.username)||!roles.includes(b.role)||!validNewAdminPassword(b.password))fail('အမည်၊ ဝင်ရန်အမည် (အင်္ဂလိပ် 3 လုံးအထက်)၊ တာဝန်နှင့် စကားဝှက် (16 လုံးအထက်) ပြန်စစ်ပါ။');const hash=await hashAdminPassword(b.password),c=await app.mysql.getConnection();try{await c.beginTransaction();const[r]=await c.query('INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,?)',[b.name.trim(),b.username,hash,b.role]);await audit(c,req,'staff_created','staff',r.insertId,{name:b.name,role:b.role});await c.commit();return{success:true,id:r.insertId}}catch(e){await c.rollback();if(e.code==='ER_DUP_ENTRY')fail('ဒီဝင်ရန်အမည် ရှိပြီးသားပါ။',409);throw e}finally{c.release()}});

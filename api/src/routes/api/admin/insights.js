@@ -1,10 +1,12 @@
 import {ownerRewards} from '../../../services/ownerRewards.js';
+import {ownerOperations} from '../../../services/ownerOperations.js';
 import {ownerUsers,ownerDaily,ownerUsersCsv,ownerRange} from '../../../services/ownerAnalytics.js';
 import {ownerAgents,ownerAgentDetail,ownerAgentsCsv} from '../../../services/ownerAgents.js';
 export default async function insights(app){
  const guards=[app.authenticateAdmin,app.requireSuperAdmin];
+ app.get('/admin/insights/operations',{preHandler:guards},()=>ownerOperations(app));
  app.addHook('onRequest',async(req,reply)=>{reply.header('Cache-Control','no-store');if(!/^Bearer \S+$/i.test(req.headers.authorization||''))return reply.code(401).send({detail:'စီမံခန့်ခွဲသူအကောင့်မှ ပြန်ဝင်ပေးပါ။'})});
- app.get('/admin/insights/users',{preHandler:guards},req=>ownerUsers(app,req.query));
+ app.get('/admin/insights/users',{preHandler:guards},req=>ownerUsers(app,req.query,{emptyContext:true}));
  app.get('/admin/insights/users/export',{preHandler:guards},async(req,reply)=>{
   const csv=await ownerUsersCsv(app,req.query);
   await app.mysql.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,detail) VALUES(?,'export_owner_players','report','players',?)",[req.currentAdmin.admin_id,JSON.stringify({filters:req.query})]);

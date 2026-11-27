@@ -5,7 +5,7 @@ import {
   LayoutGrid, Users, ArrowDownToLine, ArrowUpFromLine,
   PiggyBank, ShieldAlert, FileBarChart, Settings, Gem, LogOut, Dices, Megaphone,Network,Bell,ChevronDown
 } from 'lucide-react'
-import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useLogoutMutation } from '../services/adminApi'
+import { useGetRechargeQuery, useGetWithdrawQuery, useGetFraudQuery, useGetCommissionWithdrawQuery, useLogoutMutation } from '../services/adminApi'
 import { selectCurrentAdmin, loggedOut } from '../features/auth/authSlice'
 import { useI18n } from '../lib/i18n.jsx'
 
@@ -23,6 +23,7 @@ export default function Sidebar({ open, onNavigate }) {
   const { data: rechargeData } = useGetRechargeQuery({ page: 1, limit: 1, status: 'pending' })
   const { data: withdrawData } = useGetWithdrawQuery({ page: 1, limit: 1, status: 'pending' })
   const { data: fraudData } = useGetFraudQuery({ page: 1, limit: 1, resolved: false })
+  const {data:commissionData}=useGetCommissionWithdrawQuery({page:1,limit:1,status:'pending'},{skip:admin?.role!=='super_admin'})
 
   const NAV = [
     { to: '/', label: t('dashboard'), icon: LayoutGrid, end: true },
@@ -30,7 +31,7 @@ export default function Sidebar({ open, onNavigate }) {
     { to: '/users', label: t('users'), icon: Users },
     ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network}]:[]),
     ...(admin?.role==='super_admin'?[{to:'/campaigns',label:'အသိပေးစာနှင့် ဆုကြေး',icon:Bell}]:[]),
-    ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:(rechargeData?.total||0)+(withdrawData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:'သတိပေးချက်များ',icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
+    ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:Number(rechargeData?.total||0)+Number(withdrawData?.total||0)+Number(commissionData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:'သတိပေးချက်များ',icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
     { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
     { to: '/withdraw', label: t('withdraw_requests'), icon: ArrowUpFromLine, badge: withdrawData?.total, badgeColor: 'gold' },
     // { to: '/cashback', label: t('cashback'), icon: PiggyBank },
@@ -107,6 +108,6 @@ function NavGroup({label,active,children}){
 function SidebarLink({item,onNavigate}){
  const{to,label,icon:Icon,end,badge,badgeColor}=item;
  return <NavLink to={to} end={end} onClick={onNavigate} className={({isActive})=>`group flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-colors ${isActive?'bg-panel-raised text-text':'text-text-dim hover:text-text hover:bg-panel-raised/60'}`}>
-  {({isActive})=><><Icon size={17} strokeWidth={1.8} className={isActive?'text-gold':''}/><span className="flex-1">{label}</span>{Boolean(badge)&&<span className={`tnum text-[11px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full ${badgeColor==='coral'?'bg-coral/20 text-coral':badgeColor==='jade'?'bg-jade/20 text-jade':'bg-gold/20 text-gold'}`}>{badge}</span>}</>}
+  {({isActive})=><><Icon size={17} strokeWidth={1.8} className={isActive?'text-gold':''}/><span className="flex-1">{label}</span>{Boolean(badge)&&<span data-admin-nav-count aria-label={`ဆောင်ရွက်ရန် ${badge} ခု`} className={`tnum text-[11px] min-w-[20px] text-center px-1.5 py-0.5 rounded-full ${badgeColor==='coral'?'bg-coral/20 text-coral':badgeColor==='jade'?'bg-jade/20 text-jade':'bg-gold/20 text-gold'}`}>{badge}</span>}</>}
  </NavLink>
 }

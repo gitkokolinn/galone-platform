@@ -1,274 +1,63 @@
-import { useState } from 'react'
-import { LoaderCircle, Eye, Send, Pencil, Trash2, Ban, Power, Copy } from 'lucide-react'
-import {
-  useGetTickersQuery, useCreateTickerMutation, useUpdateTickerMutation, useDeleteTickerMutation,
-  useTickerActionMutation, usePreviewTickerMutation,
-} from '../services/adminApi'
-import { mmtTime, mmtInput } from '../lib/format'
-import { pair, hasPlaceholder, PLACEHOLDER_HINT } from '../lib/announce'
-import { useToast } from '../lib/useToast'
-import StatusPill from './StatusPill'
-import ConfirmDialog from './ConfirmDialog'
-import QueryError from './QueryError'
-
-const EMPTY = { text_my: '', text_zh: '', reopening_at: '', start_at: '', end_at: '', when: 'now' }
-const inputCls = 'w-full px-3 rounded-lg bg-panel-raised border border-line text-[13px] focus:outline-none focus:border-gold-dim'
-
-const WHEN = [
-  ['now', "ယခု လွှင့်တင်မည်"],
-  ['schedule', "အချိန်သတ်မှတ်မည်"],
-  ['draft', "မူကြမ်းအဖြစ် သိမ်းမည်"],
-]
-
-export default function TickerPanel() {
-  const toast = useToast()
-  const { data, isLoading, isFetching, isError, error, refetch } = useGetTickersQuery()
-  const [create, { isLoading: creating }] = useCreateTickerMutation()
-  const [update, { isLoading: updating }] = useUpdateTickerMutation()
-  const [remove] = useDeleteTickerMutation()
-  const [act] = useTickerActionMutation()
-  const [previewReq, { isLoading: previewing }] = usePreviewTickerMutation()
-
-  const [form, setForm] = useState(EMPTY)
-  const [editingId, setEditingId] = useState(null)
-  const [preview, setPreview] = useState(null)
-  const [confirm, setConfirm] = useState(null) // { item, action }
-
-  const items = data?.items ?? data?.list ?? data?.tickers ?? data?.data ?? []
-  const presets = data?.presets ?? []
-  const set = (k) => (e) => { setForm(f => ({ ...f, [k]: e.target.value })); setPreview(null) }
-
-  const allText = `${form.text_my} ${form.text_zh}`
-  const problem =
-    !form.text_my.trim() || !form.text_zh.trim()
-      ? "ကစားသူထံ ပြမည့်စာသားများကို အပြည့်အစုံ ဖြည့်ပေးပါ။"
-      : hasPlaceholder(allText) && !form.reopening_at
-        ? "စာသားထဲတွင် ရက်စွဲ/အချိန်ဖြည့်ရန် နေရာပါရှိပါသည်။ ပြန်ဖွင့်ချိန်ကို ရွေးပေးပါ။"
-        : form.when === 'schedule' && !form.start_at
-          ? "ပြေးစာတန်း စတင်မည့်အချိန် ရွေးပါ။"
-          : form.start_at && form.end_at && form.end_at <= form.start_at
-            ? "ဆုံးချိန်သည် စတင်ချိန်ထက် နောက်ကျရပါမည်။"
-            : null
-
-  const body = () => ({
-    text_my: form.text_my.trim(), text_zh: form.text_zh.trim(),
-    reopening_at: mmtInput(form.reopening_at),
-    start_at: form.when === 'schedule' ? mmtInput(form.start_at) : undefined,
-    end_at: mmtInput(form.end_at),
-    publish_now: form.when === 'now',
-    enabled: true,
-  })
-
-  function reset() { setForm(EMPTY); setEditingId(null); setPreview(null) }
-
-  function loadInto(item, asEdit) {
-    const t = pair(item, 'text')
-    setForm({ ...EMPTY, text_my: t.my, text_zh: t.zh, when: asEdit && item.status === 'scheduled' ? 'schedule' : 'draft' })
-    setEditingId(asEdit ? item.id : null)
-    setPreview(null)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  async function runPreview() {
-    try {
-      const res = await previewReq(body()).unwrap()
-      const v = res?.preview ?? res
-      setPreview(pair(v, 'text'))
-    } catch (err) { toast.error(err, "ကြိုတင်ကြည့်ရှုမှုပုံစံ မရသေးပါ") }
-  }
-
-  async function save() {
-    try {
-      if (editingId != null) {
-        await update({ id: editingId, ...body() }).unwrap()
-        toast.success("ပြေးစာတန်း ပြင်ဆင်ပြီးပါပြီ")
-      } else {
-        await create(body()).unwrap()
-        toast.success(form.when === 'now' ? "ပြေးစာတန်း လွှင့်တင်ပြီးပါပြီ" : form.when === 'schedule' ? "ပြေးစာတန်း အချိန်သတ်မှတ်ပြီးပါပြီ" : "မူကြမ်း သိမ်းပြီးပါပြီ")
-      }
-      reset()
-    } catch (err) { toast.error(err, "ပြေးစာတန်း သိမ်းမရသေးပါ") }
-  }
-
-  async function runConfirmed() {
-    const { item, action } = confirm
-    try {
-      if (action === 'delete') await remove(item.id).unwrap()
-      else await act({ id: item.id, action }).unwrap()
-      toast.success({ publish: "ပြေးစာတန်း လွှင့်တင်ပြီးပါပြီ", cancel: "ပြေးစာတန်း ပယ်ဖျက်ပြီးပါပြီ", enable: "ပြေးစာတန်း ဖွင့်ပြီးပါပြီ", disable: "ပြေးစာတန်း ရပ်ထားပြီးပါပြီ", delete: "ပြေးစာတန်း ဖယ်ရှားပြီးပါပြီ" }[action])
-    } catch (err) { toast.error(err, "ဆောင်ရွက်မရသေးပါ"); throw err }
-  }
-
-  const CONFIRM_TEXT = {
-    publish: ["ဒီပြေးစာတန်းကို ယခု လွှင့်တင်မလား။", "လက်ရှိပြေးစာတန်းကို အစားထိုးပြီး မှတ်တမ်းထဲသို့ ရွှေ့ပါမည်။ ယခင်ကြိုတင်စီစဉ်ထားသော စာတန်းများကို ပယ်ဖျက်ပါမည်။", 'Publish', 'gold'],
-    cancel: ["ဒီပြေးစာတန်းကို ပယ်ဖျက်မလား။", "ကစားသူများထံ ပြသမှု ချက်ချင်းရပ်ပါမည်။", "ပြေးစာတန်း ပယ်ဖျက်မည်", 'coral'],
-    enable: ["ဒီပြေးစာတန်းကို ဖွင့်မလား။", '', 'Enable', 'jade'],
-    disable: ["ဒီပြေးစာတန်းကို ရပ်ထားမလား။", "ပြန်ဖွင့်မှသာ ကစားသူများ မြင်ရပါမည်။", 'Disable', 'coral'],
-    delete: ["ဒီပြေးစာတန်းကို ဖယ်ရှားမလား။", "ဖယ်ရှားပြီးလျှင် ပြန်ယူမရပါ။", 'Delete', 'coral'],
-  }
-
-  const saving = creating || updating
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-xl border border-line bg-panel p-5 flex flex-col gap-4">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="font-display font-semibold text-[16px] mr-2">{editingId != null ? `Edit ticker #${editingId}` : "ပြေးစာတန်းသစ်"}</h3>
-          {presets.map((p, i) => (
-            <button
-              key={p.id ?? i}
-              onClick={() => { const t = pair(p, 'text'); setForm(f => ({ ...f, text_my: t.my, text_zh: t.zh })); setPreview(null) }}
-              className="text-[11.5px] px-2.5 py-1 rounded-full bg-panel-raised border border-line text-text-dim hover:text-gold transition-colors"
-            >
-              {p.name || p.label || pair(p, 'text').my.slice(0, 28) || `ပုံစံ ${i + 1}`}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-4">
-          <label className="text-[11.5px] text-text-dim flex flex-col gap-1">
-            မြန်မာစာသား
-            <textarea value={form.text_my} onChange={set('text_my')} rows={2} className={`${inputCls} py-2 resize-y`} />
-          </label>
-          <label className="text-[11.5px] text-text-dim flex flex-col gap-1">
-            တရုတ်ဘာသာ ကစားသူများအတွက် စာသား
-            <textarea value={form.text_zh} onChange={set('text_zh')} rows={2} className={`${inputCls} py-2 resize-y`} />
-          </label>
-        </div>
-        <p className="text-[11.5px] text-text-faint">
-          ပြန်ဖွင့်ချိန်အလိုက် အလိုအလျောက် ဖြည့်ပေးမည့်နေရာများ: <span className="font-mono">{PLACEHOLDER_HINT}</span>
-        </p>
-
-        <div className="flex items-center gap-0.5 bg-panel-raised border border-line rounded-lg p-1 w-fit">
-          {WHEN.map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setForm(f => ({ ...f, when: k }))}
-              className={`px-3 py-1.5 rounded-md text-[12px] transition-colors ${form.when === k ? 'bg-panel text-text' : 'text-text-dim hover:text-text'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid sm:grid-cols-3 gap-4">
-          <label className="text-[11.5px] text-text-dim flex flex-col gap-1">
-            ပြန်ဖွင့်ချိန် (မြန်မာစံတော်ချိန်)
-            <input type="datetime-local" value={form.reopening_at} onChange={set('reopening_at')} className={`${inputCls} h-9`} />
-          </label>
-          {form.when === 'schedule' && (
-            <label className="text-[11.5px] text-text-dim flex flex-col gap-1">
-              စတင်ချိန် (မြန်မာစံတော်ချိန်)
-              <input type="datetime-local" value={form.start_at} onChange={set('start_at')} className={`${inputCls} h-9`} />
-            </label>
-          )}
-          <label className="text-[11.5px] text-text-dim flex flex-col gap-1">
-            ဆုံးချိန် (မြန်မာစံတော်ချိန်၊ မဖြည့်လည်းရပါသည်)
-            <input type="datetime-local" value={form.end_at} onChange={set('end_at')} className={`${inputCls} h-9`} />
-          </label>
-        </div>
-
-        {preview && (
-          <div className="rounded-lg border border-gold/25 bg-gold/5 p-4 grid md:grid-cols-2 gap-3 text-[12.5px]">
-            <div><div className="text-[10.5px] text-text-faint mb-1">မြန်မာဘာသာ ကစားသူမြင်ရမည့်ပုံစံ</div>{preview.my}</div>
-            <div><div className="text-[10.5px] text-text-faint mb-1">တရုတ်ဘာသာ ကစားသူမြင်ရမည့်ပုံစံ</div>{preview.zh}</div>
-          </div>
-        )}
-        {problem && <p className="text-[12px] text-coral">{problem}</p>}
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={runPreview}
-            disabled={Boolean(problem) || previewing}
-            className="flex items-center gap-1.5 px-3.5 h-9 rounded-lg border border-line text-[12.5px] text-text-dim hover:text-text disabled:opacity-40 transition-colors"
-          >
-            {previewing ? <LoaderCircle size={13} className="animate-spin" /> : <Eye size={13} />} ကြိုတင်ကြည့်မည်
-          </button>
-          <button
-            onClick={save}
-            disabled={Boolean(problem) || saving}
-            className="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-gold text-ink text-[12.5px] font-medium hover:bg-gold/90 disabled:opacity-40 transition-colors"
-          >
-            {saving ? <LoaderCircle size={13} className="animate-spin" /> : <Send size={13} />}
-            {editingId != null ? "ပြောင်းလဲမှု သိမ်းမည်" : form.when === 'now' ? "လွှင့်တင်မည်" : form.when === 'schedule' ? 'အချိန်သတ်မှတ်မည်' : "မူကြမ်း သိမ်းမည်"}
-          </button>
-          {editingId != null && (
-            <button onClick={reset} className="px-3 h-9 text-[12.5px] text-text-dim hover:text-text transition-colors">ပမာဏပြင်ဆင်မှု ပယ်ဖျက်မည်</button>
-          )}
-        </div>
-      </div>
-
-      {/* list */}
-      {isLoading && <div className="skeleton h-28" />}
-      {isError && <QueryError error={error} retry={refetch} busy={isFetching} />}
-      {!isLoading && !isError && (
-        <div className="rounded-xl border border-line bg-panel overflow-hidden">
-          {items.length === 0 && <div className="p-10 text-center text-[12.5px] text-text-faint">ပြေးစာတန်း မရှိသေးပါ</div>}
-          {items.map(item => {
-            const t = pair(item, 'text')
-            const live = item.status === 'active'
-            const open = ['draft', 'scheduled', 'active'].includes(item.status)
-            return (
-              <div key={item.id} className={`px-5 py-4 border-b border-line last:border-0 flex items-start gap-4 ${live ? 'bg-jade/5' : ''}`}>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <StatusPill status={item.status} />
-                    {item.enabled === false && <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-text-faint/15 text-text-faint">ပိတ်ထား</span>}
-                    <span className="text-[11px] text-text-faint font-mono">#{item.id}</span>
-                  </div>
-                  <div className="text-[13px] truncate">{t.my}</div>
-                  <div className="text-[12.5px] text-text-dim truncate">{t.zh}</div>
-                  <div className="text-[11px] text-text-faint mt-1.5">
-                    {item.start_at ? `from ${mmtTime(item.start_at)}` : "စတင်ချိန် မရှိပါ"}
-                    {item.end_at ? ` · until ${mmtTime(item.end_at)}` : ''}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end max-w-[320px]">
-                  {(item.status === 'draft' || item.status === 'scheduled') && (
-                    <Btn icon={Send} tone="gold" onClick={() => setConfirm({ item, action: 'publish' })}>ယခု လွှင့်တင်မည်</Btn>
-                  )}
-                  {(item.status === 'draft' || item.status === 'scheduled') && (
-                    <Btn icon={Pencil} onClick={() => loadInto(item, true)}>ပြင်မည်</Btn>
-                  )}
-                  {(item.status === 'scheduled' || live) && (
-                    <Btn icon={Ban} tone="coral" onClick={() => setConfirm({ item, action: 'cancel' })}>မလုပ်တော့ပါ</Btn>
-                  )}
-                  {open && (
-                    <Btn icon={Power} onClick={() => setConfirm({ item, action: item.enabled === false ? 'enable' : 'disable' })}>
-                      {item.enabled === false ? 'Enable' : 'Disable'}
-                    </Btn>
-                  )}
-                  {!open && <Btn icon={Copy} onClick={() => loadInto(item, false)}>ပြန်သုံးမည်</Btn>}
-                  {!live && <Btn icon={Trash2} tone="coral" onClick={() => setConfirm({ item, action: 'delete' })}>ဖယ်ရှားမည်</Btn>}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {confirm && (
-        <ConfirmDialog
-          title={CONFIRM_TEXT[confirm.action][0]}
-          body={CONFIRM_TEXT[confirm.action][1]}
-          confirmLabel={CONFIRM_TEXT[confirm.action][2]}
-          tone={CONFIRM_TEXT[confirm.action][3]}
-          onConfirm={runConfirmed}
-          onClose={() => setConfirm(null)}
-        />
-      )}
-    </div>
-  )
+import {useRef,useState} from 'react';
+import {useSelector} from 'react-redux';
+import {Eye,Send,Pencil,Trash2,Ban,Power,Copy,RefreshCw} from 'lucide-react';
+import {useGetTickersQuery,useCreateTickerMutation,useUpdateTickerMutation,useDeleteTickerMutation,useTickerActionMutation,usePreviewTickerMutation} from '../services/adminApi';
+import {axiosClient} from '../services/axiosClient';
+import {ledgerTime,mmtInput} from '../lib/format';
+import {pair,hasPlaceholder,PLACEHOLDER_HINT} from '../lib/announce';
+import {loadTickerIntent,prepareTickerIntent,clearTickerIntent} from '../lib/tickerIntent';
+import StatusPill from './StatusPill';
+import ConfirmDialog from './ConfirmDialog';
+import Pagination from './Pagination';
+import QueryError from './QueryError';
+import ActionMenu from './ActionMenu';
+const EMPTY={text_my:'',text_zh:'',reopening_at:'',start_at:'',end_at:'',when:'now'};
+const inputTime=value=>value?new Date(new Date(value).getTime()+390*60000).toISOString().slice(0,16):'';
+const restored=value=>value?{text_my:value.body.text_my,text_zh:value.body.text_zh,reopening_at:value.body.reopening_at?.replace(' ','T')||'',start_at:value.body.start_at?.replace(' ','T')||'',end_at:value.body.end_at?.replace(' ','T')||'',when:value.body.publish_now?'now':value.body.start_at?'schedule':'draft'}:{...EMPTY};
+const statuses={all:'အားလုံး',active:'ယခုပြသနေသည်',scheduled:'အချိန်သတ်မှတ်ထား',draft:'မူကြမ်း',history:'ပြီးဆုံး / ပယ်ဖျက်ပြီး'};
+const actionText={publish:['ဒီပြေးစာတန်းကို ယခု လွှင့်တင်မလား။','လက်ရှိပြေးစာတန်းကို အစားထိုးပြီး အချိန်သတ်မှတ်ထားသော စာတန်းဟောင်းများကို ပယ်ဖျက်ပါမည်။','လွှင့်တင်မည်'],cancel:['ဒီပြေးစာတန်းကို ပယ်ဖျက်မလား။','ကစားသူများထံ ပြသမှုကို ရပ်ပေးပါမည်။','ပယ်ဖျက်မည်'],enable:['ဒီပြေးစာတန်းကို ဖွင့်မလား။','','ဖွင့်မည်'],disable:['ဒီပြေးစာတန်းကို ပိတ်မလား။','ပြန်ဖွင့်မှသာ ပြသပါမည်။','ပိတ်မည်'],delete:['ဒီပြေးစာတန်းကို ဖယ်ရှားမလား။','ဖယ်ရှားပြီးလျှင် ပြန်ယူမရပါ။','ဖယ်ရှားမည်']};
+export default function TickerPanel(){
+ const actor=useSelector(s=>s.auth.admin),actorId=String(actor?.admin_id??actor?.id),flight=useRef(false);
+ const[initial]=useState(()=>{try{return {intent:loadTickerIntent(actorId)}}catch(error){return {error:error.message}}});
+ const[pending,setPending]=useState(initial.intent||null),[form,setForm]=useState(()=>restored(initial.intent)),[editingId,setEditingId]=useState(initial.intent?.id??null),[page,setPage]=useState(1),[status,setStatus]=useState('all'),[preview,setPreview]=useState(null),[confirm,setConfirm]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(initial.error||''),[notice,setNotice]=useState('');
+ const result=useGetTickersQuery({page,limit:10,...(status==='all'?{}:{status})},{refetchOnMountOrArgChange:true}),data=result.currentData;
+ const[create]=useCreateTickerMutation(),[update]=useUpdateTickerMutation(),[remove]=useDeleteTickerMutation(),[act]=useTickerActionMutation(),[previewReq,{isLoading:previewing}]=usePreviewTickerMutation();
+ const locked=busy||!!pending||!!initial.error,allText=form.text_my+' '+form.text_zh;
+ const problem=!form.text_my.trim()||!form.text_zh.trim()?'မြန်မာနှင့် တရုတ်စာသားများ ဖြည့်ပေးပါ။':hasPlaceholder(allText)&&!form.reopening_at?'စာသားထဲရှိ ရက်စွဲနှင့် အချိန်အတွက် ပြန်ဖွင့်ချိန် ရွေးပေးပါ။':form.when==='schedule'&&!form.start_at?'ပြေးစာတန်း စတင်ချိန် ရွေးပေးပါ။':form.end_at&&(form.when==='schedule'&&form.end_at<=form.start_at||new Date(form.end_at+':00+06:30').getTime()<=Date.now())?'ဆုံးချိန်ကို စတင်ချိန်နှင့် လက်ရှိအချိန်ထက် နောက်ကျအောင် ရွေးပေးပါ။':null;
+ const body=()=>({text_my:form.text_my.trim(),text_zh:form.text_zh.trim(),reopening_at:mmtInput(form.reopening_at)||null,start_at:form.when==='schedule'?mmtInput(form.start_at):null,end_at:mmtInput(form.end_at)||null,publish_now:form.when==='now',...(editingId===null?{enabled:true}:{})});
+ const change=patch=>{setForm(previous=>({...previous,...patch}));setPreview(null);setError('');setNotice('')};
+ function reset(){setForm({...EMPTY});setEditingId(null);setPreview(null)}
+ function finish(intent,deleted=false){clearTickerIntent(actorId,intent.body.client_request_id);setPending(null);reset();setNotice(deleted?'မူလတောင်းဆိုချက်ကို သိမ်းပြီးနောက် ထိုပြေးစာတန်း ဖယ်ရှားထားပါသည်။':'ပြေးစာတန်း သိမ်းပြီးပါပြီ။');setError('');void result.refetch()}
+ async function reconcile(intent){const response=await axiosClient.get('/admin/ticker/by-key/'+intent.body.client_request_id),value=response.data;if(!value.found)return false;if(value.action!==(intent.id===null?'create':'update')||!Number.isSafeInteger(value.id)||intent.id!==null&&value.id!==intent.id)throw Error('မူလတောင်းဆိုချက်အဖြေကို အတည်မပြုနိုင်သေးပါ။');finish(intent,!value.ticker);return true}
+ async function save(checkOnly=false){if(flight.current||initial.error||!pending&&problem)return;flight.current=true;setBusy(true);setError('');setNotice('');let intent=pending;try{
+  if(intent&&await reconcile(intent))return;
+  if(checkOnly){setError('မူလတောင်းဆိုချက် သိမ်းပြီးကြောင်း မတွေ့သေးပါ။ မူလတောင်းဆိုချက်ကိုသာ ပြန်ပို့နိုင်ပါသည်။');return}
+  intent=intent||prepareTickerIntent(actorId,editingId,body());setPending(intent);
+  if(intent.id===null)await create(intent.body).unwrap();else await update({id:intent.id,...intent.body}).unwrap();finish(intent);
+ }catch(problem){if(intent&&[400,409].includes(Number(problem.status))){try{clearTickerIntent(actorId,intent.body.client_request_id);setPending(null)}catch(storage){setError(storage.message);return}}setError(problem.data?.detail||problem.message||'မူလတောင်းဆိုချက်ကို ပြန်စစ်ပေးပါ။')}finally{flight.current=false;setBusy(false)}}
+ function loadInto(item,edit){if(locked)return;const text=pair(item,'text');setForm({...EMPTY,text_my:text.my,text_zh:text.zh,when:edit&&item.status==='scheduled'?'schedule':'draft',start_at:edit?inputTime(item.start_at):'',end_at:edit?inputTime(item.end_at):''});setEditingId(edit?Number(item.id):null);setPreview(null);setError('');setNotice('');document.querySelector('[data-ticker-form]')?.scrollIntoView({block:'start',behavior:'smooth'})}
+ async function runPreview(){if(problem||locked)return;try{const value=await previewReq(body()).unwrap();setPreview(pair(value.preview??value,'text'));setError('')}catch(error){setError(error.data?.detail||'ကြိုတင်ကြည့်ရှုမှု မရသေးပါ။')}}
+ async function runConfirmed(){if(locked)return;setError('');try{if(confirm.action==='delete')await remove(confirm.item.id).unwrap();else await act({id:confirm.item.id,action:confirm.action}).unwrap();setNotice('ပြေးစာတန်းအခြေအနေ ပြောင်းပြီးပါပြီ။');setConfirm(null)}catch(error){setError(error.data?.detail||'ဆောင်ရွက်မှုအခြေအနေကို ပြန်ဖတ်ပြီး စစ်ပေးပါ။');throw error}}
+ return <div className="ow-page" data-owner-tickers>
+  {error&&<p className="ow-error" role="alert">{error}</p>}{notice&&<p className="oc-success" role="status">{notice}</p>}
+  {pending&&<section className="ow-card"><h3>ပြန်စစ်ရန် မူလပြေးစာတန်းတောင်းဆိုချက်ရှိပါသည်</h3><p className="ow-note">အဖြေကို အတည်ပြုပြီးမှ စာအသစ် ထပ်တင်နိုင်ပါမည်။</p><div className="ow-tabs"><button className="ow-primary" disabled={busy} onClick={()=>void save(true)}><RefreshCw size={16}/>မူလတောင်းဆိုချက် ပြန်စစ်မည်</button><button className="ow-button" disabled={busy} onClick={()=>void save(false)}>မူလတောင်းဆိုချက် ပြန်ပို့မည်</button></div></section>}
+  <form className="ow-card" data-ticker-form onSubmit={e=>{e.preventDefault();void save()}}><header><h3>{editingId===null?'ပြေးစာတန်းအသစ်':`ပြေးစာတန်း #${editingId} ပြင်ရန်`}</h3><ActionMenu label="စာသားနမူနာများ">{data?.presets?.map((preset,i)=><button type="button" key={preset.key||i} disabled={locked} onClick={()=>{const text=pair(preset,'text');change({text_my:text.my,text_zh:text.zh})}}>{pair(preset,'text').my}</button>)}</ActionMenu></header>
+   <fieldset className="ticker-fields" disabled={locked}><div className="ow-two-columns"><label>မြန်မာစာသား<textarea aria-label="မြန်မာစာသား" rows={3} maxLength={4000} value={form.text_my} onChange={e=>change({text_my:e.target.value})}/></label><label>တရုတ်စာသား<textarea aria-label="တရုတ်စာသား" rows={3} maxLength={4000} value={form.text_zh} onChange={e=>change({text_zh:e.target.value})}/></label></div><p className="ow-note">အလိုအလျောက် ဖြည့်ပေးမည့်နေရာများ — {PLACEHOLDER_HINT}</p>
+    <div className="ow-tabs">{[['now','ယခု လွှင့်တင်မည်'],['schedule','အချိန်သတ်မှတ်မည်'],['draft','မူကြမ်း သိမ်းမည်']].map(([value,label])=><button className={form.when===value?'ow-primary':'ow-button'} type="button" aria-pressed={form.when===value} key={value} onClick={()=>change({when:value})}>{label}</button>)}</div>
+    <div className="ow-filter-grid"><label>ပြန်ဖွင့်ချိန် (မြန်မာစံတော်ချိန်)<input type="datetime-local" value={form.reopening_at} onChange={e=>change({reopening_at:e.target.value})}/></label>{form.when==='schedule'&&<label>စတင်ချိန် (မြန်မာစံတော်ချိန်)<input type="datetime-local" value={form.start_at} required onChange={e=>change({start_at:e.target.value})}/></label>}<label>ဆုံးချိန် (မဖြည့်လည်းရပါသည်)<input type="datetime-local" value={form.end_at} onChange={e=>change({end_at:e.target.value})}/></label></div>
+    {problem&&<p className="ow-note">{problem}</p>}{preview&&<div className="ow-two-columns ow-preview"><section><small>မြန်မာ</small><p>{preview.my}</p></section><section lang="zh"><small>中文</small><p>{preview.zh}</p></section></div>}
+    <div className="ow-tabs"><button className="ow-button" type="button" disabled={!!problem||previewing} onClick={()=>void runPreview()}><Eye size={16}/>ကြိုတင်ကြည့်မည်</button><button className="ow-primary" disabled={!!problem||previewing}><Send size={16}/>{busy?'သိမ်းနေသည်…':editingId!==null?'ပြောင်းလဲမှု သိမ်းမည်':form.when==='now'?'လွှင့်တင်မည်':form.when==='schedule'?'အချိန်သတ်မှတ်မည်':'မူကြမ်း သိမ်းမည်'}</button>{editingId!==null&&<button type="button" className="ow-button" onClick={reset}>မပြင်တော့ပါ</button>}</div>
+   </fieldset>
+  </form>
+  <div className="ow-toolbar"><label>ပြေးစာတန်းအခြေအနေ<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{Object.entries(statuses).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label><span className="ow-note">{data?.total??'—'} ခု</span><button className="ow-icon-button" aria-label="ပြေးစာတန်းစာရင်း ပြန်ဖတ်ရန်" disabled={result.isFetching} onClick={result.refetch}><RefreshCw size={16}/></button></div>
+  {result.error&&<QueryError error={result.error} retry={result.refetch} busy={result.isFetching}/>} {!data&&result.isFetching&&<p role="status">ပြေးစာတန်းများ ဖတ်နေသည်…</p>}
+  <div className="ticker-list">{data?.data?.map(item=>{const text=pair(item,'text'),open=['draft','scheduled','active'].includes(item.status);return <article className="ow-card" key={item.id} data-ticker-id={item.id}><header><div className="ow-tabs"><strong>#{item.id}</strong><StatusPill status={item.status}/>{item.enabled===false&&<span className="ow-state">ပိတ်ထား</span>}</div><ActionMenu label={`ပြေးစာတန်း ${item.id} လုပ်ဆောင်ရန်`}>
+   {['draft','scheduled'].includes(item.status)&&<><button disabled={locked} onClick={()=>setConfirm({item,action:'publish'})}><Send size={15}/>ယခု လွှင့်တင်မည်</button><button disabled={locked} onClick={()=>loadInto(item,true)}><Pencil size={15}/>ပြင်မည်</button></>}
+   {['scheduled','active'].includes(item.status)&&<button disabled={locked} onClick={()=>setConfirm({item,action:'cancel'})}><Ban size={15}/>ပယ်ဖျက်မည်</button>}
+   {open?<button disabled={locked} onClick={()=>setConfirm({item,action:item.enabled===false?'enable':'disable'})}><Power size={15}/>{item.enabled===false?'ဖွင့်မည်':'ပိတ်မည်'}</button>:<button disabled={locked} onClick={()=>loadInto(item,false)}><Copy size={15}/>ပြန်သုံးမည်</button>}
+   {item.status!=='active'&&<button disabled={locked} onClick={()=>setConfirm({item,action:'delete'})}><Trash2 size={15}/>ဖယ်ရှားမည်</button>}
+  </ActionMenu></header><p>{text.my}</p><p lang="zh" className="ow-note">{text.zh}</p><p className="ow-note">စတင်ချိန် — {ledgerTime(item.start_at)} · ဆုံးချိန် — {ledgerTime(item.end_at)}</p></article>})}{data&&!result.error&&!data.data?.length&&<p className="ow-empty">ကိုက်ညီသော ပြေးစာတန်း မရှိသေးပါ။</p>}</div>
+  <Pagination page={page} totalPages={data?.total_pages||1} onChange={setPage}/>
+  {confirm&&<ConfirmDialog title={actionText[confirm.action][0]} body={<>{actionText[confirm.action][1]}{error&&<span className="ow-error" role="alert">{error}</span>}</>} confirmLabel={actionText[confirm.action][2]} tone={['cancel','delete','disable'].includes(confirm.action)?'coral':'jade'} onConfirm={runConfirmed} onClose={()=>setConfirm(null)}/>}
+ </div>;
 }
-
-function Btn({ icon: Icon, tone, onClick, children }) {
-  const cls = tone === 'gold' ? 'bg-gold/15 text-gold hover:bg-gold/25'
-    : tone === 'coral' ? 'bg-coral/10 text-coral hover:bg-coral/20'
-    : 'border border-line text-text-dim hover:text-text'
-  return (
-    <button onClick={onClick} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11.5px] transition-colors ${cls}`}>
-      <Icon size={11} /> {children}
-    </button>
-  )
-}
-

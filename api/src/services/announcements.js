@@ -139,25 +139,26 @@ export async function broadcastTicker(fastify) {
 }
 
 // manual = true  (Publish Now): every OLDER scheduled message is cancelled ('overridden'), so an old schedule can never come back and cover this one.
-export async function activateTicker(fastify, id, { manual = false } = {}) {
-  const conn = await fastify.mysql.getConnection()
-  try {
-    await conn.beginTransaction()
+export async function activateTickerInTransaction(conn,id,{manual=false}={}) {
     const [[row]] = await conn.query('SELECT * FROM ticker_announcements WHERE id = ? FOR UPDATE', [id])
-    if (!row) { await conn.rollback(); return { ok: false, code: 404, detail: 'Not found' } }
-    if (row.status === 'active') { await conn.rollback(); return { ok: true, already: true } }
-    if (!String(row.text_my || '').trim() && !String(row.text_zh || '').trim()) { await conn.rollback(); return { ok: false, code: 400, detail: 'Text is empty' } }
-    if (row.end_at && dbStrToDate(row.end_at) <= new Date()) { await conn.rollback(); return { ok: false, code: 400, detail: 'End time is already in the past' } }
+    if (!row) { return { ok: false, code: 404, detail: 'Not found' } }
+    if (row.status === 'active') { return { ok: true, already: true } }
+    if (!String(row.text_my || '').trim() && !String(row.text_zh || '').trim()) { return { ok: false, code: 400, detail: 'Text is empty' } }
+    if (row.end_at && dbStrToDate(row.end_at) <= new Date()) { return { ok: false, code: 400, detail: 'End time is already in the past' } }
 
     await conn.query(`UPDATE ticker_announcements SET status = 'replaced', ended_at = NOW(), ended_reason = 'replaced' WHERE status = 'active' AND id != ?`, [id])
     if (manual) {
       await conn.query(`UPDATE ticker_announcements SET status = 'overridden', ended_at = NOW(), ended_reason = 'overridden' WHERE status = 'scheduled' AND id != ? AND created_at <= NOW()`, [id])
     }
     await conn.query(`UPDATE ticker_announcements SET status = 'active', enabled = 1, activated_at = NOW(), start_at = COALESCE(start_at, NOW()), ended_at = NULL, ended_reason = NULL, updated_at = NOW() WHERE id = ?`, [id])
-    await conn.commit()
-  } catch (e) { await conn.rollback().catch(() => {}); throw e } finally { conn.release() }
-  await broadcastTicker(fastify)
-  return { ok: true }
+  return {ok:true}
+}
+export async function activateTicker(fastify,id,options={}) {
+ const conn=await fastify.mysql.getConnection();let result;
+ try{await conn.beginTransaction();result=await activateTickerInTransaction(conn,id,options);if(!result.ok){await conn.rollback();return result}await conn.commit()}
+ catch(error){await conn.rollback().catch(()=>{});throw error}finally{conn.release()}
+ if(!result.already)await broadcastTicker(fastify);
+ return result;
 }
 
 export async function endTicker(fastify, id, reason = 'manual') {

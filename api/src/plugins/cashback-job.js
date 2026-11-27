@@ -1,5 +1,6 @@
 'use strict'
 import fp from 'fastify-plugin'
+import {trackOwnerJob} from '../services/ownerOperations.js'
 import { mmtDateStr, mmtMinuteOfDay, mmtDateSql } from '../lib/time.js'
 import { vipConfig } from './vip.js'
 
@@ -73,6 +74,7 @@ export async function generateCashback(fastify, forDate) {
 }
 
 export default fp(async function cashbackJob(fastify) {
+  const status=trackOwnerJob(fastify,'cashback')
   if (String(process.env.CASHBACK_SCHEDULER || 'on').toLowerCase() === 'off') {
     fastify.log.info('Cashback scheduler disabled (CASHBACK_SCHEDULER=off)')
     return
@@ -94,19 +96,23 @@ export default fp(async function cashbackJob(fastify) {
       try {
         const [[done]] = await conn.query('SELECT run_date FROM cashback_runs WHERE run_date = ?', [today])
         if (done) return
+        status.start()
         const forDate = addDaysStr(today, -1)
         const result = await generateCashback(fastify, forDate)
         await conn.query('INSERT IGNORE INTO cashback_runs (run_date, for_date, users_count, created_at) VALUES (?, ?, ?, NOW())', [today, forDate, result.users_count])
+        status.success()
         fastify.log.info(result, 'Daily cashback generated')
         if (result.users_count > 0) fastify.broadcastToAdmins('cashback_created', { period_date: forDate, users_count: result.users_count })
       } finally {
         await conn.query(`SELECT RELEASE_LOCK('cashback_job')`)
       }
     } catch (err) {
+      status.fail()
       fastify.log.error(err, 'Cashback job failed (will retry on the next tick)')
     } finally {
       if (conn) conn.release()
       running = false
+      status.finish()
     }
   }
 

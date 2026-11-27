@@ -21,8 +21,9 @@ export default function Login() {
       const result = await login({ email, password }).unwrap()
       alerts.enable();
       dispatch(credentialsSet({ token: result.token, admin: result.admin }))
-      const redirectTo = location.state?.from || '/'
-      navigate(redirectTo, { replace: true })
+      const requested=location.state?.from
+      const redirectTo=typeof requested==='string'&&/^\/(?!\/)/.test(requested)&&!/[\\\r\n]/.test(requested)?requested:'/'
+      navigate(redirectTo, { replace: true,state:location.state?.returnState })
     } catch {
       // error is already surfaced via the `error` object below
     }

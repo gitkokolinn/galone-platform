@@ -29,6 +29,7 @@ import Agents,{AgentDetail} from './owner/Agents'
 import Campaigns,{CampaignNew,CampaignDetail} from './owner/Campaigns'
 
 function OwnerMoneyRedirect({section,children}){const actor=useSelector(selectCurrentAdmin);return actor?.role==='super_admin'?<Navigate replace to={'/money?section='+section}/>:children}
+function CashbackRoute(){const actor=useSelector(selectCurrentAdmin);return actor?.role==='super_admin'?<Navigate replace to="/rewards?kind=cashback"/>:<Cashback/>}
 function ReviewRoute(){const actor=useSelector(selectCurrentAdmin),{kind,userId,requestId}=useParams(),section={recharge:'deposit',withdraw:'withdraw',commission:'commission'}[kind];return actor?.role==='super_admin'&&section?<Navigate replace to={'/money?section='+section+'&user_id='+encodeURIComponent(userId)+'&review_type='+section+'&review_id='+encodeURIComponent(requestId)}/>:<RequestReview/>}
 function Shell() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -98,7 +99,7 @@ function Shell() {
             <Route path="/review/:kind/:userId/:requestId" element={<ReviewRoute />} />
             <Route path="/recharge" element={<OwnerMoneyRedirect section="deposit"><RechargeRequests/></OwnerMoneyRedirect>} />
             <Route path="/withdraw" element={<OwnerMoneyRedirect section="withdraw"><WithdrawRequests/></OwnerMoneyRedirect>} />
-            <Route path="/cashback" element={<Cashback />} />
+            <Route path="/cashback" element={<CashbackRoute/>} />
             <Route path="/fraud" element={<OwnerMoneyRedirect section="alerts"><Fraud/></OwnerMoneyRedirect>} />
             <Route path="/announcements" element={<Announcements />} />
             <Route path="/reports" element={<Navigate to="/" replace/>} />

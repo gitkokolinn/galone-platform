@@ -35,6 +35,8 @@ const axiosBaseQuery =
 export const adminApi = createApi({
   reducerPath: 'adminApi',
   baseQuery: axiosBaseQuery(),
+  refetchOnFocus:true,
+  refetchOnReconnect:true,
   tagTypes: ['ReportByDate','OwnerCampaign',
     'Me', 'Dashboard', 'UserList', 'User',
     'Recharge', 'RechargeHistory',
@@ -392,7 +394,7 @@ export const adminApi = createApi({
     // ── scrolling ticker ──────────────────────────────────
     // → list + active + presets. Only one ticker is 'active' at a time.
     getTickers: builder.query({
-      query: () => ({ url: '/admin/ticker' }),
+      query: (params={}) => ({ url: '/admin/ticker',params }),
       providesTags: ['Ticker'],
     }),
     // body: { text_my, text_zh, reopening_at?, start_at?, end_at?, publish_now?, enabled? }
