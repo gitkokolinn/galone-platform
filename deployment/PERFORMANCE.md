@@ -40,3 +40,31 @@ For release validation, repeat cold normal/throttled browser measurements on the
 actual HTTPS host, check the shipped encodings, retained sessions and both guest
 and signed-in routes. Browser measurements depend on connection latency, device
 speed, live-video state, and whether transfers have completed at the sample time.
+
+## November 28 first-visit follow-up
+
+- Public `/` and `/preview` visits preload their actual built home/shared chunks
+  and stylesheet in parallel with the entry. The build derives hashed filenames;
+  direct account pages and saved sessions do not receive these public hints.
+  Account forms load on demand, and the unused empty Redux provider is no longer
+  part of the entry. Server session validation and persistent Live ownership stay
+  in place.
+- The initial HTML shows a localized loading card before JavaScript arrives.
+  Offline, failed-module and 12-second slow-connection states still expose the
+  recovery controls; successful startup removes the card without a reload.
+- Visible animal tiles use 128px artwork on smaller screens and retain the larger
+  version for wider/high-density screens. Header logo sizes match their actual
+  CSS dimensions. Selected artwork uses 256px WebP exports of the original PNGs,
+  reducing each file from 325–356 kB to 21–25 kB without changing its design.
+  Generate normal small files with ImageMagick `-resize 128x -strip -quality 90`
+  and selected files with `-resize 256x256 -strip -quality 90`.
+- Critical header/tile images keep their allocated space while loading. A failed
+  download gets at most two automatic retries per connection, and reconnecting
+  retries a failed picture without reloading the page. Successful images remain
+  cached; changing artwork cancels the previous retry lifecycle.
+
+`testing/player-images.cjs`, included in the player regression runner, checks
+MY/CH guest/member image failures, reconnect recovery, responsive logos, bounded
+permanent failures, artwork changes, preload scope and all six compact files.
+The network recovery suite also holds the entry download to check the early
+loading card and the later actionable state.

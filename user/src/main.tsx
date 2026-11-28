@@ -12,8 +12,6 @@ import './feedback.css';
 import './inbox.css';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Preview from './pages/preview';
-import { Provider } from 'react-redux';
-import { store } from './store';
 import { GameProvider } from './hooks/useGame';
 import LanguageEffects from './components/LanguageEffects';
 
@@ -25,8 +23,8 @@ function SessionLayout(){
   const location=useLocation();
   return hasSavedSession()?<Commoner/>:<Navigate to={location.pathname==='/'?'/preview':location.pathname==='/customer-service'?'/preview/customer-service-preview':loginUrl(location)} replace/>;
 }
-// Public preview has no dependent chunk waterfall. Saved sessions warm the
-// protected code in parallel; Commoner still validates them with the server.
+// Saved sessions warm protected code in parallel; Commoner still validates
+// them with the server. The public home has parallel build-generated preloads.
 if(hasSavedSession()){void loadCommoner().catch(()=>{});if(window.location.pathname==='/')void loadLobby().catch(()=>{})}
 const VipPage = lazy(() => import("./pages/vip"));
 const ProfilePage = lazy(() => import('./pages/profile'));
@@ -47,7 +45,7 @@ const root = ReactDOM.createRoot(
 );
 root.render(
   <AppBoundary>
-  <Provider store={store}>
+  <>
     <LanguageEffects />
     <ViewportEffects />
     <GameProvider>
@@ -85,7 +83,7 @@ root.render(
         </Suspense></PageBoundary>
       </BrowserRouter>
     </GameProvider>
-  </Provider>
+  </>
   </AppBoundary>
 );
 

@@ -643,7 +643,7 @@ border-b border-[var(--gold)]/30 py-2 sm:py-3">
         >
           <div className="relative h-10 w-10 sm:h-12 sm:w-12 shrink-0 flex items-center justify-center rounded-full overflow-hidden">
             <AppImage data-brand-logo loading="eager" decoding="async"
-     src={t("logo_src").replace(".webp","-96.webp")} srcSet={`${t("logo_src").replace(".webp","-96.webp")} 96w, ${t("logo_src").replace(".webp","-192.webp")} 192w`} sizes="56px"
+     src={t("logo_src").replace(".webp","-96.webp")} srcSet={`${t("logo_src").replace(".webp","-96.webp")} 96w, ${t("logo_src").replace(".webp","-192.webp")} 192w`} sizes="(min-width:640px) 48px, 40px"
   alt={t("brand_name")}
               className="w-full h-full object-cover"
             />

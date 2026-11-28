@@ -1,4 +1,4 @@
-import AppImage from '../appImage';
+import AnimalImage from '../animalImage';
 import AmountFeedback from '../amountFeedback';
 import BetActionButton from '../betActionButton';
 import {createPortal} from 'react-dom';
@@ -496,7 +496,7 @@ const BettingTab = ({
                       : "bg-gradient-to-b from-[var(--bg-secondary)] to-[var(--bg-primary)] border-[var(--casino-green)]"
                   }`}
                 >
-                  <AppImage loading="eager" decoding="async" src={imageSrc} alt={getAnimalLabel(animal)} className="w-full h-full object-cover" />
+                  <AnimalImage image={imageSrc} alt={getAnimalLabel(animal)} className="w-full h-full object-cover" />
                   
                 </button>
               )

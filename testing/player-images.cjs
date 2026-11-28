@@ -27,7 +27,7 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
       const context = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block'});
       await context.addInitScript(({language, member}) => {localStorage.setItem('language', language); if (member) localStorage.setItem('token', 'image-fixture-only');}, {language, member});
       await context.routeWebSocket('**/*', socket => socket.onMessage(() => {}));
-      const errors = [], writes = [], attempts = {tiger: 0, shrimp: 0, logo: 0};
+      const errors = [], writes = [], assetRequests = [], attempts = {tiger: 0, shrimp: 0, logo: 0};
       const user = {user_id: '1', username: 'Image Fixture', balance: 120000, commission_balance: 0, role: 'user', language, is_frozen: false};
       const drawing = {id: 999990, status: 'active', operation: 'none', game_paused: false, created_at: new Date().toISOString(), betting_state: {type: 'betting_open', can_bet: true, results: [], seconds_until_close: 120}};
       const settings = {betting_status: 'open', video_status: 'pause', video: ''};
@@ -35,8 +35,8 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
       await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()), pathname = url.pathname;
         if (url.origin !== base) return route.abort();
-        if (pathname === '/tiger.webp') {attempts.tiger++; if (attempts.tiger === 1) return route.abort('failed');}
-        if (pathname === '/shrimp.webp') {attempts.shrimp++; return route.fulfill({status: 404, body: ''});}
+        if (/^\/tiger(?:-128)?\.webp$/.test(pathname)) {attempts.tiger++; if (attempts.tiger === 1) return route.abort('failed');}
+        if (/^\/shrimp(?:-128)?\.webp$/.test(pathname)) {attempts.shrimp++; return route.fulfill({status: 404, body: ''});}
         if (/\/brand-(myanmar|chinese)-\d+\.webp$/.test(pathname)) {attempts.logo++; if (attempts.logo === 1) return route.abort('failed');}
         if (!pathname.startsWith('/api/')) return route.continue();
         if (req.method() !== 'GET') writes.push(pathname);
@@ -54,8 +54,12 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
       page.on('pageerror', error => errors.push(error.message));
+      page.on('request', request => {if (new URL(request.url()).pathname.startsWith('/assets/')) assetRequests.push(new URL(request.url()).pathname);});
       await page.goto(base + (member ? '/' : '/preview'), {waitUntil: 'domcontentloaded'});
       const tiger = page.locator('[data-betting-form] .app-image').first();
+      await tiger.waitFor();
+      assert.equal(await page.locator('link[data-public-home-preload]').count() > 0, !member, 'only a public home visit gets the critical route preload hints');
+      assert(!assetRequests.some(pathname => /\/authForm-/.test(pathname)), 'account forms must not download on a cold guest/member home visit');
       await tiger.locator('[data-image-attempt="0"]').waitFor();
       await page.waitForFunction(() => document.querySelector('[data-betting-form] .app-image')?.dataset.imageState === 'error');
       const before = await tiger.boundingBox();
@@ -81,8 +85,9 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
       const button = tiger.locator('..');
       await button.click();
       await page.waitForFunction(() => document.querySelector('[data-betting-form] .app-image img')?.currentSrc.includes('premiumTiger') && document.querySelector('[data-betting-form] .app-image')?.dataset.imageState === 'loaded');
+      assert.equal(new URL(await tiger.locator('img').getAttribute('src'), base).pathname, '/premiumTiger.webp');
       await button.click();
-      await page.waitForFunction(() => document.querySelector('[data-betting-form] .app-image')?.dataset.imageState === 'loaded' && new URL(document.querySelector('[data-betting-form] .app-image img').currentSrc).pathname === '/tiger.webp');
+      await page.waitForFunction(() => document.querySelector('[data-betting-form] .app-image')?.dataset.imageState === 'loaded' && /^\/tiger(?:-128)?\.webp$/.test(new URL(document.querySelector('[data-betting-form] .app-image img').currentSrc).pathname));
       assert.equal(await button.getAttribute('aria-pressed'), 'false');
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.deepEqual(errors, []);
@@ -92,6 +97,18 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
       await context.close();
       console.log(`PASS ${language} ${member ? 'member' : 'guest'}: offline recovery, responsive logo, bounded failures, selection artwork and stable mobile layout`);
     }
+    const artwork = await browser.newContext();
+    const artworkPage = await artwork.newPage();
+    await artworkPage.goto(base + '/favicon.png');
+    const assets = await artworkPage.evaluate(async () => Promise.all(['Tiger', 'Elephant', 'Fish', 'Tortoise', 'Chicken', 'Shrimp'].map(async animal => {
+      const src = '/premium' + animal + '.webp', response = await fetch(src), bytes = (await response.arrayBuffer()).byteLength;
+      const image = new Image(); image.src = src; await image.decode();
+      return {src, status: response.status, bytes, width: image.naturalWidth, height: image.naturalHeight};
+    })));
+    for (const image of assets) {assert.equal(image.status, 200); assert(image.bytes < 30000); assert(image.width <= 256 && image.height <= 256 && image.width > 0 && image.height > 0);}
+    checks.push({compactArtwork: assets, passed: true});
+    await artwork.close();
+    console.log('PASS all six selected-animal WebP files decode at <=256px and <30kB each');
     fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(checks, null, 2));
   } finally {await browser?.close(); await new Promise(resolve => server.close(resolve));}
 })().catch(error => {console.error(error); process.exitCode = 1;});
