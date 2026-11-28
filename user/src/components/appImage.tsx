@@ -19,16 +19,17 @@ function ImageAttempt({src, srcSet, sizes, className = '', style, onLoad, onErro
   useEffect(() => {
     if (status !== 'error') return;
     const retry = () => {
-      if (navigator.onLine === false || document.hidden) return;
+      if (navigator.onLine === false || document.hidden) return false;
       setStatus('loading');
       setAttempt(value => value + 1);
+      return true;
     };
+    const automatic = () => {if (automaticRetries.current < 2 && retry()) automaticRetries.current++;};
     const reconnect = () => {automaticRetries.current = 0; retry();};
-    const resume = () => {if (!document.hidden && automaticRetries.current < 2) retry();};
+    const resume = () => {if (!document.hidden) automatic();};
     let timer: number | undefined;
     if (navigator.onLine !== false && !document.hidden && automaticRetries.current < 2) {
-      automaticRetries.current++;
-      timer = window.setTimeout(retry, automaticRetries.current === 1 ? 750 : 2000);
+      timer = window.setTimeout(automatic, automaticRetries.current === 0 ? 750 : 2000);
     }
     window.addEventListener('online', reconnect);
     document.addEventListener('visibilitychange', resume);
@@ -43,7 +44,7 @@ function ImageAttempt({src, srcSet, sizes, className = '', style, onLoad, onErro
     {status !== 'loaded' && <span className="app-image-placeholder" aria-hidden="true"/>}
     <img {...props} key={attempt} src={attempt ? retrySource(target.current, attempt) : src} srcSet={attempt ? undefined : srcSet} sizes={sizes}
       className="app-image-content" data-image-attempt={attempt}
-      onLoad={event => {setStatus('loaded'); onLoad?.(event);}}
+      onLoad={event => {automaticRetries.current = 0; setStatus('loaded'); onLoad?.(event);}}
       onError={event => {target.current = event.currentTarget.currentSrc || src; setStatus('error'); onError?.(event);}}/>
   </span>;
 }

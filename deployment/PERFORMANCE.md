@@ -62,6 +62,8 @@ speed, live-video state, and whether transfers have completed at the sample time
   download gets at most two automatic retries per connection, and reconnecting
   retries a failed picture without reloading the page. Successful images remain
   cached; changing artwork cancels the previous retry lifecycle.
+  A background tab does not spend its retry budget, and returning to the app
+  resumes a remaining retry without requiring a separate network-change event.
 
 `testing/player-images.cjs`, included in the player regression runner, checks
 MY/CH guest/member image failures, reconnect recovery, responsive logos, bounded

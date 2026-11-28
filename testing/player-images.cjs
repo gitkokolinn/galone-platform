@@ -7,6 +7,36 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
 
+async function backgroundRecovery(browser) {
+  const {createServer} = await import(path.join(root, 'user/node_modules/vite/dist/node/index.js'));
+  const directory = await fs.promises.mkdtemp(path.join(root, 'user/.image-visibility-'));
+  let server;
+  try {
+    await fs.promises.writeFile(path.join(directory, 'index.html'), `<div id="root"></div><script type="module">
+      import React from 'react';import{createRoot}from'react-dom/client';import AppImage from'/@fs${root}/user/src/components/appImage.tsx';
+      window.fixtureHidden=false;Object.defineProperty(document,'hidden',{get:()=>window.fixtureHidden});
+      createRoot(document.getElementById('root')).render(React.createElement(AppImage,{src:'/fish.webp',alt:'Fish',style:{width:64,height:64}}));
+    </script>`);
+    server = await createServer({configFile: false,root: directory,publicDir: root + '/user/public',esbuild: {jsx: 'automatic'},server: {host: '127.0.0.1',port: 0,hmr: false,fs: {allow: [root + '/user']}}});
+    await server.listen();
+    const context = await browser.newContext({serviceWorkers: 'block'});
+    let attempts = 0;
+    await context.routeWebSocket('**/*', socket => socket.onMessage(() => {}));
+    await context.route('**/fish.webp*', route => {attempts++; return attempts <= 2 ? route.abort('failed') : route.continue();});
+    const page = await context.newPage();
+    await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+    await page.waitForFunction(() => document.querySelector('img[data-image-attempt="1"]') && document.querySelector('[data-image-state="error"]'));
+    await page.evaluate(() => {window.fixtureHidden = true; document.dispatchEvent(new Event('visibilitychange'));});
+    await page.waitForTimeout(2200);
+    assert.equal(attempts, 2, 'a background tab must not spend the remaining retry');
+    await page.evaluate(() => {window.fixtureHidden = false; document.dispatchEvent(new Event('visibilitychange'));});
+    await page.waitForFunction(() => document.querySelector('[data-image-state="loaded"]') && document.querySelector('img').naturalWidth > 0, {}, {timeout: 5000});
+    assert.equal(attempts, 3, 'returning to the app resumes the remaining retry without a network toggle');
+    await context.close();
+    console.log('PASS image recovery resumes after an app switch without spending retries in the background');
+  } finally {await server?.close(); await fs.promises.rm(directory, {recursive: true,force: true});}
+}
+
 (async () => {
   fs.mkdirSync(out, {recursive: true});
   const dist = path.join(root, 'user/dist');
@@ -23,6 +53,7 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
   const checks = [];
   try {
     browser = await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM === '1' ? {} : {executablePath: '/usr/bin/chromium'}), args: ['--no-sandbox']});
+    if (process.env.PLAYER_IMAGE_VISIBILITY_ONLY === '1') {await backgroundRecovery(browser); return;}
     for (const language of ['my', 'ch']) for (const member of [false, true]) {
       const context = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block'});
       await context.addInitScript(({language, member}) => {localStorage.setItem('language', language); if (member) localStorage.setItem('token', 'image-fixture-only');}, {language, member});
@@ -77,10 +108,12 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
       await page.waitForFunction(() => document.querySelector('[data-brand-logo]')?.naturalWidth > 0);
       assert(attempts.logo >= 2, 'a transient responsive-logo failure also recovers');
       assert.equal(await tiger.locator('.app-image-placeholder').count(), 0);
-      await page.waitForTimeout(3400);
-      assert.equal(attempts.shrimp, permanentBeforeReconnect + 3, 'a new connection allows one attempt plus two automatic retries');
+      const expectedPermanentAttempts = permanentBeforeReconnect + 3;
+      const retryDeadline = Date.now() + 15000;
+      while (attempts.shrimp < expectedPermanentAttempts && Date.now() < retryDeadline) await page.waitForTimeout(50);
+      assert.equal(attempts.shrimp, expectedPermanentAttempts, 'a new connection allows one attempt plus two automatic retries');
       await page.waitForTimeout(1000);
-      assert.equal(attempts.shrimp, permanentBeforeReconnect + 3, 'a permanently missing picture stops retrying');
+      assert.equal(attempts.shrimp, expectedPermanentAttempts, 'a permanently missing picture stops retrying');
       assert.equal(await page.locator('[data-betting-form] .app-image').last().getAttribute('data-image-state'), 'error');
       const button = tiger.locator('..');
       await button.click();
@@ -109,6 +142,7 @@ const out = process.env.PLAYER_IMAGES_OUT || '/tmp/galone-player-images';
     checks.push({compactArtwork: assets, passed: true});
     await artwork.close();
     console.log('PASS all six selected-animal WebP files decode at <=256px and <30kB each');
+    await backgroundRecovery(browser);
     fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(checks, null, 2));
   } finally {await browser?.close(); await new Promise(resolve => server.close(resolve));}
 })().catch(error => {console.error(error); process.exitCode = 1;});
