@@ -44,12 +44,12 @@ interface BettingTabProps {
 }
 
 const ANIMALS: Animal[] = [
-  { id: 1, name: "ကျား", chineseName: "虎", image: "tiger.webp", selectedImage: "premiumTiger.png" },
-  { id: 2, name: "ဆင်", chineseName: "象", image: "elephant.webp", selectedImage: "premiumElephant.png" },
-  { id: 3, name: "ငါး", chineseName: "鱼", image: "fish.webp", selectedImage: "premiumFish.png" },
-  { id: 4, name: "လိပ်", chineseName: "龟", image: "tortoise.webp", selectedImage: "premiumTortoise.png" },
-  { id: 5, name: "ကြက်", chineseName: "鸡", image: "chicken.webp", selectedImage: "premiumChicken.png" },
-  { id: 6, name: "ပုဇွန်", chineseName: "虾", image: "shrimp.webp", selectedImage: "premiumShrimp.png" },
+  { id: 1, name: "ကျား", chineseName: "虎", image: "tiger.webp", selectedImage: "premiumTiger.webp" },
+  { id: 2, name: "ဆင်", chineseName: "象", image: "elephant.webp", selectedImage: "premiumElephant.webp" },
+  { id: 3, name: "ငါး", chineseName: "鱼", image: "fish.webp", selectedImage: "premiumFish.webp" },
+  { id: 4, name: "လိပ်", chineseName: "龟", image: "tortoise.webp", selectedImage: "premiumTortoise.webp" },
+  { id: 5, name: "ကြက်", chineseName: "鸡", image: "chicken.webp", selectedImage: "premiumChicken.webp" },
+  { id: 6, name: "ပုဇွန်", chineseName: "虾", image: "shrimp.webp", selectedImage: "premiumShrimp.webp" },
 ]
 
 
