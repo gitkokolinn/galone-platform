@@ -122,6 +122,12 @@ async function backgroundRecovery(browser) {
       await button.click();
       await page.waitForFunction(() => document.querySelector('[data-betting-form] .app-image')?.dataset.imageState === 'loaded' && /^\/tiger(?:-128)?\.webp$/.test(new URL(document.querySelector('[data-betting-form] .app-image img').currentSrc).pathname));
       assert.equal(await button.getAttribute('aria-pressed'), 'false');
+      if (!member) {
+        const offer = page.locator('[data-preview-welcome]');
+        assert.equal(await offer.evaluate(element => getComputedStyle(element).display), 'flex', 'the public offer must be styled before any account form is downloaded');
+        assert.equal(await offer.locator('.signup-gift-copy').evaluate(element => getComputedStyle(element).fontSize), '11px');
+        assert.equal(await offer.locator('strong').evaluate(element => getComputedStyle(element).fontSize), '16px');
+      }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.deepEqual(errors, []);
       assert.deepEqual(writes.filter(pathname => pathname !== '/api/user/change-language'), [], 'image recovery must not submit financial or authentication writes');

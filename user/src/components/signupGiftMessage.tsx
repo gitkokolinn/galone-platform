@@ -1,4 +1,5 @@
 import {translate,useLanguage} from '../i18n';
+import './signupGiftMessage.css';
 
 export default function SignupGiftMessage(){
  const [language]=useLanguage();
