@@ -20,3 +20,5 @@ Validation:
 
 
 Search branding follow-up (2026-11-18): the public HTML already exposes the requested Myanmar title and description to Googlebot. A matching WebPage node now complements the WebSite/Organization graph, and the sitemap records the genuine homepage update date. Google controls when it recrawls and may rewrite titles/snippets; updating app metadata does not immediately replace a cached Google result.
+
+Search snippet follow-up (2026-11-28): the app root and the bootstrap recovery section use Google's `data-nosnippet` attribute so rendered balances, navigation and temporary error copy are excluded from search snippets. The approved description remains in the head metadata and structured data, outside these elements. Indexing remains enabled; the sitemap records this actual homepage markup update. After publication, an owner or full user of the verified Search Console property can inspect `https://galonegalone.com/` and request indexing. Recrawling and the final snippet remain Google's decision.
