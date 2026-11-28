@@ -8,14 +8,15 @@ import HeaderPreview from "../components/headerPreview";
 import ConnectionStatus from '../components/connectionStatus';
 import { PublicTickerBar } from "../components/tickerBar";
 import { FaTimes,FaGift,FaChevronRight } from "react-icons/fa";
-import LoginCard from "../components/cards/loginCard";
-import RegisterCard from "../components/cards/registerCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import PersistentHome from '../components/persistentHome';
 import SignupGiftMessage from '../components/signupGiftMessage';
 import {PreviewGameProvider,usePreviewGame} from '../hooks/previewUseGame';
 
+// The build preloads this route in parallel with the entry on public home visits.
 const Home = lazy(() => import('./AppPreview'));
+// Account forms load only when opened.
+const AuthForm = lazy(() => import('../components/authForm'));
 
 type AuthView = "login" | "register" | null;
 
@@ -139,12 +140,9 @@ function PreviewContent() {
               <FaTimes size={14} />
             </button>
 
-            {authView === "login" && (
-              <LoginCard onSwitchToRegister={openRegister} onSuccess={closeAuth} />
-            )}
-            {authView === "register" && (
-              <RegisterCard onSwitchToLogin={openLogin} onSuccess={closeAuth} />
-            )}
+            <PageBoundary><Suspense fallback={<p role="status" className="rounded-2xl border border-[var(--gold)]/30 bg-[#100d10] p-8 text-center text-sm text-[var(--gold)]">{translate('page_loading_title')}</p>}>
+              {authView && <AuthForm key={authView} mode={authView} embedded onSwitch={authView === 'login' ? openRegister : openLogin} onSuccess={closeAuth}/>}
+            </Suspense></PageBoundary>
           </div>
         </div>
       )}

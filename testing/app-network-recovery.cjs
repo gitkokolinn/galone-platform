@@ -158,7 +158,7 @@ async function compiledChecks(browser, base) {
     const t = require(path.join(root, 'user/src/locales/' + language + '.json'));
     const entry = await setup(language, {failEntry: true});
     await entry.page.goto(base + '/profile?keep=1', {waitUntil: 'domcontentloaded'});
-    await entry.page.locator('[data-bootstrap-recovery]:not([hidden])').waitFor();
+    await entry.page.locator('[data-bootstrap-state="error"]').waitFor();
     await entry.page.screenshot({path: path.join(out, 'entry-error-' + language + '.png')});
     assert.equal(entry.state.documents, 1);
     await entry.context.setOffline(true);
@@ -177,8 +177,11 @@ async function compiledChecks(browser, base) {
     await slowEntry.page.clock.install();
     await slowEntry.page.goto(base + '/profile', {waitUntil: 'commit'});
     await slowEntry.page.locator('[data-bootstrap-recovery]').waitFor({state: 'attached'});
+    await slowEntry.page.locator('[data-bootstrap-state="loading"]').waitFor();
+    assert.equal(await slowEntry.page.locator('#bootstrap-title').innerText(), t.page_loading_title, 'a cold start has a localized loading state before the module arrives');
+    assert.equal(await slowEntry.page.locator('#bootstrap-actions').isVisible(), false, 'ordinary startup must not show failure or reload actions');
     await slowEntry.page.clock.fastForward(12010);
-    await slowEntry.page.locator('[data-bootstrap-recovery]:not([hidden])').waitFor();
+    await slowEntry.page.locator('[data-bootstrap-state="slow"] #bootstrap-actions').waitFor();
     assert(slowEntry.state.releaseEntry, 'fixture must hold the entry module rather than a request after startup');
     slowEntry.state.releaseEntry();
     await slowEntry.page.locator('[data-account-page]').waitFor();

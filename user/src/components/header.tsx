@@ -1,3 +1,4 @@
+import AppImage from './appImage';
 import {wholeKyat} from '../i18n';
 import {useSupportUnread} from '../hooks/useSupportChat';
 import {muteLivePlayers} from "../utils/liveAudio";
@@ -179,7 +180,7 @@ const Header = ({ isMuted, setIsMuted, game }: HeaderProps) => {
 bg-gradient-to-r from-[#000000] via-[#000000] to-[#000000] 
 border-b border-[var(--gold)]/30 py-2 sm:py-3">
         <div data-header-identity className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
-          <button type="button" aria-label={t('lobby')} onClick={()=>handleMenuItemClick('/')} className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full max-[360px]:h-8 max-[360px]:w-8 sm:h-12 sm:w-12"><img data-brand-logo src={t('logo_src').replace('.webp','-96.webp')} srcSet={`${t('logo_src').replace('.webp','-96.webp')} 96w, ${t('logo_src').replace('.webp','-192.webp')} 192w`} sizes="56px" alt="" className="h-full w-full object-cover"/></button>
+          <button type="button" aria-label={t('lobby')} onClick={()=>handleMenuItemClick('/')} className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full max-[360px]:h-8 max-[360px]:w-8 sm:h-12 sm:w-12"><AppImage data-brand-logo loading="eager" decoding="async" src={t('logo_src').replace('.webp','-96.webp')} srcSet={`${t('logo_src').replace('.webp','-96.webp')} 96w, ${t('logo_src').replace('.webp','-192.webp')} 192w`} sizes="(min-width:640px) 48px, 40px" alt="" className="h-full w-full object-cover"/></button>
           {game.user&&<button data-header-balance type="button" onClick={()=>handleMenuItemClick('/recharge')} aria-label={`${t('balance')}: ${wholeKyat(game.user.balance)} ${t('balance_unit')}`} title={`${wholeKyat(game.user.balance)} ${t('balance_unit')}`} className="flex min-h-9 min-w-0 items-center gap-1 rounded-lg border border-[var(--gold)]/35 bg-[var(--casino-green)] px-1.5 py-1 text-[10px] text-white sm:px-3 sm:text-xs"><FaCoins aria-hidden="true" className="shrink-0 text-[var(--gold)] max-[360px]:hidden"/><span className="truncate font-bold"><span className="hidden md:inline">{t('balance')} : </span>{wholeKyat(game.user.balance)} {t('balance_unit')}</span></button>}
         </div>
 
