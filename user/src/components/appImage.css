@@ -1,0 +1,7 @@
+.app-image{position:relative;display:inline-block;overflow:hidden;vertical-align:middle;flex-shrink:0}
+.app-image-content{display:block;width:100%;height:100%;object-fit:cover}
+.app-image:not([data-image-state=loaded])>.app-image-content{opacity:0}
+.app-image-placeholder{position:absolute;inset:0;border-radius:inherit;background:linear-gradient(110deg,rgba(212,175,55,.07) 20%,rgba(212,175,55,.19) 45%,rgba(212,175,55,.07) 70%);background-size:220% 100%}
+.app-image[data-image-state=loading]>.app-image-placeholder{animation:app-image-wait 1.6s ease-in-out infinite}
+@keyframes app-image-wait{to{background-position:-220% 0}}
+@media(prefers-reduced-motion:reduce){.app-image[data-image-state=loading]>.app-image-placeholder{animation:none}}
