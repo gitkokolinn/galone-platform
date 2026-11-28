@@ -47,6 +47,8 @@ async function componentChecks(browser) {
       assert.equal(await page.locator('[data-page-home]').getAttribute('href'), '/preview', 'failed main page must have a destination outside its current boundary');
       await page.locator('#retained-draft').fill('Keep edited draft');
       await context.setOffline(true);
+      // Network emulation resolves before the browser event and React render.
+      await page.locator('[data-page-retry]:disabled').waitFor();
       assert(await page.locator('[data-page-retry]').isDisabled());
       assert(await page.locator('[data-page-home]').isVisible());
       await context.setOffline(false);
@@ -160,6 +162,7 @@ async function compiledChecks(browser, base) {
     await entry.page.screenshot({path: path.join(out, 'entry-error-' + language + '.png')});
     assert.equal(entry.state.documents, 1);
     await entry.context.setOffline(true);
+    await entry.page.locator('[data-bootstrap-retry]:disabled').waitFor();
     assert(await entry.page.locator('[data-bootstrap-retry]').isDisabled());
     await entry.context.setOffline(false);
     await entry.page.locator('[data-bootstrap-retry]').click();
@@ -189,6 +192,7 @@ async function compiledChecks(browser, base) {
     await offline.context.setOffline(true);
     await offline.page.getByRole('heading', {name: t.app_recovery_offline_title, exact: true}).waitFor();
     await offline.page.screenshot({path: path.join(out, 'offline-startup-' + language + '.png')});
+    await offline.page.locator('[data-page-retry]:disabled').waitFor();
     assert(await offline.page.locator('[data-page-retry]').isDisabled());
     assert(await offline.page.locator('[data-page-home]').isVisible());
     assert.equal(offline.state.documents, 1);
@@ -215,6 +219,7 @@ async function compiledChecks(browser, base) {
     assert(await chunk.page.locator('header').first().isVisible(), 'failed page chunk must retain the mounted app header');
     await captureRecovery(chunk.page, language);
     await chunk.context.setOffline(true);
+    await chunk.page.locator('[data-page-retry]:disabled').waitFor();
     assert(await chunk.page.locator('[data-page-retry]').isDisabled());
     assert.equal(chunk.state.documents, 1);
     await chunk.context.setOffline(false);
