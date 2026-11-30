@@ -2,53 +2,783 @@ import AccountReviewNotice from './AccountReviewNotice';
 import AccountViewAction from '../shared/AccountViewAction';
 import FinanceAudit from './FinanceAudit';
 import RequestFields from './RequestFields';
-import {outcomeReached,verificationReady,confirmationError} from './financeModel';
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {Check,X,ShieldCheck,Ban,Clock3,UserCheck,Undo2} from 'lucide-react';
-import {actionLabel} from '../src/lib/adminText';
-import {useResource} from './useFinance';
-import {Field,Callout,Modal,RiskCard,Empty,amountOf,when,method,statuses,uid,auditLabels,money} from './ui';
-const points=money;
-let popupLocks=0,overflowBeforePopups='';
-export function RequestPopup({label,onClose,children,variant='request',active=true}){
- const ref=useRef(null),returnFocus=useRef(null);
- useEffect(()=>{if(popupLocks++===0){overflowBeforePopups=document.body.style.overflow;document.body.style.overflow='hidden'}return()=>{if(--popupLocks===0)document.body.style.overflow=overflowBeforePopups}},[]);
- useLayoutEffect(()=>{if(!active)return;const el=ref.current;el.showModal();if(returnFocus.current?.isConnected)returnFocus.current.focus({preventScroll:true});return()=>{if(el.contains(document.activeElement))returnFocus.current=document.activeElement;el.close()}},[active]);
- return <dialog ref={ref} className={"request-popup"+(variant==='user'?' player-profile-popup':'')} aria-label={label} onCancel={e=>{e.preventDefault();if(e.target===e.currentTarget)onClose()}} onClick={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose()}}>{children}</dialog>
+import { outcomeReached, verificationReady, confirmationError } from './financeModel';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Check, X, ShieldCheck, Ban, Clock3, UserCheck, Undo2 } from 'lucide-react';
+import { actionLabel } from '../src/lib/adminText';
+import { useResource } from './useFinance';
+import {
+  Field,
+  Callout,
+  Modal,
+  RiskCard,
+  Empty,
+  amountOf,
+  when,
+  method,
+  statuses,
+  uid,
+  auditLabels,
+  money,
+} from './ui';
+const points = money;
+let popupLocks = 0,
+  overflowBeforePopups = '';
+export function RequestPopup({ label, onClose, children, variant = 'request', active = true }) {
+  const ref = useRef(null),
+    returnFocus = useRef(null);
+  useEffect(() => {
+    if (popupLocks++ === 0) {
+      overflowBeforePopups = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    return () => {
+      if (--popupLocks === 0) document.body.style.overflow = overflowBeforePopups;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const el = ref.current;
+    el.showModal();
+    if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
+    return () => {
+      if (el.contains(document.activeElement)) returnFocus.current = document.activeElement;
+      el.close();
+    };
+  }, [active]);
+  return (
+    <dialog
+      ref={ref}
+      className={'request-popup' + (variant === 'user' ? ' player-profile-popup' : '')}
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target !== e.currentTarget) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+          onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
 }
-export function Inspector({selection,finance,safe,tick,onChanged,onClose,onUser,loadNext,onNext}){
-const {type,id}=selection,{data,error,loading}=useResource(finance.request,`/requests/${type}/${id}`,tick),r=data?.request;
-const [action,setAction]=useState(null),[amount,setAmount]=useState(''),[checked,setChecked]=useState(false),[riskChecked,setRiskChecked]=useState(false),[reference,setReference]=useState(''),[reason,setReason]=useState(''),[reasonKey,setReasonKey]=useState(''),[reasonCh,setReasonCh]=useState(''),[busy,setBusy]=useState(false),[failure,setFailure]=useState('');const submitting=useRef(false),tabRefs=useRef([]),validationRef=useRef(null);const[view,setView]=useState('request');
-const [nextBusy,setNextBusy]=useState(false),[nextError,setNextError]=useState('');const nextActive=useRef(true),nextGuard=useRef(false);
-useEffect(()=>{nextActive.current=true;return()=>{nextActive.current=false}},[]);
-async function next(){if(nextGuard.current)return;nextGuard.current=true;setNextBusy(true);setNextError('');try{const result=await loadNext();if(nextActive.current)onNext(result)}catch(e){if(nextActive.current)setNextError(e.message)}finally{nextGuard.current=false;if(nextActive.current)setNextBusy(false)}}
-const mine=r?.claimed_by===finance.session.actor,hasRisks=data?.risks?.some(a=>a.review_status==='open'),canAct=safe&&finance.canAct&&!error&&!!data,verified=verificationReady(data,finance.session.id,finance.session.role==='super_admin'?'owner':'finance'),canPay=type!=='commission'||data?.eligibility?.ok!==false;
-function open(kind){setAmount('');setChecked(false);setRiskChecked(false);setReference('');setReason('');setReasonCh('');setReasonKey('');setFailure('');setAction({kind,operation_id:uid(),review_token:data.review_token,user_id:r.user_id,amount:r.amount,fingerprint:data.review_fingerprint})}
-async function submit(e){e.preventDefault();if(submitting.current)return;const invalid=confirmationError(action.kind,{amount,checked,riskChecked,reference,reason,reasonKey,reasonCh},action.amount,{risk:hasRisks});if(invalid){setFailure(invalid);requestAnimationFrame(()=>validationRef.current?.focus());return}submitting.current=true;setBusy(true);setFailure('');try{if(!canAct||action.fingerprint!==data.review_fingerprint||r.status!=='pending')throw Error('စာရင်းပြောင်းသွားပါသည်။ ပိတ်ပြီး အသေးစိတ် ပြန်စစ်ပါ။');const result=await finance.request(`/requests/${type}/${id}/${action.kind}`,{method:'POST',body:{operation_id:action.operation_id,review_token:action.review_token,amount:amountOf(amount),bank_checked:checked,risk_checked:riskChecked,transfer_reference:reference,reason,reason_key:reasonKey,reason_my:reason,reason_ch:reasonCh}});if(result.result==='already_processed'&&result.status!==(['approve','complete'].includes(action.kind)?'completed':'cancelled'))throw Error('ဤတောင်းဆိုချက်ကို အခြားလုပ်ဆောင်ချက်ဖြင့် ပြီးဆုံးထားပါပြီ။ ယခုလုပ်ဆောင်ချက် မဆောင်ရွက်ခဲ့ပါ။ နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပေးပါ။');setAction(null);onChanged();finance.tell(`${type==='commission'?'မိတ်ဆက်ခထုတ်':type==='deposit'?'ငွေသွင်း':'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${({approve:'အတည်ပြုပြီးပါပြီ',complete:'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ',cancel:'ပယ်ဖျက်ပြီးပါပြီ',claim:'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ',release:'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ',verify:'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ',hold:'ခဏဆိုင်းထားပြီးပါပြီ','release-hold':'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ'})[action.kind]}။`)}catch(e){
- if(!e.status||e.status>=500||[408,429].includes(e.status)){
-  try{const latest=await finance.request(`/requests/${type}/${id}`);if(outcomeReached(action.kind,latest,finance.session.actor,finance.session.id)){setAction(null);onChanged();finance.tell('တောင်းဆိုချက်၏ နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပြီး အတည်ပြုပြီးပါပြီ။');return}}catch{}
- }
- setFailure(e.message);onChanged()
-}finally{submitting.current=false;setBusy(false)}}
-const titles={approve:"ငွေသွင်း အတည်ပြုရန်",claim:'မိမိကိုင်တွယ်ရန်',release:'ကိုင်တွယ်နေမှု ရပ်ရန်',verify:'လက်ခံသူနှင့် ပမာဏစစ်ရန်',complete:"ငွေလွှဲပြီးကြောင်း အတည်ပြုရန်",cancel:'အကြောင်းရင်းဖြင့် ပယ်ဖျက်ရန်',hold:'ခေတ္တစောင့်ဆိုင်းထားရန်','release-hold':'စောင့်ဆိုင်းမှု ဖြုတ်ရန်'};
-const actionButtons={approve:'ငွေသွင်း အတည်ပြုမည်',complete:'လွှဲပြီးကြောင်း အတည်ပြုမည်',cancel:'တောင်းဆိုချက် ပယ်ဖျက်မည်',claim:'မိမိကိုင်တွယ်မည်',release:'ကိုင်တွယ်မှု ပြန်လွှတ်မည်',verify:'ပမာဏစစ်ဆေးပြီးကြောင်း မှတ်မည်',hold:'ခေတ္တဆိုင်းထားမည်','release-hold':'ဆိုင်းထားမှု ဖြုတ်မည်'};
-const ActionIcon=action?.kind==='cancel'?Ban:action?.kind==='hold'?Clock3:action?.kind==='claim'?UserCheck:action?.kind==='release'?Undo2:Check;
-const amountAction=action&&['approve','verify'].includes(action.kind),bankAction=action&&['approve','complete'].includes(action.kind),riskAction=action&&['approve','verify','complete'].includes(action.kind);
-const rejectionOptions=finance.config?.rejections_by_type?.[type==='commission'?'withdraw':type]||Object.fromEntries(Object.entries(finance.config?.rejections||{}).filter(([key])=>type==='deposit'||key!=='not_received'));
-const selectedRejection=rejectionOptions[reasonKey];
-const views=[['request','တောင်းဆိုချက်'],['account','အကောင့်'],['risks','သတိပေးချက်'],['history','မှတ်တမ်း']];
-return <section className="panel detail shared-inspector"><div className="detail-head"><div><small>{type==='commission'?'မိတ်ဆက်ခထုတ်':type==='deposit'?'ငွေသွင်း':'ငွေထုတ်'} တောင်းဆိုချက်</small><h2>#{id}</h2></div><button className="icon" aria-label="အသေးစိတ်ပိတ်ရန်" onClick={onClose}><X/></button></div><div className="finance-feedback-slot" data-finance-feedback-slot/>
-{r&&<><div className={'request-summary'+(String(Math.trunc(Number(r.amount))).length>9?' request-summary-wide':'')}><div className="person"><div className="finance-user-identity"><strong>{r.username}</strong><small>အကောင့် #{r.user_id}</small></div><AccountViewAction userId={r.user_id} onOpen={onUser}/><span className={'status '+r.status}>{statuses[r.status]}</span></div><div className="big-amount"><small>{type==='commission'?'မိတ်ဆက်ခ တောင်းဆိုပမာဏ':'တောင်းဆိုထားသော ပမာဏ'}</small><strong>{Number(r.amount).toLocaleString('en-US')}<span className="request-amount-unit">ကျပ်</span></strong></div>{type==='commission'&&<p className="small-help">အတည်ပြုပြီးမှ မိတ်ဆက်ခလက်ကျန်ထဲက တောင်းဆိုထားသောပမာဏကို နုတ်ပါမည်။</p>}</div>
-{(hasRisks||r.is_frozen||r.account_restricted||r.on_hold||r.pending_edit_amount!=null)&&<div className="request-flags">{hasRisks&&<button onClick={()=>setView('risks')}>⚠ စစ်ဆေးရန် {data.risks.filter(a=>a.review_status==='open').length} ခု</button>}{r.is_frozen&&<button onClick={()=>setView('account')}>အကောင့် ယာယီပိတ်ထားသည်</button>}{r.account_restricted&&<button onClick={()=>onUser(r.user_id)}>ငွေစာရင်း ယာယီကန့်သတ်ထားသည်</button>}{r.on_hold&&<button onClick={()=>setView('account')}>ခေတ္တစောင့်ဆိုင်းထားသည်</button>}{r.pending_edit_amount!=null&&<button onClick={()=>setView('account')}>အဓိကစီမံခန့်ခွဲသူ စစ်ဆေးရန်</button>}</div>}
-{r.account_restricted&&<div className="request-review-notice"><AccountReviewNotice user={r} onUser={onUser}/></div>}{type==='commission'&&data.eligibility?.ok===false&&!['account_review','account_frozen'].includes(data.eligibility.code)&&<Callout kind="warning">{data.eligibility.message}</Callout>}{type!=='deposit'&&<div className="request-progress" aria-label="ငွေထုတ် လုပ်ဆောင်မှုအဆင့်"><span className={r.claimed_by?'done':'current'}><Check size={13}/>ကိုင်တွယ်သူ သတ်မှတ်ရန်</span><ChevronRightStep/><span className={verified?'done':r.claimed_by?'current':''}><ShieldCheck size={13}/>လက်ခံသူ / ပမာဏစစ်ရန်</span><ChevronRightStep/><span className={r.status==='completed'?'done':verified?'current':''}><Check size={13}/>ငွေလွှဲပြီး အတည်ပြုရန်</span></div>}{r.amount>=(finance.config?.large_amount||500000)&&<p className="request-amount-warning">ပမာဏကြီးသော တောင်းဆိုချက် ဖြစ်ပါတယ်။ ငွေလွှဲမှတ်တမ်းနှင့် လက်ခံအကောင့်ကို သေချာတိုက်စစ်ပေးပါ။</p>}
-<div className="request-tabs" role="tablist" aria-label="တောင်းဆိုချက် အချက်အလက်">{views.map(([key,label],i)=><button ref={el=>{tabRefs.current[i]=el}} key={key} id={'request-tab-'+key} type="button" role="tab" aria-selected={view===key} aria-controls="request-panel" tabIndex={view===key?0:-1} onClick={()=>setView(key)} onKeyDown={e=>{let next;if(e.key==='ArrowRight')next=(i+1)%views.length;else if(e.key==='ArrowLeft')next=(i+views.length-1)%views.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=views.length-1;else return;e.preventDefault();setView(views[next][0]);tabRefs.current[next]?.focus()}}>{label}{key==='risks'&&hasRisks&&<span className="tab-count">{data.risks.filter(a=>a.review_status==='open').length}</span>}</button>)}</div></>}
-<div className="detail-body request-content" id="request-panel" role="tabpanel" aria-labelledby={'request-tab-'+view} tabIndex={0}>{error&&<Callout>{error}<button type="button" onClick={onChanged}>ပြန်ဖတ်မည်</button></Callout>}{loading&&!data&&<p>ဖတ်နေသည်…</p>}{r&&<>
-{view==='request'&&<><RequestFields request={r} type={type} verified={verified} verification={data.verification}/>{type!=='deposit'&&data.receipt&&<div className="request-completed"><strong>{type==='commission'?'မိတ်ဆက်ခထုတ် အတည်ပြုပြီးပါပြီ':'ငွေထုတ် အတည်ပြုပြီးပါပြီ'}</strong><Field label="ငွေလွှဲမှတ်တမ်းအမှတ်" value={data.receipt.reference} copy/><Field label="ဆောင်ရွက်ချိန်" value={when(data.receipt.created_at)}/></div>}{r.status==='completed'&&type==='deposit'&&<div className="request-completed"><Check size={15}/> ငွေသွင်း အတည်ပြုပြီးပါပြီ · {when(r.updated_at)}</div>}{type!=='deposit'&&data.verification?.verified_at&&<p className="small-help">နောက်ဆုံးပမာဏစစ်ချိန် · {when(data.verification.verified_at)}။ စစ်ဆေးပြီး 15 မိနစ်အတွင်း အတည်ပြုပေးပါ။</p>}{r.cancel_reason&&<p className="reason">ပယ်ဖျက်အကြောင်းရင်း — {r.cancel_reason}</p>}</>}
-{view==='account'&&<><div className="request-field-grid">{type==='commission'?<Field label="မိတ်ဆက်ခလက်ကျန်" value={points(r.commission_balance)}/>:<><Field label="အသုံးပြုနိုင်သော လက်ကျန်ငွေ" value={points(r.balance)}/><Field label="ထိန်းထားသော ငွေ" value={points(r.withdraw_hold)}/></>}<Field label="ကိုင်တွယ်နေသူ" value={r.claimed_name||'မရှိသေးပါ'}/><Field label="ပမာဏစစ်ဆေးမှု" value={verified?'စစ်ဆေးပြီးပါပြီ':data.verification?'ပမာဏကို ပြန်စစ်ရန်':'မစစ်ရသေးပါ'}/></div>{r.account_restricted&&<Callout>ငွေစာရင်းစစ်ဆေးရန် ကစားခြင်းနှင့် ငွေထုတ်ခြင်းကို ယာယီကန့်သတ်ထားပါသည်။<button type="button" onClick={()=>onUser(r.user_id)}>ကစားသူအကောင့် ကြည့်မည်</button></Callout>}{r.is_frozen&&<Callout>အကောင့်ယာယီပိတ်ထားသည် — {r.freeze_reason}</Callout>}{r.on_hold&&<Callout>ခေတ္တစောင့်ဆိုင်းထားသည် — {r.hold_reason}</Callout>}{r.pending_edit_amount!=null&&<Callout>ပမာဏပြင်ဆင်မှုကို အဓိကစီမံခန့်ခွဲသူ ခွင့်ပြုရန် စောင့်ဆိုင်းနေပါသည်။</Callout>}</>}
-{view==='risks'&&<><p className="muted">မစစ်ရသေးသောအချက်များ အားလုံးနှင့် စစ်ပြီးသား နောက်ဆုံး 30 ခုကို ပြထားပါတယ်။ သက်သေစစ်ဆေးပြီးမှ ဆုံးဖြတ်ပေးပါ။</p>{data.risks?.length?data.risks.map(a=><RiskCard key={a.id} risk={a}/>):<Empty title="သတိပေးချက် မရှိသေးပါ"/>}</>}
-{view==='history'&&<>{data.notes?.map(n=><article key={'note-'+n.id} className="note-card"><p className="pre-wrap">{n.note}</p><small>{n.staff_name||'ဝန်ထမ်း'} · {when(n.created_at)}</small></article>)}{data.audit?.length?data.audit.map(a=><FinanceAudit key={a.id} entry={{...a,target_type:type,target_id:id}}/>):<Empty title="လုပ်ဆောင်မှုမှတ်တမ်း မရှိသေးပါ"/>}</>}
-</>}</div>{r&&r.status!=='pending'&&loadNext&&<div className="request-next">{nextError&&<Callout kind="error">{nextError}</Callout>}<button type="button" className="primary" disabled={nextBusy||!canAct} onClick={()=>void next()}>{nextBusy?'နောက်တောင်းဆိုချက် ဖတ်နေသည်…':'နောက်တစ်ခု စစ်မည်'}</button><button type="button" onClick={onClose}>စာရင်းသို့ ပြန်မည်</button></div>}{r?.status==='pending'&&<div className="actions">{type==='deposit'?<button className="primary" disabled={!canAct||r.is_frozen||r.on_hold||r.pending_edit_amount!=null} onClick={()=>open('approve')}><Check size={18}/> စစ်ဆေးပြီး အတည်ပြုမည်</button>:<>{!r.claimed_by?<button className="primary" disabled={!canAct} onClick={()=>open('claim')}>မိမိကိုင်တွယ်မည်</button>:mine?<><button disabled={!canAct||!canPay||r.is_frozen||r.account_restricted||r.on_hold} onClick={()=>open('verify')}>လက်ခံသူနှင့် ပမာဏ စစ်မည်</button><button className="primary" disabled={!canAct||!canPay||r.is_frozen||r.account_restricted||r.on_hold||!verified} onClick={()=>open('complete')}>လွှဲပြီးကြောင်း အတည်ပြုမည်</button><button disabled={!canAct} onClick={()=>open('release')}>ကိုင်တွယ်မှု ပြန်လွှတ်မည်</button></>:<Callout>အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။</Callout>}</>}
-<button disabled={!canAct} onClick={()=>open(r.on_hold?'release-hold':'hold')}>{r.on_hold?'ဆိုင်းထားမှု ဖြုတ်မည်':'ခေတ္တဆိုင်းထားမည်'}</button><button className="danger-outline" disabled={!canAct||type!=='deposit'&&r.claimed_by&&!mine} onClick={()=>open('cancel')}>အကြောင်းရင်းဖြင့် ပယ်ဖျက်မည်</button></div>}{action&&<Modal title={(type==='commission'?'မိတ်ဆက်ခထုတ် · ':'')+titles[action.kind]} busy={busy} onClose={()=>setAction(null)} footer={<><button type="button" disabled={busy} onClick={()=>setAction(null)}>မလုပ်တော့ပါ</button><button type="submit" form={'finance-confirm-'+type+id} className={action.kind==='cancel'?'danger':action.kind==='hold'?'warning':'primary'} disabled={busy||!canAct||action.fingerprint!==data.review_fingerprint||r.status!=='pending'||amountAction&&amountOf(amount)!==action.amount||action.kind==='cancel'&&!reasonKey}><ActionIcon size={17} aria-hidden="true"/>{busy?'ဆောင်ရွက်နေသည်…':actionButtons[action.kind]}</button></>}><form id={'finance-confirm-'+type+id} onSubmit={submit} noValidate><div className="confirmation-summary">{r.username} · #{id}<strong>{points(action.amount)}</strong></div><p className="muted">အချက်အလက်များ မှန်ကန်ကြောင်း စစ်ဆေးပြီးမှ အတည်ပြုပေးပါ။</p><div className="confirmation-account"><Field label="ငွေလွှဲနည်း" value={method(r.method)}/><Field label={type==='deposit'?'ငွေလွှဲသူအမည်':'ငွေလက်ခံသူအမည်'} value={r.acc_name}/><Field label={type==='deposit'?'ငွေလွှဲသူနံပါတ်':'ငွေလက်ခံမည့်နံပါတ်'} value={r.acc_number}/>{type==='deposit'&&r.recipient_phone&&<Field label="ငွေလက်ခံအကောင့်" value={`${r.recipient_name||''} · ${r.recipient_phone}`}/>}</div>{(action.fingerprint!==data.review_fingerprint||r.status!=='pending')&&<Callout>တောင်းဆိုချက် အချက်အလက် ပြောင်းသွားပါပြီ။ ပိတ်ပြီး နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပေးပါ။</Callout>}{amountAction&&<label className="field">တောင်းဆိုထားသော ပမာဏကို ပြန်ရိုက်ထည့်ပါ<input inputMode="numeric" required autoComplete="off" aria-describedby="confirm-amount-help" aria-invalid={amount!==''&&amountOf(amount)!==action.amount} value={amount} onChange={e=>setAmount(e.target.value)}/><span id="confirm-amount-help" className={amount!==''&&amountOf(amount)!==action.amount?'field-error':'small-help'} aria-live="polite">{amount!==''&&amountOf(amount)!==action.amount?`တောင်းဆိုထားသော ${money(action.amount)} နှင့် မကိုက်သေးပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။`:`ပြန်ရိုက်ရန် — ${money(action.amount)}`}</span></label>}{bankAction&&<label className="checkbox"><input type="checkbox" required checked={checked} onChange={e=>setChecked(e.target.checked)}/> ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးပါပြီ။</label>}{action.kind==='complete'&&<label className="field">ငွေလွှဲမှတ်တမ်းအမှတ်<input required minLength={4} maxLength={120} placeholder="ငွေလွှဲမှတ်တမ်းအမှတ်" value={reference} onChange={e=>setReference(e.target.value)}/></label>}{riskAction&&hasRisks&&<label className="checkbox"><input type="checkbox" required checked={riskChecked} onChange={e=>setRiskChecked(e.target.checked)}/> ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးပါပြီ။</label>}{['hold','release-hold'].includes(action.kind)&&<label className="field">အကြောင်းရင်း<textarea required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>}{action.kind==='cancel'&&<><label className="field">ပယ်ဖျက်အကြောင်းရင်း<select required value={reasonKey} onChange={e=>setReasonKey(e.target.value)}><option value="">အကြောင်းရင်း ရွေးပေးပါ</option>{Object.entries(rejectionOptions).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}<option value="custom">မိမိရေးမည် (မြန်မာ / တရုတ်)</option></select></label>{selectedRejection&&<div className="rejection-preview" role="status"><strong>ကစားသူထံ ပြမည့်စာ</strong><p lang="my">{selectedRejection.my}</p><p lang="zh">{selectedRejection.ch}</p></div>}{reasonKey==='custom'&&<><label className="field">မြန်မာစာ<textarea required maxLength={255} value={reason} onChange={e=>setReason(e.target.value)}/></label><label className="field">တရုတ်စာ<textarea required maxLength={255} value={reasonCh} onChange={e=>setReasonCh(e.target.value)}/></label></>}{type!=='deposit'&&<Callout>{type==='commission'?'မိတ်ဆက်ခလက်ကျန်မှ နုတ်ထားခြင်းမရှိသဖြင့် ပြန်အမ်းငွေ ထပ်ပေါင်းမည်မဟုတ်ပါ။':'ထိန်းထားသော ငွေကို ကစားသူထံ တစ်ကြိမ်သာ ပြန်အမ်းပါမည်။'}</Callout>}</>}{failure&&<div ref={validationRef} tabIndex={-1}><Callout kind="error">{failure}</Callout></div>}</form></Modal>}</section>
+export function Inspector({
+  selection,
+  finance,
+  safe,
+  tick,
+  onChanged,
+  onClose,
+  onUser,
+  loadNext,
+  onNext,
+}) {
+  const { type, id } = selection,
+    { data, error, loading } = useResource(finance.request, `/requests/${type}/${id}`, tick),
+    r = data?.request;
+  const [action, setAction] = useState(null),
+    [amount, setAmount] = useState(''),
+    [checked, setChecked] = useState(false),
+    [riskChecked, setRiskChecked] = useState(false),
+    [reference, setReference] = useState(''),
+    [reason, setReason] = useState(''),
+    [reasonKey, setReasonKey] = useState(''),
+    [reasonCh, setReasonCh] = useState(''),
+    [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState('');
+  const submitting = useRef(false),
+    tabRefs = useRef([]),
+    validationRef = useRef(null);
+  const [view, setView] = useState('request');
+  const [nextBusy, setNextBusy] = useState(false),
+    [nextError, setNextError] = useState('');
+  const nextActive = useRef(true),
+    nextGuard = useRef(false);
+  useEffect(() => {
+    nextActive.current = true;
+    return () => {
+      nextActive.current = false;
+    };
+  }, []);
+  async function next() {
+    if (nextGuard.current) return;
+    nextGuard.current = true;
+    setNextBusy(true);
+    setNextError('');
+    try {
+      const result = await loadNext();
+      if (nextActive.current) onNext(result);
+    } catch (e) {
+      if (nextActive.current) setNextError(e.message);
+    } finally {
+      nextGuard.current = false;
+      if (nextActive.current) setNextBusy(false);
+    }
+  }
+  const mine = r?.claimed_by === finance.session.actor,
+    hasRisks = data?.risks?.some((a) => a.review_status === 'open'),
+    canAct = safe && finance.canAct && !error && !!data,
+    verified = verificationReady(
+      data,
+      finance.session.id,
+      finance.session.role === 'super_admin' ? 'owner' : 'finance',
+    ),
+    canPay = type !== 'commission' || data?.eligibility?.ok !== false;
+  function open(kind) {
+    setAmount('');
+    setChecked(false);
+    setRiskChecked(false);
+    setReference('');
+    setReason('');
+    setReasonCh('');
+    setReasonKey('');
+    setFailure('');
+    setAction({
+      kind,
+      operation_id: uid(),
+      review_token: data.review_token,
+      user_id: r.user_id,
+      amount: r.amount,
+      fingerprint: data.review_fingerprint,
+    });
+  }
+  async function submit(e) {
+    e.preventDefault();
+    if (submitting.current) return;
+    const invalid = confirmationError(
+      action.kind,
+      { amount, checked, riskChecked, reference, reason, reasonKey, reasonCh },
+      action.amount,
+      { risk: hasRisks },
+    );
+    if (invalid) {
+      setFailure(invalid);
+      requestAnimationFrame(() => validationRef.current?.focus());
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    setFailure('');
+    try {
+      if (!canAct || action.fingerprint !== data.review_fingerprint || r.status !== 'pending')
+        throw Error('စာရင်းပြောင်းသွားပါသည်။ ပိတ်ပြီး အသေးစိတ် ပြန်စစ်ပါ။');
+      const result = await finance.request(`/requests/${type}/${id}/${action.kind}`, {
+        method: 'POST',
+        body: {
+          operation_id: action.operation_id,
+          review_token: action.review_token,
+          amount: amountOf(amount),
+          bank_checked: checked,
+          risk_checked: riskChecked,
+          transfer_reference: reference,
+          reason,
+          reason_key: reasonKey,
+          reason_my: reason,
+          reason_ch: reasonCh,
+        },
+      });
+      if (
+        result.result === 'already_processed' &&
+        result.status !==
+          (['approve', 'complete'].includes(action.kind) ? 'completed' : 'cancelled')
+      )
+        throw Error(
+          'ဤတောင်းဆိုချက်ကို အခြားလုပ်ဆောင်ချက်ဖြင့် ပြီးဆုံးထားပါပြီ။ ယခုလုပ်ဆောင်ချက် မဆောင်ရွက်ခဲ့ပါ။ နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပေးပါ။',
+        );
+      setAction(null);
+      onChanged();
+      finance.tell(
+        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
+      );
+    } catch (e) {
+      if (!e.status || e.status >= 500 || [408, 429].includes(e.status)) {
+        try {
+          const latest = await finance.request(`/requests/${type}/${id}`);
+          if (outcomeReached(action.kind, latest, finance.session.actor, finance.session.id)) {
+            setAction(null);
+            onChanged();
+            finance.tell('တောင်းဆိုချက်၏ နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပြီး အတည်ပြုပြီးပါပြီ။');
+            return;
+          }
+        } catch {}
+      }
+      setFailure(e.message);
+      onChanged();
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  const titles = {
+    approve: 'ငွေသွင်း အတည်ပြုရန်',
+    claim: 'မိမိကိုင်တွယ်ရန်',
+    release: 'ကိုင်တွယ်နေမှု ရပ်ရန်',
+    verify: 'လက်ခံသူနှင့် ပမာဏစစ်ရန်',
+    complete: 'ငွေလွှဲပြီးကြောင်း အတည်ပြုရန်',
+    cancel: 'အကြောင်းရင်းဖြင့် ပယ်ဖျက်ရန်',
+    hold: 'ခေတ္တစောင့်ဆိုင်းထားရန်',
+    'release-hold': 'စောင့်ဆိုင်းမှု ဖြုတ်ရန်',
+  };
+  const actionButtons = {
+    approve: 'ငွေသွင်း အတည်ပြုမည်',
+    complete: 'လွှဲပြီးကြောင်း အတည်ပြုမည်',
+    cancel: 'တောင်းဆိုချက် ပယ်ဖျက်မည်',
+    claim: 'မိမိကိုင်တွယ်မည်',
+    release: 'ကိုင်တွယ်မှု ပြန်လွှတ်မည်',
+    verify: 'ပမာဏစစ်ဆေးပြီးကြောင်း မှတ်မည်',
+    hold: 'ခေတ္တဆိုင်းထားမည်',
+    'release-hold': 'ဆိုင်းထားမှု ဖြုတ်မည်',
+  };
+  const ActionIcon =
+    action?.kind === 'cancel'
+      ? Ban
+      : action?.kind === 'hold'
+        ? Clock3
+        : action?.kind === 'claim'
+          ? UserCheck
+          : action?.kind === 'release'
+            ? Undo2
+            : Check;
+  const amountAction = action && ['approve', 'verify'].includes(action.kind),
+    bankAction = action && ['approve', 'complete'].includes(action.kind),
+    riskAction = action && ['approve', 'verify', 'complete'].includes(action.kind);
+  const rejectionOptions =
+    finance.config?.rejections_by_type?.[type === 'commission' ? 'withdraw' : type] ||
+    Object.fromEntries(
+      Object.entries(finance.config?.rejections || {}).filter(
+        ([key]) => type === 'deposit' || key !== 'not_received',
+      ),
+    );
+  const selectedRejection = rejectionOptions[reasonKey];
+  const views = [
+    ['request', 'တောင်းဆိုချက်'],
+    ['account', 'အကောင့်'],
+    ['risks', 'သတိပေးချက်'],
+    ['history', 'မှတ်တမ်း'],
+  ];
+  return (
+    <section className="panel detail shared-inspector">
+      <div className="detail-head">
+        <div>
+          <small>
+            {type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} တောင်းဆိုချက်
+          </small>
+          <h2>#{id}</h2>
+        </div>
+        <button className="icon" aria-label="အသေးစိတ်ပိတ်ရန်" onClick={onClose}>
+          <X />
+        </button>
+      </div>
+      <div className="finance-feedback-slot" data-finance-feedback-slot />
+      {r && (
+        <>
+          <div
+            className={
+              'request-summary' +
+              (String(Math.trunc(Number(r.amount))).length > 9 ? ' request-summary-wide' : '')
+            }
+          >
+            <div className="person">
+              <div className="finance-user-identity">
+                <strong>{r.username}</strong>
+                <small>အကောင့် #{r.user_id}</small>
+              </div>
+              <AccountViewAction userId={r.user_id} onOpen={onUser} />
+              <span className={'status ' + r.status}>{statuses[r.status]}</span>
+            </div>
+            <div className="big-amount">
+              <small>{type === 'commission' ? 'မိတ်ဆက်ခ တောင်းဆိုပမာဏ' : 'တောင်းဆိုထားသော ပမာဏ'}</small>
+              <strong>
+                {Number(r.amount).toLocaleString('en-US')}
+                <span className="request-amount-unit">ကျပ်</span>
+              </strong>
+            </div>
+            {type === 'commission' && (
+              <p className="small-help">အတည်ပြုပြီးမှ မိတ်ဆက်ခလက်ကျန်ထဲက တောင်းဆိုထားသောပမာဏကို နုတ်ပါမည်။</p>
+            )}
+          </div>
+          {(hasRisks ||
+            r.is_frozen ||
+            r.account_restricted ||
+            r.on_hold ||
+            r.pending_edit_amount != null) && (
+            <div className="request-flags">
+              {hasRisks && (
+                <button onClick={() => setView('risks')}>
+                  ⚠ စစ်ဆေးရန် {data.risks.filter((a) => a.review_status === 'open').length} ခု
+                </button>
+              )}
+              {r.is_frozen && <button onClick={() => setView('account')}>အကောင့် ယာယီပိတ်ထားသည်</button>}
+              {r.account_restricted && (
+                <button onClick={() => onUser(r.user_id)}>ငွေစာရင်း ယာယီကန့်သတ်ထားသည်</button>
+              )}
+              {r.on_hold && <button onClick={() => setView('account')}>ခေတ္တစောင့်ဆိုင်းထားသည်</button>}
+              {r.pending_edit_amount != null && (
+                <button onClick={() => setView('account')}>အဓိကစီမံခန့်ခွဲသူ စစ်ဆေးရန်</button>
+              )}
+            </div>
+          )}
+          {r.account_restricted && (
+            <div className="request-review-notice">
+              <AccountReviewNotice user={r} onUser={onUser} />
+            </div>
+          )}
+          {type === 'commission' &&
+            data.eligibility?.ok === false &&
+            !['account_review', 'account_frozen'].includes(data.eligibility.code) && (
+              <Callout kind="warning">{data.eligibility.message}</Callout>
+            )}
+          {type !== 'deposit' && (
+            <div className="request-progress" aria-label="ငွေထုတ် လုပ်ဆောင်မှုအဆင့်">
+              <span className={r.claimed_by ? 'done' : 'current'}>
+                <Check size={13} />
+                ကိုင်တွယ်သူ သတ်မှတ်ရန်
+              </span>
+              <ChevronRightStep />
+              <span className={verified ? 'done' : r.claimed_by ? 'current' : ''}>
+                <ShieldCheck size={13} />
+                လက်ခံသူ / ပမာဏစစ်ရန်
+              </span>
+              <ChevronRightStep />
+              <span className={r.status === 'completed' ? 'done' : verified ? 'current' : ''}>
+                <Check size={13} />
+                ငွေလွှဲပြီး အတည်ပြုရန်
+              </span>
+            </div>
+          )}
+          {r.amount >= (finance.config?.large_amount || 500000) && (
+            <p className="request-amount-warning">
+              ပမာဏကြီးသော တောင်းဆိုချက် ဖြစ်ပါတယ်။ ငွေလွှဲမှတ်တမ်းနှင့် လက်ခံအကောင့်ကို သေချာတိုက်စစ်ပေးပါ။
+            </p>
+          )}
+          <div className="request-tabs" role="tablist" aria-label="တောင်းဆိုချက် အချက်အလက်">
+            {views.map(([key, label], i) => (
+              <button
+                ref={(el) => {
+                  tabRefs.current[i] = el;
+                }}
+                key={key}
+                id={'request-tab-' + key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                aria-controls="request-panel"
+                tabIndex={view === key ? 0 : -1}
+                onClick={() => setView(key)}
+                onKeyDown={(e) => {
+                  let next;
+                  if (e.key === 'ArrowRight') next = (i + 1) % views.length;
+                  else if (e.key === 'ArrowLeft') next = (i + views.length - 1) % views.length;
+                  else if (e.key === 'Home') next = 0;
+                  else if (e.key === 'End') next = views.length - 1;
+                  else return;
+                  e.preventDefault();
+                  setView(views[next][0]);
+                  tabRefs.current[next]?.focus();
+                }}
+              >
+                {label}
+                {key === 'risks' && hasRisks && (
+                  <span className="tab-count">
+                    {data.risks.filter((a) => a.review_status === 'open').length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div
+        className="detail-body request-content"
+        id="request-panel"
+        role="tabpanel"
+        aria-labelledby={'request-tab-' + view}
+        tabIndex={0}
+      >
+        {error && (
+          <Callout>
+            {error}
+            <button type="button" onClick={onChanged}>
+              ပြန်ဖတ်မည်
+            </button>
+          </Callout>
+        )}
+        {loading && !data && <p>ဖတ်နေသည်…</p>}
+        {r && (
+          <>
+            {view === 'request' && (
+              <>
+                <RequestFields
+                  request={r}
+                  type={type}
+                  verified={verified}
+                  verification={data.verification}
+                />
+                {type !== 'deposit' && data.receipt && (
+                  <div className="request-completed">
+                    <strong>
+                      {type === 'commission' ? 'မိတ်ဆက်ခထုတ် အတည်ပြုပြီးပါပြီ' : 'ငွေထုတ် အတည်ပြုပြီးပါပြီ'}
+                    </strong>
+                    <Field label="ငွေလွှဲမှတ်တမ်းအမှတ်" value={data.receipt.reference} copy />
+                    <Field label="ဆောင်ရွက်ချိန်" value={when(data.receipt.created_at)} />
+                  </div>
+                )}
+                {r.status === 'completed' && type === 'deposit' && (
+                  <div className="request-completed">
+                    <Check size={15} /> ငွေသွင်း အတည်ပြုပြီးပါပြီ · {when(r.updated_at)}
+                  </div>
+                )}
+                {type !== 'deposit' && data.verification?.verified_at && (
+                  <p className="small-help">
+                    နောက်ဆုံးပမာဏစစ်ချိန် · {when(data.verification.verified_at)}။ စစ်ဆေးပြီး 15 မိနစ်အတွင်း
+                    အတည်ပြုပေးပါ။
+                  </p>
+                )}
+                {r.cancel_reason && <p className="reason">ပယ်ဖျက်အကြောင်းရင်း — {r.cancel_reason}</p>}
+              </>
+            )}
+            {view === 'account' && (
+              <>
+                <div className="request-field-grid">
+                  {type === 'commission' ? (
+                    <Field label="မိတ်ဆက်ခလက်ကျန်" value={points(r.commission_balance)} />
+                  ) : (
+                    <>
+                      <Field label="အသုံးပြုနိုင်သော လက်ကျန်ငွေ" value={points(r.balance)} />
+                      <Field label="ထိန်းထားသော ငွေ" value={points(r.withdraw_hold)} />
+                    </>
+                  )}
+                  <Field label="ကိုင်တွယ်နေသူ" value={r.claimed_name || 'မရှိသေးပါ'} />
+                  <Field
+                    label="ပမာဏစစ်ဆေးမှု"
+                    value={
+                      verified ? 'စစ်ဆေးပြီးပါပြီ' : data.verification ? 'ပမာဏကို ပြန်စစ်ရန်' : 'မစစ်ရသေးပါ'
+                    }
+                  />
+                </div>
+                {r.account_restricted && (
+                  <Callout>
+                    ငွေစာရင်းစစ်ဆေးရန် ကစားခြင်းနှင့် ငွေထုတ်ခြင်းကို ယာယီကန့်သတ်ထားပါသည်။
+                    <button type="button" onClick={() => onUser(r.user_id)}>
+                      ကစားသူအကောင့် ကြည့်မည်
+                    </button>
+                  </Callout>
+                )}
+                {r.is_frozen && <Callout>အကောင့်ယာယီပိတ်ထားသည် — {r.freeze_reason}</Callout>}
+                {r.on_hold && <Callout>ခေတ္တစောင့်ဆိုင်းထားသည် — {r.hold_reason}</Callout>}
+                {r.pending_edit_amount != null && (
+                  <Callout>ပမာဏပြင်ဆင်မှုကို အဓိကစီမံခန့်ခွဲသူ ခွင့်ပြုရန် စောင့်ဆိုင်းနေပါသည်။</Callout>
+                )}
+              </>
+            )}
+            {view === 'risks' && (
+              <>
+                <p className="muted">
+                  မစစ်ရသေးသောအချက်များ အားလုံးနှင့် စစ်ပြီးသား နောက်ဆုံး 30 ခုကို ပြထားပါတယ်။ သက်သေစစ်ဆေးပြီးမှ
+                  ဆုံးဖြတ်ပေးပါ။
+                </p>
+                {data.risks?.length ? (
+                  data.risks.map((a) => <RiskCard key={a.id} risk={a} />)
+                ) : (
+                  <Empty title="သတိပေးချက် မရှိသေးပါ" />
+                )}
+              </>
+            )}
+            {view === 'history' && (
+              <>
+                {data.notes?.map((n) => (
+                  <article key={'note-' + n.id} className="note-card">
+                    <p className="pre-wrap">{n.note}</p>
+                    <small>
+                      {n.staff_name || 'ဝန်ထမ်း'} · {when(n.created_at)}
+                    </small>
+                  </article>
+                ))}
+                {data.audit?.length ? (
+                  data.audit.map((a) => (
+                    <FinanceAudit key={a.id} entry={{ ...a, target_type: type, target_id: id }} />
+                  ))
+                ) : (
+                  <Empty title="လုပ်ဆောင်မှုမှတ်တမ်း မရှိသေးပါ" />
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {r && r.status !== 'pending' && loadNext && (
+        <div className="request-next">
+          {nextError && <Callout kind="error">{nextError}</Callout>}
+          <button
+            type="button"
+            className="primary"
+            disabled={nextBusy || !canAct}
+            onClick={() => void next()}
+          >
+            {nextBusy ? 'နောက်တောင်းဆိုချက် ဖတ်နေသည်…' : 'နောက်တစ်ခု စစ်မည်'}
+          </button>
+          <button type="button" onClick={onClose}>
+            စာရင်းသို့ ပြန်မည်
+          </button>
+        </div>
+      )}
+      {r?.status === 'pending' && (
+        <div className="actions">
+          {type === 'deposit' ? (
+            <button
+              className="primary"
+              disabled={!canAct || r.is_frozen || r.on_hold || r.pending_edit_amount != null}
+              onClick={() => open('approve')}
+            >
+              <Check size={18} /> စစ်ဆေးပြီး အတည်ပြုမည်
+            </button>
+          ) : (
+            <>
+              {!r.claimed_by ? (
+                <button className="primary" disabled={!canAct} onClick={() => open('claim')}>
+                  မိမိကိုင်တွယ်မည်
+                </button>
+              ) : mine ? (
+                <>
+                  <button
+                    disabled={
+                      !canAct || !canPay || r.is_frozen || r.account_restricted || r.on_hold
+                    }
+                    onClick={() => open('verify')}
+                  >
+                    လက်ခံသူနှင့် ပမာဏ စစ်မည်
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={
+                      !canAct ||
+                      !canPay ||
+                      r.is_frozen ||
+                      r.account_restricted ||
+                      r.on_hold ||
+                      !verified
+                    }
+                    onClick={() => open('complete')}
+                  >
+                    လွှဲပြီးကြောင်း အတည်ပြုမည်
+                  </button>
+                  <button disabled={!canAct} onClick={() => open('release')}>
+                    ကိုင်တွယ်မှု ပြန်လွှတ်မည်
+                  </button>
+                </>
+              ) : (
+                <Callout>အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။</Callout>
+              )}
+            </>
+          )}
+          <button disabled={!canAct} onClick={() => open(r.on_hold ? 'release-hold' : 'hold')}>
+            {r.on_hold ? 'ဆိုင်းထားမှု ဖြုတ်မည်' : 'ခေတ္တဆိုင်းထားမည်'}
+          </button>
+          <button
+            className="danger-outline"
+            disabled={!canAct || (type !== 'deposit' && r.claimed_by && !mine)}
+            onClick={() => open('cancel')}
+          >
+            အကြောင်းရင်းဖြင့် ပယ်ဖျက်မည်
+          </button>
+        </div>
+      )}
+      {action && (
+        <Modal
+          title={(type === 'commission' ? 'မိတ်ဆက်ခထုတ် · ' : '') + titles[action.kind]}
+          busy={busy}
+          onClose={() => setAction(null)}
+          footer={
+            <>
+              <button type="button" disabled={busy} onClick={() => setAction(null)}>
+                မလုပ်တော့ပါ
+              </button>
+              <button
+                type="submit"
+                form={'finance-confirm-' + type + id}
+                className={
+                  action.kind === 'cancel'
+                    ? 'danger'
+                    : action.kind === 'hold'
+                      ? 'warning'
+                      : 'primary'
+                }
+                disabled={
+                  busy ||
+                  !canAct ||
+                  action.fingerprint !== data.review_fingerprint ||
+                  r.status !== 'pending' ||
+                  (amountAction && amountOf(amount) !== action.amount) ||
+                  (action.kind === 'cancel' && !reasonKey)
+                }
+              >
+                <ActionIcon size={17} aria-hidden="true" />
+                {busy ? 'ဆောင်ရွက်နေသည်…' : actionButtons[action.kind]}
+              </button>
+            </>
+          }
+        >
+          <form id={'finance-confirm-' + type + id} onSubmit={submit} noValidate>
+            <div className="confirmation-summary">
+              {r.username} · #{id}
+              <strong>{points(action.amount)}</strong>
+            </div>
+            <p className="muted">အချက်အလက်များ မှန်ကန်ကြောင်း စစ်ဆေးပြီးမှ အတည်ပြုပေးပါ။</p>
+            <div className="confirmation-account">
+              <Field label="ငွေလွှဲနည်း" value={method(r.method)} />
+              <Field label={type === 'deposit' ? 'ငွေလွှဲသူအမည်' : 'ငွေလက်ခံသူအမည်'} value={r.acc_name} />
+              <Field label={type === 'deposit' ? 'ငွေလွှဲသူနံပါတ်' : 'ငွေလက်ခံမည့်နံပါတ်'} value={r.acc_number} />
+              {type === 'deposit' && r.recipient_phone && (
+                <Field
+                  label="ငွေလက်ခံအကောင့်"
+                  value={`${r.recipient_name || ''} · ${r.recipient_phone}`}
+                />
+              )}
+            </div>
+            {(action.fingerprint !== data.review_fingerprint || r.status !== 'pending') && (
+              <Callout>တောင်းဆိုချက် အချက်အလက် ပြောင်းသွားပါပြီ။ ပိတ်ပြီး နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပေးပါ။</Callout>
+            )}
+            {amountAction && (
+              <label className="field">
+                တောင်းဆိုထားသော ပမာဏကို ပြန်ရိုက်ထည့်ပါ
+                <input
+                  inputMode="numeric"
+                  required
+                  autoComplete="off"
+                  aria-describedby="confirm-amount-help"
+                  aria-invalid={amount !== '' && amountOf(amount) !== action.amount}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+                <span
+                  id="confirm-amount-help"
+                  className={
+                    amount !== '' && amountOf(amount) !== action.amount
+                      ? 'field-error'
+                      : 'small-help'
+                  }
+                  aria-live="polite"
+                >
+                  {amount !== '' && amountOf(amount) !== action.amount
+                    ? `တောင်းဆိုထားသော ${money(action.amount)} နှင့် မကိုက်သေးပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။`
+                    : `ပြန်ရိုက်ရန် — ${money(action.amount)}`}
+                </span>
+              </label>
+            )}
+            {bankAction && (
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  required
+                  checked={checked}
+                  onChange={(e) => setChecked(e.target.checked)}
+                />{' '}
+                ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးပါပြီ။
+              </label>
+            )}
+            {action.kind === 'complete' && (
+              <label className="field">
+                ငွေလွှဲမှတ်တမ်းအမှတ်
+                <input
+                  required
+                  minLength={4}
+                  maxLength={120}
+                  placeholder="ငွေလွှဲမှတ်တမ်းအမှတ်"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                />
+              </label>
+            )}
+            {riskAction && hasRisks && (
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  required
+                  checked={riskChecked}
+                  onChange={(e) => setRiskChecked(e.target.checked)}
+                />{' '}
+                ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးပါပြီ။
+              </label>
+            )}
+            {['hold', 'release-hold'].includes(action.kind) && (
+              <label className="field">
+                အကြောင်းရင်း
+                <textarea
+                  required
+                  maxLength={1000}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+            )}
+            {action.kind === 'cancel' && (
+              <>
+                <label className="field">
+                  ပယ်ဖျက်အကြောင်းရင်း
+                  <select required value={reasonKey} onChange={(e) => setReasonKey(e.target.value)}>
+                    <option value="">အကြောင်းရင်း ရွေးပေးပါ</option>
+                    {Object.entries(rejectionOptions).map(([key, value]) => (
+                      <option key={key} value={key}>
+                        {value.label}
+                      </option>
+                    ))}
+                    <option value="custom">မိမိရေးမည် (မြန်မာ / တရုတ်)</option>
+                  </select>
+                </label>
+                {selectedRejection && (
+                  <div className="rejection-preview" role="status">
+                    <strong>ကစားသူထံ ပြမည့်စာ</strong>
+                    <p lang="my">{selectedRejection.my}</p>
+                    <p lang="zh">{selectedRejection.ch}</p>
+                  </div>
+                )}
+                {reasonKey === 'custom' && (
+                  <>
+                    <label className="field">
+                      မြန်မာစာ
+                      <textarea
+                        required
+                        maxLength={255}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      တရုတ်စာ
+                      <textarea
+                        required
+                        maxLength={255}
+                        value={reasonCh}
+                        onChange={(e) => setReasonCh(e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+                {type !== 'deposit' && (
+                  <Callout>
+                    {type === 'commission'
+                      ? 'မိတ်ဆက်ခလက်ကျန်မှ နုတ်ထားခြင်းမရှိသဖြင့် ပြန်အမ်းငွေ ထပ်ပေါင်းမည်မဟုတ်ပါ။'
+                      : 'ထိန်းထားသော ငွေကို ကစားသူထံ တစ်ကြိမ်သာ ပြန်အမ်းပါမည်။'}
+                  </Callout>
+                )}
+              </>
+            )}
+            {failure && (
+              <div ref={validationRef} tabIndex={-1}>
+                <Callout kind="error">{failure}</Callout>
+              </div>
+            )}
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
 }
 
-function ChevronRightStep(){return <span aria-hidden="true">›</span>}
+function ChevronRightStep() {
+  return <span aria-hidden="true">›</span>;
+}
