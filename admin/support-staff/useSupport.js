@@ -64,6 +64,31 @@ export function useInbox(support,filter,q,page){
  useEffect(()=>{if(lastTick.current!==support.tick){lastTick.current=support.tick;void refresh()}},[support.tick,refresh]);
  return{data:state.key===key?state.data:null,error:state.key===key?state.error:'',loading:state.key!==key||state.loading,refresh};
 }
+export function useSupportUsers(support,enabled,q,page){
+ const[state,setState]=useState({key:'',data:null,error:'',loading:false}),loadRef=useRef(()=>{}),lastTick=useRef(support.tick);
+ const key=JSON.stringify([support.session?.id,q,page]);
+ const refresh=useCallback(()=>loadRef.current(),[]);
+ useEffect(()=>{
+  if(!enabled||!support.session){setState({key:'',data:null,error:'',loading:false});loadRef.current=()=>{};return;}
+  let active=true,running=false,queued=false,controller;
+  lastTick.current=support.tick;
+  setState(previous=>({key,data:previous.key===key?previous.data:null,error:'',loading:true}));
+  const load=async()=>{
+   if(!active)return;if(running){queued=true;return;}running=true;queued=false;controller=new AbortController();let succeeded=false;
+   setState(previous=>({...previous,loading:true}));
+   try{
+    const data=await support.request(`/users?q=${encodeURIComponent(q)}&page=${page}`,{signal:controller.signal});
+    if(!Array.isArray(data?.data)||!Number.isFinite(data?.counts?.online))throw Error(supportText('request_failed'));
+    if(active){succeeded=true;setState({key,data,error:'',loading:false});}
+   }catch(error){if(active&&!controller.signal.aborted)setState(previous=>({...previous,error:error.message||supportText('request_failed'),loading:false}));}
+   finally{running=false;if(active&&queued&&succeeded)void load();}
+  };
+  loadRef.current=load;void load();
+  return()=>{active=false;controller?.abort();if(loadRef.current===load)loadRef.current=()=>{}};
+ },[enabled,support.session?.id,support.request,key,q,page]);
+ useEffect(()=>{if(lastTick.current!==support.tick){lastTick.current=support.tick;if(enabled)void refresh()}},[support.tick,refresh,enabled]);
+ return{data:state.key===key?state.data:null,error:state.key===key?state.error:'',loading:state.key!==key||state.loading,refresh};
+}
 const merge=(a,b)=>[...new Map([...a,...b].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id);
 export function useThread(support,id){const[state,setState]=useState({id:null,data:null,error:'',loading:true}),messages=useRef([]),generation=useRef(0),busy=useRef(false),active=useRef(false),readTo=useRef(0),queued=useRef(false);
  const refresh=useCallback(async()=>{if(!id||!active.current)return;if(busy.current){queued.current=true;return}busy.current=true;const gen=generation.current;

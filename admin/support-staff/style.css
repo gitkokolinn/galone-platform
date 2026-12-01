@@ -17,3 +17,36 @@
 @media(max-width:760px){.cs-thread-header{flex-wrap:wrap}.cs-thread-actions{width:100%;justify-content:flex-end;padding-top:8px;border-top:1px solid #e1e8f2}.cs-thread-actions .cs-assignment-release>span,.cs-thread-actions .cs-resolve-action>span{display:inline}.cs-thread-actions button{min-height:42px;font-size:12px}}
 
 .cs-wait{color:#805d22}.cs-wait.overdue{color:#a54c23;font-weight:700}.cs-wait-order{margin:0;padding:5px 16px 7px;color:#627787;font-size:11px;line-height:1.8}.cs-conversation-bottom .cs-wait{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Support staff player directory and live presence */
+.cs-view-tabs{display:flex;gap:6px;padding:10px 16px 0;flex-shrink:0}
+.cs-view-tabs button{flex:1;min-height:40px;border-radius:10px;font-size:12px;font-weight:600;color:#5f7590;background:#f4f7fb;border:1px solid #e2e9f2;padding:7px 8px;line-height:1.6}
+.cs-view-tabs button:hover{background:#eaf1fa}
+.cs-view-tabs button.active{background:#1b3558;border-color:#1b3558;color:#fff}
+.cs-users-summary{grid-template-columns:1fr auto;align-items:center}
+.cs-users-total{justify-self:end;font-size:11px;color:#7e8ca1}
+.cs-users-order{margin:0;padding:6px 16px;color:#69809a;font-size:10px;line-height:1.8}
+.cs-user-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid #edf0f6;border-radius:0;padding:13px 16px;background:white;line-height:1.8}
+.cs-user-row:hover{background:#f3f7fe}
+.cs-user-row.is-online{background:linear-gradient(90deg,#f2fbf6,#fff 70%)}
+.cs-user-row.is-online:hover{background:#eaf8f1}
+.cs-user-avatar-wrap{position:relative;flex-shrink:0;display:grid;place-items:center}
+.cs-user-avatar{position:relative}
+.cs-user-presence{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:#3fa76d;border:2px solid #fff;animation:cs-presence-pulse 2s infinite}
+.cs-user-body{display:block;flex:1;min-width:0}
+.cs-user-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cs-user-top strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-user-unread{background:#3868aa;color:white;min-width:20px;height:20px;text-align:center;border-radius:7px;padding:0 5px;font-size:10px}
+.cs-user-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cs-user-meta small{font-size:10px;color:#8190a6}
+.cs-user-id{margin-left:auto}
+.cs-user-open{flex-shrink:0;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#eef4fc;color:#3d6493}
+.cs-active-now{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:650;line-height:1.7;color:#2f7d5b;background:#e9f8ef;border:1px solid #ccecd9;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.cs-active-now .cs-active-dot{width:6px;height:6px;border-radius:50%;background:#3fa76d;animation:cs-presence-pulse 1.8s ease-in-out infinite}
+.cs-active-now.offline{color:#72879d;background:#f3f6fa;border-color:#e2e9f2}
+.cs-active-now.offline .cs-active-dot{background:#9fb0c2;animation:none}
+.cs-thread-name{display:flex;align-items:center;gap:8px;min-width:0}
+.cs-thread-name h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-thread-name .cs-active-now{flex-shrink:0}
+.cs-user-avatar.online{box-shadow:0 0 0 2px #3fa76d55}
+@keyframes cs-presence-pulse{0%,100%{box-shadow:0 0 0 0 #3fa76d59}50%{box-shadow:0 0 0 4px #3fa76d00}}
