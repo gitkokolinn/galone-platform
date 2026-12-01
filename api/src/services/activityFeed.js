@@ -1,7 +1,7 @@
 'use strict'
-// Dedicated Telegram activity feed for player activity, wallet requests and
-// drawing lifecycle messages. The bot token and chat id live here on purpose:
-// this deployment cannot add them to .env. Do not print or log the token.
+// Dedicated Telegram activity feed for player bets, wallet approval/denial
+// results and drawing lifecycle messages. The bot token and chat id live here
+// on purpose: this deployment cannot add them to .env. Do not print the token.
 import { esc } from './telegram.js'
 import { formatMmt, mmtDateStr, fmtKs } from '../lib/time.js'
 
@@ -31,54 +31,50 @@ export function betMessage({ username, userId, playId, animals, totalAmount, kin
   ].join('\n')
 }
 
-export function rechargeMessage({ username, userId, requestId, amount, method, accountName, accountNumber, transactionNumber, balance, at = new Date() }) {
+export function rechargeResultMessage({ username, userId, requestId, amount, method, status = 'approved', actor = '', at = new Date() }) {
+  const approved = status === 'approved'
   return [
-    '📥 <b>ငွေသွင်း တောင်းဆိုမှု အသစ်</b>',
+    approved ? '✅ <b>ငွေသွင်း အတည်ပြုပြီး</b>' : '❌ <b>ငွေသွင်း ငြင်းပယ်ပြီး</b>',
     LINE,
     `👤 ကစားသူ: <b>${esc(username)}</b>`,
     `🆔 ကစားသူ အမှတ်: <b>#${esc(userId)}</b>`,
     `🧾 တောင်းဆိုမှု အမှတ်: <b>#${esc(requestId)}</b>`,
     `💵 ငွေပမာဏ: <b>${money(amount)}</b>`,
     `💳 နည်းလမ်း: <b>${esc(method)}</b>`,
-    `🏦 အကောင့်အမည်: <b>${esc(accountName)}</b>`,
-    `📱 ဖုန်းနံပါတ်: <b>${esc(accountNumber)}</b>`,
-    `🔖 ငွေလွှဲအမှတ်: <b>${esc(transactionNumber)}</b>`,
-    `💰 လက်ကျန်ငွေ: <b>${money(balance)}</b>`,
-    '⏳ အခြေအနေ: <b>စောင့်ဆိုင်းနေသည်</b>',
+    `📌 အခြေအနေ: <b>${approved ? 'အတည်ပြုပြီး' : 'ငြင်းပယ်ပြီး'}</b>`,
+    ...(actor ? [`🛠 ဆောင်ရွက်သူ: <b>${esc(actor)}</b>`] : []),
     `🕒 အချိန်: <b>${stamp(at)}</b>`
   ].join('\n')
 }
 
-export function withdrawMessage({ username, userId, requestId, amount, method, accountName, accountNumber, balance, at = new Date() }) {
+export function withdrawResultMessage({ username, userId, requestId, amount, method, status = 'approved', actor = '', at = new Date() }) {
+  const approved = status === 'approved'
   return [
-    '📤 <b>ငွေထုတ် တောင်းဆိုမှု အသစ်</b>',
+    approved ? '✅ <b>ငွေထုတ် အတည်ပြုပြီး</b>' : '❌ <b>ငွေထုတ် ငြင်းပယ်ပြီး</b>',
     LINE,
     `👤 ကစားသူ: <b>${esc(username)}</b>`,
     `🆔 ကစားသူ အမှတ်: <b>#${esc(userId)}</b>`,
     `🧾 တောင်းဆိုမှု အမှတ်: <b>#${esc(requestId)}</b>`,
     `💵 ငွေပမာဏ: <b>${money(amount)}</b>`,
     `💳 နည်းလမ်း: <b>${esc(method)}</b>`,
-    `🏦 အကောင့်အမည်: <b>${esc(accountName)}</b>`,
-    `📱 ဖုန်းနံပါတ်: <b>${esc(accountNumber)}</b>`,
-    `💰 လက်ကျန်ငွေ (ထိန်းပြီးနောက်): <b>${money(balance)}</b>`,
-    '⏳ အခြေအနေ: <b>စောင့်ဆိုင်းနေသည်</b>',
+    `📌 အခြေအနေ: <b>${approved ? 'အတည်ပြုပြီး' : 'ငြင်းပယ်ပြီး'}</b>`,
+    ...(actor ? [`🛠 ဆောင်ရွက်သူ: <b>${esc(actor)}</b>`] : []),
     `🕒 အချိန်: <b>${stamp(at)}</b>`
   ].join('\n')
 }
 
-export function commissionWithdrawMessage({ username, userId, requestId, amount, method, accountName, accountNumber, commissionBalance, at = new Date() }) {
+export function commissionWithdrawResultMessage({ username, userId, requestId, amount, method, status = 'approved', actor = '', at = new Date() }) {
+  const approved = status === 'approved'
   return [
-    '💎 <b>ကော်မရှင် ငွေထုတ် တောင်းဆိုမှု အသစ်</b>',
+    approved ? '💎 <b>ကော်မရှင် ငွေထုတ် အတည်ပြုပြီး</b>' : '❌ <b>ကော်မရှင် ငွေထုတ် ငြင်းပယ်ပြီး</b>',
     LINE,
     `👤 ကစားသူ: <b>${esc(username)}</b>`,
     `🆔 ကစားသူ အမှတ်: <b>#${esc(userId)}</b>`,
     `🧾 တောင်းဆိုမှု အမှတ်: <b>#${esc(requestId)}</b>`,
     `💵 ငွေပမာဏ: <b>${money(amount)}</b>`,
     `💳 နည်းလမ်း: <b>${esc(method)}</b>`,
-    `🏦 အကောင့်အမည်: <b>${esc(accountName)}</b>`,
-    `📱 ဖုန်းနံပါတ်: <b>${esc(accountNumber)}</b>`,
-    `💠 ကော်မရှင် လက်ကျန်ငွေ: <b>${money(commissionBalance)}</b>`,
-    '⏳ အခြေအနေ: <b>စောင့်ဆိုင်းနေသည်</b>',
+    `📌 အခြေအနေ: <b>${approved ? 'အတည်ပြုပြီး' : 'ငြင်းပယ်ပြီး'}</b>`,
+    ...(actor ? [`🛠 ဆောင်ရွက်သူ: <b>${esc(actor)}</b>`] : []),
     `🕒 အချိန်: <b>${stamp(at)}</b>`
   ].join('\n')
 }
@@ -187,6 +183,6 @@ export const sendDrawingClosed = data => enqueue(drawingClosedMessage(data), tru
 export const sendDrawingResult = data => enqueue(drawingResultMessage(data), true)
 export const sendDrawingDayEnded = data => enqueue(drawingDayEndedMessage(data), true)
 export const sendBetActivity = data => enqueue(betMessage(data))
-export const sendRechargeActivity = data => enqueue(rechargeMessage(data))
-export const sendWithdrawActivity = data => enqueue(withdrawMessage(data))
-export const sendCommissionWithdrawActivity = data => enqueue(commissionWithdrawMessage(data))
+export const sendRechargeResultActivity = data => enqueue(rechargeResultMessage(data))
+export const sendWithdrawResultActivity = data => enqueue(withdrawResultMessage(data))
+export const sendCommissionWithdrawResultActivity = data => enqueue(commissionWithdrawResultMessage(data))

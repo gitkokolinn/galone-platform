@@ -15,6 +15,7 @@ import { vipForDeposit, vipConfig } from '../plugins/vip.js'
 import { applyDepositToTurnover, syncUserTurnover } from './turnover.js'
 import {debitCleared,restoreCleared,withdrawalWallet} from './withdrawalWallet.js'
 import { mmtDateStr } from '../lib/time.js'
+import {sendRechargeResultActivity,sendWithdrawResultActivity} from './activityFeed.js'
 import { getTranslation, publicNotificationTexts } from '../plugins/translations.js'
 
 export const EDIT_LIMIT = Number(process.env.DEPOSIT_EDIT_LIMIT || 10000)
@@ -173,7 +174,7 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
     r = { ok: true, result: 'completed', id: Number(id), amount, user_id: req.user_id, username: user.username,
       bonus, vip: { level: newLevel, previous_level: oldLevel, upgraded, lifetime_deposit: newLifetime },
       turnover: { required: turnover.required, done: turnover.done, remaining: Math.max(0, turnover.required - turnover.done) },
-      staff_message: STAFF.depositCredited(id, amount), _acc: req.acc_number, _bonusDate: bonusDate, _method: req.method }
+      staff_message: STAFF.depositCredited(id, amount), _acc: req.acc_number, _bonusDate: bonusDate, _method: req.method, _actor: actorName(actor) }
   } catch (err) {
     await conn.rollback().catch(() => {})
     throw err
@@ -183,12 +184,13 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
 
   // ── after commit: nothing below can undo or repeat the credit ──
   afterDepositCompleted(fastify, r).catch(e => fastify.log.error(e, 'afterDepositCompleted failed'))
-  const { _acc, _bonusDate, _method, ...pub } = r
+  const { _acc, _bonusDate, _method, _actor, ...pub } = r
   return pub
 }
 
 async function afterDepositCompleted(fastify, r) {
   const { id, amount, user_id: userId, username } = r
+  sendRechargeResultActivity({username,userId,requestId:id,amount,method:r._method,status:'approved',actor:r._actor})
   await pushBalance(fastify, userId)
   fastify.broadcastToUser(userId, { type: 'recharge_approved', data: { id, amount, status: 'completed' } })
   fastify.broadcastToUser(userId, { type: 'vip_update', data: { level: r.vip.level, lifetime_deposit: r.vip.lifetime_deposit } })
@@ -310,16 +312,18 @@ export async function cancelDeposit(fastify, { id, reason, actor, before }) {
     await conn.query(`UPDATE recharge_requests SET status = 'cancelled', cancel_reason = ?, pending_edit_amount = NULL, updated_at = NOW(), completed_by = ? WHERE id = ?`, [why, actorName(actor), id])
     await conn.query("UPDATE finance_request_holds SET on_hold=0,updated_at=UTC_TIMESTAMP(3) WHERE request_type='deposit' AND request_id=?",[id])
     await audit(conn, 'deposit', id, 'cancelled', actor, { reason: why })
+    const [[player]] = await conn.query('SELECT username FROM users WHERE user_id = ?', [row.user_id])
     await conn.commit()
-    req = row
+    req = { ...row, username: player?.username || '' }
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
 
-  await afterDepositCancelled(fastify, req, why)
+  await afterDepositCancelled(fastify, req, why, { actor: actorName(actor) })
   return { ok: true, result: 'cancelled', id: Number(id), staff_message: STAFF.depositCancelled(id) }
 }
 
-export async function afterDepositCancelled(fastify, req, why, { silentNotify = false } = {}) {
+export async function afterDepositCancelled(fastify, req, why, { silentNotify = false, actor = '' } = {}) {
   const amount = Number(req.amount)
+  sendRechargeResultActivity({username:req.username||'',userId:req.user_id,requestId:req.id,amount,method:req.method,status:'denied',actor})
   fastify.broadcastToUser(req.user_id, { type: 'recharge_rejected', data: { id: Number(req.id), amount, reason: why, status: 'cancelled' } })
   if (!silentNotify) await notifyUser(fastify, req.user_id, 'notif_deposit_cancelled', { reason: why }, { type: 'recharge', push: true, data: { request_id: req.id } })
   await fastify.emitAdminTx('recharge_resolved', { id: Number(req.id), userId: req.user_id, amount, status: 'cancelled' })
@@ -431,6 +435,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
 
   const amount = Number(w.amount)
   ;(async () => {
+    sendWithdrawResultActivity({username:userName,userId:w.user_id,requestId:Number(id),amount,method:w.method,status:'approved',actor:name})
     await pushBalance(fastify, w.user_id)
     fastify.broadcastToUser(w.user_id, { type: 'withdraw_approved', data: { id: Number(id), amount, status: 'completed' } })
     await notifyUser(fastify, w.user_id, 'notif_withdraw_completed', { amount: amount.toLocaleString('en-US') }, { type: 'withdraw', push: true, data: { request_id: id } })
@@ -463,7 +468,7 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
     if (checkClaim && row.claimed_by && row.claimed_by !== name) {
       await conn.rollback(); return { ok: true, result: 'claimed_by_other', claimed_by: row.claimed_by, staff_message: STAFF.claimedByOther(who(row.claimed_by)) }
     }
-    await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
+    const [[player]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
     if (row.hold_state === 'held') {
       await syncUserTurnover(conn,row.user_id)
       await conn.query('UPDATE users SET balance = balance + ?, withdraw_hold = GREATEST(0, withdraw_hold - ?) WHERE user_id = ?', [row.amount, row.amount, row.user_id])
@@ -476,10 +481,11 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
     await conn.query("UPDATE finance_request_holds SET on_hold=0,updated_at=UTC_TIMESTAMP(3) WHERE request_type='withdraw' AND request_id=?",[id])
     await audit(conn, 'withdraw', id, 'cancelled', actor, { reason: why })
     await conn.commit()
-    w = row
+    w = { ...row, username: player?.username || '' }
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
 
   ;(async () => {
+    sendWithdrawResultActivity({username:w.username,userId:w.user_id,requestId:Number(id),amount:Number(w.amount),method:w.method,status:'denied',actor:name})
     await pushBalance(fastify, w.user_id)
     fastify.broadcastToUser(w.user_id, { type: 'withdraw_rejected', data: { id: Number(id), amount: Number(w.amount), reason: why, status: 'cancelled' } })
     await notifyUser(fastify, w.user_id, 'notif_withdraw_cancelled', { reason: why }, { type: 'withdraw', push: true, data: { request_id: id } })

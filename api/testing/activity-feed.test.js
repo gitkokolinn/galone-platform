@@ -2,7 +2,7 @@ import './guard.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  betMessage, rechargeMessage, withdrawMessage, commissionWithdrawMessage,
+  betMessage, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
   drawingStartedMessage, drawingClosedMessage, drawingResultMessage, drawingDayEndedMessage,
   sendBetActivity, sendDrawingClosed
 } from '../src/services/activityFeed.js'
@@ -22,24 +22,30 @@ test('bet activity message formats animals, amount, balance and escapes the play
   assert.match(text, /2026-12-02 00:00/)
 })
 
-test('wallet activity messages carry request, method and available balance', () => {
-  const base = { username: 'Alice', userId: 1001, requestId: 77, amount: 10000, method: 'K Pay', accountName: 'A & B', accountNumber: '09123456789', at }
-  const recharge = rechargeMessage({ ...base, transactionNumber: 'TX<1>', balance: 5000 })
-  assert.match(recharge, /ငွေသွင်း တောင်းဆိုမှု/)
-  assert.match(recharge, /#77/)
-  assert.match(recharge, /10,000 Ks/)
-  assert.match(recharge, /K Pay/)
-  assert.match(recharge, /A &amp; B/)
-  assert.match(recharge, /TX&lt;1&gt;/)
-  assert.match(recharge, /စောင့်ဆိုင်းနေသည်/)
+test('wallet result messages show approval/denial without account or transfer details', () => {
+  const base = { username: 'Alice', userId: 1001, requestId: 77, amount: 10000, method: 'K Pay', actor: 'staff1', at }
+  const deposit = rechargeResultMessage({ ...base, status: 'approved' })
+  assert.match(deposit, /ငွေသွင်း အတည်ပြုပြီး/)
+  assert.match(deposit, /#77/)
+  assert.match(deposit, /10,000 Ks/)
+  assert.match(deposit, /K Pay/)
+  assert.match(deposit, /အတည်ပြုပြီး/)
+  assert.match(deposit, /staff1/)
 
-  const withdraw = withdrawMessage({ ...base, balance: 15000 })
-  assert.match(withdraw, /ငွေထုတ် တောင်းဆိုမှု/)
-  assert.match(withdraw, /15,000 Ks/)
+  const deniedWithdraw = withdrawResultMessage({ ...base, status: 'denied' })
+  assert.match(deniedWithdraw, /ငွေထုတ် ငြင်းပယ်ပြီး/)
+  assert.match(deniedWithdraw, /ငြင်းပယ်ပြီး/)
+  assert.match(deniedWithdraw, /10,000 Ks/)
 
-  const commission = commissionWithdrawMessage({ ...base, commissionBalance: 3200 })
-  assert.match(commission, /ကော်မရှင် ငွေထုတ်/)
-  assert.match(commission, /3,200 Ks/)
+  const commission = commissionWithdrawResultMessage({ ...base, status: 'approved' })
+  assert.match(commission, /ကော်မရှင် ငွေထုတ် အတည်ပြုပြီး/)
+
+  for (const text of [deposit, deniedWithdraw, commission]) {
+    assert.ok(!text.includes('ဖုန်း'))
+    assert.ok(!text.includes('အကောင့်အမည်'))
+    assert.ok(!text.includes('ငွေလွှဲအမှတ်'))
+    assert.ok(!text.includes('လက်ကျန်ငွေ'))
+  }
 })
 
 test('drawing lifecycle messages keep their own message style and content', () => {
@@ -58,9 +64,9 @@ test('drawing lifecycle messages keep their own message style and content', () =
 test('the activity feed never prints the bot token and is silent in local testing', async () => {
   const built = [
     betMessage({ username: 'A', userId: 1, playId: 1, animals: ['ကျား'], totalAmount: 1000, balance: 0, at }),
-    rechargeMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', accountName: 'A', accountNumber: '09', transactionNumber: 'T', balance: 0, at }),
-    withdrawMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', accountName: 'A', accountNumber: '09', balance: 0, at }),
-    commissionWithdrawMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', accountName: 'A', accountNumber: '09', commissionBalance: 0, at }),
+    rechargeResultMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', status: 'approved', at }),
+    withdrawResultMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', status: 'denied', at }),
+    commissionWithdrawResultMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', status: 'approved', at }),
     drawingStartedMessage({ drawingId: 1, bettingSeconds: 89, at }),
     drawingClosedMessage({ drawingId: 1, at }),
     drawingResultMessage({ drawingId: 1, results: ['ကျား', 'ဆင်', 'ငါး'], at }),
