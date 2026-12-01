@@ -59,6 +59,8 @@ async function backgroundRecovery(browser) {
       await context.addInitScript(({language, member}) => {localStorage.setItem('language', language); if (member) localStorage.setItem('token', 'image-fixture-only');}, {language, member});
       await context.routeWebSocket('**/*', socket => socket.onMessage(() => {}));
       const errors = [], writes = [], assetRequests = [], attempts = {tiger: 0, shrimp: 0, logo: 0};
+      let releaseTigerFailure;
+      const tigerFailure = new Promise(resolve => {releaseTigerFailure = resolve;});
       const user = {user_id: '1', username: 'Image Fixture', balance: 120000, commission_balance: 0, role: 'user', language, is_frozen: false};
       const drawing = {id: 999990, status: 'active', operation: 'none', game_paused: false, created_at: new Date().toISOString(), betting_state: {type: 'betting_open', can_bet: true, results: [], seconds_until_close: 120}};
       const settings = {betting_status: 'open', video_status: 'pause', video: ''};
@@ -66,7 +68,7 @@ async function backgroundRecovery(browser) {
       await context.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()), pathname = url.pathname;
         if (url.origin !== base) return route.abort();
-        if (/^\/tiger(?:-128)?\.webp$/.test(pathname)) {attempts.tiger++; if (attempts.tiger === 1) return route.abort('failed');}
+        if (/^\/tiger(?:-128)?\.webp$/.test(pathname)) {attempts.tiger++; if (attempts.tiger === 1) {await tigerFailure; return route.abort('failed');}}
         if (/^\/shrimp(?:-128)?\.webp$/.test(pathname)) {attempts.shrimp++; return route.fulfill({status: 404, body: ''});}
         if (/\/brand-(myanmar|chinese)-\d+\.webp$/.test(pathname)) {attempts.logo++; if (attempts.logo === 1) return route.abort('failed');}
         if (!pathname.startsWith('/api/')) return route.continue();
@@ -92,11 +94,14 @@ async function backgroundRecovery(browser) {
       assert.equal(await page.locator('link[data-public-home-preload]').count() > 0, !member, 'only a public home visit gets the critical route preload hints');
       assert(!assetRequests.some(pathname => /\/authForm-/.test(pathname)), 'account forms must not download on a cold guest/member home visit');
       await tiger.locator('[data-image-attempt="0"]').waitFor();
+      // Hold the first failure until offline so a slow runner cannot miss the
+      // legitimate 750ms error-to-recovery window and wait for an obsolete state.
+      await context.setOffline(true);
+      releaseTigerFailure();
       await page.waitForFunction(() => document.querySelector('[data-betting-form] .app-image')?.dataset.imageState === 'error');
       const before = await tiger.boundingBox();
       assert(before.width > 30 && before.height > 30, 'the missing image keeps its reserved animal tile');
       assert(await tiger.locator('.app-image-placeholder').isVisible());
-      await context.setOffline(true);
       await page.waitForTimeout(900);
       assert.equal(attempts.tiger, 1, 'offline must not burn through automatic retries');
       const permanentBeforeReconnect = attempts.shrimp;
