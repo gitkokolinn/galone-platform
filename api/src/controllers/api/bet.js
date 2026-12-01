@@ -12,6 +12,7 @@ import {
 } from "../../plugins/helpers.js"
 
 import { broadcastDrawingBets } from "../../plugins/broadcast-helpers.js"
+import { sendBetActivity } from '../../services/activityFeed.js'
 
 
 // Shared player lock and balance snapshot used by all 3 bet routes.
@@ -40,7 +41,7 @@ async function placeBet(request,reply,kind) {
   try{key=betIdentity(request,kind)}catch(err){return reply.code(err.statusCode||400).send({detail:getTranslation(lang,err.message)})}
   const animals=kind==='one'?[b.animal]:kind==='two'?[b.animal1,b.animal2]:[b.animal1,b.animal2,b.animal3];
   const totalAmount=amount*(kind==='three'?3:1),conn=await fastify.mysql.getConnection();
-  let response,publish,notice,reserved=false;
+  let response,publish,notice,reserved=false,bettorName='';
   try {
     await conn.beginTransaction();
     const previous=await reserveBet(conn,key);
@@ -49,6 +50,7 @@ async function placeBet(request,reply,kind) {
     // Replays above remain recoverable after the round closes or settles.
     await validateDrawingForBet(conn,play_id,amount,animals.length);
     const bettor=await loadBettorOrThrow(conn,user_id);
+    bettorName=bettor.username;
     if(bettor.balance<totalAmount)throw Object.assign(Error('insufficient_balance'),{statusCode:400});
     await prepareUserTurnover(conn,user_id);
     const ids=[];
@@ -89,6 +91,7 @@ async function placeBet(request,reply,kind) {
   // Post-commit delivery failure cannot turn a committed bet into a failed one.
   try {
     publish?.();sendTelegram(GROUPS.FEED,notice.message);
+    sendBetActivity({username:bettorName,userId:user_id,playId:play_id,animals,totalAmount,kind,balance:response.new_balance});
     fastify.broadcastToUser(user_id,{type:'balance_update',data:{balance:response.new_balance}});
     for(const id of response.bet_ids||[response.bet_id])fastify.broadcastToAdmins('bet_placed',{drawing_id:play_id,bet_id:id,user_id,amount,bet_type:kind==='one'?'one':'two'});
     await broadcastDrawingBets(fastify,play_id);

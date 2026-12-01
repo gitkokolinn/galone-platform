@@ -12,6 +12,7 @@ import { GROUPS, sendTelegram, fetchPendingWithdrawals, fetchWithdrawHistory , c
 import { esc } from '../../services/telegram.js'
 import { notifyUser } from '../../services/notify.js'
 import { postRequestMessage } from '../../services/requestMessages.js'
+import { sendWithdrawActivity,sendCommissionWithdrawActivity } from '../../services/activityFeed.js'
 import { evaluateGate, gateMessages, MIN_WITHDRAW } from '../../services/withdrawGate.js'
 import {debitCleared} from '../../services/withdrawalWallet.js'
 
@@ -139,6 +140,7 @@ export async function createWithdrawRequest(request, reply) {
     `↩️ ငွေလွှဲပြီးလျှင် ဒီစာကို Reply: <code>-${amount}</code> → [Confirm]\n` +
     `❌ ပယ်ချလျှင် Reply: <code>reject အကြောင်းပြချက်</code>`
   postRequestMessage(fastify, 'withdraw', withdrawId, user_id, baseText).catch(e => fastify.log.error(e, 'post withdraw message failed'))
+  sendWithdrawActivity({username:user.username,userId:user_id,requestId:withdrawId,amount,method:methodDisplay,accountName:acc_name,accountNumber:acc_number,balance:newBalance})
 
   return {
     status: 'success', request_status: 'pending',
@@ -277,6 +279,7 @@ export async function createCommissionWithdrawRequest(request, reply) {
     `အချိန်: <b>${new Date().toISOString()}</b>\n\n` +
     `⏳ အခြေအနေ: စောင့်ဆိုင်းဆဲ`
   )
+  sendCommissionWithdrawActivity({username:user.username,userId:user_id,requestId:withdrawId,amount:amountValue,method:methodDisplay,accountName:acc_name,accountNumber:acc_number,commissionBalance})
 
   return {
     status: 'success', message: getTranslation(lang, 'commission_withdraw_success'),

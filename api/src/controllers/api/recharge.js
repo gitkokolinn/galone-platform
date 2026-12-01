@@ -11,6 +11,7 @@ import { notifyUser } from '../../services/notify.js'
 import { raiseRisk } from '../../services/risk.js'
 import { esc } from '../../services/telegram.js'
 import { postRequestMessage } from '../../services/requestMessages.js'
+import { sendRechargeActivity } from '../../services/activityFeed.js'
 import {resolveDepositReceiver,verifyRecipient} from '../../services/depositReceivers.js';
 
 export async function fraudCheckTransaction(fastify, args) {
@@ -172,6 +173,7 @@ export async function createRechargeRequest(request, reply) {
     `↩️ Approve: ဒီစာကို Reply ပြီး <code>+${amount}</code>\n` +
     `✏️ ပမာဏပြင်: Reply <code>edit ပမာဏ</code>`
   postRequestMessage(fastify, 'deposit', rechargeId, user_id, baseText).catch(e => fastify.log.error(e, 'post deposit message failed'))
+  sendRechargeActivity({username:user.username,userId:user_id,requestId:rechargeId,amount,method:methodDisplay,accountName:acc_name,accountNumber:acc_number,transactionNumber:transaction_number,balance})
 
   return {
     status: 'success', request_status: 'pending',
