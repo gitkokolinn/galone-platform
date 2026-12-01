@@ -3,7 +3,7 @@ type Props = {
   ended?: boolean;
 };
 
-// Both the server pause and the player safety stop use the same localized copy.
+// This copy is reserved for an authoritative server pause.
 export default function LiveInterruptionNotice({ t, ended = false }: Props) {
   return <>
     <span aria-hidden="true" data-live-waiting-indicator className="live-waiting-dots"><span/><span/><span/></span>
