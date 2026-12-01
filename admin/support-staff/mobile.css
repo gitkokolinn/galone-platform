@@ -34,3 +34,5 @@
 
 /* Player directory and presence on phones */
 @media(max-width:760px){.cs-view-tabs{padding:8px 12px 0}.cs-view-tabs button{min-height:42px;font-size:11px}.cs-users-summary{padding-inline:14px}.cs-users-order{padding-inline:14px}.cs-user-row{padding:11px 12px;gap:9px}.cs-user-open{width:32px;height:32px}.cs-active-now{font-size:9px;padding:1px 6px}.cs-thread-name{gap:6px}.cs-thread-name h2{font-size:14px}}
+/* Conversation presence on narrow phones */
+@media(max-width:360px){.cs-conversation-presence{font-size:8px;padding:0 5px;gap:3px}}

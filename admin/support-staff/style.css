@@ -50,3 +50,12 @@
 .cs-thread-name .cs-active-now{flex-shrink:0}
 .cs-user-avatar.online{box-shadow:0 0 0 2px #3fa76d55}
 @keyframes cs-presence-pulse{0%,100%{box-shadow:0 0 0 0 #3fa76d59}50%{box-shadow:0 0 0 4px #3fa76d00}}
+/* Presence in the conversation list */
+.cs-user-presence.offline{background:#b3c0cf;animation:none}
+.cs-conversation-presence{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;border-radius:999px;padding:0 6px;font-size:9px;font-weight:650;line-height:1.8;white-space:nowrap}
+.cs-conversation-presence.online{color:#2f7d5b;background:#e9f8ef;border:1px solid #ccecd9}
+.cs-conversation-presence.offline{color:#7b8da1;background:#f3f6fa;border:1px solid #e4eaf2}
+.cs-conversation-presence .cs-active-dot{width:5px;height:5px;border-radius:50%;background:#3fa76d;flex:none;animation:cs-presence-pulse 1.8s ease-in-out infinite}
+.cs-conversation-presence.offline .cs-active-dot{background:#a9b8c8;animation:none}
+.cs-conversation-top{justify-content:flex-start}
+.cs-conversation-top time{margin-left:auto}

@@ -9,6 +9,14 @@ export function supportUserOnline(app,userId){
  if(userId==null)return false;
  return ready(app.wsConnections?.get(String(userId)));
 }
+export function supportConversationOnline(app,conversation){
+ if(conversation?.is_guest||conversation?.guest_id!=null){
+  const guestId=Number(conversation.guest_id);
+  for(const socket of app.supportGuestSockets||[])if(socket.readyState===1&&socket.guestId===guestId)return true;
+  return false;
+ }
+ return supportUserOnline(app,conversation?.user_id);
+}
 function onlineUserIds(app){
  const ids=[];
  for(const [key,sockets] of app.wsConnections||[]){
