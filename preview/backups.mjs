@@ -6,12 +6,12 @@ import {pipeline} from 'node:stream/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-export async function backupDatabase({directory,password,command='mysqldump',prefix=[],port=3306,keep=7,now=new Date()}) {
+export async function backupDatabase({directory,password,command='mysqldump',prefix=[],port=3306,keep=7,now=new Date(),host=process.env.DB_HOST||'127.0.0.1',user=process.env.DB_USER||'galone_test',database=process.env.DB_NAME||'galone_test'}) {
   if(!password)throw Error('Backup credential is missing');
   if(!Number.isInteger(keep)||keep<2)throw Error('At least two backup generations are required');
   await mkdir(directory,{recursive:true,mode:0o700});await chmod(directory,0o700);
   const name='database-'+now.toISOString().replace(/[:.]/g,'-')+'.sql.gz',target=resolve(directory,name),part=target+'.part';
-  const child=spawn(command,[...prefix,'-h127.0.0.1','-P'+port,'-ugalone_test','--single-transaction','--no-tablespaces','--set-gtid-purged=OFF','--routines','--events','galone_test'],{env:{...process.env,MYSQL_PWD:password},stdio:['ignore','pipe','ignore'],timeout:300000});
+  const child=spawn(command,[...prefix,`-h${host}`,`-P${port}`,`-u${user}`,'--single-transaction','--no-tablespaces','--set-gtid-purged=OFF','--routines','--events',database],{env:{...process.env,MYSQL_PWD:password},stdio:['ignore','pipe','ignore'],timeout:300000});
   const exited=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',code=>code===0?res():rej(Error('Database dump did not complete')))});
   const writing=pipeline(child.stdout,createGzip(),createWriteStream(part,{flags:'wx',mode:0o600}));
   try{

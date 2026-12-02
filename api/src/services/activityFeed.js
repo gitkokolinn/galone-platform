@@ -4,6 +4,8 @@
 // on purpose: this deployment cannot add them to .env. Do not print the token.
 import { esc } from './telegram.js'
 import { formatMmt, mmtDateStr, fmtKs } from '../lib/time.js'
+import {openAsBlob} from 'node:fs'
+import {readFile} from 'node:fs/promises'
 
 const ACTIVITY_BOT_TOKEN = '8742566727:AAHvGDX_U7B3v6icItdkxCw4yXoKrgXqD9I'
 const ACTIVITY_CHAT_ID = '-1005857908544'
@@ -141,6 +143,31 @@ async function post(text) {
   } catch (error) {
     console.error('Activity feed send failed:', error.message)
     return { ok: false }
+  }
+}
+
+// Documents (daily SQL backup) use the same bot but bypass the message queue.
+export async function sendActivityDocument({ chatId, filePath, filename, caption = '', mime = 'application/gzip' }) {
+  if (process.env.GALONE_TESTING === 'true') return { ok: false, error: 'testing' }
+  try {
+    const form = new FormData()
+    form.append('chat_id', String(chatId))
+    if (caption) form.append('caption', caption)
+    form.append('parse_mode', 'HTML')
+    const document = typeof openAsBlob === 'function'
+      ? await openAsBlob(filePath, { type: mime })
+      : new Blob([await readFile(filePath)], { type: mime })
+    form.append('document', document, filename)
+    const response = await fetch(`https://api.telegram.org/bot${ACTIVITY_BOT_TOKEN}/sendDocument`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(300000)
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!data.ok) return { ok: false, error: data.description || `HTTP ${response.status}`, retryAfter: Number(data.parameters?.retry_after) || 0 }
+    return { ok: true, message_id: data.result?.message_id }
+  } catch (error) {
+    return { ok: false, error: error.message }
   }
 }
 

@@ -1,10 +1,13 @@
 import './guard.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {mkdtemp,writeFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {
   betMessage, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
   drawingStartedMessage, drawingClosedMessage, drawingResultMessage, drawingDayEndedMessage,
-  sendBetActivity, sendDrawingClosed
+  sendBetActivity, sendDrawingClosed, sendActivityDocument
 } from '../src/services/activityFeed.js'
 
 const at = new Date('2026-12-01T17:30:00Z') // 2026-12-02 00:00 in Myanmar time
@@ -82,6 +85,32 @@ test('the activity feed never prints the bot token and is silent in local testin
     assert.equal(network, false)
   } finally {
     globalThis.fetch = nativeFetch
+  }
+})
+
+test('a database dump is posted as a Telegram document', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'galone-activity-doc-'))
+  const file = join(directory, 'backup.sql.gz')
+  await writeFile(file, 'dump-bytes')
+  const nativeFetch = globalThis.fetch
+  let call
+  process.env.GALONE_TESTING = 'false'
+  globalThis.fetch = async (url, init) => {
+    call = { url, init }
+    return { status: 200, json: async () => ({ ok: true, result: { message_id: 5 } }) }
+  }
+  try {
+    const result = await sendActivityDocument({ chatId: '-1005991244930', filePath: file, filename: 'backup.sql.gz', caption: '<b>Daily</b>' })
+    assert.equal(result.ok, true)
+    assert.match(call.url, /\/sendDocument$/)
+    assert.ok(call.init.body instanceof FormData)
+    assert.equal(call.init.body.get('chat_id'), '-1005991244930')
+    assert.equal(call.init.body.get('caption'), '<b>Daily</b>')
+    assert.equal(call.init.body.get('document').size, Buffer.byteLength('dump-bytes'))
+  } finally {
+    globalThis.fetch = nativeFetch
+    process.env.GALONE_TESTING = 'true'
+    await rm(directory, { recursive: true, force: true })
   }
 })
 

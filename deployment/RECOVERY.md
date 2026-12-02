@@ -21,6 +21,11 @@ MySQL datadir, database credentials and loopback ports, then removes that instan
 
 - On startup and every 24 hours, create a consistent SQL dump; retain seven local
   daily copies. Deployments keep separate pre-deployment snapshots.
+- Every day at 17:25 Myanmar time, the backup worker also posts the compressed
+  `database-*.sql.gz` dump to the private Telegram group **Daily Db Backup**
+  (`-1005991244930`) using the activity bot. The transient dump is removed after a
+  successful upload; a failed upload keeps it under `backups/telegram/` for manual
+  recovery. Files over the bot document limit are split into ordered parts.
 - A complete logical SQL/media/private-settings archive is encrypted with AES-256-GCM
   before upload to the private Railway bucket `galone-encrypted-backups`.
 - Object prefix `namecheap-vps/` holds VPS generations. `railway-source/` holds the
