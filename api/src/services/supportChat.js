@@ -1,7 +1,6 @@
 import {ensureSupportPushSchema,enqueueSupportPush} from './supportPush.js';
 import {ensureSupportTranslationSchema,supportTranslationConfig} from './supportTranslation.js';
 import {ensureSupportFileSchema,decorateChatFiles,attachmentView} from './supportFiles.js';
-import {containsProfanity} from './chatProfanity.js';
 export const chatFail=(detail,statusCode=400)=>{throw Object.assign(new Error(detail),{statusCode})};
 export const chatId=v=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<1)chatFail('အမှတ် မမှန်ပါ။');return n};
 export async function ensureSupportSchema(db){
@@ -73,7 +72,6 @@ export async function chatHistory(app,conversation,query={},staff=false){
 export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment}){
  if(!staffId&&Number(!!userId)+Number(!!guestId)!==1)chatFail('စာပို့သူ မမှန်ပါ။',403);
  const{text,clientId}=messageInput(body,!!attachment);
- if(!staffId&&containsProfanity(text))return{blocked:true,code:'support_profanity'};
  const role=staffId?'staff':'user',authorId=staffId||guestId||userId,conn=await app.mysql.getConnection();let result;
  try{await conn.beginTransaction();
  if(userId){const[[player]]=await conn.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[userId]);if(!player)chatFail('စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',401)}

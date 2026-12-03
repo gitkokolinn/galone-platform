@@ -1052,8 +1052,6 @@
   "support_sending": "正在发送…",
   "support_send": "发送消息",
   "support_send_failed": "暂时无法确认是否发送成功，已保留您输入的内容。请检查网络后重试。",
-  "support_profanity_warning": "⚠️ 消息包含不文明用语，未发送给客服。若继续频繁使用，账号将被封禁。",
-  "support_warning_dismiss": "关闭",
   "ai_chat_title": "咕隆咕隆 AI 助手",
   "ai_chat_subtitle": "为你解答系统信息和通用规则",
   "ai_chat_scope": "AI 只能查看系统状态、通用规则、开奖结果以及你自己的余额/佣金。不能查看充值/提现申请、投注、输赢或其他玩家的资料。",

@@ -2,7 +2,7 @@ import {ensureKnowledgeBase,searchKnowledge} from './knowledgeBase.js'
 import {aiProviderConfig,chatCompletion} from './providers.js'
 import {paymentAvailability,systemStatus,publicAnnouncements,drawingResults,ownBalances} from './tools.js'
 import {ensureAiSupportSchema} from './schema.js'
-import {forbiddenIntent,categoryFor,allowedBalanceQuery,humanRequest,isSystemIntent,isAnnouncementIntent,isResultIntent} from './intents.js'
+import {forbiddenIntent,categoryFor,allowedBalanceQuery,humanRequest,isGreeting,isSystemIntent,isAnnouncementIntent,isResultIntent} from './intents.js'
 import {fmtKs} from '../../lib/time.js'
 
 const SESSION_TTL_MINUTES=60
@@ -99,6 +99,10 @@ function balanceReply(language,result){
  if(isCh(language))return `你的余额：${fmtKs(result.balance)} Ks\n佣金余额：${fmtKs(result.commission_balance)} Ks\n提现冻结金额：${fmtKs(result.withdraw_hold)} Ks\n\n这里只能查看余额信息，不能查看充值/提现申请状态、投注、输赢或其他玩家资料。`
  return `သင့်လက်ကျန်ငွေ — ${fmtKs(result.balance)} Ks\nမိတ်ဆက်ခ (ကော်မရှင်) — ${fmtKs(result.commission_balance)} Ks\nယာယီထိန်းထားငွေ (withdraw_hold) — ${fmtKs(result.withdraw_hold)} Ks\n\nဤနေရာတွင် လက်ကျန်ငွေကိုသာ ကြည့်နိုင်ပါသည်။ ငွေသွင်း/ငွေထုတ် တောင်းဆိုမှု အခြေအနေ၊ လောင်းကြေး၊ အနိုင်/အရှုံး သို့မဟုတ် အခြားသူများ၏ အချက်အလက်ကို မကြည့်နိုင်ပါ။`
 }
+function greetingReply(language){
+ if(isCh(language))return '您好！有什么可以帮您？您可以问系统状态、充值/提现时间、玩法、开奖结果或您的余额。'
+ return 'မင်္ဂလာပါ။ ဘာကူညီပေးရမလဲ။ စနစ်အခြေအနေ၊ ငွေသွင်း/ငွေထုတ်အချိန်၊ ကစားနည်းများ၊ ရလဒ်များ သို့မဟုတ် သင့်လက်ကျန်ငွေကို မေးနိုင်ပါတယ်။'
+}
 function systemPrompt(language){
  const target=isCh(language)?'Simplified Chinese':'Burmese (Myanmar)'
  return `You are Galone's customer-service assistant. Answer in ${target} only.
@@ -124,6 +128,7 @@ function contextText(chunks){return chunks.map((chunk,index)=>`[${index+1}] ${ch
 export async function decideAiReply(app,{session,text}){
  const language=isCh(session.language)?'ch':'my'
  if(humanRequest(text))return{handoff:true,reason:'user_requested',intent:'human',reply:tx(language,'handoff'),confidence:1,sources:[]}
+ if(isGreeting(text))return{handoff:false,reply:greetingReply(language),intent:'greeting',confidence:1,sources:[]}
  const forbidden=forbiddenIntent(text)
  if(forbidden.forbidden)return{handoff:true,reason:forbidden.reason,intent:forbidden.intent,reply:tx(language,'handoff'),confidence:1,sources:[]}
  const category=categoryFor(text)

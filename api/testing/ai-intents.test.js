@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {forbiddenIntent,allowedBalanceQuery,categoryFor,humanRequest} from '../src/services/ai/intents.js'
+import {forbiddenIntent,allowedBalanceQuery,categoryFor,humanRequest,isGreeting} from '../src/services/ai/intents.js'
 
 test('own balance, commission and hold are allowed', () => {
   for (const text of ['what is my balance','my commission','how much is my withdraw hold','my withdrawal hold','ကျွန်တော့် လက်ကျန်ငွေ ဘယ်လောက်လဲ','ကျွန်မရဲ့ ကော်မရှင် ဘယ်လောက်လဲ','我的余额是多少','我的佣金余额']) {
@@ -14,6 +14,11 @@ test('commission rules are not mistaken for a balance request', () => {
   assert.equal(allowedBalanceQuery('佣金规则'), false)
   assert.equal(allowedBalanceQuery('my commission'), true)
   assert.equal(allowedBalanceQuery('佣金多少'), true)
+})
+
+test('short greetings are recognised as greetings, not as no-answer handoffs', () => {
+  for (const text of ['hi','hello','မင်္ဂလာပါ','ဟယ်လို','你好','您好']) assert.equal(isGreeting(text), true, text)
+  assert.equal(isGreeting('hi, my withdrawal is pending'), false)
 })
 
 test('personal transaction, bet and other-user questions are handed off', () => {

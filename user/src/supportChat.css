@@ -63,12 +63,6 @@ body[data-support-keyboard=true] .support-compose-row>.support-keyboard-dismiss{
 
 .support-image-open{display:block;padding:0;border:0;border-radius:10px;overflow:hidden;background:transparent;cursor:zoom-in}.support-image-viewer{margin:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;border:0;background:#0b0e12f5;color:#fff;overflow:hidden}.support-image-viewer[open]{display:flex;flex-direction:column}.support-image-viewer::backdrop{background:#000d}.support-image-toolbar{display:flex;align-items:center;gap:10px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;flex-shrink:0;background:#171c23}.support-image-toolbar>span{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px}.support-image-toolbar>button{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;border:1px solid #ffffff40;border-radius:10px;background:#29333f;color:#fff;font-size:18px}.support-attachment .support-image-viewer>img{flex:1;min-height:0;width:100%;height:0;max-height:none;max-width:none;object-fit:contain;border-radius:0;padding:10px 0 max(10px,env(safe-area-inset-bottom))}
 
-/* Local warning shown in the chat when a player message is blocked by the profanity filter. */
-.support-profanity-warning{display:flex;align-items:flex-start;gap:10px;margin:10px 0 4px;padding:11px 13px;border:1px solid #c76b4a66;border-radius:12px;background:#2a1713;color:#f2c9b6;font-size:12px;line-height:1.9}
-.support-profanity-warning>span{flex:1;min-width:0;overflow-wrap:anywhere}
-.support-profanity-warning>button{flex-shrink:0;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:8px;background:#ffffff0f;color:#f2c9b6;cursor:pointer;font-size:12px}
-.support-profanity-warning>button:hover{background:#ffffff1c}
-@media(max-width:600px){.support-profanity-warning{font-size:11px;padding:10px 11px}}
 /* AI pre-chat */
 .ai-handoff-button{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 10px;border:1px solid #d4af3766;border-radius:9px;background:#d4af3712;color:#e5d39a;font-size:11px;line-height:1.6;flex-shrink:0}
 .ai-handoff-button:hover{background:#d4af3722}

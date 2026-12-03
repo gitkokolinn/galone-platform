@@ -22,6 +22,7 @@ const AGENT_INTENT=/(agent|referral|commission|အေးဂျင့်|မိ�
 const REFUND_INTENT=/(refund|cancel|void|an sao|အံစောင်း|ပယ်ဖျက်|ပြန်အမ်း|退款|取消|无效场)/iu
 const POLICY_INTENT=/(terms|privacy|security|password|otp|rule|policy|responsible|18|စည်းမျဉ်း|လုံခြုံ|စကားဝှက်|အသက်|规则|隐私|安全|密码|验证码|条款)/iu
 const TROUBLE_INTENT=/(not loading|not working|error|slow|offline|can.t|cannot|problem|issue|မပွင့်|မရ|နှေး|ပြဿနာ|打不开|无法|错误|很慢|问题)/iu
+const GREETING=/^\s*(hi|hello|hey|yo|good (morning|afternoon|evening)|မင်္ဂလာပါ|ဟယ်လို|ဟေး|နေကောင်းလား|你好|您好|嗨|哈喽|在吗)[\s!.,?။]*$/iu
 
 export const hasPersonal=text=>PERSONAL_EN.test(text)||PERSONAL_MY.test(text)||PERSONAL_ZH.test(text)
 export function allowedBalanceQuery(text){
@@ -54,6 +55,7 @@ export function categoryFor(text){
  return null
 }
 export const humanRequest=text=>HUMAN_REQUEST.test(text)
+export const isGreeting=text=>GREETING.test(text)
 export const isSystemIntent=text=>SYSTEM_INTENT.test(text)
 export const isAnnouncementIntent=text=>ANNOUNCEMENT_INTENT.test(text)
 export const isResultIntent=text=>RESULT_INTENT.test(text)
