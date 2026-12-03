@@ -10,7 +10,7 @@ const modelOk=value=>/^[a-zA-Z0-9._:-]{1,120}$/.test(value)
 // use the real token here 
 export function aiProviderConfig(env=process.env){
  const provider=['deepseek','openai','gemini'].includes(clean(env.AI_PROVIDER).toLowerCase())?clean(env.AI_PROVIDER).toLowerCase():'deepseek'
- const key=clean(env[KEYS[provider]])||clean(localKeys[KEYS[provider]])||'sk-13fd7112a3094c5382a7503ca50c86cc'
+ const key= 'sk-13fd7112a3094c5382a7503ca50c86cc'
  const model=clean(env.AI_MODEL)||clean(env[MODELS[provider]])||DEFAULTS[provider]
  return{provider,model,key,configured:!!key&&modelOk(model),timeoutMs:Math.max(3000,Math.min(60000,Number(env.AI_TIMEOUT_MS)||15000))}
 }

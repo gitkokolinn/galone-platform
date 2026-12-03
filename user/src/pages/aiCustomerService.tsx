@@ -1,6 +1,6 @@
 import {type FormEvent,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {FaPaperPlane,FaRobot,FaHeadset,FaSyncAlt} from 'react-icons/fa';
-import {useLanguage,translate} from '../i18n';
+import {useLanguage,translate,formatDate} from '../i18n';
 import {useAiSupportChat} from '../hooks/useAiSupportChat';
 import '../supportChat.css';
 
@@ -28,7 +28,7 @@ export default function AiCustomerService({chat}:{chat:Chat}){
   <div className="support-message-scroll" ref={viewport} aria-live="polite">
    {chat.loading&&<div className="support-welcome"><FaRobot aria-hidden="true"/><h2>{t('ai_chat_loading')}</h2></div>}
    {!chat.loading&&!messages.length&&<div className="support-welcome"><FaRobot aria-hidden="true"/><h2>{t('ai_chat_welcome')}</h2><p>{t('ai_chat_welcome_help')}</p></div>}
-   {messages.map(message=><article key={message.id} className={'support-message '+(message.author_role==='user'?'mine':'theirs')} data-ai-message={message.id}><p>{message.body}</p><div className="support-message-meta"><span>{new Date(message.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span></div></article>)}
+   {messages.map(message=><article key={message.id} className={'support-message '+(message.author_role==='user'?'mine':'theirs')} data-ai-message={message.id}><p>{message.body}</p><div className="support-message-meta"><span>{formatDate(message.created_at,'time')}</span></div></article>)}
    {chat.sending&&<article className="support-message theirs ai-thinking"><p>{t('ai_chat_thinking')}</p></article>}
    {chat.error&&<div className="support-connection" role="alert"><span>{t('ai_chat_error')}</span><button type="button" onClick={()=>void chat.refresh()}><FaSyncAlt aria-hidden="true"/> {t('support_retry')}</button></div>}
   </div>
