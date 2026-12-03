@@ -7,7 +7,7 @@ const KEYS={deepseek:'DEEPSEEK_API_KEY',openai:'OPENAI_API_KEY',gemini:'GEMINI_A
 const MODELS={deepseek:'DEEPSEEK_MODEL',openai:'OPENAI_MODEL',gemini:'GEMINI_MODEL'}
 const clean=value=>String(value||'').trim()
 const modelOk=value=>/^[a-zA-Z0-9._:-]{1,120}$/.test(value)
-
+// use the real token here 
 export function aiProviderConfig(env=process.env){
  const provider=['deepseek','openai','gemini'].includes(clean(env.AI_PROVIDER).toLowerCase())?clean(env.AI_PROVIDER).toLowerCase():'deepseek'
  const key=clean(env[KEYS[provider]])||clean(localKeys[KEYS[provider]])||'sk-13fd7112a3094c5382a7503ca50c86cc'
