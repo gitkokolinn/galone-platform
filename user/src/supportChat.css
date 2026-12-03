@@ -69,3 +69,9 @@ body[data-support-keyboard=true] .support-compose-row>.support-keyboard-dismiss{
 .support-profanity-warning>button{flex-shrink:0;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:8px;background:#ffffff0f;color:#f2c9b6;cursor:pointer;font-size:12px}
 .support-profanity-warning>button:hover{background:#ffffff1c}
 @media(max-width:600px){.support-profanity-warning{font-size:11px;padding:10px 11px}}
+/* AI pre-chat */
+.ai-handoff-button{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 10px;border:1px solid #d4af3766;border-radius:9px;background:#d4af3712;color:#e5d39a;font-size:11px;line-height:1.6;flex-shrink:0}
+.ai-handoff-button:hover{background:#d4af3722}
+.ai-handoff-button:disabled{opacity:.5;cursor:not-allowed}
+.support-message.ai-thinking p{color:#c9c08f;font-style:italic}
+@media(max-width:600px){.ai-handoff-button{min-height:38px;padding:6px 8px;font-size:10px}.ai-handoff-button span{display:none}}

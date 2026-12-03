@@ -4,7 +4,14 @@ import {verifyUserSession,upgradeUserSession} from './userSessions.js';
 import crypto from 'node:crypto';import jwt from 'jsonwebtoken';import {sessionMatches} from './authSessions.js';import {chatFail} from './supportChat.js';
 import {hashAdminPassword,verifyAdminPassword,validAdminLoginPassword,invalidAdminCredentials} from './adminCredentials.js';
 const equals=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
-export function supportOrigin(req){if(req.headers.origin&&!/^http:\/\/(127\.0\.0\.1|localhost):517[34567]$/.test(req.headers.origin))chatFail('ဤနေရာမှ ဆောင်ရွက်ခွင့် မရှိပါ။',403)}
+export function supportOrigin(req){
+ const origin=req.headers.origin;if(!origin)return;
+ const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();
+ const proto=String(req.headers['x-forwarded-proto']||req.protocol||'http').split(',')[0].trim();
+ if(host&&origin===`${proto}://${host}`)return;
+ if(/^http:\/\/(127\.0\.0\.1|localhost):517[34567]$/.test(origin))return;
+ chatFail('ဤနေရာမှ ဆောင်ရွက်ခွင့် မရှိပါ။',403)
+}
 export async function supportUserAuth(app,req,reply){
  let identity;try{const bearer=/^Bearer (.+)$/i.exec(req.headers.authorization||'');identity=verifyUserSession(bearer?.[1]||req.cookies.token||'',process.env.JWT_SECRET)}catch{return reply.code(401).send({detail:'စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',code:'support_auth_required'})}
  const[[u]]=await app.mysql.query("SELECT user_id,auth_version,language FROM users WHERE user_id=?",[identity.user_id]);if(!sessionMatches(identity,u))return reply.code(401).send({detail:'စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',code:'support_auth_required'});

@@ -1,0 +1,31 @@
+categories:
+  - id: system
+    my: စနစ်နှင့် ဝန်ဆောင်မှု
+    ch: 系统与服务
+  - id: payments
+    my: ငွေသွင်း / ငွေထုတ်
+    ch: 充值与提现
+  - id: betting
+    my: ကစားနည်းနှင့် ရလဒ်
+    ch: 玩法与开奖
+  - id: results
+    my: ရလဒ်နှင့် တိုက်ရိုက်
+    ch: 开奖与直播
+  - id: account
+    my: အကောင့်နှင့် လက်ကျန်ငွေ
+    ch: 账户与余额
+  - id: refunds
+    my: ပြန်အမ်းငွေ / ပွဲပယ်ဖျက်
+    ch: 退款与取消场
+  - id: bonuses
+    my: VIP နှင့် ဆုကြေး
+    ch: VIP 与奖励
+  - id: agent
+    my: အေးဂျင့် / မိတ်ဆက်
+    ch: 代理与邀请
+  - id: troubleshooting
+    my: ပြဿနာ ဖြေရှင်းခြင်း
+    ch: 常见问题排查
+  - id: policies
+    my: စည်းမျဉ်းနှင့် လုံခြုံရေး
+    ch: 规则与安全

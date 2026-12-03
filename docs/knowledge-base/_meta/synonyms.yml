@@ -1,0 +1,103 @@
+# Terms that users commonly use for the same thing. The loader expands a query
+# with these alternatives before searching the in-memory index.
+my:
+  deposit:
+    - ငွေသွင်း
+    - ငွေသွင်းမည်
+    - deposit
+    - ငွေဖြည့်
+  deposit_not_credited:
+    - ငွေမဝင်
+    - ငွေမတက်
+    - လက်ကျန်မတက်
+    - deposit မရ
+    - ငွေသွင်းမရ
+  withdraw:
+    - ငွေထုတ်
+    - ငွေထုတ်မည်
+    - withdraw
+    - ငွေထုတ်ယူ
+  withdraw_pending:
+    - ငွေထုတ်စောင့်နေ
+    - ငွေထုတ်မရသေး
+    - withdraw စောင့်
+    - ငွေထုတ်ဆိုင်းနေ
+  balance:
+    - လက်ကျန်ငွေ
+    - လက်ကျန်
+    - balance
+  commission:
+    - မိတ်ဆက်ခ
+    - ကော်မရှင်
+    - commission
+  hold:
+    - ထိန်းထားငွေ
+    - ယာယီထိန်း
+    - hold
+  turnover:
+    - လောင်းကြေးလှည့်ပတ်မှု
+    - turnover
+    - wagering
+  result:
+    - ရလဒ်
+    - ထွက်စဉ်
+    - result
+  live:
+    - တိုက်ရိုက်
+    - live
+    - လိုင်း
+  announcement:
+    - ကြေညာချက်
+    - အသိပေးချက်
+    - announcement
+
+ch:
+  deposit:
+    - 充值
+    - 存款
+    - 入款
+    - deposit
+  deposit_not_credited:
+    - 充值没到账
+    - 充值未到账
+    - 充值不到账
+    - 余额没到
+    - 充值没反应
+  withdraw:
+    - 提现
+    - 取款
+    - 出款
+    - withdraw
+  withdraw_pending:
+    - 提现审核中
+    - 提现没到账
+    - 提现等待
+    - 提现处理中
+  balance:
+    - 余额
+    - 账户余额
+    - balance
+  commission:
+    - 佣金
+    - 返佣
+    - commission
+  hold:
+    - 冻结金额
+    - 提现冻结
+    - hold
+  turnover:
+    - 流水
+    - 投注要求
+    - 打码量
+    - turnover
+  result:
+    - 开奖结果
+    - 结果
+    - 开奖
+  live:
+    - 直播
+    - live
+  announcement:
+    - 公告
+    - 通知
+    - announcement

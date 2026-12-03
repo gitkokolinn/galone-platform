@@ -21,3 +21,6 @@ current-release.txt
 
 # Private customer-service uploads
 **/.support-files/
+
+# Local-only AI provider key for developer testing. Never commit.
+api/src/services/ai/localKeys.cjs

@@ -12,6 +12,7 @@ RUN npm --prefix user ci && \
     mv user/dist /runtime/app/user/dist-preview && \
     mkdir -p /runtime/app/admin && mv admin/dist /runtime/app/admin/dist-preview && mv admin/dist-live-staff /runtime/app/admin/dist-live-staff && mv admin/dist-finance-staff /runtime/app/admin/dist-finance-staff && mv admin/dist-support-staff /runtime/app/admin/dist-support-staff && \
     mv api preview staff-bot shared /runtime/app/ && \
+    mkdir -p /runtime/app/docs && cp -R docs/knowledge-base /runtime/app/docs/ && \
     node --input-type=module -e "await import('/runtime/app/api/src/services/financeData.js')" && \
     rm -rf user/node_modules /root/.npm
 
