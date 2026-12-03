@@ -1052,6 +1052,8 @@
   "support_sending": "正在发送…",
   "support_send": "发送消息",
   "support_send_failed": "暂时无法确认是否发送成功，已保留您输入的内容。请检查网络后重试。",
+  "support_profanity_warning": "⚠️ 消息包含不文明用语，未发送给客服。若继续频繁使用，账号将被封禁。",
+  "support_warning_dismiss": "关闭",
   "support_connection_issue": "暂时无法连接，您可以继续阅读已显示的消息，并重试获取新消息。",
   "support_history_saved": "您可以在这里查看历史聊天记录。",
   "support_login_expired": "请重新登录后继续发送消息。",
