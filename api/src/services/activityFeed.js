@@ -162,7 +162,7 @@ function enqueue(item, priority = false) {
 }
 const text = value => ({ kind: 'text', text: value })
 const photo = (image, caption) => ({ kind: 'photo', image, caption })
-
+// t commented
 export const sendDrawingStarted = data => enqueue(photo('start.jpg', drawingStartedMessage(data)), true)
 export const sendDrawingClosed = data => enqueue(photo('close.jpg', drawingClosedMessage(data)), true)
 export const sendDrawingResult = data => enqueue(photo('result.jpg', drawingResultMessage(data)), true)
