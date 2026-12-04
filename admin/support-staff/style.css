@@ -59,22 +59,3 @@
 .cs-conversation-presence.offline .cs-active-dot{background:#a9b8c8;animation:none}
 .cs-conversation-top{justify-content:flex-start}
 .cs-conversation-top time{margin-left:auto}
-/* AI handoff note shown to staff before they reply. */
-.cs-ai-handoff{flex:none;padding:9px 28px 10px;background:#f2f7ff;border-bottom:1px solid #d8e4f4;color:#2f4c66;font-size:11px;line-height:1.8}
-.cs-ai-handoff>header{display:flex;align-items:center;gap:8px}
-.cs-ai-handoff>header>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.cs-ai-handoff>header strong{font-size:12px;color:#284f7d}
-.cs-ai-handoff>header small{font-size:10px;color:#6c8299;overflow-wrap:anywhere}
-.cs-ai-handoff>header>button{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:3px 7px;border:1px solid #c8d9ee;border-radius:8px;background:#fff;color:#315d8f;font-size:10px}
-.cs-ai-handoff>p{margin:5px 0 0;color:#3f596e;white-space:pre-wrap;overflow-wrap:anywhere}
-.cs-ai-transcript{margin-top:7px;max-height:220px;overflow:auto;padding:7px 9px;border:1px solid #dbe6f3;border-radius:8px;background:#fff}
-.cs-ai-transcript p{margin:0 0 6px;padding:5px 7px;border-radius:6px;background:#f5f8fc;white-space:pre-wrap;overflow-wrap:anywhere}
-.cs-ai-transcript p.user{background:#eef4ff}
-.cs-ai-transcript p.ai{background:#f4f8f3}
-.cs-ai-transcript p.empty{color:#7b8da1;background:transparent;padding:0}
-@media(max-width:760px){.cs-ai-handoff{padding:7px 12px 8px}.cs-ai-handoff>header small{font-size:9px}.cs-ai-handoff>header>button span{display:none}.cs-ai-transcript{max-height:180px}}.cs-ai-handoff>p{max-height:96px;overflow:auto}.cs-ai-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-.cs-ai-actions>button{min-height:34px;padding:5px 10px;border:1px solid #c8d9ee;border-radius:8px;background:#fff;color:#315d8f;font-size:11px}
-.cs-ai-actions>.cs-ai-claim{border-color:#73b58966;background:#73b58912;color:#3d6b4a}
-.cs-ai-actions>.cs-ai-return{border-color:#c76b4a66;background:#c76b4a0f;color:#8a4a35}.cs-message.ai{background:#fffaf0;border-color:#d4af3740}
-.cs-ai-author{display:inline-flex;align-items:center;gap:4px;margin-bottom:4px;padding:1px 6px;border:1px solid #d4af3750;border-radius:999px;background:#d4af3715;color:#8a6d2f;font-size:9px;font-weight:700;letter-spacing:.04em}
-.cs-ai-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}

@@ -48,7 +48,6 @@ import financeStaffRoutes from './routes/api/finance-staff.js'
 import {initSupportEvents} from './services/supportChat.js'
 import supportRoutes from './routes/api/support.js'
 import supportStaffRoutes from './routes/api/support-staff.js'
-import aiSupportRoutes from './routes/api/ai-support.js'
 import announcementsPlugin from './plugins/announcements.js'
 
 // ── 2. Public / API Routes Import ──────────────────────────────────────
@@ -218,7 +217,6 @@ initSupportEvents(fastify)
 await fastify.register(supportRoutes, {prefix:'/api/support'})
 await fastify.register(guestSupportRoutes, {prefix:'/api/support/guest'})
 await fastify.register(supportStaffRoutes, {prefix:'/api/support-staff'})
-await fastify.register(aiSupportRoutes, {prefix:'/api/ai-support'})
 
 // Legacy bot broadcast routes are deliberately not registered for local testing.
 

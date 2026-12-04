@@ -59,7 +59,8 @@ export function useSupportComposer(owner:string|number|undefined,chat:Chat,t:(ke
     intent=store.stage(0,{clientId:crypto.randomUUID(),text:latest.draft.trim(),file:fingerprint,localFile:file});
    }
    if(!current()||controller.signal.aborted)return;
-   await transport.current.send(intent.text,intent.clientId,file,{signal:controller.signal,onProgress:value=>{if(current())setPercent(value)}});
+   const result=await transport.current.send(intent.text,intent.clientId,file,{signal:controller.signal,onProgress:value=>{if(current())setPercent(value)}});
+   if(result?.blocked){store.reject(0,intent.clientId);if(current())setError('');return}
    complete(intent);
   }catch(cause:unknown){
    const e=cause as {response?:{status?:number};code?:string};const status=e.response?.status;
