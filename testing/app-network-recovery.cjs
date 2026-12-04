@@ -209,7 +209,8 @@ async function compiledChecks(browser, base) {
     const authFailure = offline.page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/me' && response.status() === 503);
     await offline.page.goto(base + '/profile', {waitUntil: 'domcontentloaded'});
     await authFailure;
-    await offline.page.locator('[data-page-recovery="loading"]').waitFor();
+    // Auth may already have moved from pending to its retryable error view.
+    await offline.page.locator('[data-page-recovery]').waitFor();
     await offline.context.setOffline(true);
     await offline.page.getByRole('heading', {name: t.app_recovery_offline_title, exact: true}).waitFor();
     await offline.page.screenshot({path: path.join(out, 'offline-startup-' + language + '.png')});
