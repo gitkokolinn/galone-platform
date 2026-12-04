@@ -173,7 +173,6 @@ export const sendRechargeResultActivity = data => enqueue(text(rechargeResultMes
 export const sendWithdrawResultActivity = data => enqueue(text(withdrawResultMessage(data)))
 export const sendCommissionWithdrawResultActivity = data => enqueue(text(commissionWithdrawResultMessage(data)))
 
-// Documents (daily SQL backup) use the same bot but bypass the message queue.
 export async function sendActivityDocument({ chatId, filePath, filename, caption = '', mime = 'application/gzip' }) {
   if (process.env.GALONE_TESTING === 'true') return { ok: false, error: 'testing' }
   try {
