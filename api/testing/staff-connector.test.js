@@ -37,8 +37,9 @@ test('authenticated Telegram Live controls normalize links, broadcast, pause/res
   const status=await app.inject({url:'/api/staff/live',headers});assert.equal(status.json().video,set.json().video);
   const paused=await app.inject({method:'POST',url:'/api/staff/live',headers,payload:{status:'pause',actor:'123'}});assert.equal(paused.json().status,'pause');
   await db.query("UPDATE game_control SET mode='paused' WHERE id=1");
-  const denied=await app.inject({method:'POST',url:'/api/staff/live',headers,payload:{status:'resume',actor:'123'}});assert.equal(denied.statusCode,409);
-  const[[after]]=await db.query('SELECT video_status,betting_status FROM settings WHERE id=1');assert.equal(after.video_status,'pause');assert.equal(after.betting_status,before.betting_status);
+  const resumed=await app.inject({method:'POST',url:'/api/staff/live',headers,payload:{status:'resume',actor:'123'}});assert.equal(resumed.statusCode,200,resumed.body);
+  const[[after]]=await db.query('SELECT video_status,betting_status FROM settings WHERE id=1');assert.equal(after.video_status,'resume');assert.equal(after.betting_status,before.betting_status);
+  assert.equal((await db.query('SELECT mode FROM game_control WHERE id=1'))[0][0].mode,'paused','preparing Live must not restart a paused game');
  }finally{await db.query('UPDATE settings SET video=?,video_status=? WHERE id=1',[before.video,before.video_status]);await db.query('UPDATE game_control SET mode=? WHERE id=1',[state.mode]);}
 });
 test('wallet detail is staff-only, type/id validated and includes the original message binding',async()=>{

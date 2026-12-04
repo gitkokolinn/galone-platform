@@ -11,12 +11,12 @@ export async function setTestingStream(app,{url,status,actor,skipUnchanged=false
  const conn=await app.mysql.getConnection();
  try{
   await conn.beginTransaction();
-  const[[control]]=await conn.query('SELECT mode FROM game_control WHERE id=1 FOR UPDATE');
+  // Keep the shared lock order, but Live preparation does not open a round.
+  await conn.query('SELECT id FROM game_control WHERE id=1 FOR UPDATE');
   const[[settings]]=await conn.query('SELECT video,video_status FROM settings WHERE id=1 FOR UPDATE');
   if(!settings)fail('Live ဆက်တင် မရှိသေးပါ။',404);
   const nextVideo=video===undefined?settings.video:video;
   const nextStatus=status??(nextVideo?settings.video_status:'pause');
-  if(nextStatus==='resume'&&control?.mode==='paused')fail('ပွဲကို အရင် “ပြန်လည်စတင်” ပေးပါ။',409);
   if(nextStatus==='resume'&&!nextVideo)fail('YouTube လင့်ခ်ကို အရင် ထည့်ပေးပါ။');
   unchanged=skipUnchanged&&nextVideo===settings.video&&nextStatus===settings.video_status;
   if(!unchanged){

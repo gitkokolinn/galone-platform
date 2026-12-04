@@ -251,13 +251,17 @@ export default async function liveStaffRoutes(app) {
       )
         fail("ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။", 409);
       const id = drawing.id;
-      if (action === "start" || action === "restart")
+      if (action === "start" || action === "restart") {
+        const hasLive = body.expected_live_video !== undefined || body.expected_live_revision !== undefined;
+        if (hasLive && (typeof body.expected_live_video !== "string" || body.expected_live_video.length > 512 || !Number.isSafeInteger(body.expected_live_revision) || body.expected_live_revision < 1))
+          fail("Live အတည်ပြုချက် မပြည့်စုံပါ။ လက်ရှိ Live ကို ပြန်စစ်ပေးပါ။");
         await createRound(app, {
           restart: action === "restart",
           actor,
           expectedDrawingId: id,
+          ...(hasLive ? {expectedLive: {video: body.expected_live_video, revision: body.expected_live_revision}} : {}),
         });
-      else if (action === "close") await closeRound(app, id);
+      } else if (action === "close") await closeRound(app, id);
       else if (action === "draw") await startDraw(app, id);
       else if (action === "finish")
         await requestDayClose(app, { expectedDrawingId: id });
