@@ -166,7 +166,9 @@ export default function UserDetail() {
                 amount={r.amount}
                 time={timeAgo(r.created_at)}
                 t={t}
-                onApprove={() => approveWithdraw(r.id)}
+                withTransferReference
+                transferAccount={[r.acc_name,r.acc_number].filter(Boolean).join(' · ')}
+                onApprove={reference => approveWithdraw({id:r.id,transfer_reference:reference})}
                 onReject={() => rejectWithdraw({ id: r.id, reason: null })}
               />
             ))}
@@ -241,9 +243,10 @@ function UserWalletSummary({user}) {
   </section>
 }
 
-function PendingRow({ label, amount, time, t, onApprove, onReject }) {
+function PendingRow({ label, amount, time, t, onApprove, onReject,withTransferReference=false,transferAccount='' }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
+  const [approving,setApproving]=useState(false)
   async function run(fn, doneLabel) {
     setBusy(true)
     try {
@@ -263,7 +266,7 @@ function PendingRow({ label, amount, time, t, onApprove, onReject }) {
       <span className="tnum font-semibold text-[14px]">{mmk(amount)}</span>
       <button
         disabled={busy}
-        onClick={() => run(onApprove, 'အတည်ပြုပြီးပါပြီ')}
+        onClick={() => withTransferReference?setApproving(true):run(onApprove, 'အတည်ပြုပြီးပါပြီ')}
         className="text-[12px] px-3 py-1.5 rounded-md bg-jade/15 text-jade hover:bg-jade/25 disabled:opacity-40 transition-colors"
       >
         {t('approve')}
@@ -275,6 +278,7 @@ function PendingRow({ label, amount, time, t, onApprove, onReject }) {
       >
         {t('reject')}
       </button>
+      {approving&&<ConfirmDialog title="ငွေလွှဲပြီးကြောင်း အတည်ပြုရန်" body={`${label} · ${mmk(amount)} · ${transferAccount}`} withTransferReference tone="jade" onClose={()=>setApproving(false)} onConfirm={async(_reason,reference)=>{try{await onApprove(reference).unwrap();toast.success('အတည်ပြုပြီးပါပြီ',`${label} · ${mmk(amount)}`)}catch(error){toast.error(error,'အတည်ပြုမရသေးပါ');throw error}}}/>}
     </div>
   )
 }

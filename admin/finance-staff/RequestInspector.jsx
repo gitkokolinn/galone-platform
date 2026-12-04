@@ -1,4 +1,5 @@
 import AccountReviewNotice from './AccountReviewNotice';
+import {transferReferenceInput,validTransferReference} from '../../shared/transferReference.js';
 import AccountViewAction from '../shared/AccountViewAction';
 import FinanceAudit from './FinanceAudit';
 import RequestFields from './RequestFields';
@@ -423,7 +424,7 @@ export function Inspector({
                     <strong>
                       {type === 'commission' ? 'မိတ်ဆက်ခထုတ် အတည်ပြုပြီးပါပြီ' : 'ငွေထုတ် အတည်ပြုပြီးပါပြီ'}
                     </strong>
-                    <Field label="ငွေလွှဲမှတ်တမ်းအမှတ်" value={data.receipt.reference} copy />
+                    <Field label={data.receipt.reference_last5?'ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး':'ငွေလွှဲမှတ်တမ်းအမှတ်'} value={data.receipt.reference} copy />
                     <Field label="ဆောင်ရွက်ချိန်" value={when(data.receipt.created_at)} />
                   </div>
                 )}
@@ -612,6 +613,7 @@ export function Inspector({
                   !canAct ||
                   action.fingerprint !== data.review_fingerprint ||
                   r.status !== 'pending' ||
+                  (action.kind === 'complete' && (!validTransferReference(reference) || !checked)) ||
                   (amountAction && amountOf(amount) !== action.amount) ||
                   (action.kind === 'cancel' && !reasonKey)
                 }
@@ -682,15 +684,21 @@ export function Inspector({
             )}
             {action.kind === 'complete' && (
               <label className="field">
-                ငွေလွှဲမှတ်တမ်းအမှတ်
+                ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး
                 <input
                   required
-                  minLength={4}
+                  inputMode="numeric"
+                  pattern="[0-9]{5}"
+                  minLength={5}
                   maxLength={120}
-                  placeholder="ငွေလွှဲမှတ်တမ်းအမှတ်"
+                  placeholder="ဥပမာ 03127"
+                  aria-label="ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး"
                   value={reference}
-                  onChange={(e) => setReference(e.target.value)}
+                  aria-invalid={reference!==''&&!validTransferReference(reference)}
+                  aria-describedby="transfer-reference-help"
+                  onChange={(e) => setReference(transferReferenceInput(e.target.value))}
                 />
+                <span id="transfer-reference-help" className={reference&&!validTransferReference(reference)?'field-error':'small-help'}>ပြေစာပါ လုပ်ငန်းစဉ်နံပါတ်၏ နောက်ဆုံး 5 လုံးသာ ထည့်ပေးပါ။ ရှေ့ဆုံး 0 ပါလျှင် ထည့်ရပါမယ်။</span>
               </label>
             )}
             {riskAction && hasRisks && (

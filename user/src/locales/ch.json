@@ -1261,6 +1261,9 @@
   "round_next_countdown": "{seconds} 秒后返回直播",
   "round_refund_countdown": "{seconds} 秒后关闭取消提示",
   "round_winning_count": "{count} 笔中奖投注",
+  "round_losing_count": "未中奖 {count} 笔",
+  "round_bet_won": "中奖",
+  "round_bet_lost": "未中奖",
   "wallet_deposit_form": "转账信息",
   "wallet_payout_form": "收款账户",
   "wallet_help_label": "操作说明与规则",
@@ -1415,5 +1418,7 @@
   "support_storage_help": "刷新或关闭标签页之前，请先复制正在输入的文字。",
   "support_storage_retry": "重试保存",
   "support_file_empty": "不能发送空文件，请选择包含内容的文件。",
-  "support_close_image": "关闭图片预览"
+  "support_close_image": "关闭图片预览",
+  "withdraw_transfer_last5": "转账流水号后 5 位",
+  "wallet_completed_at": "确认完成时间"
 }

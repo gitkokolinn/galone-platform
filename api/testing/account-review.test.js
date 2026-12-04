@@ -28,7 +28,7 @@ test('financial review preserves sessions/support while restricting all new stak
 
   for(const kind of ['one','two','three'])await api('/bet/'+kind,{token,body:{user_id:uid,play_id:1,amount:500,...(kind==='one'?{animal:'ကျား'}:kind==='two'?{animal1:'ကျား',animal2:'ဆင်'}:{animal1:'ကျား',animal2:'ဆင်',animal3:'ငါး'}),client_request_id:randomUUID()},status:403});
   assert((await api('/withdraw/eligibility/'+uid,{token})).data.reasons.includes('account_review'));
-  await api('/withdraw',{token,body:{...account,amount:5000},status:403});await api('/withdraw/commission',{token,body:{...account,amount:5000},status:403});await act('complete',{bank_checked:true,transfer_reference:'LOCAL-RESTRICTED-'+stamp},409);
+  await api('/withdraw',{token,body:{...account,amount:5000},status:403});await api('/withdraw/commission',{token,body:{...account,amount:5000},status:403});await act('complete',{bank_checked:true,transfer_reference:'03127'},409);
   await api('/finance-staff/users/'+uid+'/unrestrict',{staff,body:{operation_id:randomUUID(),reason:'Missing current version'} ,status:409});
   await api('/admin/withdraw/commission/'+commission+'/approve',{token:ownerToken,body:{},status:403});await api('/admin/withdraw/'+wid+'/approve',{token:ownerToken,body:{},status:400});
   let detail=(await api('/admin/users/'+uid,{token:ownerToken})).data;assert(detail.accountReview.active);const observed=detail.accountReview.version;const refreshed=(await api('/finance-staff/users/'+uid+'/restrict',{staff,body:{operation_id:randomUUID(),reason:'Additional local review before owner release'}})).data;assert(refreshed.account_review.version>observed);await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:{restricted:false,reason:'Stale owner decision',expected_version:observed,client_request_id:randomUUID()},status:409});detail=(await api('/admin/users/'+uid,{token:ownerToken})).data;
@@ -43,7 +43,7 @@ test('financial review preserves sessions/support while restricting all new stak
   await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:{...release,expected_version:0},status:409});
   const released=(await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:release})).data;assert.equal(released.account_review.active,false);await api('/admin/users/'+uid+'/account-review',{token:ownerToken,body:release});
   assert.equal(Number((await api('/support-staff/conversations/'+chat.conversation_id+'/messages',{staff:cs})).data.conversation.account_restricted),0);assert.equal((await api('/init/'+uid,{token})).data.user.account_restricted,false);await api('/auth/me',{token});
-  await act('complete',{bank_checked:true,transfer_reference:'LOCAL-REVIEW-DONE-'+stamp});
+  await act('complete',{bank_checked:true,transfer_reference:'03127'});
   const[d]=await db.query("INSERT INTO drawing(status,operation,resultOne,resultTwo,resultThree,betting_deadline_at) VALUES('active','continue','none','none','none',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 5 MINUTE))");round=d.insertId;
   await api('/bet/one',{token,body:{user_id:uid,play_id:round,amount:500,animal:'ကျား',client_request_id:randomUUID()}});
   const[[audit]]=await db.query("SELECT COUNT(*) n FROM admin_audit_log WHERE target_type='user' AND target_id=? AND action='release_account_review'",[uid]);assert.equal(Number(audit.n),1);

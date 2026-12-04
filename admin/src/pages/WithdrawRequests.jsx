@@ -78,7 +78,7 @@ export default function WithdrawRequests() {
             items={items}
             accent="gold"
             kind={tab === 'regular' ? 'withdraw' : 'commission'}
-            onApprove={(id) => (tab === 'regular' ? approveWithdraw(id) : approveCommission(id)).unwrap()}
+            onApprove={(id,reference) => (tab === 'regular' ? approveWithdraw({id,transfer_reference:reference}) : approveCommission({id,transfer_reference:reference})).unwrap()}
             onReject={(id, reason) => (tab === 'regular' ? rejectWithdraw({ id, reason }) : rejectCommission({ id, reason })).unwrap()}
           />
         )}

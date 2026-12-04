@@ -3,7 +3,7 @@ import {formatDate} from '../i18n';
 import {statusText} from '../utils/api';
 import {Link} from 'react-router-dom';
 import {FaRegClock,FaSync,FaHeadset} from 'react-icons/fa';
-export interface PaymentRequestView {id:number;amount:number;method:string;status:string;acc_name?:string;acc_number?:string;created_at:string|null;reason?:unknown;cancel_reason?:unknown;transaction_number?:string}
+export interface PaymentRequestView {id:number;amount:number;method:string;status:string;acc_name?:string;acc_number?:string;created_at:string|null;updated_at?:string|null;reason?:unknown;cancel_reason?:unknown;transaction_number?:string;transfer_reference_last5?:string|null}
 export function latestPaymentRequest(pending:PaymentRequestView[],history:PaymentRequestView[],submitted:PaymentRequestView|null):PaymentRequestView|null{
  if(pending.length)return pending[0];
  if(submitted)return history.find(row=>Number(row.id)===Number(submitted.id))??submitted;

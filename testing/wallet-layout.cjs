@@ -682,7 +682,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.equal(writes.length, 2);
       assert.equal(writes[1].body.amount, 5000);
       await expectPending();
-      await p.locator('[data-payment-receipt] footer').getByRole('button',{name:t.close,exact:true}).click();withdraw[0].status='completed';emit('withdraw_approved');await p.locator('#withdraw-form').waitFor();assert.equal(await p.locator('[data-wallet-pending]').count(),0,'withdrawal completion restores an eligible form');
+      await p.locator('[data-payment-receipt] footer').getByRole('button',{name:t.close,exact:true}).click();withdraw[0].status='completed';withdraw[0].transfer_reference_last5='03127';withdraw[0].updated_at=new Date().toISOString();emit('withdraw_approved');await p.locator('#withdraw-form').waitFor();assert.equal(await p.locator('[data-wallet-pending]').count(),0,'withdrawal completion restores an eligible form');
+      await p.locator('[data-wallet-history]>summary').click();await p.locator('[data-transfer-last5] b').waitFor();assert.equal(await p.locator('[data-transfer-last5] b').innerText(),'03127');await p.locator('[data-wallet-history]>summary').click();
       withdraw = [];
       await p.goto(base + "/withdraw");
       await p

@@ -83,7 +83,7 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
     const denied=await api('/withdraw',u,withdrawBody(u,remaining+1),400);assert.equal(denied.code,'insufficient_balance');
     const body=withdrawBody(u,remaining),receipt=await api('/withdraw',u,body);assert.equal((await api('/withdraw',u,body)).withdraw_id,receipt.withdraw_id);
     const held=await split(u,0,0,0,0);assert.equal(held.heldAmount,remaining);assert(held.hasUnsettledBet);
-    assert.equal((await completeWithdraw(app,{id:receipt.withdraw_id,actor:'local pending-result check',requireVerified:false,checkClaim:false})).result,'completed');
+    assert.equal((await completeWithdraw(app,{id:receipt.withdraw_id,actor:'local pending-result check',requireVerified:false,checkClaim:false,transferReference:'03127'})).result,'completed');
     assert.equal((await eligibility(u)).balance,0,'no pending winnings credited when payment completes');
     await settle(d,true);const paid=await eligibility(u);assert(!paid.hasUnsettledBet);assert(paid.balance>0);assert.equal(paid.withdrawableAmount,paid.balance);
    }
@@ -120,11 +120,11 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
   await t.test('legacy requests without a hold cannot debit newly restricted funds; valid legacy completion remains exact-once',async()=>{
    const u=await qualified();await deposit(u);
    const legacy=async amount=>{const[r]=await db.query("INSERT INTO withdraw_requests(user_id,amount,method,acc_name,acc_number,status,hold_state) VALUES(?,?,'test','LOCAL','local','pending','none')",[u.user_id,amount]);return r.insertId};
-   const excessive=await legacy(25000);let result=await completeWithdraw(app,{id:excessive,actor:'local',requireVerified:false,checkClaim:false});assert.equal(result.result,'insufficient_withdrawable');await split(u,30000,20000,10000,10000);
+   const excessive=await legacy(25000);let result=await completeWithdraw(app,{id:excessive,actor:'local',requireVerified:false,checkClaim:false,transferReference:'03127'});assert.equal(result.result,'insufficient_withdrawable');await split(u,30000,20000,10000,10000);
    await cancelWithdraw(app,{id:excessive,reason:'local legacy replacement',actor:'local',checkClaim:false});
    assert.equal((await eligibility(u)).hasCompletedWithdrawal,false);
-   const valid=await legacy(10000);result=await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false});assert.equal(result.result,'completed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true);
-   assert.equal((await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false})).result,'already_processed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true,'completion remains authoritative on later reads');
+   const valid=await legacy(10000);result=await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false,transferReference:'03127'});assert.equal(result.result,'completed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true);
+   assert.equal((await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false,transferReference:'03127'})).result,'already_processed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true,'completion remains authoritative on later reads');
    await deposit(u,5000);assert.equal((await eligibility(u)).hasCompletedWithdrawal,true,'a later deposit never reintroduces the welcome explanation');
    const later=await legacy(5000);await cancelWithdraw(app,{id:later,reason:'local later cancellation',actor:'local',checkClaim:false});assert.equal((await eligibility(u)).hasCompletedWithdrawal,true,'later cancellation does not undo a prior completion');
   });

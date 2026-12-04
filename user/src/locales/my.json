@@ -1261,6 +1261,9 @@
   "round_next_countdown": "ဆက်ကြည့်မည် · {seconds} စက္ကန့်",
   "round_refund_countdown": "အသိပေးစာ ပိတ်ရန် · {seconds} စက္ကန့်",
   "round_winning_count": "အနိုင်ရလောင်းကြေး {count} ခု",
+  "round_losing_count": "မနိုင်သောလောင်းကြေး {count} ခု",
+  "round_bet_won": "နိုင်",
+  "round_bet_lost": "ရှုံး",
   "wallet_deposit_form": "ငွေလွှဲအချက်အလက်",
   "wallet_payout_form": "လက်ခံမည့်အကောင့်",
   "wallet_help_label": "လမ်းညွှန်နှင့် သတ်မှတ်ချက်များ",
@@ -1415,5 +1418,7 @@
   "support_storage_help": "Refresh လုပ်ခြင်း၊ tab ပိတ်ခြင်းမပြုမီ ရေးထားသောစာကို ကူးယူထားပေးပါ။",
   "support_storage_retry": "သိမ်းရန် ပြန်ကြိုးစားမည်",
   "support_file_empty": "အလွတ်ဖိုင်ကို ပို့၍မရပါ။ အကြောင်းအရာပါသော ဖိုင်ကို ရွေးပေးပါ။",
-  "support_close_image": "ပုံအပြည့် ပိတ်ရန်"
+  "support_close_image": "ပုံအပြည့် ပိတ်ရန်",
+  "withdraw_transfer_last5": "ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး",
+  "wallet_completed_at": "အတည်ပြုပြီးချိန်"
 }

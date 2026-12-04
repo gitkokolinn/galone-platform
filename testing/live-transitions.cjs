@@ -11,7 +11,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
 (async () => {
   const {getBettingState} = await import('../api/src/plugins/helpers.js');
   fs.mkdirSync('testing-results', { recursive: true });
-  const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'], ...(!local && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}) });
+  const browser = await chromium.launch({ ...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath: '/usr/bin/chromium'}), args: ['--no-sandbox'], ...(!local && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}) });
   try {
     for (const language of ['my', 'ch'].filter(x => !process.env.LIVE_TRANSITIONS_LANGUAGE || x === process.env.LIVE_TRANSITIONS_LANGUAGE)) {
       for (const member of [true, false].filter(x => (!process.env.LIVE_TRANSITIONS_MODE || (x ? 'member' : 'guest') === process.env.LIVE_TRANSITIONS_MODE) && (process.env.LIVE_TRANSITIONS_SCENARIO!=='outcome'||x))) {
@@ -125,13 +125,20 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               assert(Math.abs(box.width-body.width)<=2&&Math.abs(box.height-body.height)<=2,`cover fills Live body (${state}, ${width}x${height}): ${JSON.stringify({box,body})}`);
             }
           };
+          const childFor = async () => (await p.locator('[data-live-player]').elementHandle()).contentFrame();
+          const control = async value => (await childFor()).evaluate(value=>window.controlForTest(value),value);
+          if(process.env.LIVE_TRANSITIONS_SCENARIO==='outcome'){
+            // Results are independent of YouTube playback. Keep this scenario
+            // focused on settled bets instead of the retired loading-cover UI.
+            holdPlayback=false;releaseSettings();await p.locator('[data-game-lobby]').waitFor();
+            for(let i=0;i<100&&!sockets.length;i++)await p.waitForTimeout(20);
+            assert(sockets.length,'the fixture has a player event connection');
+          }else{
           await coverLayout('connecting');
           assert.equal(await p.locator('[data-live-player], [data-live-error]').count(),0,'pending settings cannot mount an old example video or show a false error');
           releaseSettings();
           await p.locator('[data-player-phase=connecting]').waitFor();
           await coverLayout('connecting');
-          const childFor = async () => (await p.locator('[data-live-player]').elementHandle()).contentFrame();
-          const control = async value => (await childFor()).evaluate(value=>window.controlForTest(value),value);
           const stale = await childFor();
           await stale.evaluate(()=>{window.staleForTest(0);window.staleForTest(1)});
           await p.waitForTimeout(400);
@@ -160,6 +167,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           await control({allowPlay:true,state:1});
           await p.locator('[data-player-phase=playing]').waitFor();
           console.log(`PASS ${language} ${member ? 'member' : 'guest'}: slow settings, no cached/example stream, initial connection, buffering, refresh, new stream and stale video messages; one opaque full-width loading cover at eight sizes`);
+          }
           const checkPaints=async()=>assert.deepEqual(await p.evaluate(()=>window.livePaintIssues),[],'no legacy loading/ended text or stale LIVE badge is painted');
           await checkPaints();
           if(!['status','actions'].includes(process.env.LIVE_TRANSITIONS_SCENARIO))await p.clock.install();
@@ -345,31 +353,55 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
           if (process.env.LIVE_TRANSITIONS_SCENARIO==='outcome') {
             await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+1000)));
             Object.assign(drawing,{status:'closed',resultOne:'ကျား',resultTwo:'ဆင်',resultThree:'ငါး',betting_state:{type:'results_announced',can_bet:false,results:['ကျား','ဆင်','ငါး']}});update();
+            const renewResult=async()=>{
+              // Each viewport is a new fixture round. Advancing layout frames
+              // must not accidentally run past the real ten-second result timer.
+              drawing.id=++drawingId;personalFixture.drawing_id=drawing.id;update();
+              send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});
+              await p.locator('.round-result-header>span:first-child').filter({hasText:'#'+drawing.id}).waitFor();
+            };
+            const settleResult=async()=>{
+              // Clock-controlled media timers must not freeze the browser's
+              // resize/font layout while checking the settled result screen.
+              for(let attempt=0;attempt<8;attempt++){
+                await p.clock.runFor(80);await p.waitForTimeout(30);
+                const ready=await p.locator('[data-round-results]').evaluate(e=>{
+                  const area=e.querySelector('.round-result-content').getBoundingClientRect(),stack=e.querySelector('.round-result-stack'),transform=getComputedStyle(stack).transform,scale=transform==='none'?1:new DOMMatrixReadOnly(transform).a;
+                  const rows=[...e.querySelectorAll('[data-personal-outcome],[data-result-animals],[data-winning-bet],[data-losing-bet]')];
+                  return rows.every(n=>{const r=n.getBoundingClientRect();return r.y>=area.y-1&&r.bottom<=area.bottom+1})&&[...e.querySelectorAll('.round-winning-money>span,.round-winning-money>strong')].every(n=>parseFloat(getComputedStyle(n).fontSize)*scale>=8);
+                });
+                if(ready)return;
+              }
+            };
             const bets=()=>({one_number:[{bet_id:901,animal:'ကျား',amount:500,won:true,win_amount:1000},{bet_id:902,animal:'ကြက်',amount:700,won:false,win_amount:0}],two_number:[{bet_id:903,animal1:'ဆင်',animal2:'ငါး',amount:600,won:true,win_amount:1800},{bet_id:904,animal1:'ကြက်',animal2:'ပုဇွန်',amount:400,won:false,win_amount:0}]});
-            for(const [outcome,payout,expected] of [['won',2800,'+600'],['lost',1000,'-1,200'],['even',2800,'0'],['not-played',0,null]]) {
+            for(const [caseId,payout,expected] of [['won',2800,'+600'],['lost',1000,'-1,200'],['all-lost',0,'-2,200'],['even',2800,'0'],['not-played',0,null]]) {
+              const outcome=caseId==='all-lost'?'lost':caseId;
               personalFixture={drawing_id:drawing.id,user_id:'1',username:'fixture',balance:10000,has_won:payout>0,total_won:payout,bets:outcome==='not-played'?{one_number:[],two_number:[]}:bets()};
               if(outcome==='lost'){personalFixture.bets.two_number[0].won=false;personalFixture.bets.two_number[0].win_amount=0;}
+              if(caseId==='all-lost')for(const bet of [...personalFixture.bets.one_number,...personalFixture.bets.two_number]){bet.won=false;bet.win_amount=0;}
               if(outcome==='even')personalFixture.bets.one_number[1].amount=1300;
               send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});
               await p.locator(`[data-personal-outcome="${outcome}"]`).waitFor();
               if(expected!==null){assert((await p.locator('[data-round-net]').innerText()).startsWith(expected));assert((await p.locator('[data-round-stake]').innerText()).includes(outcome==='even'?'2,800':'2,200'));assert((await p.locator('[data-round-payout]').innerText()).includes(payout.toLocaleString('en-US')));}
               else assert.equal(await p.locator('[data-round-net]').count(),0,'spectators have no loss amount');
+              assert.equal(await p.locator('[data-losing-bet]').count(),outcome==='not-played'?0:caseId==='all-lost'?4:outcome==='lost'?3:2);
+              if(outcome!=='not-played')assert((await p.locator('[data-losing-bet]').first().innerText()).includes(translations[language].round_bet_lost));
               for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]) {
-                await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);
-                const geometry=await p.locator('[data-round-results]').evaluate(e=>{const b=e.getBoundingClientRect(),f=e.querySelector('footer').getBoundingClientRect();return {width:b.width,height:f.y-b.y,panelHeight:b.height,footerBottom:f.bottom-b.y,items:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x-b.x,y:r.y-b.y,width:r.width,height:r.height,text:n.textContent}})}});
+                await renewResult();await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);await settleResult();
+                const geometry=await p.locator('[data-round-results]').evaluate(e=>{const b=e.getBoundingClientRect(),f=e.querySelector('footer').getBoundingClientRect();return {width:b.width,height:f.y-b.y,panelHeight:b.height,footerBottom:f.bottom-b.y,items:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet],[data-losing-bet]')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x-b.x,y:r.y-b.y,width:r.width,height:r.height,text:n.textContent}})}});
                 assert(geometry.footerBottom<=geometry.panelHeight+1,JSON.stringify({reason:'countdown remains inside result panel',width,height,geometry}));
                 for(const item of geometry.items)assert(item.x>=-1&&item.y>=-1&&item.x+item.width<=geometry.width+1&&item.y+item.height<=geometry.height+1,JSON.stringify({outcome,width,height,geometry,item}));
                 assert(!/[၀-၉]/.test(await p.locator('[data-round-results]').innerText()),'result numbers stay English');
-                if(width===390&&height===844)await p.locator('[data-round-results]').screenshot({path:`testing-results/result-${outcome}-${language}.png`});
+                if(width===390&&height===844)await p.locator('[data-round-results]').screenshot({path:`testing-results/result-${caseId}-${language}.png`});
               }
             }
             const geometry=[];
             const compact=async(label)=>{
               for(const [width,height]of [[320,568],[360,640],[390,844],[430,932],[768,1024],[844,390],[390,420],[1440,900]]){
-                await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);await p.clock.runFor(80);
+                await renewResult();await p.setViewportSize({width,height});await p.clock.runFor(120);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(80);await p.clock.runFor(80);await settleResult();
                 const layout=await p.locator('[data-round-results]').evaluate(e=>{
                   const panel=e.getBoundingClientRect(),area=e.querySelector('.round-result-content').getBoundingClientRect(),stack=e.querySelector('.round-result-stack'),scale=Number(stack.style.getPropertyValue('--result-fit')||1);
-                  return {panel:panel.toJSON(),area:area.toJSON(),scale,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,detailSizes:[...e.querySelectorAll('.round-winning-money>span,.round-winning-money>strong')].map(n=>parseFloat(getComputedStyle(n).fontSize)*scale),netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet]')].map(n=>({isBet:n.hasAttribute('data-winning-bet'),box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
+                  return {panel:panel.toJSON(),area:area.toJSON(),scale,transform:getComputedStyle(stack).transform,overflow:getComputedStyle(e.querySelector('.round-result-content')).overflowY,detailSizes:[...e.querySelectorAll('.round-winning-money>span,.round-winning-money>strong')].map(n=>parseFloat(getComputedStyle(n).fontSize)*scale),netSize:parseFloat(getComputedStyle(e.querySelector('[data-round-net]')).fontSize)*scale,rows:[...e.querySelectorAll('[data-personal-outcome],[data-round-net],[data-round-stake],[data-round-payout],[data-result-animals],[data-winning-bet],[data-losing-bet]')].map(n=>({isBet:n.hasAttribute('data-winning-bet')||n.hasAttribute('data-losing-bet'),box:n.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(n).fontSize)*scale}))};
                 });
                 assert(layout.panel.y>=-1&&layout.panel.bottom<=height+1,JSON.stringify({label,width,height,layout}));
                 assert.equal(layout.overflow,'hidden');assert(layout.detailSizes.every(size=>size>=8),JSON.stringify({label,width,height,layout}));assert(layout.netSize>=12,JSON.stringify({label,width,height,layout}));
@@ -381,6 +413,12 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
             };
             personalFixture={drawing_id:drawing.id,user_id:'1',has_won:true,total_won:19800,bets:{one_number:['ကျား','ဆင်','ငါး'].map((animal,i)=>({bet_id:100+i,animal,amount:500+i*100,won:true,win_amount:(500+i*100)*2})),two_number:[['ကျား','ဆင်'],['ကျား','ငါး'],['ဆင်','ငါး']].map(([animal1,animal2],i)=>({bet_id:200+i,animal1,animal2,amount:800+i*100,won:true,win_amount:(800+i*100)*6}))}};
             send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});await p.locator('[data-personal-outcome=won]').waitFor();assert.equal(await p.locator('[data-winning-bet]').count(),6);await compact('six-choices');
+            const animals=['ကျား','ဆင်','ငါး','လိပ်','ကြက်','ပုဇွန်'];
+            const one=animals.map((animal,i)=>({bet_id:300+i,animal,amount:500,won:i<3,win_amount:i<3?1000:0})),two=[];
+            for(let i=0;i<animals.length;i++)for(let j=i+1;j<animals.length;j++){const won=i<3&&j<3;two.push({bet_id:400+two.length,animal1:animals[i],animal2:animals[j],amount:500,won,win_amount:won?3000:0});}
+            personalFixture={drawing_id:drawing.id,user_id:'1',has_won:true,total_won:12000,bets:{one_number:one,two_number:two}};
+            send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});await p.locator('[data-result-density=compact]').waitFor();assert.equal(await p.locator('[data-winning-bet]').count(),6);assert.equal(await p.locator('[data-losing-bet]').count(),15);await compact('all-21-choices');
+
             personalFixture={drawing_id:drawing.id,user_id:'1',has_won:true,total_won:16*1999999999.5,bets:{one_number:Array.from({length:16},(_,i)=>({bet_id:300+i,animal:'ကျား',amount:999999999.75,won:true,win_amount:1999999999.5})),two_number:[]}};
             send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});await p.locator('[data-winning-count="16"]').waitFor();assert.equal(await p.locator('[data-winning-bet]').count(),1);
             assert((await p.locator('[data-round-stake]').innerText()).includes('15,999,999,996'));assert((await p.locator('[data-winning-bet]').innerText()).includes('31,999,999,992'));await compact('repeated');

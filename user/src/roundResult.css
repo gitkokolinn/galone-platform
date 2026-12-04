@@ -66,6 +66,11 @@ body:has([data-persistent-home][data-home-active=true] :is([data-live-presentati
 .round-result-content:has(.round-result-stack[style]){justify-content:safe center}
 .round-result-stack>.round-winning{flex:none;min-height:0;overflow:visible}
 .round-winning-repeat{font:inherit;font-size:.85em;white-space:nowrap;color:#c8d7bb}
+.round-bet-counts{justify-content:space-between;flex-wrap:wrap;gap:3px 10px}
+.round-bet-counts>span{display:inline-flex;align-items:center;gap:5px}
+.round-bet-counts .round-loss-count{color:#e7b5ae}
+.round-winning-row[data-bet-outcome=lost]{border-color:#cd817520;background:#b4504607}
+.round-winning-row[data-bet-outcome=lost] .round-winning-money strong{color:#edafa5}
 .round-result:not([data-result-tone=refund]){padding:7px 10px}
 .round-result:not([data-result-tone=refund]) .round-result-header{padding-bottom:5px;font-size:10px}
 .round-result:not([data-result-tone=refund]) .round-result-content{gap:0;padding:5px 0}
@@ -127,4 +132,41 @@ body:has([data-persistent-home][data-home-active=true] :is([data-live-presentati
  .round-result:not([data-result-tone=refund]) .round-winning-row{padding:0 4px;margin-top:1px;gap:3px;line-height:15px}
  .round-result:not([data-result-tone=refund]) .round-winning-thumbs img{width:14px;height:14px}
  .round-result:not([data-result-tone=refund]) .round-result-footer{line-height:15px;padding-top:2px}
+}
+.round-result-currency{font:inherit}.round-dense-units{display:none}
+.round-result[data-result-density=compact] .round-outcome{padding:4px 6px}
+.round-result[data-result-density=compact] .round-outcome-heading{font-size:11px;line-height:18px;flex-direction:row}
+.round-result[data-result-density=compact] .round-outcome-icon{width:18px;height:18px;font-size:10px;border-radius:6px}
+.round-result[data-result-density=compact] .round-net{font-size:18px;line-height:22px}
+.round-result[data-result-density=compact] .round-result-money{margin-top:2px;font-size:10px;line-height:15px}
+.round-result[data-result-density=compact] .round-result-money>div{padding:1px 3px}
+.round-result[data-result-density=compact] .round-result-animals>div{max-width:28px;padding:1px}
+.round-result[data-result-density=compact] [data-result-animals] img{max-width:24px}
+.round-result[data-result-density=compact] .round-result-animals span{display:none}
+.round-result[data-result-density=compact] .round-winning{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;max-width:720px}
+.round-result[data-result-density=compact] .round-winning>div{display:contents}
+.round-result[data-result-density=compact] .round-bet-counts{grid-column:1/-1;font-size:10px;line-height:16px;gap:1px 8px}
+.round-result[data-result-density=compact] .round-dense-units{display:block;width:100%;font-size:9px;color:#b8b9aa;font-weight:400}
+.round-result[data-result-density=compact] .round-winning-row{grid-template-columns:minmax(0,1fr) auto;gap:3px;padding:1px 3px;margin-top:2px;border-radius:5px;font-size:10px;line-height:16px}
+.round-result[data-result-density=compact] .round-winning-thumbs{display:none}
+.round-result[data-result-density=compact] .round-winning-money{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:9px}
+.round-result[data-result-density=compact] .round-winning-money>span,.round-result[data-result-density=compact] .round-winning-money strong{font-size:9px;line-height:16px}
+.round-result[data-result-density=compact] .round-result-currency{display:none}
+@container(min-width:650px) and (max-height:420px){
+ .round-result[data-result-density=compact] .round-winning{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none}
+ .round-result[data-result-density=compact] .round-dense-units{width:auto}
+}
+@container(max-height:360px){
+ .round-result[data-result-density=compact] .round-outcome-heading{font-size:10px;line-height:14px}
+ .round-result[data-result-density=compact] .round-outcome-icon{width:14px;height:14px;font-size:9px}
+ .round-result[data-result-density=compact] .round-net-summary{margin-top:1px}
+ .round-result[data-result-density=compact] .round-net{font-size:16px;line-height:18px}
+ .round-result[data-result-density=compact] .round-result-money{margin-top:1px;font-size:9px;line-height:14px}
+ .round-result[data-result-density=compact] .round-result-money>div{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;padding:0}
+ .round-result[data-result-density=compact] .round-result-money dt{font-size:9px;line-height:14px}
+ .round-result[data-result-density=compact] .round-result-animals>div{max-width:24px}
+ .round-result[data-result-density=compact] [data-result-animals] img{max-width:20px}
+ .round-result[data-result-density=compact] .round-bet-counts{line-height:14px;margin-bottom:1px}
+ .round-result[data-result-density=compact] .round-winning-row{font-size:9px;line-height:13px;padding:0 2px;margin-top:1px;gap:2px}
+ .round-result[data-result-density=compact] .round-winning-money>span,.round-result[data-result-density=compact] .round-winning-money strong{font-size:9px;line-height:13px}
 }

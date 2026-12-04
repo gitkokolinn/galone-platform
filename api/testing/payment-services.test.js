@@ -80,10 +80,10 @@ test('deposit and withdrawal controls isolate new submissions, preserve queued w
    const detail=(await request(`/finance-staff/requests/${type}/${id}`,finance)).data;
    return(await request(`/finance-staff/requests/${type}/${id}/${action}`,{method:'POST',...finance,body:{operation_id:randomUUID(),review_token:detail.review_token,risk_checked:true,...body}})).data;
   };
-  await financeAction('withdraw',withdraw,'claim');await financeAction('withdraw',withdraw,'verify',{amount:5000});await financeAction('withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'LOCAL-PAYMENT-SERVICE-'+stamp});
+  await financeAction('withdraw',withdraw,'claim');await financeAction('withdraw',withdraw,'verify',{amount:5000});await financeAction('withdraw',withdraw,'complete',{bank_checked:true,transfer_reference:'03127'});
   await financeAction('deposit',recharge,'hold',{reason:'Local service-control review'});await financeAction('deposit',recharge,'release-hold',{reason:'Local review complete'});await financeAction('deposit',recharge,'approve',{amount:10000,bank_checked:true});
-  await request(`/admin/withdraw/commission/${commission}/approve`,{method:'POST',token:admin,body:{}});
-  await request(`/admin/withdraw/commission/${commission}/approve`,{method:'POST',token:admin,body:{},status:400});
+  await request(`/admin/withdraw/commission/${commission}/approve`,{method:'POST',token:admin,body:{transfer_reference:'03127'}});
+  await request(`/admin/withdraw/commission/${commission}/approve`,{method:'POST',token:admin,body:{transfer_reference:'03127'},status:400});
   const[[wallet]]=await db.query('SELECT commisionBalance,withdraw_hold FROM users WHERE user_id=?',[uid]);assert.equal(Number(wallet.commisionBalance),5000);assert.equal(Number(wallet.withdraw_hold),0);
   const pending=(await request('/withdraw/pending/'+uid,{token})).data;assert.equal(pending.pending_withdrawals.length,0);
   const history=(await request('/withdraw/history/'+uid,{token})).data;assert(history.history.some(row=>Number(row.id)===Number(withdraw)&&row.status==='completed'));

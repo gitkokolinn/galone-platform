@@ -1,4 +1,5 @@
 import {accountStates,pendingTypes,alertStates,userSorts,riskTypes,reviewStates,riskSorts} from '../../shared/financeDirectory.js';
+import {validTransferReference} from '../../shared/transferReference.js';
 export const REQUEST_TABS=['deposit','withdraw','commission'];
 export const isRequest=tab=>REQUEST_TABS.includes(tab);
 export const todayMMT=()=>new Date(Date.now()+390*60000).toISOString().slice(0,10);
@@ -49,7 +50,7 @@ export function outcomeReached(action,detail,actor,staffId){
 export function confirmationError(kind,fields,expected,{risk=false}={}){
  if(['approve','verify'].includes(kind)&&integerAmount(fields.amount)!==Number(expected))return 'တောင်းဆိုထားသော ပမာဏနှင့် မကိုက်သေးပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။';
  if(['approve','complete'].includes(kind)&&!fields.checked)return 'ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
- if(kind==='complete'&&String(fields.reference||'').trim().length<4)return 'ငွေလွှဲမှတ်တမ်းအမှတ်ကို အပြည့်အစုံ ထည့်ပေးပါ။';
+ if(kind==='complete'&&!validTransferReference(fields.reference))return 'ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံးကို တိတိကျကျ ထည့်ပေးပါ။';
  if(['approve','verify','complete'].includes(kind)&&risk&&!fields.riskChecked)return 'ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
  if(['hold','release-hold'].includes(kind)&&!fields.reason?.trim())return 'ဆောင်ရွက်ရသည့် အကြောင်းရင်းကို ရေးပေးပါ။';
  if(kind==='cancel'&&(!fields.reasonKey||fields.reasonKey==='custom'&&(!fields.reason?.trim()||!fields.reasonCh?.trim())))return 'ပယ်ဖျက်အကြောင်းရင်း ရွေးပေးပါ။ မိမိရေးမည်ဆိုပါက မြန်မာနှင့် တရုတ်စာ နှစ်မျိုးလုံး ဖြည့်ပေးပါ။';

@@ -214,12 +214,13 @@ async function fetchWithdrawHistory(conn, userId, limit = 20) {
   limit = boundedInteger(limit,20)
   // every status (pending / completed / cancelled), newest first — Wallet/History shows time, status and the reason
   const [rows] = await conn.query(`
-    SELECT id, amount, method, acc_name, acc_number, status, cancel_reason, created_at, updated_at
+    SELECT id, amount, method, acc_name, acc_number, status, cancel_reason, created_at, updated_at, transfer_reference_last5
     FROM withdraw_requests WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
   `, [userId, limit])
   return rows.map(r => ({
     id: r.id, amount: Number(r.amount), method: r.method,
     acc_name: r.acc_name, acc_number: r.acc_number, status: r.status,
+    transfer_reference_last5: r.transfer_reference_last5 || null,
     reason: r.status === 'cancelled' ? (r.cancel_reason || null) : null,
     created_at: r.created_at ? r.created_at.toISOString() : null,
     updated_at: r.updated_at ? r.updated_at.toISOString() : null

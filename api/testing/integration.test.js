@@ -98,7 +98,7 @@ test('local account, wallet, game and live-update flow',{timeout:60000},async t=
     assert.equal((await request('/user/'+id,{token:u})).balance,before);
     await post(`/admin/withdraw/${w.withdraw_id}/reject`,{reason:'Repeated'},a,400);
     const w2=await post('/withdraw',body,u);
-    await post(`/admin/withdraw/${w2.withdraw_id}/approve`,{},a);
+    await post(`/admin/withdraw/${w2.withdraw_id}/approve`,{transfer_reference:'03127'},a);
     assert.equal((await request('/user/'+id,{token:u})).balance,before-10000);
   });
   await t.test('pair and three-animal bets refund once; frozen accounts cannot spend',async()=>{

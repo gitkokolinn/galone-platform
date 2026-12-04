@@ -192,7 +192,7 @@ export const adminApi = createApi({
     // balance is debited at approval, not at request time — a 400 "no longer
     // has sufficient balance" is an expected outcome, not a bug.
     approveWithdraw: builder.mutation({
-      query: (id) => ({ url: `/admin/withdraw/${id}/approve`, method: 'POST' }),
+      query: ({id,transfer_reference}) => ({ url: `/admin/withdraw/${id}/approve`, method: 'POST',body:{transfer_reference} }),
       invalidatesTags: ['Withdraw', 'WithdrawHistory', 'Dashboard', 'UserList'],
     }),
     rejectWithdraw: builder.mutation({
@@ -221,7 +221,7 @@ export const adminApi = createApi({
       providesTags: ['CommissionWithdraw'],
     }),
     approveCommissionWithdraw: builder.mutation({
-      query: (id) => ({ url: `/admin/withdraw/commission/${id}/approve`, method: 'POST' }),
+      query: ({id,transfer_reference}) => ({ url: `/admin/withdraw/commission/${id}/approve`, method: 'POST',body:{transfer_reference} }),
       invalidatesTags: ['CommissionWithdraw', 'UserList'],
     }),
     rejectCommissionWithdraw: builder.mutation({
