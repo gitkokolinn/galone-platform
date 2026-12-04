@@ -1420,5 +1420,7 @@
   "support_file_empty": "不能发送空文件，请选择包含内容的文件。",
   "support_close_image": "关闭图片预览",
   "withdraw_transfer_last5": "转账流水号后 5 位",
-  "wallet_completed_at": "确认完成时间"
+  "wallet_completed_at": "确认完成时间",
+  "language_welcome_title": "欢迎来到咕隆咕隆",
+  "language_welcome_instruction": "请选择语言"
 }

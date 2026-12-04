@@ -5,12 +5,17 @@ import ch from './locales/ch.json';
 export type AppLanguage = 'my' | 'ch';
 const EVENT = 'galone:language';
 let memoryLanguage: AppLanguage = 'my';
+let memoryLanguageSelected = false;
+export function hasSelectedLanguage(): boolean {
+  try { const saved = localStorage.getItem('language'); return saved === 'ch' || saved === 'my' || memoryLanguageSelected; } catch { return memoryLanguageSelected; }
+}
 export function getLanguage(): AppLanguage {
   try { const saved = localStorage.getItem('language'); return saved === 'ch' || saved === 'my' ? saved : memoryLanguage; } catch { return memoryLanguage; }
 }
 export function setLanguage(language: AppLanguage) {
   if (language !== 'my' && language !== 'ch') return;
   memoryLanguage = language;
+  memoryLanguageSelected = true;
   try { localStorage.setItem('language', language); } catch { /* Storage can be unavailable in private mode. */ }
   document.documentElement.lang = language === 'ch' ? 'zh-CN' : 'my';
   window.dispatchEvent(new Event(EVENT));
@@ -22,6 +27,9 @@ const subscribe = (notify: () => void) => {
 };
 export function useLanguage(): [AppLanguage, typeof setLanguage] {
   return [useSyncExternalStore(subscribe, getLanguage, () => 'my'), setLanguage];
+}
+export function useHasSelectedLanguage() {
+  return useSyncExternalStore(subscribe, hasSelectedLanguage, () => false);
 }
 export function translate(key: string, language: AppLanguage = getLanguage()): string {
   const dictionary = (language === 'ch' ? ch : my) as Record<string, string>;

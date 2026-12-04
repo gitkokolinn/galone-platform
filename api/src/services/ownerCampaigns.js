@@ -1,3 +1,4 @@
+import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {createHash} from 'node:crypto';
 import {ownerUserScope,ownerInteger,ownerChoice,ownerRange} from './ownerAnalytics.js';
 import {dateToDbStr} from '../lib/time.js';
@@ -114,7 +115,7 @@ async function deliverRecipient(app,conn,campaign,recipient){
  await conn.query('INSERT INTO owner_notification_meta(notification_id,campaign_id,title_my,title_ch,action_url) VALUES(?,?,?,?,?)',[notice.insertId,campaign.id,payload.title_my,payload.title_ch,actionUrl]);
  const eventKey=bonusId?`bonus:${bonusId}`:`owner-campaign:${campaign.id}:${user.user_id}`;
  if(bonusId)await conn.query('INSERT IGNORE INTO reward_push_events(event_key) VALUES(?)',[eventKey]);
- await enqueueUserPush(conn,user.user_id,eventKey,{title:chinese?payload.title_ch:payload.title_my,body:chinese?ch:my,language:chinese?'ch':'my',icon:'/brand-myanmar.webp',badge:'/favicon.png',data:{type:bonusId?'bonus':'admin',url:bonusId?'/notifications?tab=bonus':`/notifications?tab=private&id=${notice.insertId}`,bonus_id:bonusId||undefined,notification_id:notice.insertId}});
+ await enqueueUserPush(conn,user.user_id,eventKey,{title:chinese?payload.title_ch:payload.title_my,body:chinese?ch:my,language:chinese?'ch':'my',...USER_PUSH_BRANDING,data:{type:bonusId?'bonus':'admin',url:bonusId?'/notifications?tab=bonus':`/notifications?tab=private&id=${notice.insertId}`,bonus_id:bonusId||undefined,notification_id:notice.insertId}});
  await conn.query("UPDATE owner_campaign_recipients SET state='processed',bonus_id=?,notification_id=?,event_key=?,completed_at=UTC_TIMESTAMP(3),last_error=NULL WHERE campaign_id=? AND user_id=?",[bonusId,notice.insertId,eventKey,campaign.id,user.user_id]);
  await audit(conn,campaign.creator_id,bonusId?'campaign_bonus_awarded':'campaign_notification_sent',campaign.id,{user_id:user.user_id,amount:payload.amount,bonus_id:bonusId,notification_id:notice.insertId});
  return {user_id:user.user_id,bonus_id:bonusId,notification_id:notice.insertId,notice:{id:notice.insertId,user_id:user.user_id,notification_type:'admin',message:ch,myanmar_message:my,chinese_message:ch,title_my:payload.title_my,title_ch:payload.title_ch,action_url:actionUrl,timestamp:new Date().toISOString()}};

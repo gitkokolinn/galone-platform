@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import '../controllers/api/push.js';
 import {createHash} from 'node:crypto';
+import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 export async function ensurePushDelivery(db){
  await db.query(`CREATE TABLE IF NOT EXISTS push_delivery (
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, event_key VARCHAR(190) NOT NULL,
@@ -15,7 +16,7 @@ export async function enqueueUserPush(db,userId,eventKey,payload,{expiresAt=new 
  let queued=0;
  for(const sub of subs){
   const hash=createHash('sha256').update(sub.endpoint).digest('hex');
-  const[r]=await db.query(`INSERT IGNORE INTO push_delivery(event_key,user_id,endpoint_hash,endpoint,subscription_keys,payload,expires_at) VALUES(?,?,?,?,?,?,?)`,[eventKey,userId,hash,sub.endpoint,typeof sub.subscription_keys==='string'?sub.subscription_keys:JSON.stringify(sub.subscription_keys),JSON.stringify({...payload,tag:eventKey}),expiresAt]);
+  const[r]=await db.query(`INSERT IGNORE INTO push_delivery(event_key,user_id,endpoint_hash,endpoint,subscription_keys,payload,expires_at) VALUES(?,?,?,?,?,?,?)`,[eventKey,userId,hash,sub.endpoint,typeof sub.subscription_keys==='string'?sub.subscription_keys:JSON.stringify(sub.subscription_keys),JSON.stringify({...payload,...USER_PUSH_BRANDING,tag:eventKey}),expiresAt]);
   queued+=r.affectedRows;
  }
  return queued;
@@ -34,7 +35,8 @@ export async function deliverPendingPush(app,{now=new Date(),send}={}){
    // An unsubscribed/reassigned device must never receive a previous owner's payload.
    const[[active]]=await app.mysql.query('SELECT id FROM push_subscriptions WHERE user_id=? AND endpoint=? LIMIT 1',[row.user_id,row.endpoint]);
    if(!active){await app.mysql.query("UPDATE push_delivery SET state='cancelled' WHERE id=?",[row.id]);return}
-   const payload=typeof row.payload==='string'?row.payload:JSON.stringify(row.payload),keys=typeof row.subscription_keys==='string'?JSON.parse(row.subscription_keys):row.subscription_keys;
+   const stored=typeof row.payload==='string'?JSON.parse(row.payload):row.payload;
+   const payload=JSON.stringify({...stored,...USER_PUSH_BRANDING}),keys=typeof row.subscription_keys==='string'?JSON.parse(row.subscription_keys):row.subscription_keys;
    const ttl=Math.max(0,Math.min(86400,Math.floor((new Date(row.expires_at).getTime()-now.getTime())/1000)));
    await send({endpoint:row.endpoint,keys},payload,{TTL:ttl,timeout:8000});
    await app.mysql.query("UPDATE push_delivery SET state='sent',sent_at=?,last_error=NULL WHERE id=?",[now,row.id]);sent++;

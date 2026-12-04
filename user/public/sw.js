@@ -1,6 +1,7 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(clients.claim()));
 const localeCache='galone-push-locale-v1';
+const pushBranding={icon:'/notification-icon-v1.png',badge:'/notification-badge-v1.png'};
 self.addEventListener('message',event=>{
   if(event.data?.type==='galone:push-language'&&['my','ch'].includes(event.data.language))event.waitUntil(caches.open(localeCache).then(cache=>cache.put('/__push_locale',new Response(event.data.language))));
 });
@@ -11,7 +12,8 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   const language=data.language||data.data?.language||(cached?await cached.text():'my');
   const title=data.title||(language==='ch'?'咕隆咕隆':'ဂလုံးဂလုံး');
   const body=data.body||(language==='ch'?'您收到一条新通知，请打开查看。':'အသိပေးချက်အသစ် ရောက်ရှိနေပါတယ်။ ဝင်ကြည့်နိုင်ပါပြီ။');
-  await self.registration.showNotification(title,{body,icon:data.icon||'/brand-myanmar.webp',badge:data.badge||'/favicon.png',tag:data.tag||(data.data?.notification_id?`notice-${data.data.notification_id}`:undefined),data:data.data||{},vibrate:data.vibrate||[200,100,200]});
+  // Old queued payloads may still name the opaque favicon as their badge.
+  await self.registration.showNotification(title,{body,...pushBranding,tag:data.tag||(data.data?.notification_id?`notice-${data.data.notification_id}`:undefined),data:data.data||{},vibrate:data.vibrate||[200,100,200]});
 })()));
 
 self.addEventListener('notificationclick', (event) => {

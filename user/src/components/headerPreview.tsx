@@ -556,9 +556,6 @@ const HeaderPreview = ({ isMuted, setIsMuted, onOpenLogin, onOpenRegister }: Hea
     return translate(key, language);
   };
 
-  useEffect(() => {
-    localStorage.setItem("language", language);
-  }, [language]);
 
   useEffect(() => {
     const saved = localStorage.getItem(MUTE_STORAGE_KEY);

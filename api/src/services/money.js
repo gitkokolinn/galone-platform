@@ -1,3 +1,4 @@
+import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {enqueueUserPush} from './pushDelivery.js';
 import {tBoth,pickText} from '../plugins/translations.js';
 import {financeHold} from './financeWalletPolicy.js'
@@ -167,7 +168,7 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
     }
 
     const texts=tBoth(bonus.granted?'notif_deposit_completed_with_bonus':'notif_deposit_completed',{amount:amount.toLocaleString('en-US'),bonus:Number(bonus.amount||0).toLocaleString('en-US')});
-    await enqueueUserPush(conn,req.user_id,`deposit:${id}`,{title:getTranslation(user.language||'my','push_title'),body:pickText(texts,user.language||'my'),language:user.language||'my',icon:'/brand-myanmar.webp',data:{type:'recharge',request_id:id,url:'/recharge'}});
+    await enqueueUserPush(conn,req.user_id,`deposit:${id}`,{title:getTranslation(user.language||'my','push_title'),body:pickText(texts,user.language||'my'),language:user.language||'my',...USER_PUSH_BRANDING,data:{type:'recharge',request_id:id,url:'/recharge'}});
     await withdrawalWallet(conn,req.user_id)
     await audit(conn, 'deposit', id, 'completed', actor, { amount, bonus: bonus.amount, vip: newLevel })
     await conn.commit()

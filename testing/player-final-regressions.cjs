@@ -16,10 +16,10 @@ const root=path.resolve(__dirname,'..'),out=process.env.PLAYER_FINAL_OUT||'/tmp/
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const base='http://127.0.0.1:'+server.address().port,results=[];
  try{
-  for(const name of ['registration-device-ui','private-account-state','bonus-claim-state','connection-status-ui','user-session-recovery','auth-welcome','app-network-recovery','player-images','live-refresh-recovery','open-bet-amounts','live-transitions']){
+  for(const name of ['first-visit-language','registration-device-ui','private-account-state','bonus-claim-state','connection-status-ui','user-session-recovery','auth-welcome','app-network-recovery','player-images','live-refresh-recovery','open-bet-amounts','live-transitions']){
    const folder=path.join(out,name);fs.mkdirSync(folder,{recursive:true});
    const env={...process.env,AUTH_UI_BASE:base,APP_RECOVERY_BASE:base,OPEN_BET_BASE:base,LIVE_TRANSITIONS_BASE:base,...(name==='live-transitions'?{LIVE_TRANSITIONS_SCENARIO:'outcome',LIVE_TRANSITIONS_MODE:'member'}:{})};
-   for(const key of ['DEVICE_UI_OUT','PRIVATE_STATE_OUT','BONUS_STATE_OUT','CONNECTION_UI_OUT','AUTH_UI_OUT','APP_RECOVERY_OUT','PLAYER_IMAGES_OUT','LIVE_REFRESH_OUT'])env[key]=folder;
+   for(const key of ['FIRST_LANGUAGE_OUT','DEVICE_UI_OUT','PRIVATE_STATE_OUT','BONUS_STATE_OUT','CONNECTION_UI_OUT','AUTH_UI_OUT','APP_RECOVERY_OUT','PLAYER_IMAGES_OUT','LIVE_REFRESH_OUT'])env[key]=folder;
    const code=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,['testing/'+name+'.cjs'],{cwd:root,env,stdio:'inherit'});child.once('error',reject);child.once('exit',code=>resolve(code??1))});
    results.push({name,exit:code});fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(results,null,2));
    if(code!==0)throw Error('Player regression failed: '+name);

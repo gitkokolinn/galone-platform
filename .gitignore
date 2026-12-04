@@ -21,3 +21,8 @@ current-release.txt
 
 # Private customer-service uploads
 **/.support-files/
+
+# Temporary browser-test entry points
+/user/.*-fixture-*/
+/user/.session-verification-*/
+/user/.image-visibility-*/

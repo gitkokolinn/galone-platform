@@ -1,3 +1,4 @@
+import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {syncAgentMilestones,agentQualification} from './agentProgram.js';
 import {enqueueUserPush} from './pushDelivery.js';
 import {mmtDateStr,mmtMinuteOfDay} from '../lib/time.js';
@@ -26,7 +27,7 @@ export function dailyOpeningWindow(now){const minute=mmtMinuteOfDay(now);return 
 function rewardPayload(row,kind){
  const ch=row.language==='ch',amount=Number(row.amount).toLocaleString('en-US'),claimed=row.status==='claimed'||row.status==='credited';
  const body=kind==='cashback'?(claimed?(ch?`游戏返现 ${amount} 缅元已到账，可查看返现记录。`:`ကစားမှုအတွက် ပြန်အမ်းဆု ${amount} ကျပ်ကို သင့်လက်ကျန်ငွေထဲ ထည့်ပေးပြီးပါပြီ။ ပြန်အမ်းဆုမှတ်တမ်းတွင် ကြည့်နိုင်ပါတယ်။`):(ch?`游戏返现 ${amount} 缅元已可领取。请到通知中的奖金查看。`:`ကစားမှုအတွက် ပြန်အမ်းဆု ${amount} ကျပ် ရယူနိုင်ပါပြီ။ အသိပေးချက်ရှိ ဆုကြေးများတွင် ဝင်ကြည့်ပါ။`)):claimed?(ch?`奖励 ${amount} 缅元已到账，可查看奖金记录。`:`ဆုကြေး ${amount} ကျပ်ကို သင့်လက်ကျန်ငွေထဲ ထည့်ပေးပြီးပါပြီ။ ဆုကြေးမှတ်တမ်းတွင် ကြည့်နိုင်ပါတယ်။`):(ch?`您有 ${amount} 缅元奖励可领取，请到奖金查看。`:`ဆုကြေး ${amount} ကျပ် ရယူနိုင်ပါပြီ။ အသိပေးချက်ရှိ ဆုကြေးများတွင် ဝင်ကြည့်ပါ။`);
- return {title:ch?'咕隆咕隆':'ဂလုံးဂလုံး',body,language:ch?'ch':'my',icon:'/brand-myanmar.webp',badge:'/favicon.png',data:{url:'/notifications?tab=bonus',type:kind,bonus_id:kind==='bonus'?row.id:undefined,cashback_id:kind==='cashback'?row.id:undefined}};
+ return {title:ch?'咕隆咕隆':'ဂလုံးဂလုံး',body,language:ch?'ch':'my',...USER_PUSH_BRANDING,data:{url:'/notifications?tab=bonus',type:kind,bonus_id:kind==='bonus'?row.id:undefined,cashback_id:kind==='cashback'?row.id:undefined}};
 }
 export async function queueRewardPushes(app){
  const[rows]=await app.mysql.query(`SELECT b.id,b.user_id,b.amount,b.status,u.language,'bonus' kind FROM bonuses b JOIN users u ON u.user_id=b.user_id
@@ -53,7 +54,7 @@ export async function queueDailyOpening(app,now=new Date()){
   await conn.beginTransaction();const[claim]=await conn.query('INSERT IGNORE INTO reward_push_events(event_key) VALUES(?)',[key]);
   if(!claim.affectedRows){await conn.commit();return 0}
   const expiry=new Date(now.getTime()+10*60*1000);
-  const payload=(ch)=>JSON.stringify({title:ch?'咕隆咕隆':'ဂလုံးဂလုံး',language:ch?'ch':'my',body:ch?'缅甸时间中午 12:00，每日游戏时段已开始。可进入查看今日直播和场次。':'မြန်မာအချိန် နေ့လည် 12:00 ရောက်ပါပြီ။ နေ့စဉ်ကစားချိန် စတင်ပြီမို့ ယနေ့တိုက်ရိုက်ထုတ်လွှင့်မှုနဲ့ ပွဲစဉ်တွေကို ဝင်ကြည့်နိုင်ပါပြီ။',tag:key,data:{type:'daily_opening',url:'/'}});
+  const payload=(ch)=>JSON.stringify({...USER_PUSH_BRANDING,title:ch?'咕隆咕隆':'ဂလုံးဂလုံး',language:ch?'ch':'my',body:ch?'缅甸时间中午 12:00，每日游戏时段已开始。可进入查看今日直播和场次。':'မြန်မာအချိန် နေ့လည် 12:00 ရောက်ပါပြီ။ နေ့စဉ်ကစားချိန် စတင်ပြီမို့ ယနေ့တိုက်ရိုက်ထုတ်လွှင့်မှုနဲ့ ပွဲစဉ်တွေကို ဝင်ကြည့်နိုင်ပါပြီ။',tag:key,data:{type:'daily_opening',url:'/'}});
   const[result]=await conn.query(`INSERT IGNORE INTO push_delivery(event_key,user_id,endpoint_hash,endpoint,subscription_keys,payload,expires_at)
    SELECT ?,u.user_id,SHA2(s.endpoint,256),s.endpoint,s.subscription_keys,IF(u.language='ch',CAST(? AS JSON),CAST(? AS JSON)),?
    FROM users u JOIN push_subscriptions s ON s.user_id=u.user_id WHERE COALESCE(u.is_frozen,'false') IN ('false','0')`,[key,payload(true),payload(false),expiry]);

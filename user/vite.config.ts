@@ -23,7 +23,7 @@ function preloadPublicHome(): Plugin {
         collect(home);
         const hints = [...scripts].map(file => ({href: '/' + file, rel: 'modulepreload', as: ''}));
         hints.push(...[...styles].map(file => ({href: '/' + file, rel: 'preload', as: 'style'})));
-        return [{tag: 'script', injectTo: 'head', children: `(()=>{let saved=false;try{saved=!!localStorage.getItem('token')}catch{}if(saved||!['/','/preview'].includes(location.pathname.replace(/\\/+$/,'')||'/'))return;for(const hint of ${JSON.stringify(hints)}){const link=document.createElement('link');link.rel=hint.rel;link.href=hint.href;if(hint.as)link.as=hint.as;link.crossOrigin='anonymous';link.dataset.publicHomePreload='';document.head.append(link)}})();`}];
+        return [{tag: 'script', injectTo: 'head', children: `(()=>{let saved=false,language=false;try{saved=!!localStorage.getItem('token');language=['my','ch'].includes(localStorage.getItem('language'))}catch{}if(saved||!language||!['/','/preview'].includes(location.pathname.replace(/\\/+$/,'')||'/'))return;for(const hint of ${JSON.stringify(hints)}){const link=document.createElement('link');link.rel=hint.rel;link.href=hint.href;if(hint.as)link.as=hint.as;link.crossOrigin='anonymous';link.dataset.publicHomePreload='';document.head.append(link)}})();`}];
       },
     },
   };

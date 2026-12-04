@@ -382,7 +382,7 @@ assert(local || (process.env.LIVE_TRANSITIONS_HOSTED === '1' && origin === 'http
               if(outcome==='even')personalFixture.bets.one_number[1].amount=1300;
               send({type:'results_with_status',drawing_id:drawing.id,results:drawing.betting_state.results,user:personalFixture});
               await p.locator(`[data-personal-outcome="${outcome}"]`).waitFor();
-              if(expected!==null){assert((await p.locator('[data-round-net]').innerText()).startsWith(expected));assert((await p.locator('[data-round-stake]').innerText()).includes(outcome==='even'?'2,800':'2,200'));assert((await p.locator('[data-round-payout]').innerText()).includes(payout.toLocaleString('en-US')));}
+              if(expected!==null){await p.waitForFunction(expected=>document.querySelector('[data-round-net]')?.textContent.startsWith(expected),expected);assert((await p.locator('[data-round-net]').innerText()).startsWith(expected));assert((await p.locator('[data-round-stake]').innerText()).includes(outcome==='even'?'2,800':'2,200'));assert((await p.locator('[data-round-payout]').innerText()).includes(payout.toLocaleString('en-US')));}
               else assert.equal(await p.locator('[data-round-net]').count(),0,'spectators have no loss amount');
               assert.equal(await p.locator('[data-losing-bet]').count(),outcome==='not-played'?0:caseId==='all-lost'?4:outcome==='lost'?3:2);
               if(outcome!=='not-played')assert((await p.locator('[data-losing-bet]').first().innerText()).includes(translations[language].round_bet_lost));
