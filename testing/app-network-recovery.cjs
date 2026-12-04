@@ -189,9 +189,28 @@ async function compiledChecks(browser, base) {
     assert.equal(slowEntry.state.documents, 1, 'a delayed entry should remove fallback automatically without reload');
     await slowEntry.close();
 
+    const application = await setup(language, {chunk: 'application'});
+    await application.page.goto(base + '/profile?keep=application', {waitUntil: 'domcontentloaded'});
+    await application.page.locator('[data-page-recovery="error"]').waitFor();
+    assert.equal(application.state.api.length, 0, 'a failed application download must not start authentication or payment work');
+    assert.equal(await application.page.locator('[data-language-welcome]').count(), 0, 'a saved choice survives an application download failure');
+    application.state.chunkFailures = false;
+    await application.page.locator('[data-page-retry]').click();
+    await application.page.locator('[data-account-page]').waitFor();
+    assert.equal(application.state.documents, 2, 'an explicit application-chunk retry reloads once');
+    assert.equal(new URL(application.page.url()).pathname + new URL(application.page.url()).search, '/profile?keep=application');
+    assert.equal(await application.page.evaluate(() => localStorage.getItem('language')), language);
+    await application.close();
+
     const offline = await setup(language, {authStatus: 503});
+    // The outer application chunk also has a loading screen. Wait for the
+    // intended canonical-auth failure before cutting the connection; otherwise
+    // the fixture can interrupt the application download instead of auth.
+    const authFailure = offline.page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/me' && response.status() === 503);
     await offline.page.goto(base + '/profile', {waitUntil: 'domcontentloaded'});
-    await offline.page.locator('[data-page-recovery="loading"]').waitFor();
+    await authFailure;
+    // Auth may already have moved from pending to its retryable error view.
+    await offline.page.locator('[data-page-recovery]').waitFor();
     await offline.context.setOffline(true);
     await offline.page.getByRole('heading', {name: t.app_recovery_offline_title, exact: true}).waitFor();
     await offline.page.screenshot({path: path.join(out, 'offline-startup-' + language + '.png')});
@@ -250,7 +269,7 @@ async function compiledChecks(browser, base) {
     assert(await drawer.page.locator('header').first().isVisible());
     assert.equal(drawer.state.documents, 1, 'closing a failed drawer must not reload or discard the mounted game');
     await drawer.close();
-    report.compiled.push({language, entryFailureRetry: true, slowEntryRemoval: true, offlineStartup: true, preservedSession: true, automaticReconnect: true, malformedInitRetry: true, pageChunkRetry: true, cssChunkRetry: true, drawerChunkClose: true});
+    report.compiled.push({language, entryFailureRetry: true, applicationChunkRetry: true, slowEntryRemoval: true, offlineStartup: true, preservedSession: true, automaticReconnect: true, malformedInitRetry: true, pageChunkRetry: true, cssChunkRetry: true, drawerChunkClose: true});
   }
 }
 
