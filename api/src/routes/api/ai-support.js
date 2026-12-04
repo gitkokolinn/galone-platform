@@ -44,24 +44,28 @@ export default async function aiSupportRoutes(app){
   req.aiActor=actor
  })
  const key=req=>req.aiActor.userId!=null?'user:'+req.aiActor.userId:'guest:'+req.aiActor.guestId
+ const sessionFor=async req=>{
+  try{return await getOrCreateAiSession(app,req.aiActor)}
+  catch(error){req.log.error({err:error,code:error.code,errno:error.errno,sqlState:error.sqlState},'AI session failed');throw error}
+ }
  app.get('/session',async req=>{
-  const session=await getOrCreateAiSession(app,req.aiActor)
+  const session=await sessionFor(req)
   const messages=await listAiMessages(app,session.id)
   return{session,messages}
  })
  app.get('/messages',async req=>{
-  const session=await getOrCreateAiSession(app,req.aiActor)
+  const session=await sessionFor(req)
   const messages=await listAiMessages(app,session.id,{after:req.query?.after})
   return{session,messages}
  })
  app.post('/messages',{bodyLimit:4096},async req=>{
   limit('ai-message:'+key(req),20)
-  const session=await getOrCreateAiSession(app,req.aiActor)
+  const session=await sessionFor(req)
   return sendAiMessage(app,{session,text:req.body?.text})
  })
  app.post('/handoff',{bodyLimit:1024},async req=>{
   limit('ai-handoff:'+key(req),6)
-  const session=await getOrCreateAiSession(app,req.aiActor)
+  const session=await sessionFor(req)
   return requestHumanHandoff(app,{session})
  })
 }
