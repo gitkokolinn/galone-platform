@@ -1,5 +1,6 @@
 import { useLanguage } from '../i18n';
 import LobbyTabs from '../components/lobbyTabs';
+import {useBetAmount} from '../utils/lastBetAmount';
 // import { useState } from "react";
 // import { FaChartLine, FaDice, FaTicketAlt, FaWallet } from "react-icons/fa";
 // import { useOutletContext } from "react-router-dom";
@@ -142,7 +143,7 @@ const Lobby = () => {
 
   
   const [selectedAnimals, setSelectedAnimals] = useState<number[]>([]);
-  const [betAmount, setBetAmount] = useState<string>('1000');
+  const [betAmount, setBetAmount] = useBetAmount(game.user?.user_id??null,game.recentBets);
   const [activeTab, setActiveTab] = useState<'betting' | 'mybets' | 'drawingHistory' | 'wallet'>('betting');
 
   const toggleAnimal = (animalId: number): void => {

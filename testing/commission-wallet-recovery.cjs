@@ -20,7 +20,7 @@ const root=path.resolve(__dirname,'..');
    const user=()=>({user_id:'7',username:'fixture',phone:'09123456789',balance:10000,commission_balance:state.commission,language,role:'user',vip_level:1,is_frozen:false});
    await context.addInitScript(language=>{localStorage.setItem('token','commission-fixture-only');localStorage.setItem('language',language)},language);
    await context.routeWebSocket('**/*',ws=>{sockets.push(ws);ws.onMessage(()=>{})});
-   await context.route('**/api/**',async route=>{
+   await context.route(url=>url.pathname.startsWith('/api/'),async route=>{
     const p=new URL(route.request().url()).pathname;let body={},status=200;
     if(p==='/api/auth/me')body=user();
     else if(p==='/api/user/7'){state.reads++;body=user();if(state.hold)await new Promise(r=>state.releases.push(r));if(state.fail){status=503;body={detail:'Fixture unavailable'}}}

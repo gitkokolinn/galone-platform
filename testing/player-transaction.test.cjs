@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.resolve(__dirname,'..');
 function fixture(file,{storage=new Map(),axios={},navigator={},window={},fetch=()=>{throw Error('Unexpected fetch')},Notification={permission:'granted'},shortTimers=false}={}){
  const exports={},localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
- const context={exports,require:name=>name==='axios'?axios:name==='react'?{}:name==='../config'?{TEST_API_BASE:'http://127.0.0.1:4201/api'}:name==='../i18n'?{translate:k=>k}:(()=>{throw Error('Unexpected import '+name)})(),localStorage,window:{isSecureContext:true,Notification,...window,dispatchEvent(){}},navigator,Notification,fetch,crypto:webcrypto,TextEncoder,Event,AbortController,AbortSignal,Uint8Array,setTimeout:(fn,ms)=>setTimeout(fn,shortTimers?Math.min(ms,5):ms),clearTimeout,console};
+ const context={exports,require:name=>name==='axios'?axios:name==='react'?{}:name==='../config'?{TEST_API_BASE:'http://127.0.0.1:4201/api'}:name==='../i18n'?{translate:k=>k}:name==='./lastBetAmount'?fixture('user/src/utils/lastBetAmount.ts',{storage}).exports:name==='./betLimits'?fixture('api/src/services/betAmounts.js').exports:(()=>{throw Error('Unexpected import '+name)})(),localStorage,window:{isSecureContext:true,Notification,...window,dispatchEvent(){}},navigator,Notification,fetch,crypto:webcrypto,TextEncoder,Event,AbortController,AbortSignal,Uint8Array,setTimeout:(fn,ms)=>setTimeout(fn,shortTimers?Math.min(ms,5):ms),clearTimeout,console};
  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,context,{filename:file});
  return{exports,storage,localStorage};
 }
@@ -24,6 +24,28 @@ test('lost response recovers committed receipt without another POST and durable 
  const f=fixture('user/src/utils/betSubmission.ts',{axios}).exports;assert.equal((await f.submitBet('one',original)).bet_id,13);assert.equal(posts,1);assert.equal(f.pendingBet('7'),null);
  known=false;axios.post=async()=>{throw axiosError(400,{detail:'Closed',action_rejected:true})};await assert.rejects(f.submitBet('one',original));assert.equal(f.pendingBet('7'),null);
  axios.post=async()=>{throw axiosError(403,{detail:'Frozen'})};await assert.rejects(f.submitBet('one',original));assert(f.pendingBet('7'),'authorization failure alone cannot discard an uncertain receipt');
+});
+test('only confirmed bets remember their per-choice amount, including recovered receipts, without mixing accounts',async()=>{
+ const storage=new Map(),saved=fixture('user/src/utils/lastBetAmount.ts',{storage}).exports;
+ assert.equal(saved.lastBetAmount('7'),'1000');
+ const recent={one_bets:[{amount:3000,created_at:'2026-12-04T01:00:00Z'}],two_bets:[{amount:2000,created_at:'2026-12-04T02:00:00Z'}]};
+ assert.equal(saved.lastBetAmount('7',recent),'2000');
+ const axios={isAxiosError:e=>!!e.isAxiosError,get:async()=>{throw axiosError(404)},post:async()=>{throw Error('lost response')}};
+ const f=fixture('user/src/utils/betSubmission.ts',{storage,axios}).exports;
+ await assert.rejects(f.submitBet('three',{user_id:'7',play_id:100,animal1:'ကျား',animal2:'ဆင်',animal3:'ငါး',amount:5000}));
+ assert.equal(saved.lastBetAmount('7'),'1000','uncertain submissions are not remembered');
+ axios.get=async()=>({data:{status:'confirmed',status_code:200,response:{bet_ids:[1,2,3],total_amount:15000}}});
+ await f.retryBet(f.pendingBet('7'));
+ assert.equal(saved.lastBetAmount('7'),'5000','three-choice bets remember the input, not the combined debit');
+ assert.equal(saved.lastBetAmount('7',recent),'2000','fresh account history takes priority over a preference from this browser');
+ assert.equal(saved.lastBetAmount('8'),'1000');assert.equal(saved.lastBetAmount(null),'1000');
+ axios.post=async()=>{throw axiosError(400,{detail:'Closed',action_rejected:true})};
+ await assert.rejects(f.submitBet('one',{...original,amount:7000}));
+ assert.equal(saved.lastBetAmount('7'),'5000','rejection preserves the last confirmed amount');
+ storage.set('bet:last-amount:v1:8','500.5');assert.equal(saved.lastBetAmount('8'),'1000');
+ const set=storage.set.bind(storage);storage.set=(key,value)=>{if(key.startsWith('bet:last-amount:'))throw Error('preference storage unavailable');return set(key,value)};
+ axios.post=async()=>({data:{bet_id:4}});
+ assert.equal((await f.submitBet('one',{...original,amount:6000})).bet_id,4,'preference failure cannot fail a confirmed bet');
 });
 test('push registration, worker-ready, public-key body, subscription and POST are all bounded',async()=>{
  const forever=()=>new Promise(()=>{}),subscription={toJSON:()=>({endpoint:'https://example.test/push',keys:{auth:'test',p256dh:'test'}})};

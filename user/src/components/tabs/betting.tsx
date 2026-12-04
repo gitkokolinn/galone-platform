@@ -56,8 +56,6 @@ const ANIMALS: Animal[] = [
 
 
 
-const DEFAULT_BET = "1000"
-
 const getTwoPairs = (animals: Animal[]): [Animal, Animal][] => {
   const pairs: [Animal, Animal][] = []
   for (let i = 0; i < animals.length; i++)
@@ -274,7 +272,7 @@ const BettingTab = ({
       setReceipt({round:roundId,amount:totalAmount,animals:selectedAnimalObjects.map(a=>({name:a.name,image:a.image}))})
       setToast(null)
       selectedAnimals.forEach((id) => toggleAnimal(id))
-      setBetAmount(DEFAULT_BET)
+      setBetAmount(String(amount))
     } catch (error) {
       const msg = error instanceof Error ? error.message : ""
       const isNetwork =
