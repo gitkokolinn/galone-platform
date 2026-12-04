@@ -23,8 +23,9 @@ test('bet activity is one short line and cancellation/refund status is obvious',
   assert.equal(betRefundedMessage(data), '&lt;Alice&gt; ကျား ဆင် 2,000 ↩️')
   assert.equal(betMessage({ ...data, animals: ['ကျား', 'ဆင်'], totalAmount: 1500, part: 2, parts: 3 }), '🎲 3-animal 2/3 | &lt;Alice&gt; ကျား ဆင် 1,500')
   assert.equal(withBetStatus('🎲 3-animal 2/3 | &lt;Alice&gt; ကျား ဆင် 1,500', 'refunded'), '3-animal 2/3 | &lt;Alice&gt; ကျား ဆင် 1,500 ↩️')
-  assert.equal(withBetStatus('🎲 &lt;Alice&gt; ကျား ဆင် 2,000', 'true'), '&lt;Alice&gt; ကျား ဆင် 2,000 ✅')
-  assert.equal(withBetStatus('🎲 &lt;Alice&gt; ကျား ဆင် 2,000', 'false'), '&lt;Alice&gt; ကျား ဆင် 2,000 ❌')
+  // Result-based emojis are temporarily disabled. Restore these assertions with the feature:
+  // assert.equal(withBetStatus('🎲 &lt;Alice&gt; ကျား ဆင် 2,000', 'true'), '&lt;Alice&gt; ကျား ဆင် 2,000 ✅')
+  // assert.equal(withBetStatus('🎲 &lt;Alice&gt; ကျား ဆင် 2,000', 'false'), '&lt;Alice&gt; ကျား ဆင် 2,000 ❌')
 })
 
 test('wallet result messages are one short line with a clear status', () => {

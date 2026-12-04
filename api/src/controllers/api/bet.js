@@ -104,7 +104,9 @@ async function placeBet(request,reply,kind) {
           if(Number(updated.affectedRows)<1){await editTelegramMessage(messageId,withBetStatus(text,'cancelled'));continue}
           const[[state]]=await fastify.mysql.query(`SELECT status FROM ${table} WHERE id=?`,[betId]);
           if(!state)await editTelegramMessage(messageId,withBetStatus(text,'cancelled'));
-          else if(['true','false','refund'].includes(state.status))await editTelegramMessage(messageId,withBetStatus(text,state.status));
+          // Result-based bet emojis are temporarily disabled. Restore this line to show won/lost results again.
+          // else if(['true','false'].includes(state.status))await editTelegramMessage(messageId,withBetStatus(text,state.status));
+          else if(state.status==='refund')await editTelegramMessage(messageId,withBetStatus(text,'refunded'));
         }catch(error){fastify.log.error(error,'Bet activity mapping failed')}
       }
     })().catch(error=>fastify.log.error(error,'Bet activity failed'));

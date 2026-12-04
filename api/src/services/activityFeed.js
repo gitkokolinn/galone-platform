@@ -43,8 +43,13 @@ export function betMessage(data) {
 export function withBetStatus(text, status) {
   const body = String(text || '').replace(/^\S+\s+/, '').replace(/\s+[✅❌↩️🚫]$/, '').trim()
   if (!body) return ''
-  const emoji = status === 'true' || status === 'won' ? '✅' : status === 'false' || status === 'lost' ? '❌' : status === 'refund' || status === 'refunded' ? '↩️' : '🚫'
-  return `${body} ${emoji}`
+  // Result-based emojis are temporarily disabled by request. Restore these two
+  // lines when results should be shown again on the bet activity message.
+  // if (status === 'true' || status === 'won') return `${body} ✅`
+  // if (status === 'false' || status === 'lost') return `${body} ❌`
+  if (status === 'refund' || status === 'refunded') return `${body} ↩️`
+  if (status === 'cancelled' || status === 'canceled') return `${body} 🚫`
+  return body
 }
 export function betCancelledMessage(data) {
   return withBetStatus(betMessage(data), 'cancelled')
