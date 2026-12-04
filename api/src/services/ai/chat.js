@@ -6,6 +6,7 @@ import {forbiddenIntent,categoryFor,allowedBalanceQuery,humanRequest,isGreeting,
 import {fmtKs} from '../../lib/time.js'
 
 const SESSION_TTL_MINUTES=60
+const STAFF_IDLE_MINUTES=20
 const MAX_MESSAGES=100
 const confidenceFloor=0.45
 
@@ -47,8 +48,14 @@ export async function getOrCreateAiSession(app,{userId=null,guestId=null,languag
   await app.mysql.query(`UPDATE ai_support_sessions SET expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ${SESSION_TTL_MINUTES} MINUTE) WHERE id=?`,[existing.id])
   return mapSession({...existing,expires_at:new Date(Date.now()+SESSION_TTL_MINUTES*60000)})
  }
- const[[handed]]=await app.mysql.query(`SELECT s.* FROM ai_support_sessions s JOIN support_conversations c ON c.id=s.support_conversation_id WHERE s.${owner.column}=? AND s.state='handed_off' AND c.status='open' AND (c.assigned_to IS NOT NULL OR EXISTS(SELECT 1 FROM support_messages m WHERE m.conversation_id=c.id AND m.author_role='staff') OR s.handoff_reason IN ('user_requested','personal_data','personal_eligibility','other_users')) ORDER BY s.id DESC LIMIT 1`,[owner.value])
- if(handed)return mapSession(handed)
+ const[[handed]]=await app.mysql.query(`SELECT s.*,TIMESTAMPDIFF(SECOND,COALESCE(s.last_staff_activity_at,s.handoff_at),UTC_TIMESTAMP(3)) AS staff_idle_seconds FROM ai_support_sessions s JOIN support_conversations c ON c.id=s.support_conversation_id WHERE s.${owner.column}=? AND s.state='handed_off' AND c.status='open' ORDER BY s.id DESC LIMIT 1`,[owner.value])
+ if(handed){
+  if(Number(handed.staff_idle_seconds||0)>=STAFF_IDLE_MINUTES*60){
+   const fresh=await returnSessionToAi(app,handed.id,{reason:'idle'})
+   return mapSession(fresh||handed)
+  }
+  return mapSession(handed)
+ }
  const[[openSupport]]=await app.mysql.query(`SELECT c.id FROM support_conversations c WHERE c.${owner.column}=? AND c.status='open' AND (c.assigned_to IS NOT NULL OR EXISTS(SELECT 1 FROM support_messages m WHERE m.conversation_id=c.id AND m.author_role='staff')) ORDER BY c.id DESC LIMIT 1`,[owner.value])
  if(openSupport)return{id:0,user_id:owner.column==='user_id'?owner.value:null,guest_id:owner.column==='guest_id'?owner.value:null,language:isCh(language)?'ch':'my',state:'handed_off',support_conversation_id:Number(openSupport.id),handoff_reason:'existing_conversation',handoff_intent:'human',handoff_summary:null,handoff_confidence:null,handoff_at:null,created_at:null,updated_at:null,expires_at:null}
  const[result]=await app.mysql.query(`INSERT INTO ai_support_sessions(${owner.column},language,state,expires_at) VALUES(?,?,'active',DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ${SESSION_TTL_MINUTES} MINUTE))`,[owner.value,isCh(language)?'ch':'my'])
@@ -63,6 +70,32 @@ async function saveMessage(app,sessionId,role,body,{sources=[],confidence=null}=
  const[result]=await app.mysql.query('INSERT INTO ai_support_messages(session_id,author_role,body,sources,confidence) VALUES(?,?,?,?,?)',[sessionId,role,body,JSON.stringify(sources||[]),confidence])
  const[[row]]=await app.mysql.query('SELECT * FROM ai_support_messages WHERE id=?',[result.insertId])
  return mapMessage(row)
+}
+async function returnSessionToAi(app,sessionId,{reason='idle'}={}){
+ const[[session]]=await app.mysql.query('SELECT * FROM ai_support_sessions WHERE id=?',[sessionId])
+ if(!session||session.state!=='handed_off')return session
+ await app.mysql.query(`UPDATE ai_support_sessions SET state='active',staff_handling_at=NULL,last_staff_activity_at=NULL,expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ${SESSION_TTL_MINUTES} MINUTE) WHERE id=? AND state='handed_off'`,[sessionId])
+ if(session.support_conversation_id)await app.mysql.query("UPDATE support_conversations SET status='resolved',assigned_to=NULL,awaiting_reply_since=NULL WHERE id=?",[session.support_conversation_id])
+ const body=session.language==='ch'
+  ?(reason==='idle'?'客服 20 分钟没有回复，已回到 AI 助手。':'客服已结束处理，已回到 AI 助手。')
+  :(reason==='idle'?`ဝန်ထမ်းမှ ${STAFF_IDLE_MINUTES} မိနစ်ကြာ မဖြေကြားသဖြင့် AI ကူညီသူထံ ပြန်လည်ရောက်ရှိပါပြီ။`:'ဝန်ထမ်းက စကားပြောကို ပိတ်လိုက်ပါပြီ။ AI ကူညီသူ ပြန်လည်ရောက်ရှိပါပြီ။')
+ await saveMessage(app,sessionId,'ai',body,{confidence:1})
+ const[[fresh]]=await app.mysql.query('SELECT * FROM ai_support_sessions WHERE id=?',[sessionId])
+ return fresh||{...session,state:'active'}
+}
+export async function markStaffHandling(app,conversationId){
+ try{await app.mysql.query(`UPDATE ai_support_sessions SET state='handed_off',staff_handling_at=COALESCE(staff_handling_at,UTC_TIMESTAMP(3)),last_staff_activity_at=UTC_TIMESTAMP(3) WHERE support_conversation_id=? AND state IN ('active','handed_off')`,[conversationId])}
+ catch(error){if(error.code!=='ER_NO_SUCH_TABLE')throw error}
+}
+export async function touchStaffActivity(app,conversationId){
+ try{await app.mysql.query(`UPDATE ai_support_sessions SET last_staff_activity_at=UTC_TIMESTAMP(3),staff_handling_at=COALESCE(staff_handling_at,UTC_TIMESTAMP(3)) WHERE support_conversation_id=? AND state='handed_off'`,[conversationId])}
+ catch(error){if(error.code!=='ER_NO_SUCH_TABLE')throw error}
+}
+export async function closeStaffHandling(app,conversationId){
+ try{
+  const[[session]]=await app.mysql.query("SELECT id FROM ai_support_sessions WHERE support_conversation_id=? AND state='handed_off' ORDER BY id DESC LIMIT 1",[conversationId])
+  if(session)await returnSessionToAi(app,session.id,{reason:'staff_closed'})
+ }catch(error){if(error.code!=='ER_NO_SUCH_TABLE')throw error}
 }
 async function touchSession(app,sessionId){await app.mysql.query(`UPDATE ai_support_sessions SET expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ${SESSION_TTL_MINUTES} MINUTE) WHERE id=? AND state='active'`,[sessionId])}
 async function recentTranscript(app,sessionId,language,question){
@@ -83,7 +116,7 @@ export async function handoffToStaff(app,{session,reason='needs_staff',intent='g
  const userId=session.user_id??null,guestId=session.guest_id??null
  const conversationId=await createSupportConversation(app,{userId,guestId})
  const text=String(summary||'').slice(0,1600)
- await app.mysql.query(`UPDATE ai_support_sessions SET state='handed_off',support_conversation_id=?,handoff_reason=?,handoff_intent=?,handoff_summary=?,handoff_confidence=?,handoff_at=UTC_TIMESTAMP(3),expires_at=NULL WHERE id=?`,[conversationId,String(reason).slice(0,40),String(intent).slice(0,40),text,confidence==null?null:Number(confidence),session.id])
+ await app.mysql.query(`UPDATE ai_support_sessions SET state='handed_off',support_conversation_id=?,handoff_reason=?,handoff_intent=?,handoff_summary=?,handoff_confidence=?,handoff_at=UTC_TIMESTAMP(3),staff_handling_at=UTC_TIMESTAMP(3),last_staff_activity_at=UTC_TIMESTAMP(3),expires_at=NULL WHERE id=?`,[conversationId,String(reason).slice(0,40),String(intent).slice(0,40),text,confidence==null?null:Number(confidence),session.id])
  try{app.supportChanged?.(userId,conversationId)}catch{}
  return conversationId
 }

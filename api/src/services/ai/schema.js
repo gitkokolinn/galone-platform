@@ -20,6 +20,8 @@ export async function ensureAiSupportSchema(db){
   handoff_summary TEXT NULL,
   handoff_confidence DECIMAL(4,3) NULL,
   handoff_at DATETIME(3) NULL,
+  staff_handling_at DATETIME(3) NULL,
+  last_staff_activity_at DATETIME(3) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   expires_at DATETIME(3) NULL,
@@ -51,6 +53,8 @@ export async function ensureAiSupportSchema(db){
   handoff_summary:'TEXT NULL',
   handoff_confidence:'DECIMAL(4,3) NULL',
   handoff_at:'DATETIME(3) NULL',
+  staff_handling_at:'DATETIME(3) NULL',
+  last_staff_activity_at:'DATETIME(3) NULL',
   created_at:'DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)',
   updated_at:'DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)',
   expires_at:'DATETIME(3) NULL'
