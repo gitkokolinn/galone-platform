@@ -2,6 +2,7 @@ import axios from 'axios';
 import {useEffect,useState} from 'react';
 import {TEST_API_BASE} from '../config';
 import {translate} from '../i18n';
+import {rememberBetAmount} from './lastBetAmount';
 
 type Kind='one'|'two'|'three';
 export type BetIntent={kind:Kind;body:{user_id:string;play_id:number;amount:number;client_request_id:string;animal?:string;animal1?:string;animal2?:string;animal3?:string}};
@@ -30,7 +31,11 @@ async function receipt(intent:BetIntent) {
 }
 export async function retryBet(intent:BetIntent,checkFirst=true) {
   active.add(intent.body.client_request_id);announce();
-  try{return await sendBet(intent,checkFirst)}finally{active.delete(intent.body.client_request_id);announce()}
+  try{
+    const result=await sendBet(intent,checkFirst);
+    rememberBetAmount(intent.body.user_id,intent.body.amount);
+    return result;
+  }finally{active.delete(intent.body.client_request_id);announce()}
 }
 async function sendBet(intent:BetIntent,checkFirst:boolean) {
   if(checkFirst){const known=await receipt(intent);if(known)return known;}
