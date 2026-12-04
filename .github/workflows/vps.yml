@@ -96,6 +96,7 @@ jobs:
           FINANCE_UI_OUT: /tmp/finance-commission-results
         run: |
           node testing/live-staff-final.cjs
+          node testing/live-staff-settings.cjs
           node testing/support-final-readiness.cjs
           node testing/finance-commission.cjs
       - uses: actions/upload-artifact@v4

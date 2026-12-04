@@ -60,7 +60,7 @@ export async function broadcastRound(fastify,type,details={}){
  if(type)fastify.broadcastToAll({type,drawing_id:data?.id,...details});
  fastify.broadcastToAdmins('drawing_status',data);return data;
 }
-export async function createRound(fastify,{restart=false,actor='system',expectedDrawingId}={}){
+export async function createRound(fastify,{restart=false,actor='system',expectedDrawingId,expectedLive}={}){
  const id=await transaction(fastify,async conn=>{
   const state=await control(conn);const[[last]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');
   if(expectedDrawingId!==undefined&&Number(expectedDrawingId)!==last?.id)fail('ဒီခလုတ်က ပွဲဟောင်းအတွက် ဖြစ်နေပါပြီ။ လက်ရှိပွဲအတွက် ခလုတ်အသစ်ကို သုံးပေးပါ။');
@@ -68,6 +68,12 @@ export async function createRound(fastify,{restart=false,actor='system',expected
   if(last?.resultOne==='none')fail('လက်ရှိပွဲ မပြီးသေးပါ။ ရလဒ်ထည့်ပါ သို့မဟုတ် ပွဲပယ်ဖျက်ပြီးမှ ပွဲအသစ်စတင်ပါ။');
   if(state.mode!=='running'&&!restart)fail('ခဏရပ်ထားသောပွဲကို “ပွဲစတင်မည်” နှိပ်ပြီး ပြန်စတင်ပေးပါ။');
   if(state.mode==='closing')fail('နောက်ဆုံးရလဒ် ပြသပြီးသည်အထိ ခဏစောင့်ပေးပါ။');
+  if(expectedLive){
+   const[[settings]]=await conn.query('SELECT video FROM settings WHERE id=1 FOR UPDATE');
+   const[[guard]]=await conn.query('SELECT video,revision FROM live_pause_guard WHERE id=1 FOR UPDATE');
+   if((settings?.video||'')!==expectedLive.video||guard?.video!==expectedLive.video||Number(guard?.revision)!==expectedLive.revision)
+    fail('Live လင့်ခ် သို့မဟုတ် အခြေအနေ ပြောင်းသွားပါပြီ။ လက်ရှိ Live ကို ပြန်စစ်ပြီးမှ ပွဲစတင်ပေးပါ။');
+  }
   const[result]=await conn.query("INSERT INTO drawing(status,operation,betting_deadline_at) VALUES ('active','continue',DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND))",[BETTING_SECONDS]);
   await conn.query("UPDATE game_control SET mode='running',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");
   if(restart){
