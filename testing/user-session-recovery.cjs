@@ -22,7 +22,7 @@ const root=resolve(__dirname,'..');
    const context=await browser.newContext(),state={authStatus:200,authChecks:0,renewed:null,slowRequests:0,userId:'7',holdPrivate:false,holdPublic:false,releases:[],heldPrivate:0},errors=[];
    await context.addInitScript(()=>{if(!sessionStorage.getItem('session-fixture-initialized')){localStorage.setItem('token','saved-login');localStorage.setItem('language','my');sessionStorage.setItem('session-fixture-initialized','true')}});
    await context.routeWebSocket('**/ws/**',socket=>socket.close());
-   await context.route('**/api/**',async route=>{
+   await context.route(url=>url.pathname.startsWith('/api/'),async route=>{
     const path=new URL(route.request().url()).pathname;let status=200,body={},headers={};
     if(path==='/api/auth/me'){state.authChecks++;await new Promise(r=>setTimeout(r,120));status=state.authStatus;body=status===200?{user_id:state.userId,username:'fixture',language:'my',auth_version:0}:{code:'AUTH_SESSION_REVOKED',detail:'Session ended'};if(state.renewed)headers['x-session-token']=state.renewed;}
     else if(path==='/api/operation'||path==='/api/slow'){if(path.endsWith('/slow')){state.slowRequests++;await new Promise(r=>setTimeout(r,350))}status=401;body={code:'operation_not_authorized'};}
