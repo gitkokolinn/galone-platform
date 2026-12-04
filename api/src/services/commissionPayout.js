@@ -42,7 +42,7 @@ async function action(app,{id,actor,before,reason='',kind,checkClaim=true,requir
   if(kind==='claim')app.broadcastToAdmins?.('commission_withdraw_updated',{id,userId:row.user_id});
   else{
    const amount=Number(row.amount),status=kind==='complete'?'completed':'rejected';
-   sendCommissionWithdrawResultActivity({username:userName,userId:row.user_id,requestId:id,amount,method:row.method,status:kind==='complete'?'approved':'denied',actor})
+   sendCommissionWithdrawResultActivity({username:userName,userId:row.user_id,requestId:id,amount,method:row.method,status:kind==='complete'?'approved':'cancelled',actor})
    app.broadcastToUser?.(row.user_id,{type:kind==='complete'?'commission_withdraw_approved':'commission_withdraw_rejected',data:{id,amount,status,...(reason?{reason}:{})}});
    await notifyUser(app,row.user_id,kind==='complete'?'notif_commission_withdraw_approved':'notif_commission_withdraw_rejected',{amount:amount.toLocaleString('en-US')},{type:'commission_withdraw',push:true,data:{request_id:id}});
    await app.emitAdminTx?.('commission_withdraw_resolved',{id,userId:row.user_id,amount,status});app.broadcastToAdmins?.('user_updated',{user_id:row.user_id});

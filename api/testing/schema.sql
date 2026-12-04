@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS requestone (
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL, play_id BIGINT UNSIGNED NOT NULL,
  resultOne VARCHAR(30) NOT NULL, amount DECIMAL(18,2) NOT NULL, commision DECIMAL(18,2) NOT NULL DEFAULT 0,
  status VARCHAR(30) DEFAULT 'pending', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ telegram_message_id BIGINT UNSIGNED NULL,
  INDEX (user_id,play_id), INDEX (play_id), CHECK (amount > 0),
  FOREIGN KEY (user_id) REFERENCES users(user_id), FOREIGN KEY (play_id) REFERENCES drawing(id)
 ) ENGINE=InnoDB;
@@ -47,6 +48,7 @@ CREATE TABLE IF NOT EXISTS requesttwo (
  resultOne VARCHAR(30) NOT NULL, resultTwo VARCHAR(30) NOT NULL,
  amount DECIMAL(18,2) NOT NULL, commision DECIMAL(18,2) NOT NULL DEFAULT 0,
  status VARCHAR(30) DEFAULT 'pending', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ telegram_message_id BIGINT UNSIGNED NULL,
  INDEX (user_id,play_id), INDEX (play_id), CHECK (amount > 0),
  FOREIGN KEY (user_id) REFERENCES users(user_id), FOREIGN KEY (play_id) REFERENCES drawing(id)
 ) ENGINE=InnoDB;

@@ -12,7 +12,7 @@ import {
 } from "../../plugins/helpers.js"
 
 import { broadcastDrawingBets } from "../../plugins/broadcast-helpers.js"
-import { sendBetActivity } from '../../services/activityFeed.js'
+import { sendBetActivity, editTelegramMessage, betCancelledMessage, betRefundedMessage } from '../../services/activityFeed.js'
 
 
 // Shared player lock and balance snapshot used by all 3 bet routes.
@@ -91,7 +91,18 @@ async function placeBet(request,reply,kind) {
   // Post-commit delivery failure cannot turn a committed bet into a failed one.
   try {
     publish?.();sendTelegram(GROUPS.FEED,notice.message);
-    sendBetActivity({username:bettorName,userId:user_id,playId:play_id,animals,totalAmount,kind,balance:response.new_balance});
+    const betIds=response.bet_ids||[response.bet_id];
+    const activityData={username:bettorName,userId:user_id,playId:play_id,animals,totalAmount,kind,balance:response.new_balance};
+    void sendBetActivity({...activityData,betIds}).then(async messageId=>{
+      if(!messageId)return;
+      const table=kind==='one'?'requestone':'requesttwo',placeholders=betIds.map(()=>'?').join(',');
+      try{
+        const[updated]=await fastify.mysql.query(`UPDATE ${table} SET telegram_message_id=? WHERE id IN (${placeholders}) AND telegram_message_id IS NULL`,[messageId,...betIds]);
+        if(Number(updated.affectedRows)<betIds.length){await editTelegramMessage(messageId,betCancelledMessage(activityData));return}
+        const[states]=await fastify.mysql.query(`SELECT status FROM ${table} WHERE id IN (${placeholders})`,[...betIds]);
+        if(states.length<betIds.length||states.some(row=>row.status==='refund'))await editTelegramMessage(messageId,betRefundedMessage(activityData));
+      }catch(error){fastify.log.error(error,'Bet activity mapping failed')}
+    }).catch(error=>fastify.log.error(error,'Bet activity failed'));
     fastify.broadcastToUser(user_id,{type:'balance_update',data:{balance:response.new_balance}});
     for(const id of response.bet_ids||[response.bet_id])fastify.broadcastToAdmins('bet_placed',{drawing_id:play_id,bet_id:id,user_id,amount,bet_type:kind==='one'?'one':'two'});
     await broadcastDrawingBets(fastify,play_id);
@@ -114,13 +125,14 @@ export  async function clearBet(request, reply) {
     return reply.code(400).send({ detail: "bet_type 必须为 'one' 或 'two'" })
   }
   const table = type === 'one' ? 'requestone' : 'requesttwo'
+  const selectFields = type === 'one' ? 'id, amount, resultOne, telegram_message_id' : 'id, amount, resultOne, resultTwo, telegram_message_id'
 
   const [[langRow]] = await fastify.mysql.query('SELECT language FROM users WHERE user_id = ? FOR UPDATE', [user_id])
   const lang = langRow && ['ch', 'my'].includes(langRow.language) ? langRow.language : 'ch'
 
   let afterCommit
   const conn = await fastify.mysql.getConnection()
-  let refund = 0, cleared = [], betDesc = '', betDescBoth = null, latestBalance
+  let refund = 0, cleared = [], betDesc = '', betDescBoth = null, latestBalance, activityMessages = []
   try {
     await conn.beginTransaction()
 
@@ -141,11 +153,12 @@ export  async function clearBet(request, reply) {
 
     if (bet_id) {
       const [betRows] = await conn.query(
-        `SELECT id, amount FROM ${table} WHERE id = ? AND user_id = ? AND play_id = ? AND status = 'pending'`,
+        `SELECT ${selectFields} FROM ${table} WHERE id = ? AND user_id = ? AND play_id = ? AND status = 'pending'`,
         [bet_id, user_id, play_id]
       )
       if (!betRows[0]) { await conn.rollback(); return reply.code(404).send({ detail: '注单不存在或已处理' }) }
       refund = betRows[0].amount
+      if (betRows[0].telegram_message_id) activityMessages.push({id:betRows[0].telegram_message_id,text:betCancelledMessage({username,animals:[betRows[0].resultOne,betRows[0].resultTwo].filter(Boolean),totalAmount:betRows[0].amount})})
       await archiveCancelledBets(conn,request,type,play_id,bet_id)
       await conn.query(
         `DELETE FROM ${table} WHERE id = ? AND user_id = ? AND play_id = ? AND status = 'pending'`,
@@ -156,14 +169,14 @@ export  async function clearBet(request, reply) {
       betDescBoth = tBoth('pub_desc_one_bet')
     } else {
       const [betRows] = await conn.query(
-        `SELECT id, amount FROM ${table} WHERE user_id = ? AND play_id = ? AND status = 'pending'`,
+        `SELECT ${selectFields} FROM ${table} WHERE user_id = ? AND play_id = ? AND status = 'pending'`,
         [user_id, play_id]
       )
       if (!betRows.length) {
         await conn.rollback()
         return { status: 'success', message: `暂无待撤 ${type} 号注单`, total_refunded: 0, cleared_bets: [] }
       }
-      for (const b of betRows) { refund += Number(b.amount); cleared.push({ id: b.id, amount: Number(b.amount) }) }
+      for (const b of betRows) { refund += Number(b.amount); cleared.push({ id: b.id, amount: Number(b.amount) }); if(b.telegram_message_id)activityMessages.push({id:b.telegram_message_id,text:betCancelledMessage({username,animals:[b.resultOne,b.resultTwo].filter(Boolean),totalAmount:b.amount})}) }
       await archiveCancelledBets(conn,request,type,play_id)
       await conn.query(`DELETE FROM ${table} WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id])
       betDesc = `全部 ${type} 号注单`
@@ -200,6 +213,7 @@ export  async function clearBet(request, reply) {
   }
 
   afterCommit?.()
+  for (const edit of activityMessages) void editTelegramMessage(edit.id, edit.text)
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
   // Local cancellation receipt and balance refresh already acknowledge this action.
   await broadcastDrawingBets(fastify, play_id)
@@ -224,7 +238,7 @@ export async function clearAllBets(request, reply) {
 
   let afterCommit
   const conn = await fastify.mysql.getConnection()
-  let totalRefund = 0, cleared = { one: [], two: [] }, clearedCount = 0, latestBalance
+  let totalRefund = 0, cleared = { one: [], two: [] }, clearedCount = 0, latestBalance, activityMessages = []
   try {
     await conn.beginTransaction()
 
@@ -244,16 +258,16 @@ export async function clearAllBets(request, reply) {
     const username = userRow ? userRow.username : '用户'
 
     const [oneRows] = await conn.query(
-      `SELECT id, amount FROM requestone WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id]
+      `SELECT id, amount, resultOne, telegram_message_id FROM requestone WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id]
     )
-    for (const b of oneRows) { totalRefund += Number(b.amount); cleared.one.push({ id: b.id, amount: Number(b.amount) }); clearedCount++ }
+    for (const b of oneRows) { totalRefund += Number(b.amount); cleared.one.push({ id: b.id, amount: Number(b.amount) }); clearedCount++; if(b.telegram_message_id)activityMessages.push({id:b.telegram_message_id,text:betCancelledMessage({username,animals:[b.resultOne,b.resultTwo].filter(Boolean),totalAmount:b.amount})}) }
     if(oneRows.length)await archiveCancelledBets(conn,request,'one',play_id)
     if (oneRows.length) await conn.query(`DELETE FROM requestone WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id])
 
     const [twoRows] = await conn.query(
-      `SELECT id, amount FROM requesttwo WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id]
+      `SELECT id, amount, resultOne, resultTwo, telegram_message_id FROM requesttwo WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id]
     )
-    for (const b of twoRows) { totalRefund += Number(b.amount); cleared.two.push({ id: b.id, amount: Number(b.amount) }); clearedCount++ }
+    for (const b of twoRows) { totalRefund += Number(b.amount); cleared.two.push({ id: b.id, amount: Number(b.amount) }); clearedCount++; if(b.telegram_message_id)activityMessages.push({id:b.telegram_message_id,text:betCancelledMessage({username,animals:[b.resultOne,b.resultTwo].filter(Boolean),totalAmount:b.amount})}) }
     if(twoRows.length)await archiveCancelledBets(conn,request,'two',play_id)
     if (twoRows.length) await conn.query(`DELETE FROM requesttwo WHERE user_id = ? AND play_id = ? AND status = 'pending'`, [user_id, play_id])
 
@@ -287,6 +301,7 @@ export async function clearAllBets(request, reply) {
   }
 
   afterCommit?.()
+  for (const edit of activityMessages) void editTelegramMessage(edit.id, edit.text)
   fastify.broadcastToUser(user_id, { type: 'balance_update', data: { balance: latestBalance } })
   // Local cancellation receipt and balance refresh already acknowledge this action.
   await broadcastDrawingBets(fastify, play_id)

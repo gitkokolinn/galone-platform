@@ -323,7 +323,7 @@ export async function cancelDeposit(fastify, { id, reason, actor, before }) {
 
 export async function afterDepositCancelled(fastify, req, why, { silentNotify = false, actor = '' } = {}) {
   const amount = Number(req.amount)
-  sendRechargeResultActivity({username:req.username||'',userId:req.user_id,requestId:req.id,amount,method:req.method,status:'denied',actor})
+  sendRechargeResultActivity({username:req.username||'',userId:req.user_id,requestId:req.id,amount,method:req.method,status:'cancelled',actor})
   fastify.broadcastToUser(req.user_id, { type: 'recharge_rejected', data: { id: Number(req.id), amount, reason: why, status: 'cancelled' } })
   if (!silentNotify) await notifyUser(fastify, req.user_id, 'notif_deposit_cancelled', { reason: why }, { type: 'recharge', push: true, data: { request_id: req.id } })
   await fastify.emitAdminTx('recharge_resolved', { id: Number(req.id), userId: req.user_id, amount, status: 'cancelled' })
@@ -485,7 +485,7 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
 
   ;(async () => {
-    sendWithdrawResultActivity({username:w.username,userId:w.user_id,requestId:Number(id),amount:Number(w.amount),method:w.method,status:'denied',actor:name})
+    sendWithdrawResultActivity({username:w.username,userId:w.user_id,requestId:Number(id),amount:Number(w.amount),method:w.method,status:'cancelled',actor:name})
     await pushBalance(fastify, w.user_id)
     fastify.broadcastToUser(w.user_id, { type: 'withdraw_rejected', data: { id: Number(id), amount: Number(w.amount), reason: why, status: 'cancelled' } })
     await notifyUser(fastify, w.user_id, 'notif_withdraw_cancelled', { reason: why }, { type: 'withdraw', push: true, data: { request_id: id } })

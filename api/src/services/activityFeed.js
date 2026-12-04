@@ -35,23 +35,29 @@ const winnerLine = winner => {
   ].join('\n')
 }
 
-export function betMessage({ username, animals, totalAmount }) {
-  return `${esc(username || '')} သည် ${animalList(animals)} ဖြင့် ငွေ ${amount(totalAmount)} လောင်းကြေးတင်ခဲ့ပါသည်`
+const betRecord = ({ username, animals, totalAmount }) => `${esc(username || '')} ${animalList(animals)} ${amount(totalAmount)}`
+export function betMessage(data) {
+  return `🎲 ${betRecord(data)}`
+}
+export function betCancelledMessage(data) {
+  return `🚫 ${betRecord(data)} ပယ်ဖျက်ပြီး`
+}
+export function betRefundedMessage(data) {
+  return `↩️ ${betRecord(data)} ပြန်အမ်းပြီး`
+}
+function walletLine(username, value, label, status) {
+  const mark = status === 'approved' ? '✅' : status === 'cancelled' ? '🚫' : '❌'
+  const suffix = status === 'approved' ? '' : status === 'cancelled' ? ' ပယ်ဖျက်ပြီး' : ' ငြင်းပယ်ပြီး'
+  return `${mark} ${esc(username || '')} ${money(value)} ${label}${suffix}`
 }
 export function rechargeResultMessage({ username, amount: value, status = 'approved' }) {
-  return status === 'approved'
-    ? `✅ ${esc(username || '')} သည် ${money(value)} ငွေသွင်းပြီးပါပြီ။`
-    : `❌ ${esc(username || '')} ၏ ${money(value)} ငွေသွင်းမှု ပယ်ချခံရပါသည်။`
+  return walletLine(username, value, 'ငွေသွင်း', status)
 }
 export function withdrawResultMessage({ username, amount: value, status = 'approved' }) {
-  return status === 'approved'
-    ? `✅ ${esc(username || '')} သည် ${money(value)} ငွေထုတ်ပြီးပါပြီ။`
-    : `❌ ${esc(username || '')} ၏ ${money(value)} ငွေထုတ်မှု ပယ်ချခံရပါသည်။`
+  return walletLine(username, value, 'ငွေထုတ်', status)
 }
 export function commissionWithdrawResultMessage({ username, amount: value, status = 'approved' }) {
-  return status === 'approved'
-    ? `✅ ${esc(username || '')} သည် ကော်မရှင် ${money(value)} ထုတ်ယူပြီးပါပြီ။`
-    : `❌ ${esc(username || '')} ၏ ကော်မရှင် ${money(value)} ထုတ်ယူမှု ပယ်ချခံရပါသည်။`
+  return walletLine(username, value, 'ကော်မရှင်', status)
 }
 export function drawingStartedMessage({ drawingId }) {
   return [`🌟ပွဲစဉ် ➖ ${esc(drawingId)}`, '✅ လောင်းကြေး ဖွင့်လိုက်ပါပြီ!', DIVIDER].join('\n')
@@ -122,12 +128,42 @@ async function post(item) {
       console.error('Activity feed send failed:', data.description || `HTTP ${response.status}`)
       return { ok: false }
     }
-    return { ok: true }
+    return { ok: true, message_id: Number(data.result?.message_id) || null }
   } catch (error) {
     console.error('Activity feed send failed:', error.message)
     return { ok: false }
   }
 }
+
+export async function ensureBetActivitySchema(db) {
+  for (const table of ['requestone', 'requesttwo']) {
+    try {
+      const [columns] = await db.query(`SHOW COLUMNS FROM ${table} LIKE 'telegram_message_id'`)
+      if (!columns.length) await db.query(`ALTER TABLE ${table} ADD COLUMN telegram_message_id BIGINT UNSIGNED NULL`)
+    } catch (error) {
+      if (error.code !== 'ER_NO_SUCH_TABLE') console.warn(`Activity message schema skipped for ${table}:`, error.message)
+    }
+  }
+}
+
+export async function editTelegramMessage(messageId, text) {
+  if (process.env.GALONE_TESTING === 'true') return
+  const id = Number(messageId)
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${ACTIVITY_BOT_TOKEN}/editMessageText`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: ACTIVITY_CHAT_ID, message_id: id, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(10000)
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!data.ok) console.warn('Activity message edit failed:', data.description || `HTTP ${response.status}`)
+  } catch (error) {
+    console.warn('Activity message edit failed:', error.message)
+  }
+}
+
 
 async function flush() {
   if (pumping) return
@@ -168,7 +204,15 @@ export const sendDrawingClosed = data => enqueue(photo('close.jpg', drawingClose
 export const sendDrawingResult = data => enqueue(photo('result.jpg', drawingResultMessage(data)), true)
 export const sendDrawingCancelled = data => enqueue(photo('refund.jpg', drawingCancelledMessage(data)), true)
 export const sendDrawingDayEnded = data => enqueue(text(drawingDayEndedMessage(data)), true)
-export const sendBetActivity = data => enqueue(text(betMessage(data)))
+export async function sendBetActivity(data) {
+  if (process.env.GALONE_TESTING === 'true') return null
+  let result = await post(text(betMessage(data)))
+  if (result.retryAfter) {
+    await new Promise(resolve => setTimeout(resolve, result.retryAfter * 1000))
+    result = await post(text(betMessage(data)))
+  }
+  return result.ok ? result.message_id : null
+}
 export const sendRechargeResultActivity = data => enqueue(text(rechargeResultMessage(data)))
 export const sendWithdrawResultActivity = data => enqueue(text(withdrawResultMessage(data)))
 export const sendCommissionWithdrawResultActivity = data => enqueue(text(commissionWithdrawResultMessage(data)))

@@ -5,30 +5,35 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {
-  betMessage, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
+  betMessage, betCancelledMessage, betRefundedMessage, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
   drawingStartedMessage, drawingClosedMessage, drawingResultMessage, drawingCancelledMessage, drawingDayEndedMessage,
-  sendBetActivity, sendDrawingClosed, sendActivityDocument
+  sendBetActivity, sendDrawingClosed, editTelegramMessage, sendActivityDocument
 } from '../src/services/activityFeed.js'
 
 const at = new Date('2026-12-01T17:30:00Z') // 2026-12-02 00:00 in Myanmar time
 
-test('bet activity is one short Myanmar line with the player, animals and stake', () => {
-  const text = betMessage({ username: '<Alice>', userId: 1001, playId: 45, animals: ['ကျား', 'ဆင်'], totalAmount: 2000, kind: 'two', balance: 9000, at })
-  assert.match(text, /^&lt;Alice&gt; သည် ကျား ဆင် ဖြင့် ငွေ 2,000 လောင်းကြေးတင်ခဲ့ပါသည်$/)
+test('bet activity is one short line and cancellation/refund status is obvious', () => {
+  const data = { username: '<Alice>', userId: 1001, playId: 45, animals: ['ကျား', 'ဆင်'], totalAmount: 2000, kind: 'two', balance: 9000, at }
+  const text = betMessage(data)
+  assert.equal(text, '🎲 &lt;Alice&gt; ကျား ဆင် 2,000')
   assert.ok(!text.includes('<Alice>'))
   assert.ok(!text.includes('#45'))
   assert.ok(!text.includes('\n'))
+  assert.equal(betCancelledMessage(data), '🚫 &lt;Alice&gt; ကျား ဆင် 2,000 ပယ်ဖျက်ပြီး')
+  assert.equal(betRefundedMessage(data), '↩️ &lt;Alice&gt; ကျား ဆင် 2,000 ပြန်အမ်းပြီး')
 })
 
-test('wallet result messages are one line and keep only the decision and amount', () => {
+test('wallet result messages are one short line with a clear status', () => {
   const base = { username: 'Alice', userId: 1001, requestId: 77, amount: 10000, method: 'K Pay', actor: 'staff1', at }
   const deposit = rechargeResultMessage({ ...base, status: 'approved' })
-  assert.match(deposit, /^✅ Alice သည် 10,000 Ks ငွေသွင်းပြီးပါပြီ။$/)
+  assert.equal(deposit, '✅ Alice 10,000 Ks ငွေသွင်း')
   const deniedWithdraw = withdrawResultMessage({ ...base, status: 'denied' })
-  assert.match(deniedWithdraw, /^❌ Alice ၏ 10,000 Ks ငွေထုတ်မှု ပယ်ချခံရပါသည်။$/)
-  const commission = commissionWithdrawResultMessage({ ...base, status: 'approved' })
-  assert.match(commission, /^✅ Alice သည် ကော်မရှင် 10,000 Ks ထုတ်ယူပြီးပါပြီ။$/)
-  for (const text of [deposit, deniedWithdraw, commission]) {
+  assert.equal(deniedWithdraw, '❌ Alice 10,000 Ks ငွေထုတ် ငြင်းပယ်ပြီး')
+  const cancelledWithdraw = withdrawResultMessage({ ...base, status: 'cancelled' })
+  assert.equal(cancelledWithdraw, '🚫 Alice 10,000 Ks ငွေထုတ် ပယ်ဖျက်ပြီး')
+  const commission = commissionWithdrawResultMessage({ ...base, status: 'cancelled' })
+  assert.equal(commission, '🚫 Alice 10,000 Ks ကော်မရှင် ပယ်ဖျက်ပြီး')
+  for (const text of [deposit, deniedWithdraw, cancelledWithdraw, commission]) {
     assert.ok(!text.includes('K Pay'))
     assert.ok(!text.includes('staff1'))
     assert.ok(!text.includes('#77'))
@@ -115,6 +120,27 @@ test('a database dump is posted as a Telegram document', async () => {
     globalThis.fetch = nativeFetch
     process.env.GALONE_TESTING = 'true'
     await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('a placed bet returns its Telegram message id and cancellation edits it', async () => {
+  const nativeFetch = globalThis.fetch
+  const calls = []
+  process.env.GALONE_TESTING = 'false'
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: init.body ? JSON.parse(init.body) : null })
+    return { status: 200, json: async () => ({ ok: true, result: { message_id: 321 } }) }
+  }
+  try {
+    const messageId = await sendBetActivity({ username: 'Alice', userId: 1, playId: 5, animals: ['ကျား', 'ဆင်'], totalAmount: 1500 })
+    assert.equal(messageId, 321)
+    await editTelegramMessage(321, '🚫 Alice ကျား ဆင် 1,500 ပယ်ဖျက်ပြီး')
+    assert.match(calls.at(-1).url, /\/editMessageText$/)
+    assert.equal(calls.at(-1).body.message_id, 321)
+    assert.match(calls.at(-1).body.text, /ပယ်ဖျက်ပြီး/)
+  } finally {
+    globalThis.fetch = nativeFetch
+    process.env.GALONE_TESTING = 'true'
   }
 })
 

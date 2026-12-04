@@ -23,6 +23,7 @@ import {ensureMainAdmin} from './services/mainAdmin.js';
 import mainControlRoutes from './routes/api/admin/control.js';
 import {ensureAuthSessions} from './services/authSessions.js'
 import {ensureDepositReceiverSchema} from './services/depositReceivers.js';
+import {ensureBetActivitySchema} from './services/activityFeed.js';
 import depositReceiverRoutes from './routes/api/admin/deposit-receivers.js';
 import {ensureNotificationReads} from './services/notificationReads.js'
 import multipart from '@fastify/multipart'
@@ -137,6 +138,7 @@ await ensureAuthSessions(fastify.mysql)
 await ensureAccountReviewSchema(fastify.mysql)
 await ensureAccountFreezeSchema(fastify.mysql)
 await ensureDepositReceiverSchema(fastify.mysql)
+await ensureBetActivitySchema(fastify.mysql)
 await ensureWelcomeTurnoverSchema(fastify.mysql)
 await ensureWithdrawalWalletSchema(fastify.mysql)
 const initialMaintenance=await maintenanceState();
