@@ -62,3 +62,64 @@ test('staff saves skip unchanged canonical links without rotating generations or
   await db.query('UPDATE settings SET video=?,video_status=? WHERE id=1',[settings.video,settings.video_status]);await db.query('UPDATE game_control SET mode=? WHERE id=1',[control.mode]);await db.query('UPDATE live_pause_guard SET video=?,revision=?,reason=? WHERE id=1',[guard.video,guard.revision,guard.reason]);await db.query('DELETE FROM live_pause_observations');if(observations.length)await db.query('INSERT INTO live_pause_observations(revision,actor,observation,reason,first_seen) VALUES ?',[observations.map(x=>[x.revision,x.actor,x.observation,x.reason,x.first_seen])]);if(display)await db.query('UPDATE live_display SET mode=?,auto_restore_at=?,updated_at=? WHERE id=1',[display.mode,display.auto_restore_at,display.updated_at]);await db.query("DELETE FROM staff_action_audit WHERE id>? AND staff_id=? AND action='live'",[auditStart.id,session.staff.id]);await db.query("DELETE FROM admin_audit_log WHERE id>? AND action='telegram_live' AND JSON_UNQUOTE(JSON_EXTRACT(detail,'$.actor'))=?",[adminStart.id,'live-staff:'+session.staff.id]);
  }
 });
+
+test('staff prepares the next Live before reopening a paused or closed day; restart verifies the selected generation',async()=>{
+ const one=async(sql,args=[])=>{const[[row]]=await db.query(sql,args);return row};
+ const settings=await one('SELECT video,video_status,betting_status FROM settings WHERE id=1');
+ const control=await one('SELECT mode,close_requested,previous_video_status,updated_at FROM game_control WHERE id=1');
+ const guard=await one('SELECT * FROM live_pause_guard WHERE id=1'),display=await one('SELECT * FROM live_display WHERE id=1');
+ const[observations]=await db.query('SELECT * FROM live_pause_observations');
+ const auditStart=await one('SELECT COALESCE(MAX(id),0) AS id FROM staff_action_audit'),adminStart=await one('SELECT COALESCE(MAX(id),0) AS id FROM admin_audit_log');
+ const session=(await app.inject({url:'/api/live-staff/session',headers})).json(),staff=await one('SELECT id FROM staff_accounts WHERE username=?',[process.env.TEST_LIVE_STAFF_USERNAME]);
+ const post=(path,payload)=>app.inject({method:'POST',url:'/api/live-staff'+path,headers:{...headers,'x-live-staff-csrf':session.csrf},payload});
+ const oldVideo='https://www.youtube.com/embed/UXPLAYER01A',newVideo='https://www.youtube.com/embed/KQhNZQ_Uag8',newerVideo='https://www.youtube.com/embed/NEWVIDEO01A',created=[];
+ async function finishedDay(mode){
+  const[result]=await db.query("INSERT INTO drawing(status,operation,resultOne,resultTwo,resultThree,ended_at) VALUES('closed','break','refund','refund','refund',UTC_TIMESTAMP(3))");created.push(result.insertId);
+  await db.query('UPDATE game_control SET mode=?,close_requested=0 WHERE id=1',[mode]);
+  await db.query("UPDATE settings SET video=?,video_status='pause',betting_status='close' WHERE id=1",[oldVideo]);
+  await db.query("UPDATE live_pause_guard SET video=?,revision=700,reason='ended' WHERE id=1",[oldVideo]);
+  return result.insertId;
+ }
+ async function assertNoNewRound(id,mode){
+  assert.equal((await one('SELECT MAX(id) AS id FROM drawing')).id,id);
+  assert.equal((await one('SELECT mode FROM game_control WHERE id=1')).mode,mode);
+  assert.equal((await one('SELECT betting_status FROM settings WHERE id=1')).betting_status,'close');
+ }
+ try{
+  for(const mode of ['paused','closed']){
+   const id=await finishedDay(mode);broadcasts.length=0;
+   const saved=await post('/live',{url:'https://www.youtube.com/live/KQhNZQ_Uag8',status:'resume'});
+   assert.equal(saved.statusCode,200,saved.body);assert.equal(saved.json().video,newVideo);assert.equal(saved.json().status,'resume');
+   await assertNoNewRound(id,mode);
+   const live=await one('SELECT * FROM live_pause_guard WHERE id=1');assert.equal(live.video,newVideo);assert.equal(live.reason,null);assert(Number(live.revision)>700);
+   assert(broadcasts.some(m=>m.name==='broadcastToAll'&&m.args[0].type==='stream_changed'&&m.args[0].video===newVideo));
+   const staleReport=await post('/live-auto-pause',{video:oldVideo,revision:700,reason:'ended',observation:'previous-day-ended'});
+   assert.equal(staleReport.statusCode,409);assert.equal((await one('SELECT video_status FROM settings WHERE id=1')).video_status,'resume');
+   const restarted=await post('/round/restart',{drawing_id:id,expected_live_video:newVideo,expected_live_revision:Number(live.revision)});
+   assert.equal(restarted.statusCode,200,restarted.body);const current=await one('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');created.push(current.id);assert(current.id>id);
+   const after=await one('SELECT video,video_status,betting_status FROM settings WHERE id=1');assert.equal(after.video,newVideo);assert.equal(after.video_status,'resume');assert.equal(after.betting_status,'open');
+  }
+  const id=await finishedDay('paused');
+  await post('/live',{url:newVideo,status:'resume'});const selected=await one('SELECT revision FROM live_pause_guard WHERE id=1');
+  await post('/live',{url:newerVideo,status:'resume'});
+  let response=await post('/round/restart',{drawing_id:id,expected_live_video:newVideo,expected_live_revision:Number(selected.revision)});
+  assert.equal(response.statusCode,409);assert((response.json().detail||response.json().message).includes('Live'));await assertNoNewRound(id,'paused');assert.equal((await one('SELECT video FROM settings WHERE id=1')).video,newerVideo);
+  const sameSource=await one('SELECT revision FROM live_pause_guard WHERE id=1');await post('/live',{status:'pause'});
+  response=await post('/round/restart',{drawing_id:id,expected_live_video:newerVideo,expected_live_revision:Number(sameSource.revision)});
+  assert.equal(response.statusCode,409);await assertNoNewRound(id,'paused');
+  for(const invalid of [{expected_live_video:newerVideo},{expected_live_revision:1},{expected_live_video:newerVideo,expected_live_revision:0}]){
+   response=await post('/round/restart',{drawing_id:id,...invalid});assert.equal(response.statusCode,400);await assertNoNewRound(id,'paused');
+  }
+  const before=await one('SELECT video,video_status FROM settings WHERE id=1');response=await post('/live',{url:'https://example.com/invalid-live',status:'resume'});assert.equal(response.statusCode,400);assert.deepEqual(await one('SELECT video,video_status FROM settings WHERE id=1'),before);await assertNoNewRound(id,'paused');
+  response=await post('/live',{url:oldVideo});assert.equal(response.statusCode,200);assert.equal(response.json().video,oldVideo);assert.equal(response.json().status,'pause');await assertNoNewRound(id,'paused');
+ }finally{
+  if(created.length){await db.query('DELETE FROM staff_round_events WHERE drawing_id IN (?)',[created]);await db.query('DELETE FROM drawing WHERE id IN (?)',[created])}
+  await db.query('UPDATE settings SET video=?,video_status=?,betting_status=? WHERE id=1',[settings.video,settings.video_status,settings.betting_status]);
+  await db.query('UPDATE game_control SET mode=?,close_requested=?,previous_video_status=?,updated_at=? WHERE id=1',[control.mode,control.close_requested,control.previous_video_status,control.updated_at]);
+  await db.query('UPDATE live_pause_guard SET video=?,revision=?,reason=? WHERE id=1',[guard.video,guard.revision,guard.reason]);await db.query('DELETE FROM live_pause_observations');
+  if(observations.length)await db.query('INSERT INTO live_pause_observations(revision,actor,observation,reason,first_seen) VALUES ?',[observations.map(x=>[x.revision,x.actor,x.observation,x.reason,x.first_seen])]);
+  if(display)await db.query('UPDATE live_display SET mode=?,auto_restore_at=?,updated_at=? WHERE id=1',[display.mode,display.auto_restore_at,display.updated_at]);
+  await db.query("DELETE FROM staff_action_audit WHERE id>? AND staff_id=? AND action IN ('live','round:restart')",[auditStart.id,staff.id]);
+  await db.query("DELETE FROM admin_audit_log WHERE id>? AND action IN ('telegram_live','test_restart')",[adminStart.id]);
+ }
+});

@@ -583,6 +583,15 @@ function App() {
     }
   }
   function ask(label, action, extra = {}, help) {
+    if (action === "start" || action === "restart") {
+      if (streamDraft.dirty) {
+        setAux("settings");
+        announce("Live လင့်ခ်အသစ် မသိမ်းရသေးပါ။ လင့်ခ်ကို အရင်သိမ်းပြီးမှ ပွဲစတင်ပေးပါ။", true);
+        return;
+      }
+      if (Number.isSafeInteger(data?.live?.revision) && data.live.revision > 0)
+        extra = {...extra, expected_live_video: data.live.video || "", expected_live_revision: data.live.revision};
+    }
     setConfirmation({ label, action, extra, help, drawingId: id });
   }
   async function logout(){
@@ -619,6 +628,11 @@ function App() {
     }
     if (item.action === "upload") {
       await upload(item.drawingId);
+      return;
+    }
+    if ((item.action === "start" || item.action === "restart") && streamDraft.dirty) {
+      setAux("settings");
+      announce("Live လင့်ခ်အသစ် မသိမ်းရသေးပါ။ လင့်ခ်ကို အရင်သိမ်းပြီးမှ ပွဲစတင်ပေးပါ။", true);
       return;
     }
     await operate("/round/" + item.action, {
