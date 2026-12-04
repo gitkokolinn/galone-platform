@@ -110,6 +110,23 @@ export async function loadKnowledgeBase({root=null}={}){
    for(const chunk of docChunks.slice(1))if(overlap(questionTokens,chunk.tokens)>overlap(questionTokens,best.tokens))best=chunk
    questions.push({key:`${doc.id}#q${questions.length}`,chunkKey:best.key,docId:doc.id,title:doc.title,text:question,category:doc.category,language,source:doc.source,normalized:normalize(question),tokens:questionTokens,weight:2.2})
   }
+  // The Q&A banks in the article body are also retrieval entries. This makes
+  // exact user phrasings score much higher than a generic heading match.
+  const qaPattern=/^###\s+(?:Q\d+\.|မေး\s*[\d\u1040-\u1049]+[:：]?|[\d\u1040-\u1049]+[.။])\s*(.+)$/gm
+  const matches=[...body.matchAll(qaPattern)]
+  const seen=new Set(doc.questions.map(question=>normalize(question)))
+  for(let i=0;i<matches.length;i++){
+   const match=matches[i],text=match[1].trim(),key=normalize(text)
+   if(!text||seen.has(key))continue
+   seen.add(key)
+   const start=(match.index||0)+match[0].length,end=i+1<matches.length?matches[i+1].index:body.length
+   const answer=body.slice(start,end).replace(/^[-*]\s*/,'').trim().slice(0,500)
+   const searchable=`${text} ${answer}`.slice(0,900)
+   const tokens=tokensFor(searchable,language)
+   let best=docChunks[0]
+   for(const chunk of docChunks.slice(1))if(overlap(tokens,chunk.tokens)>overlap(tokens,best.tokens))best=chunk
+   questions.push({key:`${doc.id}#bq${questions.length}`,chunkKey:best.key,docId:doc.id,title:doc.title,text,category:doc.category,language,source:doc.source,normalized:normalize(text),tokens,weight:2.2})
+  }
  }
  const items=[...chunks.map(chunk=>({...chunk,chunkKey:chunk.key,type:'chunk',weight:1})),...questions.map(question=>({...question,type:'question'}))]
  const postings=new Map()

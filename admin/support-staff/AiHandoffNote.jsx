@@ -20,6 +20,7 @@ export default function AiHandoffNote({support,id}){
   }catch{}
  }
  if(loading||!data)return null;
+ if(data.session.state!=='handed_off')return null;
  const session=data.session,messages=data.messages||[],confidence=session.handoff_confidence==null?null:Math.round(Number(session.handoff_confidence)*100),reason=(reasons[support.language==='ch'?'ch':'my'][session.handoff_reason]||session.handoff_reason||'—');
  return <section className="cs-ai-handoff" data-support-ai-handoff>
   <header><Bot size={18}/><div><strong>{t('ai_handoff_title')}</strong><small>{t('ai_handoff_reason')}: {reason} · {t('ai_handoff_language')}: {session.language==='ch'?'中文':'မြန်မာ'}{confidence==null?'':` · ${confidence}%`}</small></div><button type="button" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{t(open?'ai_handoff_hide':'ai_handoff_view')}</span></button></header>
