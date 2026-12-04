@@ -774,7 +774,7 @@ dialog::backdrop {
   flex: 1;
 }
 .aux-dialog {
-  width: min(620px, calc(100vw - 24px));
+  width: min(620px, calc(100vw - 22px));
 }
 .aux-dialog[open] {
   display: flex;
@@ -795,6 +795,11 @@ dialog::backdrop {
   padding: 18px;
   overflow: auto;
   min-height: 0;
+  scrollbar-width: none;
+}
+.aux-content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 .aux-content .panel {
   padding: 0;
