@@ -6,7 +6,7 @@ import {setDrawWait, clearWaitState} from '../plugins/broadcast-helpers.js';
 import {liveResultDelaySeconds} from './liveResultTiming.js';
 import {prepareUserTurnover,recordSettledTurnover} from './turnover.js';
 import {settleBetFunding,withdrawalWallet} from './withdrawalWallet.js';
-import {sendDrawingStarted,sendDrawingClosed,sendDrawingResult,sendDrawingDayEnded} from './activityFeed.js';
+import {sendDrawingStarted,sendDrawingClosed,sendDrawingResult,sendDrawingCancelled,sendDrawingDayEnded} from './activityFeed.js';
 
 export const RESULT_SECONDS=10;
 export const DRAW_TIMEOUT_SECONDS=180;
@@ -84,9 +84,33 @@ export async function createRound(fastify,{restart=false,actor='system',expected
  });
  clearWaitState();if(restart)await broadcastSettings(fastify);await broadcastRound(fastify,'betting_opened');sendDrawingStarted({drawingId:id,bettingSeconds:BETTING_SECONDS});return id;
 }
+async function closedBets(fastify,id){
+ const[rows]=await fastify.mysql.query(`
+  SELECT u.username,b.resultOne AS a1,NULL AS a2,b.amount,1 AS multiplier,b.id AS sort_id
+  FROM requestone b JOIN users u ON u.user_id=b.user_id
+  WHERE b.play_id=? AND b.status='pending'
+  UNION ALL
+  SELECT u.username,b.resultOne AS a1,b.resultTwo AS a2,b.amount,GREATEST(1,ROUND(b.commision/NULLIF(b.amount,0))-1) AS multiplier,b.id AS sort_id
+  FROM requesttwo b JOIN users u ON u.user_id=b.user_id
+  WHERE b.play_id=? AND b.status='pending'
+  ORDER BY username,sort_id LIMIT 50`,[id,id]);
+ return rows.map(row=>({username:row.username,animals:[row.a1,row.a2].filter(Boolean),amount:Number(row.amount),multiplier:Number(row.multiplier)||1}))
+}
+async function drawingWinners(fastify,id){
+ const[rows]=await fastify.mysql.query(`
+  SELECT u.username,b.resultOne AS a1,NULL AS a2,b.amount,b.commision AS payout,u.balance,b.id AS sort_id
+  FROM requestone b JOIN users u ON u.user_id=b.user_id
+  WHERE b.play_id=? AND b.status='true' AND b.commision>0
+  UNION ALL
+  SELECT u.username,b.resultOne AS a1,b.resultTwo AS a2,b.amount,b.commision AS payout,u.balance,b.id AS sort_id
+  FROM requesttwo b JOIN users u ON u.user_id=b.user_id
+  WHERE b.play_id=? AND b.status='true' AND b.commision>0
+  ORDER BY username,sort_id LIMIT 20`,[id,id]);
+ return rows.map(row=>({username:row.username,animals:[row.a1,row.a2].filter(Boolean),amount:Number(row.amount),payout:Number(row.payout),balance:Number(row.balance)}))
+}
 export async function closeRound(fastify,id){
  await transaction(fastify,async conn=>{await control(conn);const[result]=await conn.query("UPDATE drawing SET status='closed',closed_at=UTC_TIMESTAMP(3) WHERE id=? AND status='active' AND resultOne='none'",[id]);if(!result.affectedRows)fail('ဒီပွဲမှာ လောင်းကြေးပိတ်ထားပြီးပါပြီ။');await event(conn,'betting_closed',id);});
- setDrawWait({drawing_id:Number(id),closed_at:Date.now()/1000,draw_started:false});await broadcastRound(fastify,'betting_closed',{closed_at:Date.now()/1000,elapsed_sec:0});sendDrawingClosed({drawingId:id});
+ setDrawWait({drawing_id:Number(id),closed_at:Date.now()/1000,draw_started:false});await broadcastRound(fastify,'betting_closed',{closed_at:Date.now()/1000,elapsed_sec:0});sendDrawingClosed({drawingId:id,bets:await closedBets(fastify,id).catch(()=>[])});
 }
 export async function startDraw(fastify,id){
  await transaction(fastify,async conn=>{const state=await control(conn);if(state.mode==='paused'||state.mode==='closed')fail('ပွဲကို ခဏရပ်ထားပါတယ်။ “ပွဲစတင်မည်” ကို အရင် နှိပ်ပေးပါ။');const[[d]]=await conn.query('SELECT * FROM drawing WHERE id=? FOR UPDATE',[id]);if(!d||d.status!=='closed'||d.resultOne!=='none')fail('လောင်းကြေးပိတ်ပြီး ရလဒ်မထည့်ရသေးတဲ့ ပွဲမှာသာ အလုံးစဆွဲနိုင်ပါတယ်။');if(!d.draw_started_at && d.closed_at && Date.now()-new Date(d.closed_at).getTime()>=DRAW_TIMEOUT_SECONDS*1000)fail('3 မိနစ် ပြည့်သွားပါပြီ။ အလိုအလျောက်ပယ်ဖျက်ပြီးမှ “ပွဲစတင်မည်” နှိပ်ပေးပါ။');await conn.query('UPDATE drawing SET draw_started_at=COALESCE(draw_started_at,UTC_TIMESTAMP(3)) WHERE id=?',[id]);if(!d.draw_started_at)await event(conn,'drawing_started',id);});
@@ -178,13 +202,13 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
  clearWaitState();
  for(const userId of new Set(affected)){const[[user]]=await fastify.mysql.query('SELECT balance FROM users WHERE user_id=?',[userId]);fastify.broadcastToUser(userId,{type:'balance_update',data:{balance:Number(user.balance)}});}
  await broadcastRound(fastify,reason?'drawing_cancelled':'results_announced',{results:outcome.results,reason,game_paused:reason==='timeout',next_round_auto_start:outcome.next_round_auto_start});
- if(!reason){const {broadcastResultsWithStatus}=await import('../controllers/broadcast/drawing.js');await broadcastResultsWithStatus({server:fastify,body:{drawing_id:Number(id),resultOne:results[0],resultTwo:results[1],resultThree:results[2]}},{code(){return this},send(){}},{announce:false});sendDrawingResult({drawingId:Number(id),results:outcome.results});}
+ if(!reason){const {broadcastResultsWithStatus}=await import('../controllers/broadcast/drawing.js');await broadcastResultsWithStatus({server:fastify,body:{drawing_id:Number(id),resultOne:results[0],resultTwo:results[1],resultThree:results[2]}},{code(){return this},send(){}},{announce:false});sendDrawingResult({drawingId:Number(id),results:outcome.results,winners:await drawingWinners(fastify,id).catch(()=>[])});}else sendDrawingCancelled({drawingId:Number(id)});
  return outcome;
 }
 export async function requestDayClose(fastify,{expectedDrawingId}={}){
  let closedId=null;
  await transaction(fastify,async conn=>{const state=await control(conn);const[[latest]]=await conn.query('SELECT id FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');if(expectedDrawingId!==undefined&&Number(expectedDrawingId)!==latest?.id)fail('ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။');if(['closing','closed'].includes(state.mode))return;await conn.query("UPDATE game_control SET mode='closing',close_requested=1,updated_at=UTC_TIMESTAMP(3) WHERE id=1");const[[d]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');if(d?.status==='active'&&d.resultOne==='none'){await conn.query("UPDATE drawing SET status='closed',closed_at=COALESCE(closed_at,UTC_TIMESTAMP(3)) WHERE id=?",[d.id]);await event(conn,'betting_closed',d.id);closedId=d.id;}});
- if(closedId)sendDrawingClosed({drawingId:closedId});
+ if(closedId)sendDrawingClosed({drawingId:closedId,bets:await closedBets(fastify,closedId).catch(()=>[])});
  await broadcastRound(fastify,null);await lifecycleTick(fastify);
 }
 export async function lifecycleTick(fastify,{now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started'}={}){

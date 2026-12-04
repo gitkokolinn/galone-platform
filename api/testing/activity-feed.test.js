@@ -6,61 +6,64 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {
   betMessage, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
-  drawingStartedMessage, drawingClosedMessage, drawingResultMessage, drawingDayEndedMessage,
+  drawingStartedMessage, drawingClosedMessage, drawingResultMessage, drawingCancelledMessage, drawingDayEndedMessage,
   sendBetActivity, sendDrawingClosed, sendActivityDocument
 } from '../src/services/activityFeed.js'
 
 const at = new Date('2026-12-01T17:30:00Z') // 2026-12-02 00:00 in Myanmar time
 
-test('bet activity message formats animals, amount, balance and escapes the player name', () => {
+test('bet activity is one short Myanmar line with the player, animals and stake', () => {
   const text = betMessage({ username: '<Alice>', userId: 1001, playId: 45, animals: ['ကျား', 'ဆင်'], totalAmount: 2000, kind: 'two', balance: 9000, at })
-  assert.match(text, /လောင်းကြေး အသစ်/)
-  assert.match(text, /&lt;Alice&gt;/)
+  assert.match(text, /^&lt;Alice&gt; သည် ကျား ဆင် ဖြင့် ငွေ 2,000 လောင်းကြေးတင်ခဲ့ပါသည်$/)
   assert.ok(!text.includes('<Alice>'))
-  assert.match(text, /🐯 ကျား\s+\+\s+🐘 ဆင်/)
-  assert.match(text, /2 ကွက်/)
-  assert.match(text, /2,000 Ks/)
-  assert.match(text, /#45/)
-  assert.match(text, /#1001/)
-  assert.match(text, /2026-12-02 00:00/)
+  assert.ok(!text.includes('#45'))
+  assert.ok(!text.includes('\n'))
 })
 
-test('wallet result messages show approval/denial without account or transfer details', () => {
+test('wallet result messages are one line and keep only the decision and amount', () => {
   const base = { username: 'Alice', userId: 1001, requestId: 77, amount: 10000, method: 'K Pay', actor: 'staff1', at }
   const deposit = rechargeResultMessage({ ...base, status: 'approved' })
-  assert.match(deposit, /ငွေသွင်း အတည်ပြုပြီး/)
-  assert.match(deposit, /#77/)
-  assert.match(deposit, /10,000 Ks/)
-  assert.match(deposit, /K Pay/)
-  assert.match(deposit, /အတည်ပြုပြီး/)
-  assert.match(deposit, /staff1/)
-
+  assert.match(deposit, /^✅ Alice သည် 10,000 Ks ငွေသွင်းပြီးပါပြီ။$/)
   const deniedWithdraw = withdrawResultMessage({ ...base, status: 'denied' })
-  assert.match(deniedWithdraw, /ငွေထုတ် ငြင်းပယ်ပြီး/)
-  assert.match(deniedWithdraw, /ငြင်းပယ်ပြီး/)
-  assert.match(deniedWithdraw, /10,000 Ks/)
-
+  assert.match(deniedWithdraw, /^❌ Alice ၏ 10,000 Ks ငွေထုတ်မှု ပယ်ချခံရပါသည်။$/)
   const commission = commissionWithdrawResultMessage({ ...base, status: 'approved' })
-  assert.match(commission, /ကော်မရှင် ငွေထုတ် အတည်ပြုပြီး/)
-
+  assert.match(commission, /^✅ Alice သည် ကော်မရှင် 10,000 Ks ထုတ်ယူပြီးပါပြီ။$/)
   for (const text of [deposit, deniedWithdraw, commission]) {
-    assert.ok(!text.includes('ဖုန်း'))
-    assert.ok(!text.includes('အကောင့်အမည်'))
-    assert.ok(!text.includes('ငွေလွှဲအမှတ်'))
-    assert.ok(!text.includes('လက်ကျန်ငွေ'))
+    assert.ok(!text.includes('K Pay'))
+    assert.ok(!text.includes('staff1'))
+    assert.ok(!text.includes('#77'))
+    assert.ok(!text.includes('\n'))
   }
 })
 
-test('drawing lifecycle messages keep their own message style and content', () => {
-  assert.match(drawingStartedMessage({ drawingId: 46, bettingSeconds: 89, at }), /#46/)
-  assert.match(drawingStartedMessage({ drawingId: 46, bettingSeconds: 89, at }), /89 စက္ကန့်/)
-  assert.match(drawingClosedMessage({ drawingId: 46, at }), /လောင်းကြေး ပိတ်ပါပြီ/)
-  assert.match(drawingClosedMessage({ drawingId: 46, at }), /#46/)
-  const result = drawingResultMessage({ drawingId: 46, results: ['ကျား', 'ဆင်', 'ငါး'], at })
-  assert.match(result, /ရလဒ်ထွက်ပါပြီ/)
-  assert.match(result, /🐯 ကျား\s+\+\s+🐘 ဆင်\s+\+\s+🐟 ငါး/)
+test('drawing lifecycle messages use the compact Myanmar templates', () => {
+  const started = drawingStartedMessage({ drawingId: 55184, at })
+  assert.match(started, /^🌟ပွဲစဉ် ➖ 55184\n✅ လောင်းကြေး ဖွင့်လိုက်ပါပြီ!\n➖{10}$/)
+  const closed = drawingClosedMessage({
+    drawingId: 55184,
+    bets: [
+      { username: 'user_8714848023', animals: ['ကျား', 'ပုဇွန်'], amount: 1500, multiplier: 5 },
+      { username: 'Kway K_VIP', animals: ['ကျား', 'ဆင်'], amount: 1500, multiplier: 5 }
+    ],
+    at
+  })
+  assert.match(closed, /^✨ပွဲစဉ် ➖ 55184\n➖လောင်းကြေးပိတ်ပါပြီ!➖/)
+  assert.match(closed, /user_8714848023  ➖ ကျား ပုဇွန် 1,500 \(5ဆ\)/)
+  assert.match(closed, /Kway K_VIP  ➖ ကျား ဆင် 1,500 \(5ဆ\)/)
+  assert.match(closed, /➖{10}$/)
+  const result = drawingResultMessage({
+    drawingId: 55183,
+    results: ['ကျား', 'ကျား', 'ငါး'],
+    winners: [{ username: 'Kway K_VIP', animals: ['ကျား', 'ငါး'], amount: 1500, payout: 9000, balance: 13000 }],
+    at
+  })
+  assert.match(result, /^🎉ပွဲစဉ်  ➖ 55183\n💥ဂလုံးဂလုံး ရလဒ် 💥\n ကျား🐯 , ကျား🐯 , ငါး🐟\n➖{10}/)
+  assert.match(result, /Kway K_VIP ➖ ကျား ငါး > 1,500\(လောင်းကြေး\) \+ 7,500\(ဒိုင်လျော်ကြေး\)   = 9,000\(နိုင်ကြေး\)/)
+  assert.match(result, /💰လက်ကျန်ငွေ  ➖ 4,000 \+ 9,000 = 13,000Ks/)
+  const refund = drawingCancelledMessage({ drawingId: 55156, at })
+  assert.match(refund, /^🎉ပွဲစဉ် ➖ 55156\n💥ဂလုံးဂလုံး ရလဒ် 💥\n ❌ , ❌ , ❌/)
+  assert.match(refund, /ယခုပွဲစဉ်အား ပယ်ဖျက်လိုက်ပါပြီ။ လောင်းကြေးအားလုံး ပြန်အမ်းပါမည်။/)
   const ended = drawingDayEndedMessage({ at })
-  assert.match(ended, /ယနေ့ ပွဲများ ပြီးဆုံးပါပြီ/)
   assert.match(ended, /2026-12-02/)
 })
 
@@ -70,9 +73,10 @@ test('the activity feed never prints the bot token and is silent in local testin
     rechargeResultMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', status: 'approved', at }),
     withdrawResultMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', status: 'denied', at }),
     commissionWithdrawResultMessage({ username: 'A', userId: 1, requestId: 1, amount: 1000, method: 'K Pay', status: 'approved', at }),
-    drawingStartedMessage({ drawingId: 1, bettingSeconds: 89, at }),
+    drawingStartedMessage({ drawingId: 1, at }),
     drawingClosedMessage({ drawingId: 1, at }),
     drawingResultMessage({ drawingId: 1, results: ['ကျား', 'ဆင်', 'ငါး'], at }),
+    drawingCancelledMessage({ drawingId: 1, at }),
     drawingDayEndedMessage({ at })
   ]
   assert.ok(built.every(text => !text.includes('8742566727') && !text.includes('AAHvGDX')))
@@ -114,22 +118,24 @@ test('a database dump is posted as a Telegram document', async () => {
   }
 })
 
-test('a drawing notice is posted once to the configured activity group', async () => {
+test('a drawing notice is posted once as a photo to the configured activity group', async () => {
   const nativeFetch = globalThis.fetch
   const calls = []
   process.env.GALONE_TESTING = 'false'
   globalThis.fetch = async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body) })
+    calls.push({ url, body: init.body })
     return { status: 200, json: async () => ({ ok: true, result: { message_id: 1, chat: { id: -1005857908544 } } }) }
   }
   try {
     sendDrawingClosed({ drawingId: 9 })
-    await new Promise(resolve => setTimeout(resolve, 80))
+    await new Promise(resolve => setTimeout(resolve, 120))
     assert.equal(calls.length, 1)
-    assert.match(calls[0].url, /^https:\/\/api\.telegram\.org\/bot[^/]+\/sendMessage$/)
-    assert.equal(String(calls[0].body.chat_id), '-1005857908544')
-    assert.equal(calls[0].body.parse_mode, 'HTML')
-    assert.match(calls[0].body.text, /လောင်းကြေး ပိတ်ပါပြီ/)
+    assert.match(calls[0].url, /^https:\/\/api\.telegram\.org\/bot[^/]+\/sendPhoto$/)
+    assert.ok(calls[0].body instanceof FormData)
+    assert.equal(calls[0].body.get('chat_id'), '-1005857908544')
+    assert.equal(calls[0].body.get('parse_mode'), 'HTML')
+    assert.equal(calls[0].body.get('photo').size > 0, true)
+    assert.match(calls[0].body.get('caption'), /✨ပွဲစဉ် ➖ 9/)
   } finally {
     globalThis.fetch = nativeFetch
     process.env.GALONE_TESTING = 'true'
