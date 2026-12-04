@@ -5,7 +5,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {
-  betMessage, betCancelledMessage, betRefundedMessage, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
+  betMessage, betCancelledMessage, betRefundedMessage, withBetStatus, rechargeResultMessage, withdrawResultMessage, commissionWithdrawResultMessage,
   drawingStartedMessage, drawingClosedMessage, drawingResultMessage, drawingCancelledMessage, drawingDayEndedMessage,
   sendBetActivity, sendDrawingClosed, editTelegramMessage, sendActivityDocument
 } from '../src/services/activityFeed.js'
@@ -19,20 +19,24 @@ test('bet activity is one short line and cancellation/refund status is obvious',
   assert.ok(!text.includes('<Alice>'))
   assert.ok(!text.includes('#45'))
   assert.ok(!text.includes('\n'))
-  assert.equal(betCancelledMessage(data), '🚫 &lt;Alice&gt; ကျား ဆင် 2,000 ပယ်ဖျက်ပြီး')
-  assert.equal(betRefundedMessage(data), '↩️ &lt;Alice&gt; ကျား ဆင် 2,000 ပြန်အမ်းပြီး')
+  assert.equal(betCancelledMessage(data), '&lt;Alice&gt; ကျား ဆင် 2,000 🚫')
+  assert.equal(betRefundedMessage(data), '&lt;Alice&gt; ကျား ဆင် 2,000 ↩️')
+  assert.equal(betMessage({ ...data, animals: ['ကျား', 'ဆင်'], totalAmount: 1500, part: 2, parts: 3 }), '🎲 3-animal 2/3 | &lt;Alice&gt; ကျား ဆင် 1,500')
+  assert.equal(withBetStatus('🎲 3-animal 2/3 | &lt;Alice&gt; ကျား ဆင် 1,500', 'refunded'), '3-animal 2/3 | &lt;Alice&gt; ကျား ဆင် 1,500 ↩️')
+  assert.equal(withBetStatus('🎲 &lt;Alice&gt; ကျား ဆင် 2,000', 'true'), '&lt;Alice&gt; ကျား ဆင် 2,000 ✅')
+  assert.equal(withBetStatus('🎲 &lt;Alice&gt; ကျား ဆင် 2,000', 'false'), '&lt;Alice&gt; ကျား ဆင် 2,000 ❌')
 })
 
 test('wallet result messages are one short line with a clear status', () => {
   const base = { username: 'Alice', userId: 1001, requestId: 77, amount: 10000, method: 'K Pay', actor: 'staff1', at }
   const deposit = rechargeResultMessage({ ...base, status: 'approved' })
-  assert.equal(deposit, '✅ Alice 10,000 Ks ငွေသွင်း')
+  assert.equal(deposit, '💰 Alice 10,000 Ks ငွေသွင်း ✅')
   const deniedWithdraw = withdrawResultMessage({ ...base, status: 'denied' })
-  assert.equal(deniedWithdraw, '❌ Alice 10,000 Ks ငွေထုတ် ငြင်းပယ်ပြီး')
+  assert.equal(deniedWithdraw, '🏧 Alice 10,000 Ks ငွေထုတ် ❌')
   const cancelledWithdraw = withdrawResultMessage({ ...base, status: 'cancelled' })
-  assert.equal(cancelledWithdraw, '🚫 Alice 10,000 Ks ငွေထုတ် ပယ်ဖျက်ပြီး')
+  assert.equal(cancelledWithdraw, '🏧 Alice 10,000 Ks ငွေထုတ် 🚫')
   const commission = commissionWithdrawResultMessage({ ...base, status: 'cancelled' })
-  assert.equal(commission, '🚫 Alice 10,000 Ks ကော်မရှင် ပယ်ဖျက်ပြီး')
+  assert.equal(commission, '🤝 Alice 10,000 Ks ကော်မရှင် 🚫')
   for (const text of [deposit, deniedWithdraw, cancelledWithdraw, commission]) {
     assert.ok(!text.includes('K Pay'))
     assert.ok(!text.includes('staff1'))

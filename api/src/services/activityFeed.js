@@ -36,28 +36,34 @@ const winnerLine = winner => {
 }
 
 const betRecord = ({ username, animals, totalAmount }) => `${esc(username || '')} ${animalList(animals)} ${amount(totalAmount)}`
+const betMarker = data => Number(data.parts) > 1 ? `3-animal ${data.part}/${data.parts} | ` : ''
 export function betMessage(data) {
-  return `🎲 ${betRecord(data)}`
+  return `🎲 ${betMarker(data)}${betRecord(data)}`
+}
+export function withBetStatus(text, status) {
+  const body = String(text || '').replace(/^\S+\s+/, '').replace(/\s+[✅❌↩️🚫]$/, '').trim()
+  if (!body) return ''
+  const emoji = status === 'true' || status === 'won' ? '✅' : status === 'false' || status === 'lost' ? '❌' : status === 'refund' || status === 'refunded' ? '↩️' : '🚫'
+  return `${body} ${emoji}`
 }
 export function betCancelledMessage(data) {
-  return `🚫 ${betRecord(data)} ပယ်ဖျက်ပြီး`
+  return withBetStatus(betMessage(data), 'cancelled')
 }
 export function betRefundedMessage(data) {
-  return `↩️ ${betRecord(data)} ပြန်အမ်းပြီး`
+  return withBetStatus(betMessage(data), 'refunded')
 }
-function walletLine(username, value, label, status) {
+function walletLine(username, value, label, icon, status) {
   const mark = status === 'approved' ? '✅' : status === 'cancelled' ? '🚫' : '❌'
-  const suffix = status === 'approved' ? '' : status === 'cancelled' ? ' ပယ်ဖျက်ပြီး' : ' ငြင်းပယ်ပြီး'
-  return `${mark} ${esc(username || '')} ${money(value)} ${label}${suffix}`
+  return `${icon} ${esc(username || '')} ${money(value)} ${label} ${mark}`
 }
 export function rechargeResultMessage({ username, amount: value, status = 'approved' }) {
-  return walletLine(username, value, 'ငွေသွင်း', status)
+  return walletLine(username, value, 'ငွေသွင်း', '💰', status)
 }
 export function withdrawResultMessage({ username, amount: value, status = 'approved' }) {
-  return walletLine(username, value, 'ငွေထုတ်', status)
+  return walletLine(username, value, 'ငွေထုတ်', '🏧', status)
 }
 export function commissionWithdrawResultMessage({ username, amount: value, status = 'approved' }) {
-  return walletLine(username, value, 'ကော်မရှင်', status)
+  return walletLine(username, value, 'ကော်မရှင်', '🤝', status)
 }
 export function drawingStartedMessage({ drawingId }) {
   return [`🌟ပွဲစဉ် ➖ ${esc(drawingId)}`, '✅ လောင်းကြေး ဖွင့်လိုက်ပါပြီ!', DIVIDER].join('\n')
@@ -138,8 +144,10 @@ async function post(item) {
 export async function ensureBetActivitySchema(db) {
   for (const table of ['requestone', 'requesttwo']) {
     try {
-      const [columns] = await db.query(`SHOW COLUMNS FROM ${table} LIKE 'telegram_message_id'`)
-      if (!columns.length) await db.query(`ALTER TABLE ${table} ADD COLUMN telegram_message_id BIGINT UNSIGNED NULL`)
+      const [columns] = await db.query(`SHOW COLUMNS FROM ${table}`)
+      const names = new Set(columns.map(column => column.Field))
+      if (!names.has('telegram_message_id')) await db.query(`ALTER TABLE ${table} ADD COLUMN telegram_message_id BIGINT UNSIGNED NULL`)
+      if (!names.has('telegram_message_text')) await db.query(`ALTER TABLE ${table} ADD COLUMN telegram_message_text VARCHAR(1000) NULL`)
     } catch (error) {
       if (error.code !== 'ER_NO_SUCH_TABLE') console.warn(`Activity message schema skipped for ${table}:`, error.message)
     }

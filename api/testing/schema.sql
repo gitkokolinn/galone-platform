@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS requestone (
  resultOne VARCHAR(30) NOT NULL, amount DECIMAL(18,2) NOT NULL, commision DECIMAL(18,2) NOT NULL DEFAULT 0,
  status VARCHAR(30) DEFAULT 'pending', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  telegram_message_id BIGINT UNSIGNED NULL,
+ telegram_message_text VARCHAR(1000) NULL,
  INDEX (user_id,play_id), INDEX (play_id), CHECK (amount > 0),
  FOREIGN KEY (user_id) REFERENCES users(user_id), FOREIGN KEY (play_id) REFERENCES drawing(id)
 ) ENGINE=InnoDB;
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS requesttwo (
  amount DECIMAL(18,2) NOT NULL, commision DECIMAL(18,2) NOT NULL DEFAULT 0,
  status VARCHAR(30) DEFAULT 'pending', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  telegram_message_id BIGINT UNSIGNED NULL,
+ telegram_message_text VARCHAR(1000) NULL,
  INDEX (user_id,play_id), INDEX (play_id), CHECK (amount > 0),
  FOREIGN KEY (user_id) REFERENCES users(user_id), FOREIGN KEY (play_id) REFERENCES drawing(id)
 ) ENGINE=InnoDB;
