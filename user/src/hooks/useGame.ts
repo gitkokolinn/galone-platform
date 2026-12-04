@@ -3,7 +3,7 @@ import {beginLogout,confirmLogout,logoutPending} from '../utils/logoutConfirmati
 import {submitBet,retryBet,usePendingBet} from '../utils/betSubmission';
 import {setGameAudioMuted} from '../utils/roundAudio';
 import {preferDrawing} from '../utils/replayMedia';
-import { readableError, translate, useLanguage } from '../i18n';
+import { readableError, translate, useLanguage, getLanguage } from '../i18n';
 import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 import { useState, useEffect, useCallback, useRef, useMemo, createContext, createElement, useContext } from 'react';
 import type { ReactNode } from 'react';
@@ -14,14 +14,6 @@ import {serverConnectionSucceeded} from '../utils/connectionStatus';
 import { useDrawWait } from "./useDrawWait";
 import * as newApi from "../utils/api";
 import type { PaymentStatus, LiveDisplay, TickerInfo } from "../utils/api";
-
-type Language = "ch" | "my";
-
-
-const getLanguage = (): Language => {
-  const saved = localStorage.getItem("language") as Language;
-  return saved === "ch" || saved === "my" ? saved : "my";
-};
 
 const t = (key: string): string => {
   const lang = getLanguage();

@@ -1420,5 +1420,7 @@
   "support_file_empty": "အလွတ်ဖိုင်ကို ပို့၍မရပါ။ အကြောင်းအရာပါသော ဖိုင်ကို ရွေးပေးပါ။",
   "support_close_image": "ပုံအပြည့် ပိတ်ရန်",
   "withdraw_transfer_last5": "ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး",
-  "wallet_completed_at": "အတည်ပြုပြီးချိန်"
+  "wallet_completed_at": "အတည်ပြုပြီးချိန်",
+  "language_welcome_title": "ဂလုံးဂလုံးမှ ကြိုဆိုပါတယ်",
+  "language_welcome_instruction": "ဘာသာစကား ရွေးချယ်ပါ"
 }

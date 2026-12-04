@@ -1,3 +1,4 @@
+import {USER_PUSH_BRANDING} from '../../../../shared/pushBranding.js';
 import {validateSubscription} from '../../services/pushSubscriptions.js';
 import {primarySiteOrigin} from '../../services/siteDomain.js';
 'use strict'
@@ -54,7 +55,7 @@ export async function sendToUser(request, reply) {
     return reply.code(403).send({ detail: 'Forbidden' })
   }
 
-  const { user_id, title = 'LaoDao666 Update', body = '', data = {} } = request.body
+  const { user_id, title = 'ဂလုံးဂလုံး', body = '', data = {} } = request.body
   if (!user_id || !body) {
     return reply.code(400).send({ detail: 'Missing user_id or body' })
   }
@@ -68,7 +69,7 @@ export async function sendToUser(request, reply) {
 
   const subscriptionKeys = JSON.parse(subscription.subscription_keys)
   const notificationData = {
-    title, body, icon: '/laodao.png', badge: '/laodao.png',
+    title, body, ...USER_PUSH_BRANDING,
     data: data || {}, vibrate: [200, 100, 200]
   }
 

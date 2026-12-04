@@ -54,9 +54,6 @@ const Header = ({ isMuted, setIsMuted, game }: HeaderProps) => {
   const unreadCount = game.unreadNotificationCount || 0;
   const supportUnread=useSupportUnread(game.user?.user_id);
 
-  useEffect(() => {
-    localStorage.setItem("language", language);
-  }, [language]);
 
   useEffect(() => {
     const saved = localStorage.getItem(MUTE_STORAGE_KEY);

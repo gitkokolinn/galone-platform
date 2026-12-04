@@ -1,3 +1,4 @@
+import {SUPPORT_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import webpush from 'web-push';
 import '../controllers/api/push.js';
 import {createHash} from 'node:crypto';
@@ -50,7 +51,7 @@ export async function deliverSupportPush(app,{send,now=new Date()}={}){
   if(!active){await app.mysql.query("UPDATE support_push_delivery SET state='cancelled' WHERE id=?",[row.id]);return}
   try{
    const keys=typeof active.subscription_keys==='string'?JSON.parse(active.subscription_keys):active.subscription_keys;
-   const payload=JSON.stringify({title:'ကစားသူထံမှ စာအသစ်',body:'ဖောက်သည်ဝန်ဆောင်မှု စကားဝိုင်းကို ဖွင့်ကြည့်ပေးပါ။',tag:'support-chat-'+row.conversation_id,data:{conversation_id:Number(row.conversation_id),url:'/support-staff/?conversation='+row.conversation_id}});
+   const payload=JSON.stringify({...SUPPORT_PUSH_BRANDING,title:'ကစားသူထံမှ စာအသစ်',body:'ဖောက်သည်ဝန်ဆောင်မှု စကားဝိုင်းကို ဖွင့်ကြည့်ပေးပါ။',tag:'support-chat-'+row.conversation_id,data:{conversation_id:Number(row.conversation_id),url:'/support-staff/?conversation='+row.conversation_id}});
    await send({endpoint:active.endpoint,keys},payload,{TTL:Math.max(0,Math.min(300,Math.floor((new Date(row.expires_at).getTime()-now.getTime())/1000))),timeout:8000});
    await app.mysql.query("UPDATE support_push_delivery SET state='sent',sent_at=?,last_error=NULL WHERE id=?",[now,row.id]);sent++;
   }catch(error){

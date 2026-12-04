@@ -1,0 +1,6 @@
+<div id="root"></div><script type="module">
+   import React from 'react';import{createRoot}from'react-dom/client';import axios from 'axios';
+   import{GameProvider,useGame}from'/@fs/workspace/work/galone-ux-release/user/src/hooks/useGame.ts';
+   function Harness(){window.userGame=useGame();window.userAxios=axios;return React.createElement('div',null,'Session verification');}
+   createRoot(document.getElementById('root')).render(React.createElement(GameProvider,null,React.createElement(Harness)));
+  </script>

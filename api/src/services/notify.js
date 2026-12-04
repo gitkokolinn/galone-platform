@@ -1,3 +1,4 @@
+import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 'use strict'
 // One place that tells a user about something: in-app (notifications table + websocket) + web push.
 // Used for: Submitted / Completed / Rejected, VIP bonus, VIP upgrade. (No "Processing" notification, ever.)
@@ -12,7 +13,7 @@ export async function prepareUserNotification(db,userId,key,params,{type,data={}
   const texts=tBoth(key,params);
   const[r]=await db.query('INSERT INTO notifications(user_id,type,notification,myanmar_notification,created_at,is_seen) VALUES(?,?,?,?,NOW(),0)',[String(userId),type,texts.ch,texts.my]);
   const id=r.insertId,language=await getUserLanguage(db,userId);
-  await enqueueUserPush(db,userId,`notice:${id}`,{title:getTranslation(language,'push_title'),body:pickText(texts,language),language,icon:'/brand-myanmar.webp',badge:'/favicon.png',data:{...data,type,notification_id:id,url:`/notifications?tab=private&notification=${id}`}});
+  await enqueueUserPush(db,userId,`notice:${id}`,{title:getTranslation(language,'push_title'),body:pickText(texts,language),language,...USER_PUSH_BRANDING,data:{...data,type,notification_id:id,url:`/notifications?tab=private&notification=${id}`}});
   return {id,texts,type};
 }
 export async function publishPreparedNotification(app,userId,notice){
@@ -50,7 +51,7 @@ export async function notifyUser(fastify, userId, key, params = {}, opts = {}) {
     const lang = await getUserLanguage(fastify.mysql, userId)
     const title = getTranslation(lang, 'push_title')
     const url = notificationId ? `/notifications?tab=private&notification=${notificationId}` : '/notifications';
-    if(notificationId)await enqueueUserPush(fastify.mysql,userId,`notice:${notificationId}`,{title,body:pickText(texts,lang),language:lang,icon:'/brand-myanmar.webp',badge:'/favicon.png',data:{...data,type,notification_id:notificationId,url}}).catch(error=>fastify.log.error(error,'Queue push failed'));
+    if(notificationId)await enqueueUserPush(fastify.mysql,userId,`notice:${notificationId}`,{title,body:pickText(texts,lang),language:lang,...USER_PUSH_BRANDING,data:{...data,type,notification_id:notificationId,url}}).catch(error=>fastify.log.error(error,'Queue push failed'));
   }
   return { id: notificationId, texts }
 }
