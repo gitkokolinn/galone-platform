@@ -8,7 +8,8 @@ import {financeHold} from './financeWalletPolicy.js'
 // processing_at / processing_by markers, set when staff really acts (edit, amount reply, claim).
 
 import { STAFF } from './staffTexts.js'
-import { notifyUser } from './notify.js'
+import { notifyUser,prepareUserNotification,publishPreparedNotification } from './notify.js'
+import {requireTransferReference,transferNotificationParams} from './withdrawTransfer.js'
 import { checkBonusAbuse } from './risk.js'
 import { refreshRequestMessage } from './requestMessages.js'
 import { vipForDeposit, vipConfig } from '../plugins/vip.js'
@@ -381,10 +382,10 @@ export async function verifyWithdrawAmount(fastify, { id, amount, actor }) {
 }
 
 // [Confirm]. `requireVerified` = true for Telegram (the -amount reply must have happened), false for the admin panel.
-export async function completeWithdraw(fastify, { id, actor, requireVerified = true, checkClaim = true, before }) {
+export async function completeWithdraw(fastify, { id, actor, requireVerified = true, checkClaim = true, before, transferReference }) {
   const name = actorName(actor)
   const conn = await fastify.mysql.getConnection()
-  let w, userName
+  let w, userName,notice,reference
   try {
     await conn.beginTransaction()
     const [[row]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
@@ -404,6 +405,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
     if (!user) { await conn.rollback(); return { ok: false, result: 'user_not_found' } }
     if(Number(user.account_restricted)){await conn.rollback();return{ok:false,result:'account_review',staff_message:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားသောကြောင့် ငွေထုတ်အတည်ပြု၍ မရပါ။'}}
     if (user.is_frozen === 'true') { await conn.rollback(); return {ok:false,result:'account_frozen',staff_message:'အကောင့်ကို ယာယီပိတ်ထားသဖြင့် ငွေထုတ်အတည်ပြုမရပါ။'} }
+    reference=requireTransferReference(transferReference)
     userName = user.username
 
     if (row.hold_state === 'held') {
@@ -418,7 +420,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
     } else { // finalized / released — must never be touched twice
       await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone }
     }
-    const [upd] = await conn.query(`UPDATE withdraw_requests SET status = 'completed', hold_state = 'finalized', completed_by = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`, [name, id])
+    const [upd] = await conn.query(`UPDATE withdraw_requests SET status = 'completed', hold_state = 'finalized', completed_by = ?, transfer_reference_last5 = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`, [name, reference, id])
     if (upd.affectedRows !== 1) { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
     try {
       await conn.query(
@@ -428,7 +430,8 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
       if (e.code === 'ER_DUP_ENTRY') { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
       throw e
     }
-    await audit(conn, 'withdraw', id, 'completed', actor, { amount })
+    await audit(conn, 'withdraw', id, 'completed', actor, { amount,transfer_reference_last5:reference })
+    notice=await prepareUserNotification(conn,row.user_id,'notif_withdraw_transferred',transferNotificationParams(row,reference),{type:'withdraw',data:{request_id:id,transfer_reference_last5:reference}})
     await conn.commit()
     w = row
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
@@ -437,8 +440,8 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
   ;(async () => {
     sendWithdrawResultActivity({username:userName,userId:w.user_id,requestId:Number(id),amount,method:w.method,status:'approved',actor:name})
     await pushBalance(fastify, w.user_id)
-    fastify.broadcastToUser(w.user_id, { type: 'withdraw_approved', data: { id: Number(id), amount, status: 'completed' } })
-    await notifyUser(fastify, w.user_id, 'notif_withdraw_completed', { amount: amount.toLocaleString('en-US') }, { type: 'withdraw', push: true, data: { request_id: id } })
+    fastify.broadcastToUser(w.user_id, { type: 'withdraw_approved', data: { id: Number(id), amount, status: 'completed',transfer_reference_last5:reference } })
+    await publishPreparedNotification(fastify,w.user_id,notice)
     try {
       const pub = publicNotificationTexts('pub_withdraw', { username: userName, amount: amount.toLocaleString('en-US') })
       await fastify.mysql.query('INSERT INTO public_notifications (user_id, message, myanmar_message, created_at) VALUES (?, ?, ?, NOW())', [w.user_id, pub.message, pub.myanmar_message])
@@ -449,7 +452,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
     await refreshRequestMessage(fastify, 'withdraw', id)
   })().catch(e => fastify.log.error(e, 'afterWithdrawCompleted failed'))
 
-  return { ok: true, result: 'completed', id: Number(id), amount, staff_message: STAFF.withdrawCompleted(id, amount) }
+  return { ok: true, result: 'completed', id: Number(id), amount, transfer_reference_last5:reference, staff_message: STAFF.withdrawCompleted(id, amount, reference) }
 }
 
 // reject / cancel with a reason. The held money is released exactly once.

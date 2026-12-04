@@ -37,7 +37,7 @@ test('guided Telegram wallet -> staff connector -> real local money ledger, with
   await run('withdraw',{callback:callback('withdraw',first,'confirm',sent.at(-1).message_id)});assert.equal(Number((await balance(u.user_id)).balance),20000);assert.equal(Number((await balance(u.user_id)).withdraw_hold),0);
   await staff(`/withdraw/${first}/cancel`,{reason:'duplicate test',actor:'111'});assert.equal(Number((await balance(u.user_id)).balance),20000);
   const second=(await create()).withdraw_id;await staff(`/requests/withdraw/${second}/posted`,{chat_id:groups.withdraw,message_id:30});
-  await run('withdraw',{callback:callback('withdraw',second,'review',30)});await reply('withdraw','၅၀၀၀');const confirm=sent.at(-1).message_id;
+  await run('withdraw',{callback:callback('withdraw',second,'review',30)});await reply('withdraw','၅၀၀၀');await reply('withdraw','၀၃၁၂၇');const confirm=sent.at(-1).message_id;
   const denied=await staff(`/withdraw/${second}/complete`,{actor:'222'});assert.equal(denied.result,'claimed_by_other');assert.equal(Number((await balance(u.user_id)).withdraw_hold),5000);
   await run('withdraw',{callback:callback('withdraw',second,'confirm',confirm)});assert.equal(Number((await balance(u.user_id)).balance),15000);assert.equal(Number((await balance(u.user_id)).withdraw_hold),0);
   await staff(`/withdraw/${second}/complete`,{actor:'111'});assert.equal(Number((await balance(u.user_id)).balance),15000);

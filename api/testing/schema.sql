@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS recharge_requests (
  INDEX (user_id,status), INDEX (transaction_number), CHECK (amount > 0), FOREIGN KEY (user_id) REFERENCES users(user_id)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS withdraw_requests (
+ transfer_reference_last5 CHAR(5) NULL,
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL, amount DECIMAL(18,2) NOT NULL,
  method VARCHAR(30) NOT NULL, acc_name VARCHAR(150) NOT NULL, acc_number VARCHAR(60) NOT NULL,
  status VARCHAR(30) DEFAULT 'pending', cancel_reason TEXT NULL, hold_state VARCHAR(30) DEFAULT 'none',
@@ -78,6 +79,7 @@ CREATE TABLE IF NOT EXISTS withdraw_requests (
  INDEX (user_id,status), CHECK (amount > 0), FOREIGN KEY (user_id) REFERENCES users(user_id)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS commission_withdraw_requests (
+ transfer_reference_last5 CHAR(5) NULL,
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL, amount DECIMAL(18,2) NOT NULL,
  method VARCHAR(30), acc_name VARCHAR(150), acc_number VARCHAR(60), status VARCHAR(30) DEFAULT 'pending',
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, INDEX(user_id,status), CHECK (amount > 0)

@@ -8,6 +8,7 @@ import {financeFail,equal} from './financeAuth.js';
 import {TABLES,actorOf,operationTable,idOf,textOf,fingerprint,digest,auditFinance,kindOf} from './financeData.js';
 import {approveDeposit,cancelDeposit,claimWithdraw,completeWithdraw,cancelWithdraw} from './money.js';
 import {financeHold} from './financeWalletPolicy.js';
+import {requireTransferReference} from './withdrawTransfer.js';
 import {reviewRisk} from './risk.js';
 export const notificationTemplates={
  transaction:{label:'ငွေလွှဲမှတ်တမ်း ပြန်စစ်ရန်',my:'ငွေလွှဲမှတ်တမ်းအမှတ်နှင့် ပမာဏကို ပြန်စစ်ပြီး ဝန်ဆောင်မှုအဖွဲ့ကို ဆက်သွယ်ပေးပါ။',ch:'请核对转账流水号与金额，并联系客服协助核实。'},
@@ -46,8 +47,8 @@ function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=fals
   if(risk){const[[a]]=await conn.query("SELECT COUNT(*) AS n FROM fraud_alerts WHERE user_id=? AND review_status='open'",[r.user_id]);if(a.n&&body.risk_checked!==true)financeFail('ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။')}
   if(verification){const[[v]]=await conn.query('SELECT * FROM finance_withdraw_checks WHERE request_type=? AND request_id=? FOR UPDATE',[type,r.id]);if(!v||Number(v.staff_id)!==staff.id||v.actor_kind!==(staff.kind==='owner'?'owner':'finance')||v.fingerprint!==fingerprint(type,r)||Date.now()-new Date(v.verified_at).getTime()>15*60000||!r.amount_verified_at)financeFail('လက်ခံသူနှင့် ပမာဏကို ကိုယ်တိုင် ထပ်စစ်ပေးပါ။',409)}
   if(receipt){
-   if(body.bank_checked!==true)financeFail('ငွေလွှဲစစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။');const ref=textOf(body.transfer_reference,120);if(ref.length<4)financeFail('ငွေလွှဲမှတ်တမ်းအမှတ်ကို အပြည့်အစုံ ထည့်ပေးပါ။');
-   const hash=digest([r.method,ref.replace(/\s/g,'').toLowerCase()]);try{await conn.query('INSERT INTO finance_transfer_receipts(request_type,request_id,staff_id,method,reference,reference_hash,actor_kind) VALUES(?,?,?,?,?,?,?)',[type,r.id,staff.id,r.method,ref,hash,staff.kind==='owner'?'owner':'finance'])}catch(e){if(e.code==='ER_DUP_ENTRY')financeFail('ဒီငွေလွှဲမှတ်တမ်းအမှတ်ကို အသုံးပြုပြီးပါပြီ။ ထပ်မလွှဲမိစေရန် ပြန်စစ်ပေးပါ။',409);throw e}
+   if(body.bank_checked!==true)financeFail('ငွေလွှဲစစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။');const ref=requireTransferReference(body.transfer_reference);
+   const hash=digest(['last5',type,r.id,r.method,ref]);try{await conn.query('INSERT INTO finance_transfer_receipts(request_type,request_id,staff_id,method,reference,reference_hash,actor_kind) VALUES(?,?,?,?,?,?,?)',[type,r.id,staff.id,r.method,ref,hash,staff.kind==='owner'?'owner':'finance'])}catch(e){if(e.code==='ER_DUP_ENTRY')financeFail('ဒီတောင်းဆိုချက်၏ ငွေလွှဲမှတ်တမ်းကို သိမ်းပြီးပါပြီ။ စာရင်းအသစ်ကို ပြန်စစ်ပေးပါ။',409);throw e}
   }
   await auditFinance(conn,staff,'wallet_review',type,r.id,{fingerprint:fingerprint(type,r),intent:body.action});
  };
@@ -76,13 +77,13 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
   const amount=Number(body.amount);if(!Number.isSafeInteger(amount)||amount<5000||body.bank_checked!==true)financeFail('လက်ခံငွေစစ်ပြီးကြောင်း အမှန်ခြစ်ပြီး ပမာဏကို ထည့်ပေးပါ။');
   result=await approveDeposit(app,{id,actor,replyAmount:amount,before:reviewGuard(app,staff,secret,type,body,{risk:true})});
  }else if(type!=='deposit'&&action==='claim')result=await (type==='commission'?claimCommission:claimWithdraw)(app,{id,actor,before:reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false})});
- else if(type!=='deposit'&&action==='complete')result=await (type==='commission'?completeCommission:completeWithdraw)(app,{id,actor,requireVerified:true,before:reviewGuard(app,staff,secret,type,body,{risk:true,claim:true,verification:true,receipt:true})});
+ else if(type!=='deposit'&&action==='complete')result=await (type==='commission'?completeCommission:completeWithdraw)(app,{id,actor,requireVerified:true,transferReference:body.transfer_reference,before:reviewGuard(app,staff,secret,type,body,{risk:true,claim:true,verification:true,receipt:true})});
  else if(action==='cancel'){
   let reasons=rejectionFor(type,body.reason_key);if(body.reason_key==='custom')reasons={my:textOf(body.reason_my,255),ch:textOf(body.reason_ch,255)};if(!reasons)financeFail('ပယ်ဖျက်ရသည့် အကြောင်းရင်းကို ရွေးပေးပါ။');
   const[[u]]=await app.mysql.query(`SELECT u.language FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id WHERE r.id=?`,[id]);const reason=u?.language==='ch'?reasons.ch:reasons.my;
   const guard=reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false});result=type==='deposit'?await cancelDeposit(app,{id,actor,reason,before:guard}):await (type==='commission'?cancelCommission:cancelWithdraw)(app,{id,actor,reason,before:guard});
  }else financeFail('ဒီလုပ်ဆောင်ချက်ကို ငွေစာရင်းဝန်ထမ်းက ဆောင်ရွက်ခွင့်မရှိပါ။',403);
- await auditFinance(app.mysql,staff,'wallet_result',type,id,{action,result:result.result,final_status:result.status||(['completed','cancelled'].includes(result.result)?result.result:undefined),amount:result.amount,reason_key:body.reason_key||null});
+ await auditFinance(app.mysql,staff,'wallet_result',type,id,{action,result:result.result,final_status:result.status||(['completed','cancelled'].includes(result.result)?result.result:undefined),amount:result.amount,transfer_reference_last5:result.transfer_reference_last5||null,reason_key:body.reason_key||null});
  if(!['completed','cancelled','claimed','already_processed'].includes(result.result))financeFail(({on_hold:result.staff_message,supervisor_required:'ပမာဏပြင်ဆင်မှုကို Main Admin အတည်ပြုရန် စောင့်နေပါသည်။',claimed_by_other:'ဒီငွေထုတ်ကို အခြားဝန်ထမ်းက ကိုင်တွယ်နေပါသည်။',amount_mismatch:'တောင်းဆိုထားသော ပမာဏနှင့် မတူပါ။ အသစ်ပြန်စစ်ပေးပါ။',not_verified:'လက်ခံသူနှင့် ပမာဏကို အရင်စစ်ပေးပါ။',account_review:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားပါသည်။',account_frozen:'အကောင့်ကို ယာယီပိတ်ထားပါသည်။',not_found:'ဒီတောင်းဆိုချက်ကို ရှာမတွေ့ပါ။'})[result.result]||'ဒီတောင်းဆိုချက်ကို ဆောင်ရွက်မရပါ။ အသေးစိတ် ပြန်စစ်ပေးပါ။',result.result==='not_found'?404:409);
  return result;
 }

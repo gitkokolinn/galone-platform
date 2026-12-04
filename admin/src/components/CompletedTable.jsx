@@ -59,6 +59,7 @@ export default function CompletedTable({ items = [], isLoading, isError, error, 
               <td className="py-3 px-4 text-text-dim" data-label="ငွေလွှဲနည်း">{r.method}</td>
               <td className="py-3 px-4 text-text-faint font-mono text-[11.5px]" data-label="မှတ်တမ်းအမှတ်">
                 {r.transactionNumber || r.accNumber || '—'}
+                {(r.transferReferenceLast5||r.transfer_reference_last5)&&<small className="block text-[11px] text-text" data-transfer-last5>လုပ်ငန်းစဉ် နောက်ဆုံး 5 လုံး — <b>{r.transferReferenceLast5||r.transfer_reference_last5}</b></small>}
               </td>
               <td className={`py-3 px-4 text-right tnum font-semibold ${accentText}`} data-label="ပမာဏ">
                 {mmk(r.amount)}

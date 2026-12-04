@@ -229,6 +229,7 @@ export interface WithdrawHistoryItem {
   status: string;
   created_at: string | null;
   updated_at: string | null;
+  transfer_reference_last5?:string|null;
 }
 
 export interface WithdrawHistoryResponse {
@@ -390,6 +391,7 @@ export interface CommissionWithdrawHistoryItem {
   status: string;
   created_at: string | null;
   updated_at: string | null;
+  transfer_reference_last5?:string|null;
 }
 
 export interface CommissionWithdrawHistoryResponse {

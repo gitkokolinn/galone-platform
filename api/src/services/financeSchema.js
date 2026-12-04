@@ -10,6 +10,10 @@ export async function ensureFinanceSchema(db) {
   ];
   for (const sql of ddl) await db.query(sql);
   await db.query('CREATE TABLE IF NOT EXISTS owner_finance_operations LIKE finance_operations');
+  for(const table of ['withdraw_requests','commission_withdraw_requests']){
+    const[[column]]=await db.query('SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',[table,'transfer_reference_last5']);
+    if(!Number(column.n))await db.query(`ALTER TABLE ${table} ADD COLUMN transfer_reference_last5 CHAR(5) NULL`);
+  }
   for(const table of ['finance_request_holds','finance_withdraw_checks','finance_transfer_receipts','finance_user_notes']){
     const[[column]]=await db.query('SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',[table,'actor_kind']);
     if(!Number(column.n))await db.query(`ALTER TABLE ${table} ADD COLUMN actor_kind VARCHAR(10) NOT NULL DEFAULT 'finance'`);

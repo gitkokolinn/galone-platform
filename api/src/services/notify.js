@@ -6,6 +6,20 @@ import {enqueueUserPush} from './pushDelivery.js'
 import {shouldDeliverNotification} from './notificationPolicy.js'
 import { tBoth, getTranslation, getUserLanguage, pickText } from '../plugins/translations.js'
 
+// Withdrawal completion stores its receipt, inbox entry and push jobs in the
+// same database transaction. No network delivery happens before the commit.
+export async function prepareUserNotification(db,userId,key,params,{type,data={}}){
+  const texts=tBoth(key,params);
+  const[r]=await db.query('INSERT INTO notifications(user_id,type,notification,myanmar_notification,created_at,is_seen) VALUES(?,?,?,?,NOW(),0)',[String(userId),type,texts.ch,texts.my]);
+  const id=r.insertId,language=await getUserLanguage(db,userId);
+  await enqueueUserPush(db,userId,`notice:${id}`,{title:getTranslation(language,'push_title'),body:pickText(texts,language),language,icon:'/brand-myanmar.webp',badge:'/favicon.png',data:{...data,type,notification_id:id,url:`/notifications?tab=private&notification=${id}`}});
+  return {id,texts,type};
+}
+export async function publishPreparedNotification(app,userId,notice){
+  try{await app.sendPrivateNotification(userId,notice.texts,{id:notice.id,notification_type:notice.type})}
+  catch(error){app.log?.error(error,'Prepared notification socket delivery failed; inbox and push remain stored')}
+}
+
 /**
  * @param key     translation key (both languages are rendered)
  * @param params  values for {placeholders}

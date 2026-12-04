@@ -81,11 +81,11 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
   const reviewPath = `/review/${kind}/${r.userId}/${r.id}`
   const openReview = () => navigate(reviewPath, { state: { request: r } })
 
-  async function approve(e) {
+  async function approve(e,reference) {
     e?.stopPropagation()
     setBusy(true)
     try {
-      await onApprove(r.id)
+      await onApprove(r.id,reference)
       toast.success('အတည်ပြုပြီးပါပြီ', `${r.userName} · ${mmk(r.amount)}`)
     } catch (err) {
       toast.error(err, "အတည်ပြုမရသေးပါ")
@@ -209,7 +209,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
           </div>
         </td>
       </tr>
-      {approving&&<ConfirmDialog title="ဒီတောင်းဆိုချက်ကို အတည်ပြုမလား။" body={`${r.userName} · ${mmk(r.amount)} · ${r.method} · ${r.accNumber||r.transactionNumber||'—'}။ ငွေလွှဲမှတ်တမ်းနှင့် အကောင့်ကို တိုက်စစ်ပြီးမှ ဆောင်ရွက်ပေးပါ။`} confirmLabel={t('approve')} tone="jade" onConfirm={()=>approve()} onClose={()=>setApproving(false)}/>}
+      {approving&&<ConfirmDialog title="ဒီတောင်းဆိုချက်ကို အတည်ပြုမလား။" body={`${r.userName} · ${mmk(r.amount)} · ${r.method} · ${r.accNumber||r.transactionNumber||'—'}။ ငွေလွှဲမှတ်တမ်းနှင့် အကောင့်ကို တိုက်စစ်ပြီးမှ ဆောင်ရွက်ပေးပါ။`} confirmLabel={t('approve')} tone="jade" withTransferReference={kind!=='recharge'} onConfirm={(_reason,reference)=>approve(null,reference)} onClose={()=>setApproving(false)}/>}
       {rejecting && (
         <ConfirmDialog
           title="ဒီတောင်းဆိုချက်ကို ပယ်ဖျက်မလား။"

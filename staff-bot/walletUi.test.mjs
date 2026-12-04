@@ -35,9 +35,13 @@ test('changed request amount and expired/wrong-message confirmations cannot appr
 });
 test('withdraw claims then compares amount, and only explicit confirmation completes',async()=>{
  const f=fixture('withdraw');await f.handle({callback:f.callback('review')});const prompt=f.sent.at(-1).message_id;
- await f.handle({text:'5000',message:{reply_to_message:{message_id:prompt}}});const confirm=f.sent.at(-1).message_id;
- assert.ok(f.sent.at(-1).text.includes('ငွေလွှဲအက်ပ်'));assert.equal(f.calls.some(c=>c.path.endsWith('/complete')),false);
+ await f.handle({text:'5000',message:{reply_to_message:{message_id:prompt}}});const referencePrompt=f.sent.at(-1).message_id;
+ assert.equal(f.calls.some(c=>c.path.endsWith('/complete')),false);
+ await assert.rejects(()=>f.handle({text:'123456',message:{reply_to_message:{message_id:referencePrompt}}}));
+ await f.handle({text:'၀၃၁၂၇',message:{reply_to_message:{message_id:referencePrompt}}});const confirm=f.sent.at(-1).message_id;
+ assert.ok(f.sent.at(-1).text.includes('03127'));assert.equal(f.calls.some(c=>c.path.endsWith('/complete')),false);
  await f.handle({callback:f.callback('confirm',confirm)});assert.equal(f.calls.filter(c=>c.path.endsWith('/complete')).length,1);
+ assert.equal(f.calls.find(c=>c.path.endsWith('/complete')).body.transfer_reference,'03127');
 });
 test('withdraw claimed by another admin cannot enter rejection confirmation',async()=>{
  const f=fixture('withdraw');const api=f.base.api;await f.handle({callback:f.callback('reject'),api:async(p,b)=>p.endsWith('/claim')?{ok:true,result:'claimed_by_other'}:api(p,b)});

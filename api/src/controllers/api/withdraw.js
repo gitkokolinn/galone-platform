@@ -309,11 +309,12 @@ export async function getCommissionHistory(request, reply) {
   if (!fastify.requireSelf(request, reply, user_id)) return
 
   const [rows] = await fastify.mysql.query(`
-    SELECT id, amount, method, acc_name, acc_number, status, created_at, updated_at
+    SELECT id, amount, method, acc_name, acc_number, status, created_at, updated_at, transfer_reference_last5
     FROM commission_withdraw_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
   `, [user_id, limit])
   const data = rows.map(r => ({
     id: r.id, amount: Number(r.amount), method: r.method, acc_name: r.acc_name, acc_number: r.acc_number,
+    transfer_reference_last5:r.transfer_reference_last5||null,
     status: r.status,
     created_at: r.created_at ? r.created_at.toISOString() : null,
     updated_at: r.updated_at ? r.updated_at.toISOString() : null

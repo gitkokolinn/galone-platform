@@ -14,7 +14,7 @@ export async function listWithdraw(request, reply) {
   )
   const [rows] = await fastify.mysql.query(`
     SELECT w.id, w.user_id, u.username, u.phone, w.amount, w.method,
-           w.acc_name, w.acc_number, w.status, w.created_at, w.claimed_by, w.cancel_reason, w.hold_state
+           w.acc_name, w.acc_number, w.status, w.transfer_reference_last5, w.created_at, w.claimed_by, w.cancel_reason, w.hold_state
     FROM withdraw_requests w
     JOIN users u ON u.user_id = w.user_id
     WHERE w.status = ?
@@ -32,6 +32,7 @@ export async function listWithdraw(request, reply) {
     accName: r.acc_name,
     accNumber: r.acc_number,
     status: r.status,
+    transferReferenceLast5:r.transfer_reference_last5||null,
     claimedBy: r.claimed_by || null,
     cancelReason: r.cancel_reason || null,
     holdState: r.hold_state,
@@ -46,12 +47,12 @@ export async function listWithdraw(request, reply) {
 export async function approveWithdraw(request, reply) {
   const fastify = request.server
   const { id } = request.params
-  const r = await completeWithdraw(fastify, { id, actor: `admin#${request.currentAdmin.admin_id}`, requireVerified: false, checkClaim: false })
+  const r = await completeWithdraw(fastify, { id, actor: `admin#${request.currentAdmin.admin_id}`, requireVerified: false, checkClaim: false,transferReference:request.body?.transfer_reference })
   if (r.result === 'not_found') return reply.code(404).send({ detail: 'Withdraw request not found' })
   if (r.result === 'already_processed') return reply.code(400).send({ detail: `Request already ${r.status || 'processed'}` })
   if (r.result === 'insufficient_balance') return reply.code(400).send({ detail: 'User no longer has sufficient balance for this withdrawal' })
   if (r.result !== 'completed') return reply.code(400).send({ detail: r.result })
-  await logAdminAction(fastify, request.currentAdmin.admin_id, 'approve_withdraw', 'withdraw_request', id, { amount: r.amount })
+  await logAdminAction(fastify, request.currentAdmin.admin_id, 'approve_withdraw', 'withdraw_request', id, { amount: r.amount,transfer_reference_last5:r.transfer_reference_last5 })
   return { success: true }
 }
 
@@ -71,6 +72,7 @@ export async function recentSuccessfulWithdraws(request, reply) {
       w.acc_name,
       w.acc_number,
       w.status,
+      w.transfer_reference_last5,
       w.created_at,
       w.updated_at
     FROM withdraw_requests w
@@ -90,6 +92,7 @@ export async function recentSuccessfulWithdraws(request, reply) {
     accName: w.acc_name,
     accNumber: w.acc_number,
     status: w.status,
+    transferReferenceLast5:w.transfer_reference_last5||null,
     createdAt: w.created_at ? w.created_at.toISOString() : null,
     completedAt: w.updated_at ? w.updated_at.toISOString() : null
   }))
@@ -120,7 +123,7 @@ export async function listCommissionWithdraw(request, reply) {
   )
   const [rows] = await fastify.mysql.query(`
     SELECT c.id, c.user_id, u.username, u.phone, c.amount, c.method,
-           c.acc_name, c.acc_number, c.status, c.created_at,c.updated_at
+           c.acc_name, c.acc_number, c.status,c.transfer_reference_last5, c.created_at,c.updated_at
     FROM commission_withdraw_requests c
     JOIN users u ON u.user_id = c.user_id
     WHERE c.status = ?
@@ -138,6 +141,7 @@ export async function listCommissionWithdraw(request, reply) {
     accName: r.acc_name,
     accNumber: r.acc_number,
     status: r.status,
+    transferReferenceLast5:r.transfer_reference_last5||null,
     createdAt: r.created_at ? r.created_at.toISOString() : null,
     updatedAt:r.updated_at?r.updated_at.toISOString():null
   }))
@@ -150,11 +154,11 @@ export async function approveCommissionWithdraw(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
-  let r;try{r=await completeCommission(fastify,{id,actor:`admin#${request.currentAdmin.admin_id}`})}catch(e){if(e.statusCode)return reply.code(e.statusCode).send({...(e.code?{code:e.code}:{}),detail:e.message});throw e}
+  let r;try{r=await completeCommission(fastify,{id,actor:`admin#${request.currentAdmin.admin_id}`,transferReference:request.body?.transfer_reference})}catch(e){if(e.statusCode)return reply.code(e.statusCode).send({...(e.code?{code:e.code}:{}),detail:e.message});throw e}
   if(r.result==='not_found')return reply.code(404).send({detail:'Commission withdraw request not found'});
   if(r.result==='already_processed')return reply.code(400).send({detail:`Request already ${r.status}`});
   if(r.result==='claimed_by_other'||r.result==='on_hold')return reply.code(409).send({detail:r.staff_message||'ငွေစာရင်းဝန်ထမ်း ကိုင်တွယ်နေသော မိတ်ဆက်ခထုတ် ဖြစ်ပါတယ်။ ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးမှ ဆက်လုပ်ပေးပါ။'});
-  await logAdminAction(fastify,request.currentAdmin.admin_id,'approve_commission_withdraw','commission_withdraw_request',id,{amount:r.amount,user_id:r.user_id});return{success:true};
+  await logAdminAction(fastify,request.currentAdmin.admin_id,'approve_commission_withdraw','commission_withdraw_request',id,{amount:r.amount,user_id:r.user_id,transfer_reference_last5:r.transfer_reference_last5});return{success:true};
 }
 
 // POST /api/admin/withdraw/commission/:id/reject
@@ -175,5 +179,5 @@ export async function getCommissionWithdraw(request,reply){
  const id=Number(request.params.id);if(!Number.isSafeInteger(id)||id<1)return reply.code(400).send({detail:'တောင်းဆိုချက်အမှတ် မမှန်ပါ။'});
  const[[r]]=await request.server.mysql.query('SELECT c.*,u.username,u.phone FROM commission_withdraw_requests c JOIN users u ON u.user_id=c.user_id WHERE c.id=?',[id]);
  if(!r)return reply.code(404).send({detail:'တောင်းဆိုချက်ကို ရှာမတွေ့ပါ။'});
- return{id:r.id,userId:r.user_id,userName:r.username,phone:r.phone,amount:Number(r.amount),method:r.method,accName:r.acc_name,accNumber:r.acc_number,status:r.status,claimedBy:r.claimed_by,claimedAt:r.claimed_at,cancelReason:r.cancel_reason,completedBy:r.completed_by,createdAt:r.created_at?.toISOString(),updatedAt:r.updated_at?.toISOString()||null};
+ return{id:r.id,userId:r.user_id,userName:r.username,phone:r.phone,amount:Number(r.amount),method:r.method,accName:r.acc_name,accNumber:r.acc_number,status:r.status,claimedBy:r.claimed_by,claimedAt:r.claimed_at,cancelReason:r.cancel_reason,completedBy:r.completed_by,transferReferenceLast5:r.transfer_reference_last5||null,createdAt:r.created_at?.toISOString(),updatedAt:r.updated_at?.toISOString()||null};
 }

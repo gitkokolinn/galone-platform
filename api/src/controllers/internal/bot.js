@@ -56,7 +56,7 @@ function shape(type, r) {
       pending_edit_amount: r.pending_edit_amount != null ? Number(r.pending_edit_amount) : null,
       transaction_number: r.transaction_number, bonus_amount: Number(r.bonus_amount) || 0 }
   }
-  return { ...base, claimed_by: r.claimed_by, amount_verified: Boolean(r.amount_verified_at), hold_state: r.hold_state }
+  return { ...base, claimed_by: r.claimed_by, amount_verified: Boolean(r.amount_verified_at), hold_state: r.hold_state,transfer_reference_last5:r.transfer_reference_last5||null }
 }
 
 // ── deposit ──────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ export async function withdrawVerifyAmount(request, reply) {
 }
 // [Confirm] button
 export async function withdrawComplete(request) {
-  return completeWithdraw(request.server, { id: idOf(request), actor: actorOf(request.body), requireVerified: true })
+  return completeWithdraw(request.server, { id: idOf(request), actor: actorOf(request.body), requireVerified: true,transferReference:request.body?.transfer_reference })
 }
 // body: { reason }  — reply "reject <reason>" → prepare (confirm prompt); [Confirm] → cancel
 export async function withdrawRejectPrepare(request) {

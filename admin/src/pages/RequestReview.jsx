@@ -88,12 +88,12 @@ export default function RequestReview() {
     }
   }, [recharges, withdrawals])
 
-  async function approve() {
+  async function approve(_reason,reference) {
     setBusy(true)
     try {
       if (kind === 'recharge') await approveRecharge(Number(requestId)).unwrap()
-      else if (kind === 'withdraw') await approveWithdraw(Number(requestId)).unwrap()
-      else await approveCommission(Number(requestId)).unwrap()
+      else if (kind === 'withdraw') await approveWithdraw({id:Number(requestId),transfer_reference:reference}).unwrap()
+      else await approveCommission({id:Number(requestId),transfer_reference:reference}).unwrap()
       toast.success('အတည်ပြုပြီးပါပြီ', `${user?.name} · ${mmk(request?.amount ?? 0)}`)
       navigate(meta.back)
     } catch (err) {
@@ -230,7 +230,7 @@ export default function RequestReview() {
         />
       </div>
 
-      {approving&&<ConfirmDialog title="ဒီတောင်းဆိုချက်ကို အတည်ပြုမလား။" body={`${user.name} · ${mmk(request?.amount)} · ${request?.method} · ${request?.reference||'—'}။ ငွေလွှဲမှတ်တမ်းနှင့် အကောင့်ကို တိုက်စစ်ပြီးမှ ဆောင်ရွက်ပေးပါ။`} confirmLabel={t('approve')} tone="jade" onConfirm={approve} onClose={()=>setApproving(false)}/>}
+      {approving&&<ConfirmDialog title="ဒီတောင်းဆိုချက်ကို အတည်ပြုမလား။" body={`${user.name} · ${mmk(request?.amount)} · ${request?.method} · ${request?.reference||'—'}။ ငွေလွှဲမှတ်တမ်းနှင့် အကောင့်ကို တိုက်စစ်ပြီးမှ ဆောင်ရွက်ပေးပါ။`} confirmLabel={t('approve')} tone="jade" withTransferReference={kind!=='recharge'} onConfirm={approve} onClose={()=>setApproving(false)}/>}
       {rejecting && (
         <ConfirmDialog
           title="ဒီတောင်းဆိုချက်ကို ပယ်ဖျက်မလား။"
