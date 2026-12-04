@@ -22,8 +22,8 @@ export default function AiCustomerService({chat}:{chat:Chat}){
   try{await chat.send(value);setText('')}catch{/* The hook exposes the error state. */}finally{setSendingLocal(false);requestAnimationFrame(()=>input.current?.focus())}
  }
  async function askHuman(){if(busy)return;setSendingLocal(true);try{await chat.requestHuman()}catch{}finally{setSendingLocal(false)}}
- return <div className="user-support-shell" ref={shell}><div className="user-support-chat">
-  <header className="support-chat-header"><span className="support-avatar"><FaRobot aria-hidden="true"/></span><div><h1>{t('ai_chat_title')}</h1><p>{t('ai_chat_subtitle')}</p></div><button type="button" className="ai-handoff-button" onClick={()=>void askHuman()} disabled={busy}><FaHeadset aria-hidden="true"/><span>{t('ai_chat_handoff')}</span></button></header>
+ return <div className="user-support-shell" ref={shell} data-chat-mode="ai"><div className="user-support-chat">
+  <header className="support-chat-header"><span className="support-avatar"><FaRobot aria-hidden="true"/></span><div><div className="support-chat-title-row"><h1>{t('ai_chat_title')}</h1><span className="chat-state-badge ai" data-chat-state="ai">{t('chat_state_ai')}</span></div><p>{t('ai_chat_subtitle')}</p></div><button type="button" className="ai-handoff-button" onClick={()=>void askHuman()} disabled={busy}><FaHeadset aria-hidden="true"/><span>{t('ai_chat_handoff')}</span></button></header>
   <div className="support-private-note">{t('ai_chat_scope')}</div>
   <div className="support-message-scroll" ref={viewport} aria-live="polite">
    {chat.loading&&<div className="support-welcome"><FaRobot aria-hidden="true"/><h2>{t('ai_chat_loading')}</h2></div>}

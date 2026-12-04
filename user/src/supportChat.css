@@ -69,3 +69,10 @@ body[data-support-keyboard=true] .support-compose-row>.support-keyboard-dismiss{
 .ai-handoff-button:disabled{opacity:.5;cursor:not-allowed}
 .support-message.ai-thinking p{color:#c9c08f;font-style:italic}
 @media(max-width:600px){.ai-handoff-button{min-height:38px;padding:6px 8px;font-size:10px}.ai-handoff-button span{display:none}}
+/* Visible source of the active conversation. */
+.support-chat-title-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.chat-state-badge{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;padding:2px 7px;border:1px solid transparent;border-radius:999px;font-size:10px;line-height:1.6;white-space:nowrap}
+.chat-state-badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.chat-state-badge.ai{color:#e2c77c;border-color:#d4af3740;background:#d4af3712}
+.chat-state-badge.live{color:#a9d3a4;border-color:#73b58945;background:#73b58912}
+@media(max-width:600px){.chat-state-badge{font-size:9px;padding:1px 6px}}

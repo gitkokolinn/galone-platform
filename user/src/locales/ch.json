@@ -1053,6 +1053,8 @@
   "support_send": "发送消息",
   "support_send_failed": "暂时无法确认是否发送成功，已保留您输入的内容。请检查网络后重试。",
   "ai_chat_title": "咕隆咕隆 AI 助手",
+  "chat_state_ai": "AI 助手",
+  "chat_state_live": "人工客服",
   "ai_chat_subtitle": "为你解答系统信息和通用规则",
   "ai_chat_scope": "AI 只能查看系统状态、通用规则、开奖结果以及你自己的余额/佣金。不能查看充值/提现申请、投注、输赢或其他玩家的资料。",
   "ai_chat_welcome": "您好，有什么可以帮您？",

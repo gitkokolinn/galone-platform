@@ -49,7 +49,7 @@ export async function getOrCreateAiSession(app,{userId=null,guestId=null,languag
  }
  const[[handed]]=await app.mysql.query(`SELECT s.* FROM ai_support_sessions s JOIN support_conversations c ON c.id=s.support_conversation_id WHERE s.${owner.column}=? AND s.state='handed_off' AND c.status='open' ORDER BY s.id DESC LIMIT 1`,[owner.value])
  if(handed)return mapSession(handed)
- const[[openSupport]]=await app.mysql.query(`SELECT id FROM support_conversations WHERE ${owner.column}=? AND status='open' ORDER BY id DESC LIMIT 1`,[owner.value])
+ const[[openSupport]]=await app.mysql.query(`SELECT c.id FROM support_conversations c WHERE c.${owner.column}=? AND c.status='open' AND EXISTS(SELECT 1 FROM support_messages m WHERE m.conversation_id=c.id) ORDER BY c.id DESC LIMIT 1`,[owner.value])
  if(openSupport)return{id:0,user_id:owner.column==='user_id'?owner.value:null,guest_id:owner.column==='guest_id'?owner.value:null,language:isCh(language)?'ch':'my',state:'handed_off',support_conversation_id:Number(openSupport.id),handoff_reason:'existing_conversation',handoff_intent:'human',handoff_summary:null,handoff_confidence:null,handoff_at:null,created_at:null,updated_at:null,expires_at:null}
  const[result]=await app.mysql.query(`INSERT INTO ai_support_sessions(${owner.column},language,state,expires_at) VALUES(?,?,'active',DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ${SESSION_TTL_MINUTES} MINUTE))`,[owner.value,isCh(language)?'ch':'my'])
  const[[row]]=await app.mysql.query('SELECT * FROM ai_support_sessions WHERE id=?',[result.insertId])
