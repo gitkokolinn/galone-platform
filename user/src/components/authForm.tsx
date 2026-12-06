@@ -26,13 +26,13 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
  const signup=mode==='register',[language,setLanguage]=useLanguage(),t=(key:string)=>translate(key,language);
  const [params]=useSearchParams(),navigate=useNavigate(),id=useId(),form=useRef<HTMLFormElement>(null),sending=useRef(false);
  const [values,setValues]=useState<Values>(emptyValues),[errors,setErrors]=useState<Errors>({}),[busy,setBusy]=useState(false);
- const [deviceBlocked,setDeviceBlocked]=useState(false),[reviewRequired,setReviewRequired]=useState(false),[reviewAllowance,setReviewAllowance]=useState<{phone:string;bonus:boolean}|null>(null);
+ const [deviceChecking,setDeviceChecking]=useState(signup),[deviceBlocked,setDeviceBlocked]=useState(false),[reviewRequired,setReviewRequired]=useState(false),[reviewAllowance,setReviewAllowance]=useState<{phone:string;bonus:boolean}|null>(null);
  const [showPassword,setShowPassword]=useState(false),[showConfirm,setShowConfirm]=useState(false);
  const [referral,setReferral]=useState(()=>pendingReferral(params));
  const alive=useRef(true),authRequest=useRef<AbortController|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;authRequest.current?.abort()}},[]);
  useEffect(()=>setErrors({}),[language]);
- useEffect(()=>{setDeviceBlocked(false);setReviewRequired(false);setReviewAllowance(null);if(!signup)return;const controller=new AbortController();void prepareRegistrationDevice(controller.signal).catch(cause=>{if(!controller.signal.aborted&&cause?.code==='REGISTRATION_APPROVAL_REQUIRED')setReviewRequired(true)});return()=>controller.abort()},[signup]);
+ useEffect(()=>{setDeviceBlocked(false);setReviewRequired(false);setReviewAllowance(null);setDeviceChecking(signup);if(!signup)return;const controller=new AbortController();void prepareRegistrationDevice(controller.signal).catch(cause=>{if(!controller.signal.aborted&&cause?.code==='REGISTRATION_APPROVAL_REQUIRED')setReviewRequired(true)}).finally(()=>{if(!controller.signal.aborted)setDeviceChecking(false)});return()=>controller.abort()},[signup]);
  const destination=loginDestination(params.get('next')),switchParams=new URLSearchParams({next:destination});
  if(referral)switchParams.set('ref',referral);
  const switchTo=`/${signup?'login':'register'}?${switchParams}`;
@@ -93,12 +93,13 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
    <h1>{t(signup?'auth_register_title':'auth_login_title')}</h1>
    <p>{t(signup?'auth_register_intro':'auth_login_intro')}</p>
   </header>
-  {!deviceBlocked&&!reviewRequired&&reviewAllowance?.bonus!==false&&<div className="auth-welcome-strip" data-auth-register-reward><span className="auth-gift-icon" aria-hidden="true"><FaGift/></span><SignupGiftMessage/></div>}
+  {!deviceChecking&&!deviceBlocked&&!reviewRequired&&reviewAllowance?.bonus!==false&&<div className="auth-welcome-strip" data-auth-register-reward><span className="auth-gift-icon" aria-hidden="true"><FaGift/></span><SignupGiftMessage/></div>}
   {reason&&!errors.general&&<p className="auth-message auth-message-info" role="status">{t(reason)}</p>}
   {!reviewRequired&&(errors.general||deviceBlocked)&&<div className="auth-message auth-message-error" role="alert" data-device-registration-blocked={deviceBlocked||undefined}><strong>{t(errors.general==='auth_connection_error'?'auth_connection_title':signup?'auth_register_retry':'auth_login_retry')}</strong><p>{deviceBlocked?t('device_already_registered'):errors.general==='auth_connection_error'?t(signup?'auth_register_connection_error':'auth_connection_error'):errors.general}</p>{deviceBlocked&&<Link className="auth-help-link" to="/preview/customer-service-preview"><FaHeadset aria-hidden="true"/>{t('contact_customer_service')}</Link>}</div>}
-  {signup&&reviewRequired&&<RegistrationReviewGate t={t} language={language} onApproved={(phone,username,bonus)=>{setReviewAllowance({phone,bonus});setValues(previous=>({...previous,phone,username}));setReviewRequired(false);setErrors({})}}/>}
+  {deviceChecking&&<p role="status" data-registration-checking className="auth-message auth-message-info">{t('review_checking_device')}</p>}
+  {signup&&!deviceChecking&&reviewRequired&&<RegistrationReviewGate t={t} language={language} onApproved={(phone,username,bonus)=>{setReviewAllowance({phone,bonus});setValues(previous=>({...previous,phone,username}));setReviewRequired(false);setErrors({})}}/>}
   {reviewAllowance?.bonus===false&&<p className="auth-message auth-message-info">{t('review_no_bonus')}</p>}
-  {!deviceBlocked&&!reviewRequired&&<form ref={form} noValidate onSubmit={event=>void submit(event)} aria-busy={busy} className="auth-form">
+  {!deviceChecking&&!deviceBlocked&&!reviewRequired&&<form ref={form} noValidate onSubmit={event=>void submit(event)} aria-busy={busy} className="auth-form">
    <fieldset disabled={busy}>
     {signup?<>
      <div className="auth-field auth-identity-field"><label htmlFor={fieldId('username')}><FaUser aria-hidden="true"/>{t('username')}<small data-username-count>{usernameLength(values.username)}/{MAX_USERNAME_LENGTH}</small></label>

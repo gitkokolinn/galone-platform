@@ -46,6 +46,6 @@ export async function changeAccessBan(app,req){
   }
   const state=accessState({access_ban:ban,access_ban_version:expected+1});await accessAudit(conn,req,b.active?'access_banned':'access_restored','user',userId,{before:accessState(user),after:state,note,device_ids:deviceIds,ips});return{ok:true,access_ban:state};
  });
- if(!result.duplicate){app.broadcastToUser?.(userId,{type:'account_access',data:result.access_ban});app.broadcastToAdmins?.('user_updated',{user_id:userId});}
+ if(!result.duplicate){app.broadcastToUser?.(userId,{type:'account_access',data:result.access_ban});app.broadcastToAdmins?.('user_updated',{user_id:userId});if(app.supportChanged)void app.mysql.query('SELECT id FROM support_conversations WHERE user_id=?',[userId]).then(([[row]])=>row&&app.supportChanged(userId,Number(row.id))).catch(error=>app.log?.error(error,'Access-ban support refresh delayed'));}
  return result;
 }

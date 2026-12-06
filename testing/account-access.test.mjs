@@ -27,6 +27,6 @@ test('signup permissions bind the rule revision and expire or stop after use',()
 });
 test('network identities use exact normalized server addresses without network-wide prefix expansion',()=>{
  assert.equal(normalizeReviewIp('::ffff:192.0.2.8'),'192.0.2.8');assert.equal(normalizeReviewIp('2001:0db8:0000::1'),'2001:db8::1');assert.equal(normalizeReviewIp('192.0.2.8'),'192.0.2.8');
- for(const value of ['192.0.2.8/24','192.0.2.8, 1.2.3.4','unknown',''])assert.equal(normalizeReviewIp(value),null);
+ for(const value of ['fe80::1%eth0','192.0.2.8/24','192.0.2.8, 1.2.3.4','unknown',''])assert.equal(normalizeReviewIp(value),null);
  const own=publicApproval({reference:'ABC',phone:'09123456789',username:'Test',status:'approved',expires_at:new Date(0),device_hash:'private-device',rule_snapshot:[[1,2]],review_note:'private reviewer note',version:1,allow_bonus:0});assert.equal(own.status,'expired');for(const key of ['device_hash','rule_snapshot','review_note'])assert(!Object.hasOwn(own,key));
 });

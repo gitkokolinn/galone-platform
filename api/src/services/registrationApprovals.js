@@ -39,7 +39,12 @@ export async function createRegistrationApproval(req,reply){
 }
 export async function readRegistrationApproval(req,reply){
  const identity=reviewIdentity(req,reply),phone=normalizePhoneInput(req.query.phone);if(!validPhoneInput(phone))accessFail('ဖုန်းနံပါတ် ပြန်စစ်ပေးပါ။');
- const gate=await registrationGate(req.server.mysql,identity,phone);const approval=publicApproval(gate.approval);
+ const db=req.server.mysql;let gate=await registrationGate(db,identity,phone);
+ // Observe this browser's latest address without granting any permission. A
+ // decision against an older observation must be reviewed again by the owner.
+ if(gate.approval&&identity.ip&&gate.approval.status!=='consumed'&&gate.approval.ip_address!==identity.ip){await db.query('UPDATE registration_approval_requests SET ip_address=?,version=version+1,updated_at=UTC_TIMESTAMP(3) WHERE id=? AND version=?',[identity.ip,gate.approval.id,gate.approval.version]);gate=await registrationGate(db,identity,phone)}
+ if(gate.approval?.status==='approved'&&new Date(gate.approval.expires_at)>new Date()&&!gate.usable){await db.query("UPDATE registration_approval_requests SET status='pending',allow_bonus=0,expires_at=NULL,version=version+1,updated_at=UTC_TIMESTAMP(3) WHERE id=? AND version=? AND status='approved'",[gate.approval.id,gate.approval.version]);gate=await registrationGate(db,identity,phone)}
+ const approval=publicApproval(gate.approval);
  if(approval?.status==='approved'&&!gate.usable)approval.status='review_required';return{approval,review_required:gate.required};
 }
 export async function consumeRegistrationApproval(conn,gate,userId){
@@ -49,14 +54,16 @@ export async function consumeRegistrationApproval(conn,gate,userId){
 }
 export async function decideRegistrationApproval(app,req){
  const id=Number(req.params.id),b=req.body||{},expected=accessVersion(b.expected_version),note=accessText(b.note);if(!Number.isSafeInteger(id)||id<1||!['approve','reject'].includes(b.action)||typeof b.allow_bonus!=='boolean')accessFail('အတည်ပြုမည့် အချက်အလက် ပြန်စစ်ပေးပါ။');
- return accessOperation(app,req,['signup',id],{action:b.action,expected,note,allow_bonus:b.allow_bonus},async conn=>{
+ const result=await accessOperation(app,req,['signup',id],{action:b.action,expected,note,allow_bonus:b.allow_bonus},async conn=>{
   await lockRegistrationReview(conn);const[[row]]=await conn.query('SELECT * FROM registration_approval_requests WHERE id=? FOR UPDATE',[id]);if(!row)accessFail('တောင်းဆိုချက် မတွေ့ပါ။',404);
   if(Number(row.version)!==expected||row.status==='consumed')accessFail('တောင်းဆိုချက် ပြောင်းသွားပါပြီ။ အသစ်ပြန်ဖတ်ပေးပါ။',409);
   const[[existing]]=await conn.query('SELECT user_id FROM users WHERE phone=? OR username=? LIMIT 1',[row.phone,row.username]);if(b.action==='approve'&&existing)accessFail('ဒီဖုန်းနံပါတ် သို့မဟုတ် အမည်ဖြင့် အကောင့်ရှိပြီးသားပါ။ မူလအကောင့်ကို စစ်ဆေးပေးပါ။',409);
   const rules=await matchingReviewRules(conn,{device:row.device_hash,ip:row.ip_address});
   await conn.query("UPDATE registration_approval_requests SET status=?,allow_bonus=?,reviewed_by=?,review_note=?,reviewed_at=UTC_TIMESTAMP(3),expires_at=?,rule_snapshot=?,version=version+1,updated_at=UTC_TIMESTAMP(3) WHERE id=?",[b.action==='approve'?'approved':'rejected',b.action==='approve'&&b.allow_bonus?1:0,req.currentAdmin.admin_id,note,b.action==='approve'?new Date(Date.now()+86400000):null,JSON.stringify(rules),id]);
-  await accessAudit(conn,req,'registration_'+b.action,'registration',id,{reference:row.reference,note,allow_bonus:b.allow_bonus,phone:row.phone});return{ok:true};
+  await accessAudit(conn,req,'registration_'+b.action,'registration',id,{reference:row.reference,note,allow_bonus:b.action==='approve'&&b.allow_bonus,phone:row.phone,ip_address:row.ip_address,rule_snapshot:rules});return{ok:true};
  });
+ if(!result.duplicate&&app.supportChanged)void app.mysql.query('SELECT c.id FROM registration_approval_requests r JOIN support_conversations c ON c.guest_id=r.guest_id WHERE r.id=?',[id]).then(([[row]])=>row&&app.supportChanged(null,Number(row.id))).catch(error=>app.log?.error(error,'Signup-review support refresh delayed'));
+ return result;
 }
 export async function releaseRegistrationRule(app,req){
  const id=Number(req.params.id),b=req.body||{},expected=accessVersion(b.expected_version),note=accessText(b.note);if(!Number.isSafeInteger(id)||id<1)accessFail('စည်းမျဉ်း မမှန်ပါ။');
