@@ -38,7 +38,7 @@ async function start(){
     else if(p==='/api/live-staff/round/cancel')Object.assign(s.drawing,{status:'closed',resultOne:'refund',resultTwo:'refund',resultThree:'refund',cancel_reason:body().reason,ended_at:iso(),game_paused:body().reason==='manual',tilted_video:body().reason==='an_sao'?{status:'waiting'}:null});
     else if(p==='/api/live-staff/round/start'||p==='/api/live-staff/round/restart'){
      const b=body();if(b.expected_live_revision!==undefined&&(b.expected_live_video!==s.live.video||b.expected_live_revision!==s.live.revision))return json({detail:'Live လင့်ခ် သို့မဟုတ် အခြေအနေ ပြောင်းသွားပါပြီ။ လက်ရှိ Live ကို ပြန်စစ်ပြီးမှ ပွဲစတင်ပေးပါ။'},409);
-     s.drawing=freshDrawing(s.drawing.id+1);
+     s.drawing=freshDrawing((s.drawing?.id||0)+1);
     }
     else if(p==='/api/live-staff/round/finish')s.drawing.closing_requested=true;
     else if(p==='/api/live-staff/live'){const b=body();if(b.url){s.live.video=b.url;s.live.revision++}if(b.status)s.live.video_status=b.status}
@@ -50,7 +50,7 @@ async function start(){
    throw Error('Unknown API '+p);
   });
   const p=await c.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.message));
-  await p.goto(base+'/live-staff/');if(!s.sessionError&&!s.sessionHang&&!s.entryFail&&s.signed)await p.locator('.round-banner').waitFor();
+  await p.goto(base+'/live-staff/');if(!s.sessionError&&!s.sessionHang&&!s.entryFail&&s.signed)await p.locator(s.drawing?'.round-banner':'[data-live-first-round]').waitFor();
   return{c,p,s,errors,requests,release:()=>held.splice(0).forEach(r=>r()),close:async()=>{held.splice(0).forEach(r=>r());await c.unrouteAll({behavior:'ignoreErrors'});await c.close()}};
  }
  return{setup,close:async()=>{await browser.close();await new Promise(r=>server.close(r))}};

@@ -245,18 +245,19 @@ export default async function liveStaffRoutes(app) {
         body = req.body || {},
         drawing = await fetchDrawing(app.mysql),
         actor = `live-staff:${req.liveStaff.id}`;
-      if (
+      const firstRound=!drawing&&(action==='start'||action==='restart')&&body.drawing_id===0;
+      if (!firstRound && (
         !Number.isSafeInteger(body.drawing_id) ||
         body.drawing_id !== drawing?.id
-      )
+      ))
         fail("ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။", 409);
-      const id = drawing.id;
+      const id = drawing?.id??0;
       if (action === "start" || action === "restart") {
         const hasLive = body.expected_live_video !== undefined || body.expected_live_revision !== undefined;
         if (hasLive && (typeof body.expected_live_video !== "string" || body.expected_live_video.length > 512 || !Number.isSafeInteger(body.expected_live_revision) || body.expected_live_revision < 1))
           fail("Live အတည်ပြုချက် မပြည့်စုံပါ။ လက်ရှိ Live ကို ပြန်စစ်ပေးပါ။");
         await createRound(app, {
-          restart: action === "restart",
+          restart: action === "restart" || firstRound,
           actor,
           expectedDrawingId: id,
           ...(hasLive ? {expectedLive: {video: body.expected_live_video, revision: body.expected_live_revision}} : {}),
