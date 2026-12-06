@@ -1,3 +1,4 @@
+import {assertCancellationSafe,storeRejection} from './financeRejections.js';
 import {requirePayoutReceipt,assertNotTransferred,payoutState} from './payoutReceipts.js';
 import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {DEPOSIT_REFERENCE_REASON} from '../../../shared/depositCorrection.js';
@@ -303,7 +304,7 @@ export async function approveDepositEdit(fastify, { id, supervisor, deny = false
   return out
 }
 
-export async function cancelDeposit(fastify, { id, reason, reasonKey, actor, before }) {
+export async function cancelDeposit(fastify, { id, reason, reasonKey, rejection, actor, before }) {
   const why = String(reason || '').trim().slice(0, 255)
   if (!why) return { ok: false, result: 'reason_required', staff_message: STAFF.depositReasonRequired }
   const conn = await fastify.mysql.getConnection()
@@ -314,9 +315,12 @@ export async function cancelDeposit(fastify, { id, reason, reasonKey, actor, bef
     if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
     if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.depositAlreadyDone } }
     if (before) await before(conn, row)
+    await assertCancellationSafe(conn,'deposit',id)
+    await storeRejection(conn,'deposit',row,rejection,actorName(actor))
     await conn.query(`UPDATE recharge_requests SET status = 'cancelled', cancel_reason = ?, pending_edit_amount = NULL, updated_at = NOW(), completed_by = ? WHERE id = ?`, [why, actorName(actor), id])
     await conn.query("UPDATE finance_request_holds SET on_hold=0,updated_at=UTC_TIMESTAMP(3) WHERE request_type='deposit' AND request_id=?",[id])
     await audit(conn, 'deposit', id, 'cancelled', actor, { reason: why })
+    if(rejection&&reasonKey!==DEPOSIT_REFERENCE_REASON)preparedNotice=await prepareUserNotification(conn,row.user_id,'notif_deposit_reason',{request_id:Number(id),reason_my:rejection.my,reason_ch:rejection.ch},{type:'recharge',data:{request_id:Number(id),reason_code:reasonKey,method:row.method}})
     if(reasonKey===DEPOSIT_REFERENCE_REASON)preparedNotice=await prepareUserNotification(conn,row.user_id,'notif_deposit_transaction_invalid',{request_id:Number(id),method:row.method==='wave'?'WavePay':'KBZPay'},{type:'recharge',data:{request_id:Number(id),reason_code:DEPOSIT_REFERENCE_REASON,method:row.method}})
     const [[player]] = await conn.query('SELECT username FROM users WHERE user_id = ?', [row.user_id])
     await conn.commit()
@@ -464,12 +468,12 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
 }
 
 // reject / cancel with a reason. The held money is released exactly once.
-export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = true, before }) {
+export async function cancelWithdraw(fastify, { id, reason, rejection, actor, checkClaim = true, before }) {
   const why = String(reason || '').trim().slice(0, 255)
   if (!why) return { ok: false, result: 'reason_required', staff_message: STAFF.rejectNoReason }
   const name = actorName(actor)
   const conn = await fastify.mysql.getConnection()
-  let w
+  let w,notice
   try {
     await conn.beginTransaction()
     const [[row]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
@@ -480,6 +484,8 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
       await conn.rollback(); return { ok: true, result: 'claimed_by_other', claimed_by: row.claimed_by, staff_message: STAFF.claimedByOther(who(row.claimed_by)) }
     }
     await assertNotTransferred(conn,'withdraw',id)
+    await assertCancellationSafe(conn,'withdraw',id)
+    await storeRejection(conn,'withdraw',row,rejection,name)
     const [[player]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
     if (row.hold_state === 'held') {
       await syncUserTurnover(conn,row.user_id)
@@ -492,6 +498,7 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
     if (upd.affectedRows !== 1) { await conn.rollback(); return { ok: true, result: 'already_processed', staff_message: STAFF.withdrawAlreadyDone } }
     await conn.query("UPDATE finance_request_holds SET on_hold=0,updated_at=UTC_TIMESTAMP(3) WHERE request_type='withdraw' AND request_id=?",[id])
     await audit(conn, 'withdraw', id, 'cancelled', actor, { reason: why })
+    if(rejection)notice=await prepareUserNotification(conn,row.user_id,'notif_withdraw_reason',{request_id:Number(id),reason_my:rejection.my,reason_ch:rejection.ch},{type:'withdraw',data:{request_id:Number(id),reason_code:rejection.key}})
     await conn.commit()
     w = { ...row, username: player?.username || '' }
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
@@ -500,7 +507,8 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
     sendWithdrawResultActivity({username:w.username,userId:w.user_id,requestId:Number(id),amount:Number(w.amount),method:w.method,status:'cancelled',actor:name})
     await pushBalance(fastify, w.user_id)
     fastify.broadcastToUser(w.user_id, { type: 'withdraw_rejected', data: { id: Number(id), amount: Number(w.amount), reason: why, status: 'cancelled' } })
-    await notifyUser(fastify, w.user_id, 'notif_withdraw_cancelled', { reason: why }, { type: 'withdraw', push: true, data: { request_id: id } })
+    if(notice)await publishPreparedNotification(fastify,w.user_id,notice)
+    else await notifyUser(fastify, w.user_id, 'notif_withdraw_cancelled', { reason: why }, { type: 'withdraw', push: true, data: { request_id: id } })
     await fastify.emitAdminTx('withdraw_resolved', { id: Number(id), userId: w.user_id, amount: Number(w.amount), status: 'cancelled' })
     await refreshRequestMessage(fastify, 'withdraw', id)
   })().catch(e => fastify.log.error(e, 'afterWithdrawCancelled failed'))

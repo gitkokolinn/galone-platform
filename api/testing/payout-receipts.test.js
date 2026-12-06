@@ -15,7 +15,7 @@ test.after(async()=>{await db.end()});
 for(const type of ['withdraw','commission'])test(`${type}: private image receipt, transfer hold, immutable money and upload retry`,async()=>{
  const f=await fixture(type);await act(f,'claim');await act(f,'verify',{amount:5000});
  await act(f,'complete',{bank_checked:true,transfer_reference:'03127'},400);await upload(f,png,'receipt.png',409);
- await act(f,'report-transfer',{bank_checked:true});await act(f,'cancel',{reason_key:'player_request'},409);await act(f,'release',{},409);
+ await act(f,'report-transfer',{bank_checked:true});await act(f,'cancel',{reason_key:'player_request',bank_checked:true},409);await act(f,'release',{},409);
  await upload(f,Buffer.from('not an image'),'receipt.png',415);await upload(f,png.subarray(0,Math.floor(png.length/2)),'broken.png',415);await upload(f,png,'receipt.exe',415);
  const uploaded=await upload(f),again=await upload(f);assert.equal(uploaded.receipt.id,again.receipt.id);assert(again.duplicate);
  const path=`/withdraw/${type}/${f.id}/receipt`;await call(path,{auth:f.auth,status:404});
