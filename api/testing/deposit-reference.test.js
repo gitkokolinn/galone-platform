@@ -24,7 +24,7 @@ test.after(async()=>{try{for(const{uid,id}of created){
 
 test('finance and owner cancellation stores one localized correction inbox/push with the right bank and scoped request',async()=>{
  const f=await fixture('my','kpay'),g=await fixture('ch','wave');
- const[[finance]]=await db.query("SELECT id FROM staff_accounts WHERE role='finance_staff' AND is_active=1 LIMIT 1"),[[owner]]=await db.query("SELECT id FROM admin_users WHERE role='super_admin' AND is_active=1 LIMIT 1");
+ const[[finance]]=await db.query("SELECT id FROM staff_accounts WHERE role='finance_staff' AND is_active=1 LIMIT 1"),[[owner]]=await db.query("SELECT id FROM admin_users WHERE role='super_admin' LIMIT 1");
  for(const[recipient,other,staff]of [[f,g,{id:finance.id,csrf:'local-correction',kind:'finance'}],[g,f,{id:owner.id,csrf:'local-owner-correction',kind:'owner'}]]){
   const[[row]]=await db.query('SELECT * FROM recharge_requests WHERE id=?',[recipient.id]),body={operation_id:randomUUID(),reason_key:DEPOSIT_REFERENCE_REASON,review_token:mintReview(secret,staff,'deposit',row)};
   const result=await financeWalletAction(app,staff,secret,'deposit',recipient.id,'cancel',body);assert.equal(result.result,'cancelled');assert(result.notification_id>0);
