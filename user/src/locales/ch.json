@@ -1462,5 +1462,18 @@
   "payout_receipt_failed": "暂时无法加载凭证，请重试。",
   "payout_receipt_close": "关闭",
   "payout_receipt_save": "保存凭证",
-  "payout_receipt_title": "转账凭证"
+  "payout_receipt_title": "转账凭证",
+  "support_restricted_title": "聊天发送权限已限制",
+  "support_restricted_until": "恢复发送时间 ·",
+  "support_restricted_indefinite": "经工作人员复核后方可恢复发送权限。",
+  "support_appeal_title": "申请复核",
+  "support_appeal_help": "您仍可查看历史消息。有关充值、提现或恢复聊天权限，请选择相应事项申请复核。",
+  "support_appeal_topic": "需要复核的事项",
+  "support_appeal_chat_access": "恢复聊天权限",
+  "support_appeal_deposit": "核查充值事项",
+  "support_appeal_withdraw": "核查提现事项",
+  "support_appeal_send": "提交复核申请",
+  "support_appeal_pending": "申请已收到，请等待工作人员复核。",
+  "support_appeal_reviewed": "申请已审核，目前仍维持限制。",
+  "support_appeal_error": "暂时无法确认申请状态，请重试。系统会防止重复提交。"
 }

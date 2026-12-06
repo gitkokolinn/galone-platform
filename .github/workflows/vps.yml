@@ -100,6 +100,7 @@ jobs:
           node testing/live-staff-final.cjs
           node testing/live-staff-settings.cjs
           node testing/support-final-readiness.cjs
+          MODERATION_UI_OUT=/tmp/support-moderation-browser node testing/support-moderation-ui.cjs
           node testing/finance-commission.cjs
           PAYOUT_RECEIPT_OUT=/tmp/payout-receipt-browser node testing/payout-receipt-ui.cjs
           ACCESS_UI_OUT=/tmp/account-access-browser node testing/account-access-ui.cjs
@@ -114,6 +115,7 @@ jobs:
             /tmp/finance-commission-results
             /tmp/account-access-browser
             /tmp/payout-receipt-browser
+            /tmp/support-moderation-browser
           if-no-files-found: ignore
           retention-days: 7
       - name: Check finance player filters in desktop and phone browsers
