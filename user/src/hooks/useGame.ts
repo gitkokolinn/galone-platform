@@ -284,6 +284,7 @@ export interface PublicNotification {
 }
 
 export interface PrivateNotification {
+  context?: Record<string,unknown>|null;
   id: number;
   user_id: string;
   message: string;
@@ -1187,7 +1188,7 @@ const useGameInternal = () => {
           type: message.notification_type || message.type,
           myanmar_message: message.myanmar_message || '',
           chinese_message: message.chinese_message || message.message,
-          title_my: message.title_my, title_ch: message.title_ch, action_url: message.action_url,
+          title_my: message.title_my, title_ch: message.title_ch, action_url: message.action_url,context:message.context,
           created_at: message.timestamp || new Date().toISOString(),
           mode: message.mode || 'info'
         };

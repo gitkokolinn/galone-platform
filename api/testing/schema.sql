@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS commission_withdraw_requests (
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS notifications (
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL, type VARCHAR(50),
- notification TEXT, myanmar_notification TEXT, mode VARCHAR(30) DEFAULT 'info', is_seen TINYINT DEFAULT 0,
+ notification TEXT, myanmar_notification TEXT, notification_data JSON NULL, mode VARCHAR(30) DEFAULT 'info', is_seen TINYINT DEFAULT 0,
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX(user_id,is_seen)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS public_notifications (

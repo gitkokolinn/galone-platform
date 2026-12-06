@@ -1,9 +1,15 @@
 export async function ensureNotificationReads(db){
+ const[columns]=await db.query("SHOW COLUMNS FROM notifications LIKE 'notification_data'");
+ if(!columns.length)try{await db.query('ALTER TABLE notifications ADD COLUMN notification_data JSON NULL')}catch(error){if(error.code!=='ER_DUP_FIELDNAME')throw error}
  await db.query(`CREATE TABLE IF NOT EXISTS system_notification_reads (
   notification_id BIGINT UNSIGNED NOT NULL,user_id BIGINT UNSIGNED NOT NULL,
   read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY(user_id,notification_id),INDEX(notification_id)
  ) ENGINE=InnoDB`);
+}
+export function notificationContext(value){
+ if(typeof value==='string')try{value=JSON.parse(value)}catch{return null}
+ return value&&typeof value==='object'&&!Array.isArray(value)?value:null;
 }
 export async function markSystemRead(db,userId,id){
  const conn=await db.getConnection();try{await conn.beginTransaction();

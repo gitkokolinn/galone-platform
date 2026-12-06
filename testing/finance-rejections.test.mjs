@@ -1,2 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {rejectionFor,rejectionReasonsByType} from '../api/src/services/financeRejections.js';
+import {DEPOSIT_REFERENCE_REASON,depositCorrection} from '../shared/depositCorrection.js';
 test('deposit and withdrawal cancellation reasons preserve both translations and reject inappropriate keys',()=>{assert(rejectionFor('deposit','not_received'));assert.equal(rejectionFor('withdraw','not_received'),null);for(const type of ['deposit','withdraw'])for(const [key,value] of Object.entries(rejectionReasonsByType[type])){assert(value.label&&value.my&&value.ch);assert.equal(rejectionFor(type,key),value)}assert.equal(rejectionFor('withdraw','__proto__'),null);assert.equal(rejectionFor('unknown','wrong_account'),null)});
+test('wrong last-five reference is deposit-only and correction links accept only typed bank/request context',()=>{
+ const reason=rejectionFor('deposit',DEPOSIT_REFERENCE_REASON);assert(reason.label.includes('5'));assert(reason.my.includes('5'));assert(reason.ch.includes('5'));assert(reason.my.length<=255&&reason.ch.length<=255);
+ for(const type of ['withdraw','commission'])assert.equal(rejectionFor(type,DEPOSIT_REFERENCE_REASON),null);
+ for(const method of ['kpay','wave'])assert.deepEqual(depositCorrection({reason_code:DEPOSIT_REFERENCE_REASON,request_id:81,method,url:'https://untrusted.invalid'}),{requestId:81,method,url:`/recharge?help=transaction&method=${method}`});
+ for(const context of [null,{},[],{reason_code:'wrong_account',request_id:81,method:'kpay'},{reason_code:DEPOSIT_REFERENCE_REASON,request_id:0,method:'kpay'},{reason_code:DEPOSIT_REFERENCE_REASON,request_id:81,method:'javascript:evil'},{reason_code:DEPOSIT_REFERENCE_REASON,request_id:'bad',method:'wave'}])assert.equal(depositCorrection(context),null);
+});
