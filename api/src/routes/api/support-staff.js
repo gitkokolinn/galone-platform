@@ -1,9 +1,13 @@
+import {moderateChat,moderationReasons,moderationView} from '../../services/supportModeration.js';
 import {subscribeSupportPush,unsubscribeSupportPush,startSupportPush} from '../../services/supportPush.js';
 import {translateSupportMessage,supportTranslationResponse} from '../../services/supportTranslation.js';
 import {CHAT_FILE_LIMIT,receiveChatFile,discardUnreferencedFile,downloadChatFile} from '../../services/supportFiles.js';
 import {ensureSupportSchema,initSupportEvents,listChats,searchChat,conversationForStaff,chatHistory,sendChat,readChat,chatAssignment,chatRateLimiter,staffMessageReceipt} from '../../services/supportChat.js';import {listSupportUsers,openSupportConversation,supportUserOnline,supportUserLastActive,supportConversationOnline} from '../../services/supportDirectory.js';import {registerSupportAuth} from '../../services/supportAuth.js';
 export default async function supportStaffRoutes(app){
  await ensureSupportSchema(app.mysql);initSupportEvents(app);await registerSupportAuth(app);const limit=chatRateLimiter(app);startSupportPush(app);
+ app.get('/moderation/config',async()=>({reasons:moderationReasons}));
+ app.get('/conversations/:id/moderation',async req=>moderationView(app.mysql,{conversation:await conversationForStaff(app.mysql,req.params.id)},true));
+ app.post('/conversations/:id/moderation',{bodyLimit:8192},async req=>{limit('moderation:'+req.supportStaff.id,30);return moderateChat(app,req.params.id,'support#'+req.supportStaff.id,req.body)});
  app.get('/notifications',async()=>({configured:!!process.env.VAPID_PUBLIC_KEY&&!!process.env.VAPID_PRIVATE_KEY,public_key:process.env.VAPID_PUBLIC_KEY||null}));
  app.post('/notifications/subscribe',{bodyLimit:4096},async req=>{limit('push:'+req.supportStaff.id,20);return subscribeSupportPush(app.mysql,req.supportStaff,req.body)});
  app.post('/notifications/unsubscribe',{bodyLimit:4096},async req=>unsubscribeSupportPush(app.mysql,req.supportStaff.id,req.body?.endpoint));

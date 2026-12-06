@@ -224,6 +224,7 @@ export interface WithdrawHistoryItem {
   status: string;
   created_at: string | null;
   updated_at: string | null;
+  has_payout_receipt?:boolean;
   transfer_reference_last5?:string|null;
 }
 
@@ -387,6 +388,7 @@ export interface CommissionWithdrawHistoryItem {
   status: string;
   created_at: string | null;
   updated_at: string | null;
+  has_payout_receipt?:boolean;
   transfer_reference_last5?:string|null;
 }
 

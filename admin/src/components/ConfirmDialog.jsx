@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom';
 import { useEffect, useState, useRef, useId } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import {transferReferenceInput,validTransferReference} from '../../../shared/transferReference.js'
@@ -7,7 +8,7 @@ import {transferReferenceInput,validTransferReference} from '../../../shared/tra
 export default function ConfirmDialog({
   title, body, confirmLabel = 'အတည်ပြုမည်', cancelLabel = 'မလုပ်တော့ပါ',
   tone = 'coral', withReason = false, reasonLabel = "အကြောင်းအရင်း (မဖြည့်လည်းရပါသည်)", reasonRequired = false,
-  onConfirm, onClose,reasonValue,reasonReadOnly=false,reasonMaxLength,withTransferReference=false,
+  onConfirm, onClose,reasonValue,reasonReadOnly=false,reasonMaxLength,withTransferReference=false,payoutReviewPath,
 }) {
   const dialog=useRef(null),inFlight=useRef(false),titleId=useId();
   const [reason, setReason] = useState('')
@@ -17,7 +18,7 @@ export default function ConfirmDialog({
   useEffect(()=>{dialog.current?.showModal()},[])
 
   const missingReason = withReason && reasonRequired && !reason.trim()
-  const missingTransfer=withTransferReference&&(!validTransferReference(reference)||!bankChecked)
+  const missingTransfer=withTransferReference
 
   async function run() {
     if (missingReason||missingTransfer||inFlight.current) return
@@ -56,7 +57,7 @@ export default function ConfirmDialog({
             />
           </div>
         )}
-        {withTransferReference&&<div className="mt-4 space-y-3"><label className="block text-[12px] text-text-dim" htmlFor={titleId+'-transfer'}>ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး</label><input id={titleId+'-transfer'} autoFocus inputMode="numeric" pattern="[0-9]{5}" maxLength={120} value={reference} disabled={busy} onChange={e=>setReference(transferReferenceInput(e.target.value))} aria-invalid={!!reference&&!validTransferReference(reference)} aria-describedby={titleId+'-transfer-help'} placeholder="ဥပမာ 03127" className="w-full h-11 px-3 rounded-lg bg-panel-raised border border-line font-mono"/><p id={titleId+'-transfer-help'} className="text-[11px] text-text-dim">ပြေစာပါ နောက်ဆုံး 5 လုံးကိုသာ ထည့်ပေးပါ။ ငွေလွှဲပြီးသားဖြစ်လျှင် ထပ်မလွှဲပါနှင့်။</p><label className="flex gap-2 text-[12px] text-text-dim"><input type="checkbox" checked={bankChecked} disabled={busy} onChange={e=>setBankChecked(e.target.checked)}/>လက်ခံအကောင့်နှင့် ပမာဏ မှန်ကန်စွာ ငွေလွှဲပြီးပါပြီ။</label></div>}
+        {withTransferReference&&<p className="mt-4">ငွေလွှဲပြေစာကို တင်ပြီး အတည်ပြုရန် ငွေစာရင်းစာမျက်နှာမှ ဆောင်ရွက်ပေးပါ။ <Link className="oc-button" to={payoutReviewPath||'/money?section=withdraw'} onClick={onClose}>ပြေစာတင်၍ ဆောင်ရွက်မည်</Link></p>}
         <div className="flex gap-2 mt-5">
           <button
             onClick={onClose}
@@ -66,7 +67,7 @@ export default function ConfirmDialog({
             {cancelLabel}
           </button>
           <button
-            onClick={run}
+            hidden={withTransferReference} onClick={run}
             disabled={busy || missingReason || missingTransfer}
             className={`flex-1 h-9 rounded-lg text-[12.5px] font-medium disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5 ${btn}`}
           >

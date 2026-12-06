@@ -6,6 +6,13 @@
 
 export const EXTRA = {
   my: {
+    notif_payout_receipt_updated:'သင့်ငွေထုတ်တောင်းဆိုချက်၏ ငွေလွှဲပြေစာကို ပြင်ဆင်ထားပါသည်။ သက်ဆိုင်ရာ ငွေထုတ်မှတ်တမ်းတွင် ပြေစာအသစ်ကို ကြည့်နိုင်ပါသည်။',
+    notif_deposit_reason: 'ငွေသွင်းတောင်းဆိုချက် #{request_id} ကို ပယ်ဖျက်ထားပါသည်။ အကြောင်းရင်း · {reason_my} ငွေလွှဲပြီးသားဖြစ်ပါက ငွေထပ်မလွှဲဘဲ ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်ပေးပါ။',
+    notif_withdraw_reason: 'ငွေထုတ်တောင်းဆိုချက် #{request_id} ကို ပယ်ဖျက်ထားပါသည်။ အကြောင်းရင်း · {reason_my} ထိန်းထားသော ငွေရှိပါက လက်ကျန်ထဲသို့ ပြန်ထည့်ပေးပြီးပါပြီ။',
+    notif_commission_reason: 'မိတ်ဆက်ခထုတ် တောင်းဆိုချက် #{request_id} ကို ပယ်ဖျက်ထားပါသည်။ အကြောင်းရင်း · {reason_my} မိတ်ဆက်ခလက်ကျန်ကို နုတ်ထားခြင်း မရှိပါ။',
+    notif_request_review: 'တောင်းဆိုချက် #{request_id} · {reason_my}',
+    notif_withdraw_receipt: 'ငွေထုတ်ငွေ {amount} ကျပ်ကို {method} · {account} သို့ လွှဲပေးပြီးပါပြီ။ ငွေလက်ခံရရှိမှုကို စစ်ဆေးပေးပါ။ ငွေထုတ်မှတ်တမ်းတွင် ငွေလွှဲပြေစာကို ကြည့်နိုင်ပါသည်။',
+    notif_commission_receipt: 'မိတ်ဆက်ခ {amount} ကျပ်ကို {method} · {account} သို့ လွှဲပေးပြီးပါပြီ။ ငွေလက်ခံရရှိမှုကို စစ်ဆေးပေးပါ။ မိတ်ဆက်ခထုတ်မှတ်တမ်းတွင် ငွေလွှဲပြေစာကို ကြည့်နိုင်ပါသည်။',
     account_access_banned: 'သင့်အကောင့်အသုံးပြုခွင့်ကို ကန့်သတ်ထားပါသည်။ ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်ပေးပါ။',
     // ── request status / website messages ───────────────────────────
     recharge_success: 'ငွေသွင်းတောင်းဆိုမှု တင်ပြီးပါပြီ။ စစ်ဆေးပြီးတာနဲ့ လက်ကျန်ငွေထဲ ထည့်ပေးပါမယ်။',
@@ -74,6 +81,13 @@ export const EXTRA = {
   },
 
   ch: {
+    notif_payout_receipt_updated:'您的提现转账凭证已更新，请在对应提现记录中查看最新凭证。',
+    notif_deposit_reason: '充值申请 #{request_id} 已取消。原因：{reason_ch} 如已转账，请勿重复转账，请联系客服核实。',
+    notif_withdraw_reason: '提现申请 #{request_id} 已取消。原因：{reason_ch} 如有预扣金额，已退回账户余额。',
+    notif_commission_reason: '佣金提现申请 #{request_id} 已取消。原因：{reason_ch} 您的佣金余额未被扣除。',
+    notif_request_review: '申请 #{request_id} · {reason_ch}',
+    notif_withdraw_receipt: '提现 {amount} 缅元已转至 {method} · {account}。请检查收款情况，并在提现记录中查看转账凭证。',
+    notif_commission_receipt: '佣金 {amount} 缅元已转至 {method} · {account}。请检查收款情况，并在佣金提现记录中查看转账凭证。',
     account_access_banned: '您的账户使用权限已受限，请联系客服。',
     recharge_success: '充值申请已提交，审核通过后将立即到账。',
     recharge_pending_exists: '您有一笔充值申请正在审核中，处理完成后才能提交新的申请。',

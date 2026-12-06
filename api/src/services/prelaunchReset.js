@@ -8,11 +8,12 @@ import {clearWaitState} from '../plugins/broadcast-helpers.js';
 
 const fail=(code,detail,statusCode=409)=>{throw Object.assign(Error(detail),{code,statusCode})};
 export const RESET_SCOPES=Object.freeze(['registered_users','all_test_data']);
-const alwaysClear=`activity_events admin_audit_log admin_manual_actions agent_referral_codes agent_referral_milestones agent_referral_sequence agent_referral_short_codes bet_submissions bonuses cashback_claims cashback_runs commission_withdraw_requests daily_cashback daily_deposit_bonus finance_audit finance_operations finance_request_holds finance_transfer_receipts finance_user_notes finance_withdraw_checks fraud_alerts notifications owner_activity_daily owner_campaign_recipients owner_campaigns owner_finance_operations owner_notification_meta payment_submissions player_cancelled_bets player_devices player_request_devices player_security_events public_notifications push_delivery push_notifications push_subscriptions recharge_requests registration_devices request_amount_edits request_audit requestone requesttwo reward_push_events system_notification_reads system_notifications telegram_login_tokens transactions turnover_ledger users vip_upgrade_history welcome_turnover_requirements withdraw_requests withdrawal_bet_funding withdrawal_wallets`.split(' ');
+const alwaysClear=`payout_transfer_states payout_receipt_images risk_review_history support_moderation_operations activity_events admin_audit_log admin_manual_actions agent_referral_codes agent_referral_milestones agent_referral_sequence agent_referral_short_codes bet_submissions bonuses cashback_claims cashback_runs commission_withdraw_requests daily_cashback daily_deposit_bonus finance_audit finance_operations finance_request_holds finance_transfer_receipts finance_user_notes finance_withdraw_checks fraud_alerts notifications owner_activity_daily owner_campaign_recipients owner_campaigns owner_finance_operations owner_notification_meta payment_submissions player_cancelled_bets player_devices player_request_devices player_security_events public_notifications push_delivery push_notifications push_subscriptions recharge_requests registration_devices request_amount_edits request_audit requestone requesttwo reward_push_events system_notification_reads system_notifications telegram_login_tokens transactions turnover_ledger users vip_upgrade_history welcome_turnover_requirements withdraw_requests withdrawal_bet_funding withdrawal_wallets`.split(' ');
 const keep=`activity_meta admin_ticker_operations admin_users deposit_receiver_accounts deposit_receiver_control deposit_receiver_schedules game_control live_display live_display_history live_pause_guard live_pause_observations live_replay_clock owner_analytics_meta payment_events player_history_meta reward_automation_state settings staff_accounts support_push_subscriptions ticker_announcements`.split(' ');
 const rounds=`drawing pending_round_results round_live_replays staff_action_audit staff_round_events tilted_video_evidence`.split(' ');
 const conversation='SELECT id FROM support_conversations WHERE user_id IS NOT NULL';
 const registeredChat={
+ support_chat_moderation:`conversation_id IN (${conversation})`,support_chat_browser_blocks:`conversation_id IN (${conversation})`,support_moderation_audit:`conversation_id IN (${conversation})`,support_chat_appeals:`conversation_id IN (${conversation})`,
  ai_support_messages:'session_id IN (SELECT id FROM ai_support_sessions WHERE user_id IS NOT NULL)',
  ai_support_sessions:'user_id IS NOT NULL',
  support_message_translations:`message_id IN (SELECT id FROM support_messages WHERE conversation_id IN (${conversation}))`,
@@ -23,7 +24,7 @@ const registeredChat={
  support_conversations:'user_id IS NOT NULL',support_guests:null
 };
 const known=new Set([...alwaysClear,...keep,...rounds,...Object.keys(registeredChat)]);
-const logicalEdges=[['ai_support_messages','ai_support_sessions'],['support_message_translations','support_messages'],...['support_attachments','support_messages','support_chat_audit','support_push_delivery'].map(t=>[t,'support_conversations'])];
+const logicalEdges=[['risk_review_history','fraud_alerts'],['payout_transfer_states','payout_receipt_images'],['payout_receipt_images','withdraw_requests'],['payout_receipt_images','commission_withdraw_requests'],['ai_support_messages','ai_support_sessions'],['support_message_translations','support_messages'],...['support_attachments','support_messages','support_chat_audit','support_push_delivery','support_chat_moderation','support_chat_browser_blocks','support_moderation_audit','support_chat_appeals'].map(t=>[t,'support_conversations'])];
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const rowsHash=rows=>hash(rows.map(row=>hash(canonical(row))).sort());
 
@@ -86,9 +87,10 @@ export async function stageResetFiles(root,archive,scope,attachmentKeys=[]){
  }}
  try{
   if(scope==='all_test_data')for(const name of ['.support-files','.testing-media'])await move(resolve(root,name),resolve(directory,name),true);
-  else if(attachmentKeys.length){
+  else{
    const source=resolve(root,'.support-files');let info;try{info=await lstat(source)}catch(error){if(error.code!=='ENOENT')throw error}
    if(info?.isSymbolicLink()||info&&!info.isDirectory())throw Error('Unexpected customer file type');
+   await move(resolve(source,'payout-receipts'),resolve(directory,'payout-receipts'),true);
    for(const key of attachmentKeys){if(!/^[a-f0-9-]{36}$/.test(key))throw Error('Unexpected attachment identity');await move(resolve(source,key),resolve(directory,key))}
   }
   return{moved:moves.length,rollback};

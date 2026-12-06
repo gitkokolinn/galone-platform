@@ -1,3 +1,4 @@
+import {ensureSupportModeration,assertChatAllowed,moderationView,blockedChatSQL} from './supportModeration.js';
 import {accessState} from './accountAccess.js';
 import {ensureSupportPushSchema,enqueueSupportPush} from './supportPush.js';
 import {ensureSupportTranslationSchema,supportTranslationConfig} from './supportTranslation.js';
@@ -26,7 +27,7 @@ export async function ensureSupportSchema(db){
    WHERE m.author_role='user' AND m.id>COALESCE(r.last_reply,0) GROUP BY m.conversation_id
   ) w ON w.conversation_id=c.id SET c.awaiting_reply_since=IF(c.status='open',w.waiting_since,NULL)`);
  }
- await ensureSupportFileSchema(db);await ensureSupportPushSchema(db);
+ await ensureSupportFileSchema(db);await ensureSupportPushSchema(db);await ensureSupportModeration(db);
  await ensureSupportTranslationSchema(db);
 }
 export function initSupportEvents(app){
@@ -61,18 +62,19 @@ export async function userMessageReceipt(app,conversation,authorId,clientId){
  const[[message]]=await app.mysql.query("SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE conversation_id=? AND author_role='user' AND author_id=? AND client_id=?",[conversation.id,authorId,clientId]);
  return message?{found:true,conversation_id:conversation.id,message:(await decorateChatFiles(app.mysql,[{...message,id:Number(message.id)}]))[0]}:{found:false};
 }
-export async function chatHistory(app,conversation,query={},staff=false){
+export async function chatHistory(app,conversation,query={},staff=false,identity={}){
+ const restriction=await moderationView(app.mysql,{conversation,guestId:conversation?.guest_id,...identity},staff);
  const translationEnabled=(app.supportTranslationConfig?.()||supportTranslationConfig()).enabled;
- if(!conversation)return{translation_enabled:translationEnabled,conversation:null,messages:[],has_older:false,next_before:null,has_newer:false,staff_online:onlineSupport(app)};
+ if(!conversation)return{restriction,translation_enabled:translationEnabled,conversation:null,messages:[],has_older:false,next_before:null,has_newer:false,staff_online:onlineSupport(app)};
  const before=query.before?chatId(query.before):null,after=query.after?chatId(query.after):null;if(before&&after)chatFail('စာမျက်နှာရွေးချယ်မှု မမှန်ပါ။');
  const[rows]=await app.mysql.query(`SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE conversation_id=? ${before?'AND id<?':after?'AND id>?':''} ORDER BY id ${after?'ASC':'DESC'} LIMIT 51`,[conversation.id,...(before?[before]:after?[after]:[])]);
  const more=rows.length>50,messages=rows.slice(0,50).map(m=>({...m,id:Number(m.id),...(staff||m.author_role==='user'?{}:{client_id:undefined})}));if(!after)messages.reverse();
  let registration_review=null;
  if(staff&&conversation.guest_id){const[[row]]=await app.mysql.query('SELECT reference,username,phone,status,created_at FROM registration_approval_requests WHERE guest_id=? ORDER BY id DESC LIMIT 1',[conversation.guest_id]);registration_review=row||null}
  const safe=staff?conversation:{id:conversation.id,status:conversation.status,user_read_id:conversation.user_read_id,staff_read_id:conversation.staff_read_id,created_at:conversation.created_at,updated_at:conversation.updated_at};
- return{translation_enabled:translationEnabled,conversation:staff?{...safe,access_ban:accessState(safe),registration_review}:safe,messages:await decorateChatFiles(app.mysql,messages),has_older:!after&&more,next_before:messages[0]?.id||null,has_newer:!!after&&more,staff_online:onlineSupport(app),server_time:new Date()};
+ return{restriction,translation_enabled:translationEnabled,conversation:staff?{...safe,access_ban:accessState(safe),registration_review}:safe,messages:await decorateChatFiles(app.mysql,messages),has_older:!after&&more,next_before:messages[0]?.id||null,has_newer:!!after&&more,staff_online:onlineSupport(app),server_time:new Date()};
 }
-export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment}){
+export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment,browserHash}){
  if(!staffId&&Number(!!userId)+Number(!!guestId)!==1)chatFail('စာပို့သူ မမှန်ပါ။',403);
  const{text,clientId}=messageInput(body,!!attachment);
  const role=staffId?'staff':'user',authorId=staffId||guestId||userId,conn=await app.mysql.getConnection();let result;
@@ -84,6 +86,7 @@ export async function sendChat(app,{userId,guestId,conversationId,staffId,body,a
  const[[c]]=await conn.query(`SELECT * FROM support_conversations WHERE ${staffId?'id':guestId?'guest_id':'user_id'}=? FOR UPDATE`,[staffId?chatId(conversationId):guestId||userId]);if(!c)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);
  const[[prior]]=await conn.query('SELECT id,body,created_at FROM support_messages WHERE conversation_id=? AND author_role=? AND author_id=? AND client_id=?',[c.id,role,authorId,clientId]);
  if(prior){const [[file]]=await conn.query('SELECT id,original_name,mime_type,size_bytes,sha256 FROM support_attachments WHERE message_id=?',[prior.id]);if(!!file!==!!attachment||(file&&(file.sha256!==attachment.sha256||file.original_name!==attachment.original_name)))chatFail('စာပို့အမှတ်တူဖြင့် ဖိုင်အသစ် ထပ်ပို့၍မရပါ။',409);if(prior.body!==text)chatFail('စာပို့အမှတ်တူဖြင့် စာအသစ် ထပ်ပို့၍မရပါ။',409);result={message:{id:Number(prior.id),author_role:role,client_id:clientId,body:prior.body,created_at:prior.created_at,attachment:file?attachmentView(file):null},conversation_id:Number(c.id),duplicate:true};await conn.commit();return result}
+ if(!staffId){await assertChatAllowed(conn,{conversation:c,guestId,browserHash},true);if(guestId&&browserHash)await conn.query('UPDATE support_conversations SET last_browser_hash=? WHERE id=?',[browserHash,c.id])}
  if(guestId&&attachment){
   const[[guest]]=await conn.query('SELECT upload_day,upload_bytes FROM support_guests WHERE id=? FOR UPDATE',[guestId]);
   const day=new Date().toISOString().slice(0,10),used=(guest?.upload_day instanceof Date?guest.upload_day.toISOString().slice(0,10):String(guest?.upload_day||'').slice(0,10))===day?Number(guest.upload_bytes):0;
@@ -105,14 +108,14 @@ export async function readChat(app,conversation,role,lastId){
  const[changed]=await app.mysql.query(`UPDATE support_conversations SET ${column}=GREATEST(${column},?) WHERE id=? AND ${column}<?`,[id,conversation.id,id]);if(changed.affectedRows)await app.supportChanged(conversation.user_id,conversation.id);return{ok:true};
 }
 export async function listChats(app,q,staffId){
- let page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)chatFail('စာမျက်နှာ မမှန်ပါ။');const filter=q.filter||'open';if(!['open','resolved','all','mine','unassigned','unread','unanswered'].includes(filter))chatFail('စာရင်းရွေးချယ်မှု မမှန်ပါ။');
- const where=['1=1'],p=[];if(['open','resolved'].includes(filter)){where.push('c.status=?');p.push(filter)}if(filter==='mine'){where.push("c.assigned_to=? AND c.status='open'");p.push(staffId)}if(filter==='unassigned')where.push("c.assigned_to IS NULL AND c.status='open'");
+ let page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)chatFail('စာမျက်နှာ မမှန်ပါ။');const filter=q.filter||'open';if(!['open','resolved','all','mine','unassigned','unread','unanswered','blocked','appeals'].includes(filter))chatFail('စာရင်းရွေးချယ်မှု မမှန်ပါ။');
+ const blocked=blockedChatSQL(),where=['1=1'],p=[];if(filter==='blocked')where.push(blocked);else if(filter==='appeals')where.push("EXISTS(SELECT 1 FROM support_chat_appeals a WHERE a.conversation_id=c.id AND a.status='pending')");else if(filter!=='all')where.push('NOT '+blocked);if(['open','resolved'].includes(filter)){where.push('c.status=?');p.push(filter)}if(filter==='mine'){where.push("c.assigned_to=? AND c.status='open'");p.push(staffId)}if(filter==='unassigned')where.push("c.assigned_to IS NULL AND c.status='open'");
  if(filter==='unanswered')where.push("c.status='open' AND c.awaiting_reply_since IS NOT NULL");
  if(filter==='unread')where.push("EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)");
  const search=String(q.q||'').trim().slice(0,80);if(search){where.push("(u.username LIKE ? OR c.user_id=? OR CONCAT('ဧည့်သည် #',g.id) LIKE ?)");p.push('%'+search.replace(/[\\%_]/g,'\\$&')+'%',/^\d+$/.test(search)?Number(search):0,'%'+search.replace(/[\\%_]/g,'\\$&')+'%')}
  const from='FROM support_conversations c LEFT JOIN users u ON u.user_id=c.user_id LEFT JOIN support_guests g ON g.id=c.guest_id LEFT JOIN staff_accounts s ON s.id=c.assigned_to',w=where.join(' AND ');const[[{total}]]=await app.mysql.query(`SELECT COUNT(*) AS total ${from} WHERE ${w}`,p);const totalPages=Math.max(1,Math.ceil(Number(total)/30));page=Math.min(page,totalPages);
  const[rows]=await app.mysql.query(`SELECT c.*,GREATEST(0,TIMESTAMPDIFF(SECOND,c.awaiting_reply_since,UTC_TIMESTAMP(3))) AS waiting_seconds,${displayNameSQL} AS username,COALESCE(u.language,g.language) AS language,COALESCE(u.account_restricted,0) AS account_restricted,s.name AS assigned_name,(SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.author_role='user' AND m.id>c.staff_read_id) AS unread,(SELECT COALESCE(NULLIF(m.body,''),CONCAT('📎 ',a.original_name)) FROM support_messages m LEFT JOIN support_attachments a ON a.message_id=m.id WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message ${from} WHERE ${w} ORDER BY ${filter==='unanswered'?'c.awaiting_reply_since ASC,c.id ASC':'c.updated_at DESC,c.id DESC'} LIMIT 30 OFFSET ?`,[...p,(page-1)*30]);
- const[[counts]]=await app.mysql.query("SELECT COUNT(*) AS all_count,SUM(c.status='open') AS open_count,SUM(c.status='resolved') AS resolved_count,SUM(c.status='open' AND c.awaiting_reply_since IS NOT NULL) AS unanswered_count,SUM(c.status='open' AND c.assigned_to=?) AS mine_count,SUM(c.status='open' AND c.assigned_to IS NULL) AS unassigned_count,SUM(EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)) AS unread_conversations,(SELECT COUNT(*) FROM support_messages m JOIN support_conversations a ON a.id=m.conversation_id WHERE m.author_role='user' AND m.id>a.staff_read_id) AS unread_count,(SELECT COALESCE(MAX(m.id),0) FROM support_messages m WHERE m.author_role='user') AS latest_user_message_id FROM support_conversations c",[staffId]);
+ const[[counts]]=await app.mysql.query(`SELECT COUNT(*) AS all_count,SUM(NOT ${blocked} AND c.status='open') AS open_count,SUM(NOT ${blocked} AND c.status='resolved') AS resolved_count,SUM(NOT ${blocked} AND c.status='open' AND c.awaiting_reply_since IS NOT NULL) AS unanswered_count,SUM(NOT ${blocked} AND c.status='open' AND c.assigned_to=?) AS mine_count,SUM(NOT ${blocked} AND c.status='open' AND c.assigned_to IS NULL) AS unassigned_count,SUM(NOT ${blocked} AND EXISTS(SELECT 1 FROM support_messages um WHERE um.conversation_id=c.id AND um.author_role='user' AND um.id>c.staff_read_id)) AS unread_conversations,(SELECT COUNT(*) FROM support_messages m JOIN support_conversations a ON a.id=m.conversation_id WHERE m.author_role='user' AND m.id>a.staff_read_id AND NOT ${blockedChatSQL('a')}) AS unread_count,(SELECT COALESCE(MAX(m.id),0) FROM support_messages m JOIN support_conversations x ON x.id=m.conversation_id WHERE m.author_role='user' AND NOT ${blockedChatSQL('x')}) AS latest_user_message_id,SUM(${blocked}) AS blocked_count,(SELECT COUNT(DISTINCT conversation_id) FROM support_chat_appeals WHERE status='pending') AS appeals_count FROM support_conversations c`,[staffId]);
  return{data:rows.map(r=>({...shape(r),last_message:r.last_message?.slice(0,140)})),total:Number(total),page,total_pages:totalPages,counts:Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,Number(v||0)]))};
 }
 export async function searchChat(app,conversation,query={}){

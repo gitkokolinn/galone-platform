@@ -1,3 +1,5 @@
+import {riskView} from './riskEvidence.js';
+import {payoutView} from './payoutReceipts.js';
 import {financeCanUnfreeze} from './accountFreeze.js';
 import {financeCanReleaseReview} from './accountReview.js';
 import {commissionGate,commissionGateText} from './commissionGate.js';
@@ -54,23 +56,23 @@ export async function financeSummary(app,staff){
 export async function riskRows(db,userId){
  // One statement gives both groups the same snapshot when a review changes.
  // Active requirements stay uncapped; resolved history keeps its latest 30.
- const columns='id,user_id,risk_type,reason,flag,evidence,related_refs,related_user_ids,review_status,reviewed_by,reviewed_at,created_at';
+ const columns='id,user_id,event_type,risk_type,reason,flag,evidence,related_refs,related_user_ids,review_status,reviewed_by,reviewed_at,created_at,review_version,review_note,owner_required,material_evidence,snapshot_key';
  const[rows]=await db.query(`SELECT ${columns} FROM (
   SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status='open'
   UNION ALL
   (SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status<>'open' ORDER BY created_at DESC,id DESC LIMIT 30)
  ) AS risks ORDER BY (review_status='open') DESC,created_at DESC,id DESC`,[userId,userId]);
- return rows;
+ return rows.map(riskView);
 }
 export async function requestDetail(app,type,id){
- kindOf(type);id=idOf(id);const[[r]]=await app.mysql.query(`SELECT r.*,u.username,u.phone,u.balance,u.commisionBalance AS commission_balance,u.withdraw_hold,u.vip_level,u.language,u.is_frozen,(u.access_ban IS NOT NULL) AS access_banned,u.freeze_reason,u.account_freeze_by,u.account_freeze_at,u.account_freeze_version,u.account_restricted,u.account_restriction_reason,u.account_restriction_by,u.account_restriction_at,u.account_review_version,u.turnover_required,u.turnover_done,u.created_at AS user_created_at,h.on_hold,h.reason AS hold_reason FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id WHERE r.id=?`,[type,id]);
+ kindOf(type);id=idOf(id);const[[r]]=await app.mysql.query(`SELECT r.*,u.username,u.phone,u.balance,u.commisionBalance AS commission_balance,u.withdraw_hold,u.vip_level,u.language,u.is_frozen,(u.access_ban IS NOT NULL) AS access_banned,u.freeze_reason,u.account_freeze_by,u.account_freeze_at,u.account_freeze_version,u.account_restricted,u.account_restriction_reason,u.account_restriction_by,u.account_restriction_at,u.account_review_version,u.turnover_required,u.turnover_done,u.created_at AS user_created_at,h.on_hold,h.reason AS hold_reason,h.review_class,h.actual_amount,h.review_version FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id WHERE r.id=?`,[type,id]);
  if(!r)financeFail('ဒီတောင်းဆိုချက်ကို ရှာမတွေ့ပါ။',404);
  const[risks,audit,notes,names]=await Promise.all([riskRows(app.mysql,r.user_id),app.mysql.query('SELECT id,action,actor,detail,created_at FROM request_audit WHERE request_type=? AND request_id=? ORDER BY id DESC LIMIT 50',[type,id]),app.mysql.query("SELECT n.id,n.note,n.created_at,COALESCE(a.name,s.name) AS staff_name FROM finance_user_notes n LEFT JOIN staff_accounts s ON s.id=n.staff_id AND n.actor_kind='finance' LEFT JOIN admin_users a ON a.id=n.staff_id AND n.actor_kind='owner' WHERE n.user_id=? ORDER BY n.id DESC LIMIT 20",[r.user_id]),staffNames(app.mysql)]);
  const[[check]]=type!=='deposit'?await app.mysql.query('SELECT staff_id,actor_kind,verified_at,fingerprint FROM finance_withdraw_checks WHERE request_type=? AND request_id=?',[type,id]):[[null]];
  const[[receipt]]=type!=='deposit'?await app.mysql.query('SELECT reference,created_at FROM finance_transfer_receipts WHERE request_type=? AND request_id=?',[type,id]):[[null]];
  let eligibility=null;if(type==='commission'&&r.status==='pending'){const gate=await commissionGate(app,app.mysql,r.user_id,{checkPending:false,checkPayment:false});eligibility=gate?{ok:false,code:gate.code,message:commissionGateText(gate.code)}:r.is_frozen==='true'?{ok:false,code:'account_frozen',message:'အကောင့် ယာယီပိတ်ထားသဖြင့် မိတ်ဆက်ခထုတ် အတည်ပြုမရပါ။'}:Number(r.commission_balance)<Number(r.amount)?{ok:false,code:'insufficient_commission',message:'မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။'}:{ok:true};}
  const safe=shapeRequest(type,r,names);for(const k of ['tg_chat_id','tg_message_id','tg_base_text','reminder_3_at','reminder_5_at','reminder_10_at'])delete safe[k];
- return{request:safe,eligibility,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{actor_kind:check.actor_kind,staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt:r.transfer_reference_last5?{reference:r.transfer_reference_last5,reference_last5:r.transfer_reference_last5,created_at:r.updated_at}:receipt||null,review_fingerprint:fingerprint(type,r),server_time:new Date()};
+ return{payout_receipt:await payoutView(app.mysql,type,id),request:safe,eligibility,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{actor_kind:check.actor_kind,staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt:r.transfer_reference_last5?{reference:r.transfer_reference_last5,reference_last5:r.transfer_reference_last5,created_at:r.updated_at}:receipt||null,review_fingerprint:fingerprint(type,r),server_time:new Date()};
 }
 const optionOf=(value,options,fallback)=>{if(value==null||value==='')return fallback;if(typeof value!=='string'||!Object.hasOwn(options,value))financeFail('စစ်ထုတ်မှု ရွေးချယ်ချက် မမှန်ပါ။');return value};
 const rangeOf=q=>{const from=dateOf(q.from),to=dateOf(q.to,true);if(from&&to&&from>=to)financeFail('စတင်ရက်နှင့် ဆုံးရက်ကို ပြန်စစ်ပေးပါ။');return{from,to}};
@@ -131,7 +133,7 @@ export function financeRiskFilter(q={},staff){
 export async function listFinanceRisks(app,q={},staff){
  const{page,limit,offset}=pageOf(q),f=financeRiskFilter(q,staff),joins='FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE '+f.where;
  const[[{total}]]=await app.mysql.query('SELECT COUNT(*) AS total '+joins,f.params);
- const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen '+joins+' ORDER BY '+f.order+' LIMIT ? OFFSET ?',[...f.params,limit,offset]);return pageResult(rows,total,page,limit);
+ const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.event_type,f.review_version,f.review_note,f.owner_required,f.material_evidence,f.snapshot_key,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen '+joins+' ORDER BY '+f.order+' LIMIT ? OFFSET ?',[...f.params,limit,offset]);return pageResult(rows.map(riskView),total,page,limit);
 }
 export async function financeDirectoryOptions(app){
  const[names,rows]=await Promise.all([staffNames(app.mysql),app.mysql.query("SELECT DISTINCT reviewed_by FROM fraud_alerts WHERE reviewed_by IS NOT NULL AND reviewed_by<>'' ORDER BY reviewed_by LIMIT 200")]);

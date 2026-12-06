@@ -76,7 +76,7 @@ jobs:
       - name: Check compressed asset delivery and session cache boundaries
         run: node --test testing/static-serving.test.mjs
       - name: Check notification links and recipient isolation
-        run: node --test testing/account-access.test.mjs testing/ticker-intent.test.mjs testing/owner-saved-filters.test.mjs testing/owner-audit-detail.test.mjs testing/owner-operations.test.mjs testing/owner-outcome.test.mjs testing/receiver-forms.test.mjs testing/owner-navigation.test.mjs testing/owner-campaign-intent.test.mjs testing/owner-analytics.test.mjs testing/owner-campaigns.test.mjs testing/finance-draft.test.mjs testing/commission-amount.test.mjs testing/finance-commission.test.mjs testing/finance-attention.test.mjs testing/runtime-package.test.mjs testing/finance-directory.test.mjs testing/player-history.test.mjs testing/public-recovery.test.mjs testing/finance-workspace.test.mjs testing/finance-rejections.test.mjs testing/finance-wallet-view.test.mjs testing/withdraw-transfer.test.mjs testing/player-transaction.test.cjs testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/push-branding.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/payment-phone.cjs testing/round-audio.cjs testing/live-replay-policy.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs testing/live-embed.test.mjs testing/live-staff-health.test.mjs testing/admin-credentials.test.mjs testing/admin-manual-intent.test.mjs testing/owner-admin-recovery.test.mjs testing/support-documents.test.mjs testing/support-worker.test.mjs testing/support-request.test.mjs testing/support-translation.test.mjs testing/translation-settings.test.mjs testing/live-staff-tools.test.mjs
+        run: node --test testing/account-access.test.mjs testing/ticker-intent.test.mjs testing/owner-saved-filters.test.mjs testing/owner-audit-detail.test.mjs testing/owner-operations.test.mjs testing/owner-outcome.test.mjs testing/receiver-forms.test.mjs testing/owner-navigation.test.mjs testing/owner-campaign-intent.test.mjs testing/owner-analytics.test.mjs testing/owner-campaigns.test.mjs testing/finance-draft.test.mjs testing/commission-amount.test.mjs testing/finance-commission.test.mjs testing/finance-attention.test.mjs testing/runtime-package.test.mjs testing/finance-directory.test.mjs testing/player-history.test.mjs testing/public-recovery.test.mjs testing/finance-workspace.test.mjs testing/risk-evidence.test.mjs testing/finance-rejections.test.mjs testing/finance-wallet-view.test.mjs testing/withdraw-transfer.test.mjs testing/player-transaction.test.cjs testing/notification-delivery.test.mjs testing/push-locale.test.mjs testing/push-branding.test.mjs testing/localization-contract.test.mjs testing/activity-summary.cjs testing/number-display.cjs testing/payment-phone.cjs testing/round-audio.cjs testing/live-replay-policy.cjs testing/round-notice-clock.cjs testing/live-playback.test.mjs testing/live-embed.test.mjs testing/live-staff-health.test.mjs testing/admin-credentials.test.mjs testing/admin-manual-intent.test.mjs testing/owner-admin-recovery.test.mjs testing/support-documents.test.mjs testing/support-worker.test.mjs testing/support-request.test.mjs testing/support-translation.test.mjs testing/translation-settings.test.mjs testing/live-staff-tools.test.mjs
       - name: Check one-time prelaunch reset boundaries
         run: node --test testing/prelaunch-reset.test.mjs
       - name: Build all five interfaces
@@ -100,7 +100,9 @@ jobs:
           node testing/live-staff-final.cjs
           node testing/live-staff-settings.cjs
           node testing/support-final-readiness.cjs
+          MODERATION_UI_OUT=/tmp/support-moderation-browser node testing/support-moderation-ui.cjs
           node testing/finance-commission.cjs
+          PAYOUT_RECEIPT_OUT=/tmp/payout-receipt-browser node testing/payout-receipt-ui.cjs
           ACCESS_UI_OUT=/tmp/account-access-browser node testing/account-access-ui.cjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -112,6 +114,8 @@ jobs:
             /tmp/support-final-results
             /tmp/finance-commission-results
             /tmp/account-access-browser
+            /tmp/payout-receipt-browser
+            /tmp/support-moderation-browser
           if-no-files-found: ignore
           retention-days: 7
       - name: Check finance player filters in desktop and phone browsers

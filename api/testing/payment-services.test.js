@@ -1,3 +1,4 @@
+import {seedPayoutPath} from './payout-fixture.js';
 import './guard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ import {snapshotPaymentOverrides,restorePaymentOverrides} from './payment-state-
 
 const base='http://127.0.0.1:4000/api';
 async function request(path,{method='GET',body,token,cookie,csrf,status=200}={}){
+ if(body?.transfer_reference&&status===200)await seedPayoutPath((await import('../src/lib/db.js')).getPool(),path);
  const response=await fetch(base+path,{method,headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...(csrf?{'X-Finance-CSRF':csrf}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
  const data=await response.json();assert.equal(response.status,status,path+': '+JSON.stringify(data));return{data,response};
 }

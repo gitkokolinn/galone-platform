@@ -1,3 +1,5 @@
+import {rejectionText} from '../services/financeRejections.js';
+import {decoratePayouts} from '../services/payoutReceipts.js';
 import {boundedInteger} from '../lib/pagination.js'
 import {notificationContext} from '../services/notificationReads.js'
 import {validBetAmount} from '../services/betAmounts.js'
@@ -215,17 +217,17 @@ async function fetchWithdrawHistory(conn, userId, limit = 20) {
   limit = boundedInteger(limit,20)
   // every status (pending / completed / cancelled), newest first — Wallet/History shows time, status and the reason
   const [rows] = await conn.query(`
-    SELECT id, amount, method, acc_name, acc_number, status, cancel_reason, created_at, updated_at, transfer_reference_last5
+    SELECT id, amount, method, acc_name, acc_number, status, cancel_reason,cancel_reason_i18n, created_at, updated_at, transfer_reference_last5
     FROM withdraw_requests WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
   `, [userId, limit])
-  return rows.map(r => ({
+  return decoratePayouts(conn,'withdraw',rows.map(r => ({
     id: r.id, amount: Number(r.amount), method: r.method,
     acc_name: r.acc_name, acc_number: r.acc_number, status: r.status,
     transfer_reference_last5: r.transfer_reference_last5 || null,
-    reason: r.status === 'cancelled' ? (r.cancel_reason || null) : null,
+    reason: r.status === 'cancelled' ? (rejectionText(r.cancel_reason_i18n)||r.cancel_reason||null) : null,
     created_at: r.created_at ? r.created_at.toISOString() : null,
     updated_at: r.updated_at ? r.updated_at.toISOString() : null
-  }))
+  })))
 }
 
 async function fetchPendingRecharges(conn, userId) {
@@ -245,7 +247,7 @@ async function fetchRechargeHistory(conn, userId, limit = 20) {
   limit = boundedInteger(limit,20)
   const [rows] = await conn.query(`
     SELECT id, amount, original_amount, method, acc_name, acc_number, transaction_number,recipient_id,recipient_phone,recipient_name, status,
-           cancel_reason, bonus_amount, created_at, updated_at
+           cancel_reason,cancel_reason_i18n, bonus_amount, created_at, updated_at
     FROM recharge_requests WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
   `, [userId, limit])
   return rows.map(r => ({
@@ -254,7 +256,7 @@ async function fetchRechargeHistory(conn, userId, limit = 20) {
     method: r.method,
     acc_name: r.acc_name, acc_number: r.acc_number, transaction_number: r.transaction_number,recipient_id:r.recipient_id,recipient_phone:r.recipient_phone,recipient_name:r.recipient_name,
     status: r.status,
-    reason: r.status === 'cancelled' ? (r.cancel_reason || null) : null,
+    reason: r.status === 'cancelled' ? (rejectionText(r.cancel_reason_i18n)||r.cancel_reason||null) : null,
     bonus_amount: Number(r.bonus_amount) || 0,
     created_at: r.created_at ? r.created_at.toISOString() : null,
     updated_at: r.updated_at ? r.updated_at.toISOString() : null

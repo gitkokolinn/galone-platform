@@ -1,0 +1,11 @@
+# Support chat restrictions
+
+Customer service staff use a conversation's action menu → စာပို့ခွင့် / ပြန်ဖွင့်ရန်. Choose a reason and 1 hour, 24 hours, 7 days or indefinite restriction, add a private audit note and confirm. Indefinite restrictions require an additional checkbox. The blocked and appeal queues are in the existing compact filter menu. The main owner's Support overview can filter these queues and review or release the same versioned restrictions.
+
+This is independent of player access bans, finance review and login freezes. It does not mutate authentication or wallet data. History, received replies, payments and their notifications remain available; server-side checks reject new player/guest messages and attachments before accepting them. Expiry is evaluated by server time. Ban/release takes the same conversation lock as incoming writes and uses an expected version and operation receipt. Unread cursors and queued staff pushes are cleared for the blocked source; normal unread/waiting/sound counters exclude active restrictions.
+
+Optional guest return restrictions use the server-signed first-party browser cookie. They apply only to guest identities and never to other member accounts, shared IPs or Wi-Fi networks. Clearing that cookie or using another browser/device creates a new unverified identity; this is not a hardware fingerprint or network ban.
+
+Blocked people can submit one structured chat-access, deposit or withdrawal review request without arbitrary text or files. One pending request per requester is reused and a 24-hour cooldown prevents repeat submissions; a restriction-version/requester unique key prevents duplicates. Staff can accept by releasing chat access, or record a reviewed rejection with a private note. These requests have a separate queue rather than message unread/audio/push alerts.
+
+Moderation, appeals, browser associations and action receipts are additive database tables included in existing database backups. Public responses contain only the reason, expiry and appeal status. Private notes, actor history and browser identities remain behind staff/owner authentication. Tests use disposable local identities and mocked browser traffic.

@@ -1,3 +1,4 @@
+import ChatModeration from '../../shared/ChatModeration';
 import AccountViewAction from '../../shared/AccountViewAction';
 import OwnerOverview from '../owner/Overview';
 import PaymentControl from '../components/PaymentControl';
@@ -67,19 +68,23 @@ const actions={staff_created:'ဝန်ထမ်းအကောင့် ဖွ�
 export function OwnerAudit(){return <Guard><AuditContent/></Guard>}
 function AuditContent(){const[page,setPage]=useState(1),{data,error,isLoading,isFetching,refetch}=api.useOwnerAuditQuery(page,{pollingInterval:30000});return <div className="oc-page"><div className="oc-hero"><div><span className="oc-eyebrow">ဆောင်ရွက်မှု မှတ်တမ်း</span><h2>လုပ်ဆောင်မှု မှတ်တမ်းအားလုံး</h2><p>စီမံခန့်ခွဲသူ၊ တိုက်ရိုက်၊ ငွေစာရင်းနှင့် ကစားသူဝန်ဆောင်မှု လုပ်ဆောင်ချက်များ။</p></div><button className="oc-button" aria-label="လုပ်ဆောင်မှုမှတ်တမ်း ပြန်ဖတ်ရန်" disabled={isFetching} onClick={refetch}><RefreshCw size={18}/>ပြန်တင်မည်</button></div>{error&&<ErrorBox error={error} retry={refetch} busy={isFetching}/>}<section className="oc-card">{isLoading&&!error&&<p>ဖတ်နေပါသည်…</p>}{data?.data.map(r=><div className="oc-audit" key={r.id}><span className="oc-icon"><Activity size={18}/></span><div><strong>{actions[r.action]||actionLabel(r.action)}</strong><p>{r.admin_name||"ယခင် စီမံခန့်ခွဲသူ"} · အမှတ် #{r.target_id}</p></div><time>{new Date(r.created_at).toLocaleString('my-MM-u-nu-latn',{timeZone:'Asia/Yangon'})}</time></div>)}{data&&!data.data.length&&<p>မှတ်တမ်း မရှိသေးပါ။</p>}</section><div className="oc-actions"><button className="oc-button" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>ရှေ့စာမျက်နှာ</button><span>{page} / {data?.total_pages||1}</span><button className="oc-button" disabled={!data||page>=data.total_pages} onClick={()=>setPage(p=>p+1)}>နောက်စာမျက်နှာ</button></div></div>}
 export function SupportOverview(){return <Guard><SupportContent/></Guard>}
-const chats=adminApi.injectEndpoints({endpoints:b=>({ownerChats:b.query({query:()=>({url:'/admin/control/chats'})})})});
+const chats=adminApi.injectEndpoints({endpoints:b=>({ownerChats:b.query({query:filter=>({url:'/admin/control/chats',params:{filter}})}),ownerChatOperation:b.mutation({query:({path,method='GET',body})=>({url:path,method,body})})})});
 function SupportContent(){
- const {data,error,isLoading,isFetching,refetch}=chats.useOwnerChatsQuery(undefined,{pollingInterval:15000});
+ const[filter,setFilter]=useState('all'),[moderating,setModerating]=useState(null),[operate]=chats.useOwnerChatOperationMutation();
+ const request=async(path,options={})=>{try{return await operate({path,...options}).unwrap()}catch(e){throw Error(e?.data?.detail||'စကားဝိုင်း အခြေအနေကို ဖတ်မရသေးပါ။ ပြန်စမ်းပေးပါ။')}};
+ const {data,error,isLoading,isFetching,refetch}=chats.useOwnerChatsQuery(filter,{pollingInterval:15000});
  return <div className="oc-page"><div className="oc-hero"><div><h2>ကစားသူဝန်ဆောင်မှု စောင့်ကြည့်ရေး</h2><p>ဖွင့်ထားသော စကားဝိုင်း၊ မဖတ်ရသေးသောစာနှင့် တာဝန်ကျဝန်ထမ်း။</p></div><button type="button" className="oc-button" aria-label="စကားဝိုင်းစာရင်း ပြန်ဖတ်ရန်" disabled={isFetching} onClick={refetch}><RefreshCw size={18}/></button></div>
  {error&&<ErrorBox error={error} retry={refetch} busy={isFetching}/>}
  <section className="oc-card">
  {isLoading&&!error&&<p role="status">စကားဝိုင်းများ ဖတ်နေပါသည်…</p>}
+ <label>စကားဝိုင်းစာရင်း<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">အားလုံး</option><option value="blocked">စာပို့ခွင့်ပိတ်ထားသူများ</option><option value="appeals">ပြန်လည်စစ်ဆေးရန် တောင်းဆိုချက်များ</option></select></label>
+ {moderating&&<ChatModeration id={moderating} path={`/admin/control/chats/${moderating}/moderation`} request={request} onChanged={refetch} onClose={()=>setModerating(null)}/>}
  {data?.data.map(r=>{
   const member=!r.is_guest&&Number.isSafeInteger(Number(r.user_id))&&Number(r.user_id)>0;
   return <div className="oc-chat-item" key={r.id} data-support-account={member?'member':'guest'}><div>
    {member?<Link to={'/users/'+r.user_id}><strong>{r.username} #{r.user_id}</strong></Link>:<strong>{r.username||'ဧည့်သည်'} <small className="oc-note">(ဧည့်သည်)</small></strong>}
    <p>{r.assigned_name||'တာဝန်ယူသူ မရှိသေးပါ'} · မဖတ်ရသေး {r.unread} စောင်</p>
-  </div>{member&&<AccountViewAction as={Link} to={'/users/'+r.user_id} userId={r.user_id}/>}<span className="oc-status">{r.status==='open'?'ဖြေရှင်းရန်':'ဖြေရှင်းပြီး'}</span></div>
+  </div><button type="button" className="oc-button" onClick={()=>setModerating(r.id)}>စာပို့ခွင့် / ပြန်ဖွင့်ရန်</button>{member&&<AccountViewAction as={Link} to={'/users/'+r.user_id} userId={r.user_id}/>}<span className="oc-status">{r.status==='open'?'ဖြေရှင်းရန်':'ဖြေရှင်းပြီး'}</span></div>
  })}
  {data&&!error&&!data.data.length&&<p>စကားဝိုင်း မရှိသေးပါ။</p>}
  </section><p className="oc-note">နောက်ဆုံး စကားဝိုင်း 100 ပြထားပါသည်။ စာဖြေဆိုရန် ကစားသူဝန်ဆောင်မှု ဝန်ထမ်းအကောင့်ဖြင့် ဝင်ပါ။</p><a className="oc-primary" href="/support-staff/" target="_blank" rel="noreferrer">ကစားသူဝန်ဆောင်မှု ဖွင့်မည် <ArrowUpRight size={18}/></a></div>

@@ -1048,6 +1048,7 @@ const WithdrawPage = () => {
           </div>
         </details>}
         <WalletHistory
+          payoutType={activeTab==="balance"?"withdraw":"commission"}
           rows={
             activeTab === "balance"
               ? (game.withdrawHistory ?? [])
