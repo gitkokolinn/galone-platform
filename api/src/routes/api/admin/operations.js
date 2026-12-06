@@ -6,6 +6,7 @@ import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {primarySiteOrigin} from '../../../services/siteDomain.js';
 import {fingerprintDatabase,archiveRuntime,runtimeRoot,maintenanceState,changeMaintenance,backupStatus,runFixed} from '../../../services/operations.js';
+import {prelaunchResetPlan,executePrelaunchReset,resetReceipt,RESET_SCOPES} from '../../../services/prelaunchReset.js';
 export default async function operations(app,options={}){
  const updateMaintenance=options.changeMaintenance||changeMaintenance;
  const guards=[app.authenticateAdmin,app.requireSuperAdmin];let busy=false;
@@ -16,6 +17,9 @@ export default async function operations(app,options={}){
  app.get('/admin/operations/snapshot',{preHandler:guards},async(req,reply)=>exclusive(async()=>{const file=await archiveRuntime(runtimeRoot());reply.header('Content-Type','application/gzip').header('Content-Disposition','attachment; filename="galone-private-runtime.tar.gz"').header('Cache-Control','no-store');return reply.send(createReadStream(file))}));
  app.post('/admin/operations/offsite-backup',{preHandler:guards},()=>exclusive(async()=>{await runFixed(process.execPath,[fileURLToPath(new URL('../../../../../preview/offsite-job.mjs',import.meta.url))]);return(await backupStatus(runtimeRoot())).offsite}));
  app.post('/admin/operations/maintenance',{preHandler:guards,schema:{body:{type:'object',additionalProperties:false,required:['enabled'],properties:{enabled:{type:'boolean'}}}}},async req=>exclusive(async()=>{const value=await updateMaintenance(req.body.enabled,req.currentAdmin.admin_id);app.setOperationsMaintenance(value.enabled);return value}));
+ app.get('/admin/operations/prelaunch-reset/receipt',{preHandler:guards},async(req,reply)=>{reply.header('Cache-Control','no-store');return{receipt:await resetReceipt(app.mysql)}});
+ app.get('/admin/operations/prelaunch-reset/plan',{preHandler:guards,schema:{querystring:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{enum:RESET_SCOPES}}}}},async(req,reply)=>exclusive(async()=>{reply.header('Cache-Control','no-store');return prelaunchResetPlan(app,req.query.scope)}));
+ app.post('/admin/operations/prelaunch-reset',{preHandler:guards,schema:{body:{type:'object',additionalProperties:false,required:['scope','operation_id','fingerprint','confirm'],properties:{scope:{enum:RESET_SCOPES},operation_id:{type:'string',pattern:'^[a-f0-9-]{36}$'},fingerprint:{type:'string',pattern:'^[a-f0-9]{64}$'},confirm:{const:'DELETE_PRELAUNCH_USER_DATA'}}}}},async(req,reply)=>exclusive(async()=>{reply.header('Cache-Control','no-store');return executePrelaunchReset(app,req.body,req.currentAdmin.admin_id)}));
  app.post('/admin/operations/capacity',{preHandler:guards,schema:{body:{type:'object',additionalProperties:false,required:['users'],properties:{users:{const:1000}}}}},async(req,reply)=>{
   if(process.env.RAILWAY_SERVICE_ID)throw Object.assign(Error('ဤစမ်းသပ်မှုသည် VPS တွင်သာ ဆောင်ရွက်နိုင်ပါသည်။'),{statusCode:403});
   if(process.env.GALONE_APP_MODE==='production'&&!app.operationsMaintenance)throw Object.assign(Error('Production တွင် ပြုပြင်ထိန်းသိမ်းချိန်၌သာ စစ်ဆေးနိုင်ပါသည်။'),{statusCode:409});
