@@ -7,7 +7,7 @@ type Translate = (key: string) => string;
 
 // Asked ONCE, on the user's first login. The server remembers any answer (POST /push/prompt) so we never
 // ask again automatically. The browser owns its native permission decision.
-export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: boolean; t: Translate; userId?: string | number; onOpenChange?:(open:boolean)=>void }) => {
+export const PushPrompt = ({ enabled, t, userId, onOpenChange,rewardOffered=true }: { enabled: boolean; t: Translate; userId?: string | number; onOpenChange?:(open:boolean)=>void;rewardOffered?:boolean }) => {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed,setFailed]=useState(false);
@@ -52,7 +52,7 @@ export const PushPrompt = ({ enabled, t, userId, onOpenChange }: { enabled: bool
     <div ref={dialog} data-push-prompt className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/70 px-6" role="dialog" aria-modal="true" aria-labelledby={id+'-title'} aria-describedby={id+'-steps'} aria-busy={busy}>
       <div className="w-full max-w-sm rounded-2xl border border-[var(--gold)]/30 bg-[#0e0e12] p-5 text-center shadow-2xl">
         <div className="text-3xl mb-2" aria-hidden>🔔</div>
-        <h2 id={id+'-title'} className="text-sm text-white/90 font-bold leading-loose [text-wrap:balance]">{t("push_prompt_question")}</h2>
+        <h2 id={id+'-title'} className="text-sm text-white/90 font-bold leading-loose [text-wrap:balance]">{t(rewardOffered?"push_prompt_question":"push_prompt_account_updates")}</h2>
         <div id={id+'-steps'} className="mt-3 space-y-2 text-xs leading-loose text-white/75 [text-wrap:pretty]"><p>{t("push_prompt_step_one")}</p><p>{t("push_prompt_step_two")}</p></div>
         {failed&&<p role="alert" className="mt-3 text-xs leading-loose text-amber-200">{t("push_connect_retry")}</p>}
         <div className="mt-5 flex gap-3">

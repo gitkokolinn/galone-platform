@@ -11,11 +11,11 @@ export async function evaluateGate(fastify, conn, userId) {
   const turnover = await syncUserTurnover(conn, userId)
   const wallet=await withdrawalWallet(conn,userId,turnover)
   const unsettled = await countUnsettledBets(conn, userId)
-  const [[u]] = await conn.query('SELECT balance, withdraw_hold,account_restricted FROM users WHERE user_id = ?', [userId])
+  const [[u]] = await conn.query('SELECT balance, withdraw_hold,account_restricted,access_ban FROM users WHERE user_id = ?', [userId])
   const [[pend]] = await conn.query(`SELECT id FROM withdraw_requests WHERE user_id = ? AND status = 'pending' LIMIT 1`, [userId])
   const payment = await fastify.paymentState(conn, 'withdraw')
 
-  const reasons = [];if(Number(u?.account_restricted))reasons.push('account_review')
+  const reasons = [];if(u?.access_ban)reasons.push('account_banned');if(Number(u?.account_restricted))reasons.push('account_review')
   if (!payment.open) reasons.push('payment_closed')
   if (pend) reasons.push('pending_withdraw')
   // Stakes are already debited and funded from their original wallet bucket.
@@ -40,6 +40,7 @@ export async function evaluateGate(fastify, conn, userId) {
 }
 
 const REASON_KEY = {
+  account_banned:'account_access_banned',
   account_review:'account_review',
   payment_closed: 'withdraw_service_closed',
   pending_withdraw: 'withdraw_pending_exists',

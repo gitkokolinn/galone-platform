@@ -1,3 +1,4 @@
+import {assertAccountAccess} from '../../services/accountAccess.js';
 import {linkPlayerDevice,archiveCancelledBets} from '../../services/playerDevices.js';
 import {betIdentity,reserveBet,rememberBet} from '../../services/betSubmissions.js';
 import {fundBet,settleBetFunding} from '../../services/withdrawalWallet.js';
@@ -18,12 +19,13 @@ import { sendBetActivity, editTelegramMessage, betMessage, withBetStatus, betCan
 // Shared player lock and balance snapshot used by all 3 bet routes.
 export async function loadBettorOrThrow(conn, userId) {
   const [rows] = await conn.query(
-    'SELECT balance, username, verified_recharge_amount, language,account_restricted FROM users WHERE user_id = ? FOR UPDATE', [userId]
+    'SELECT balance, username, verified_recharge_amount, language,account_restricted,access_ban,access_ban_version FROM users WHERE user_id = ? FOR UPDATE', [userId]
   )
   const user = rows[0]
   if (!user) {
     const err = new Error('user_not_found'); err.statusCode = 404; throw err
   }
+  assertAccountAccess(user);
   if(Number(user.account_restricted))throw Object.assign(Error('account_review'),{statusCode:403});
   const balance = Number(user.balance)
   const verifiedRechargeAmount = Math.trunc(Number(user.verified_recharge_amount))
@@ -80,7 +82,7 @@ async function placeBet(request,reply,kind) {
     await conn.commit();
   } catch(err) {
     if(reserved&&err.statusCode&&err.statusCode<500&&err.message!=='bet_request_conflict') {
-      const body={detail:getTranslation(err.lang||lang,err.message),action_rejected:true};
+      const body={detail:getTranslation(err.lang||lang,err.message),action_rejected:true,...(err.code==='ACCOUNT_ACCESS_BANNED'?{code:err.code,access_ban:err.access_ban}:{})};
       try{await rememberBet(conn,key,err.statusCode,body);await conn.commit();return reply.code(err.statusCode).send(body)}catch(saveError){fastify.log.error(saveError,'Bet rejection receipt failed')}
     }
     await conn.rollback();
@@ -154,7 +156,8 @@ export  async function clearBet(request, reply) {
       return reply.code(400).send({ detail: getTranslation(lang, 'betting_not_allowed') })
     }
 
-    const [[userRow]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    const [[userRow]] = await conn.query('SELECT username,access_ban,access_ban_version FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    assertAccountAccess(userRow);
     await prepareUserTurnover(conn,user_id)
     const username = userRow ? userRow.username : '用户'
 
@@ -213,6 +216,7 @@ export  async function clearBet(request, reply) {
     latestBalance = Number(balRow.balance)
   } catch (err) {
     await conn.rollback()
+    if(err.code==='ACCOUNT_ACCESS_BANNED')throw err;
     fastify.log.error(err, 'Error clearing bet')
     return reply.code(500).send({ detail: err.message })
   } finally {
@@ -260,7 +264,8 @@ export async function clearAllBets(request, reply) {
       return reply.code(400).send({ detail: getTranslation(lang, 'betting_not_allowed') })
     }
 
-    const [[userRow]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    const [[userRow]] = await conn.query('SELECT username,access_ban,access_ban_version FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    assertAccountAccess(userRow);
     await prepareUserTurnover(conn,user_id)
     const username = userRow ? userRow.username : '用户'
 
@@ -301,6 +306,7 @@ export async function clearAllBets(request, reply) {
     latestBalance = Number(balRow.balance)
   } catch (err) {
     await conn.rollback()
+    if(err.code==='ACCOUNT_ACCESS_BANNED')throw err;
     fastify.log.error(err, 'Error clearing all bets')
     return reply.code(500).send({ detail: err.message })
   } finally {

@@ -1,5 +1,8 @@
 import {ensurePlayerDevices} from './services/playerDevices.js';
 import {ensureRegistrationDevices} from './services/registrationDevices.js';
+import {ensureAccountAccess} from './services/accountAccess.js';
+import {ensureRegistrationApprovals} from './services/registrationApprovals.js';
+import registrationReviewRoutes from './routes/api/admin/registration-review.js';
 import {ensureOwnerAnalytics} from './services/ownerAnalytics.js';
 import ownerInsightsRoutes from './routes/api/admin/insights.js';
 import ownerCampaignRoutes from './routes/api/admin/campaigns.js';
@@ -94,6 +97,7 @@ fastify.setErrorHandler((error,request,reply)=>{
  const status=error.statusCode>=400&&error.statusCode<500?error.statusCode:500;
  if(status===500){request.log.error({err:error},'Request failed');void reportError(error,{source:'api',method:request.method,route:request.url?.split('?')[0]})}
  const chinese=request.currentUser?.language==='ch'||request.headers['accept-language']?.startsWith('zh');
+ if(error.code==='ACCOUNT_ACCESS_BANNED')return reply.code(403).send({code:error.code,detail:chinese?'您的账户使用权限已受限，请联系客服。':'သင့်အကောင့်အသုံးပြုခွင့်ကို ကန့်သတ်ထားပါသည်။ ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်ပေးပါ။',access_ban:error.access_ban});
  reply.code(status).send({detail:status===500?(chinese?'暂时无法完成，请稍后重试。':'လောလောဆယ် ဆောင်ရွက်မရပါ။ ခဏနေရင် ထပ်စမ်းပေးပါ။'):error.message});
 });
 fastify.get('/health/live',async()=>{await fastify.mysql.query('SELECT 1');return{status:'ok'}});
@@ -139,6 +143,8 @@ await ensureMainAdmin(fastify.mysql)
 await ensureAuthSessions(fastify.mysql)
 await ensureAccountReviewSchema(fastify.mysql)
 await ensureAccountFreezeSchema(fastify.mysql)
+await ensureAccountAccess(fastify.mysql)
+await ensureRegistrationApprovals(fastify.mysql)
 await ensureDepositReceiverSchema(fastify.mysql)
 await ensureBetActivitySchema(fastify.mysql)
 await ensureWelcomeTurnoverSchema(fastify.mysql)
@@ -199,6 +205,7 @@ await fastify.register(async function adminGroup(fastify) {
   fastify.register(adminSupportTranslationRoutes, { prefix: '/api' })
   fastify.register(depositReceiverRoutes, { prefix: '/api' })
   fastify.register(adminUsersRoutes, { prefix: '/api' })
+  fastify.register(registrationReviewRoutes, {prefix:'/api'})
   fastify.register(adminWithdrawRoutes, { prefix: '/api' })
   fastify.register(adminDrawingsRoutes, { prefix: '/api' })
   fastify.register(adminAnnouncementRoutes, { prefix: '/api' })

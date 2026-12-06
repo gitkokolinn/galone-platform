@@ -1,5 +1,7 @@
+import {normalizePhoneInput} from './accountIdentity.js';
 import {browserDeviceHash} from './playerDevices.js';
 import {getTranslation} from '../plugins/translations.js';
+import {registrationGate,reviewIdentity,APPROVAL_MESSAGE} from './registrationApprovals.js';
 
 export async function ensureRegistrationDevices(db){
  const[[existing]]=await db.query("SELECT COUNT(*) n FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='registration_devices'");
@@ -24,7 +26,9 @@ export async function registrationDeviceStatus(request,reply){
  reply.header('Cache-Control','no-store');
  const hash=browserDeviceHash(request,reply);
  const[[row]]=await request.server.mysql.query('SELECT user_id FROM registration_devices WHERE device_hash=?',[hash]);
- const allowed=!row?.user_id,language=request.headers['accept-language']?.startsWith('zh')?'ch':'my';
+ const phone=normalizePhoneInput(request.query.phone),gate=await registrationGate(request.server.mysql,reviewIdentity(request,reply),phone||null),language=request.headers['accept-language']?.startsWith('zh')?'ch':'my';
+ if(gate.required&&!gate.usable)return{can_register:false,review_required:true,code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[language]};
+ const allowed=!row?.user_id||gate.usable;
  return {can_register:allowed,...(!allowed?registrationDeviceError(language):{})};
 }
 

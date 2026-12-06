@@ -1,3 +1,4 @@
+import AccountAccessControl from '../components/AccountAccessControl';
 import Disclosure from '../components/Disclosure';
 import ActionMenu from '../components/ActionMenu';
 import Notes from '../owner/Notes';
@@ -42,10 +43,11 @@ export default function UserDetail() {
   const { currentData: user, isLoading, isFetching, error, refetch } = useGetUserDetailQuery(id, { skip: !validId })
   const [modal, setModal] = useState(null)
   const [freezing, setFreezing] = useState(false)
+  const [accessOpen,setAccessOpen]=useState(false);
   const [accountEdit,setAccountEdit]=useState(false),[accessConfirm,setAccessConfirm]=useState(null)
   const [manualTick, setManualTick] = useState(0)
   const toast = useToast()
-  useEffect(()=>{setModal(null);setFreezing(false);setAccountEdit(false);setAccessConfirm(null);},[id])
+  useEffect(()=>{setModal(null);setFreezing(false);setAccountEdit(false);setAccessConfirm(null);setAccessOpen(false);},[id])
   useEffect(()=>{const change=()=>setManualTick(n=>n+1);window.addEventListener('storage',change);return()=>window.removeEventListener('storage',change)},[])
   let unresolved = [], manualReadError = ''
   if (validId && actorId) {
@@ -183,6 +185,7 @@ export default function UserDetail() {
         <div className="mt-2 flex flex-wrap gap-2">{unresolved.map(intent=><button type="button" key={intent.client_request_id} onClick={()=>setModal({type:intent.kind,userId:id})} className="oc-button">{intent.kind==='bonus'?'ဆုကြေး':'လက်ကျန်ချိန်ညှိမှု'} {mmk(intent.amount)} · မူလတောင်းဆိုချက် ပြန်စစ်မည်</button>)}</div>
       </section>}
       <div className="profile-actionbar"><span>{user.accountReview?.active?'ငွေစာရင်းစစ်ရန် ယာယီကန့်သတ်ထားသည်':user.isFrozen?'အကောင့်ဝင်ခွင့် ယာယီပိတ်ထားသည်':'အကောင့် စီမံမှုများကို လိုအပ်ချိန် ရွေးသုံးပါ။'}</span><ActionMenu label="အကောင့်အတွက် လုပ်ဆောင်ရန်">
+        {actor?.role==='super_admin'&&<button type="button" className="is-danger" onClick={()=>setAccessOpen(true)}><ShieldCheck size={15}/>{user.accessBan?.active?'အသုံးပြုခွင့် ကန့်သတ်မှု စီမံမည်':'အသုံးပြုခွင့် ကန့်သတ်မည် (Ban)'}</button>}
         {actor?.role==='super_admin'&&<button type="button" onClick={()=>setAccountEdit(true)}>အချက်အလက် / စကားဝှက် / အေးဂျင့်ခွင့်</button>}
         <ActionButton icon={Gift} label={t('send_bonus')} onClick={()=>actor?.role==='super_admin'?navigate('/campaigns/new?kind=bonus',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'bonus',userId:id})} accent="neutral"/>
         <ActionButton icon={Bell} label={t('send_notification')} onClick={()=>actor?.role==='super_admin'?navigate('/campaigns/new?kind=notification',{state:{audience:{mode:'ids',ids:[Number(id)]}}}):setModal({type:'notification',userId:id})} accent="neutral"/>
@@ -193,6 +196,8 @@ export default function UserDetail() {
       <Disclosure key={'review-'+id} title="ကစားခြင်းနှင့် ငွေထုတ်ခြင်း ယာယီကန့်သတ်မှု" hint="ငွေစာရင်း စစ်ဆေးရန် လိုအပ်ချိန် သုံးပါ" defaultOpen={!!user.accountReview?.active} badge={user.accountReview?.active?'ကန့်သတ်ထားသည်':undefined}><AccountReviewControl key={id} user={user}/></Disclosure>
       {actor?.role==='super_admin'&&<Disclosure title="အတွင်းရေးမှတ်စုများ" hint="Main admin နှင့် ငွေစာရင်းဝန်ထမ်းတို့၏ မှတ်စု"><Notes key={id+':'+actorId} id={id} actorId={actorId}/></Disclosure>}
       {accountEdit&&<UserAccountDialog user={user} close={()=>setAccountEdit(false)}/>}
+      {user.accessBan?.active&&<section className="profile-review-card is-restricted" data-owner-user-ban><strong>အသုံးပြုခွင့် ကန့်သတ်ထားသည် · အကောင့်ဝင်ထားမှု ဆက်ရှိမည်</strong><p>{user.accessBan.my}</p>{actor?.role==='super_admin'&&<button className="oc-button" onClick={()=>setAccessOpen(true)}>ကန့်သတ်မှု စီမံမည်</button>}</section>}
+      {accessOpen&&<AccountAccessControl key={id} id={id} onClose={()=>setAccessOpen(false)} onChanged={refetch}/>}
       {accessConfirm&&<ConfirmDialog title={accessConfirm==='unfreeze'?'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်မလား။':'ဝင်ထားသော စက်များမှ အကောင့်ထွက်မလား။'} body={user.name+' အကောင့်အတွက် ဆောင်ရွက်ပါမည်။'} confirmLabel="အတည်ပြုမည်" onConfirm={async()=>{if(accessConfirm==='unfreeze')await handleUnfreeze();else await handleForceLogout();setAccessConfirm(null)}} onClose={()=>setAccessConfirm(null)}/>}
 
       <section id="player-history" className="profile-history-section" aria-label="ကစားသူ မှတ်တမ်း">

@@ -1,5 +1,6 @@
 import {translateSupportMessage,supportTranslationResponse} from '../../services/supportTranslation.js';
 import {userMessageReceipt} from '../../services/supportChat.js';
+import {browserDeviceHash} from '../../services/playerDevices.js';
 import crypto from 'node:crypto';
 import {runtimeInfo} from '../../services/runtime.js';
 import {supportOrigin} from '../../services/supportAuth.js';
@@ -18,6 +19,7 @@ export default async function guestSupportRoutes(app){
   const language=req.body?.language==='ch'?'ch':'my',expires=new Date(Date.now()+YEAR*1000);
   if(!guest){limit('guest-session:'+req.ip,6);token=crypto.randomBytes(32).toString('hex');const[result]=await app.mysql.query('INSERT INTO support_guests(session_hash,language,expires_at) VALUES(?,?,?)',[hash(token),language,expires]);guest={id:Number(result.insertId),language}}
   else{token=req.cookies[COOKIE];await app.mysql.query('UPDATE support_guests SET language=?,expires_at=? WHERE id=?',[language,expires,guest.id]);guest.language=language}
+  const device=browserDeviceHash(req,reply);await app.mysql.query('UPDATE registration_approval_requests SET guest_id=? WHERE device_hash=? AND guest_id IS NULL',[guest.id,device]);
   reply.setCookie(COOKIE,token,options);return {guest:{id:guest.id,owner_id:owner(guest),name:'ဧည့်သည် #'+guest.id,language:guest.language}};
  });
  app.post('/chat/messages/:messageId/translation',{bodyLimit:1024},async(req,reply)=>{limit('translation:support-guest:'+req.supportGuest.id,60);const c=await conversationForGuest(app.mysql,req.supportGuest.id);if(!c)throw Object.assign(Error('စကားဝိုင်း မတွေ့ပါ။'),{statusCode:404});return supportTranslationResponse(reply,()=>translateSupportMessage(app,{conversationId:c.id,messageId:req.params.messageId,target:req.body?.language,reader:'user'}))});

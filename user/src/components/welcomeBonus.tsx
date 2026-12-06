@@ -9,7 +9,7 @@ import '../auth.css';
 type Game=ReturnType<typeof useGame>;
 export function useRegistrationWelcome(game:Game,authChecked:boolean){
  const owner=String(game.user?.user_id??'');
- const ready=authChecked&&!game.loading&&game.isAuthenticated&&!!owner&&!game.user?.is_frozen;
+ const ready=authChecked&&!game.loading&&game.isAuthenticated&&!!owner&&!game.user?.is_frozen&&!game.user?.access_ban?.active;
  // Keep the gate only while the authenticated server snapshot says pending.
  // A claim receipt or a recovery read updates this snapshot and opens the
  // intended page automatically; local storage and clicks cannot dismiss it.

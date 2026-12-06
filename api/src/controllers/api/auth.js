@@ -1,3 +1,4 @@
+import {lockRegistrationReview,registrationGate,consumeRegistrationApproval,reviewIdentity,APPROVAL_MESSAGE} from '../../services/registrationApprovals.js';
 import {normalizePhoneInput,validPhoneInput,telegramUsernameCandidate} from '../../services/accountIdentity.js';
 import {browserDeviceHash} from '../../services/playerDevices.js';
 import {reserveRegistrationDevice,bindRegistrationDevice,registrationDeviceError} from '../../services/registrationDevices.js';
@@ -72,19 +73,31 @@ export async function register(request, reply) {
   const fastify = request.server
   const { username, phone, password, inviteCode, language = 'ch' } = request.body
   const userLanguage = ['ch', 'my'].includes(language) ? language : 'ch'
-  const forwarded = request.headers['x-forwarded-for']
-  const ipAddress = (forwarded ? forwarded.split(',')[0].trim() : request.ip) || 'unknown'
+  const ipAddress = reviewIdentity(request,reply).ip || 'unknown'
 
   if (normalizeAgentCode(inviteCode) === null) return reply.code(400).send({detail:getTranslation(userLanguage,'invalid_invite_code')});
   const deviceHash=browserDeviceHash(request,reply);
+  const preview=await registrationGate(fastify.mysql,reviewIdentity(request,reply),phone);
+  if(preview.required&&!preview.usable)return reply.code(403).send({code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[userLanguage]});
+  const[[deviceOwner]]=await fastify.mysql.query('SELECT user_id FROM registration_devices WHERE device_hash=?',[deviceHash]);
+  if(deviceOwner?.user_id&&!preview.usable)return reply.code(409).send(registrationDeviceError(userLanguage));
+  // Password work stays outside the short rule/account transaction. Every
+  // permission and device allowance is checked again under the mutex below.
+  const hashed=await hashUserPassword(password);
   const conn = await fastify.mysql.getConnection()
+  let awardedBonus=REGISTER_BONUS_AMOUNT,deviceReserved=false;
   let userId, inviterId = null, inviterUsername = null, inviterIsAgent = false
   let secondInviterId = null, secondInviterUsername = null
 
   try {
     await conn.beginTransaction()
 
-    if(!await reserveRegistrationDevice(conn,deviceHash)){
+    await lockRegistrationReview(conn);
+    const gate=await registrationGate(conn,reviewIdentity(request,reply),phone);
+    if(gate.usable&&username!==gate.approval.username){await conn.rollback();return reply.code(403).send({code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[userLanguage]})}
+    if(gate.required&&!gate.usable){await conn.rollback();return reply.code(403).send({code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[userLanguage]})}
+    deviceReserved=await reserveRegistrationDevice(conn,deviceHash);
+    if(!deviceReserved&&!gate.usable){
       await conn.rollback();
       return reply.code(409).send(registrationDeviceError(userLanguage));
     }
@@ -126,17 +139,18 @@ export async function register(request, reply) {
       }
     }
 
-    const hashed = await hashUserPassword(password)
 
     const [result] = await conn.query(`
       INSERT INTO users (username, phone, password, balance, inviter_id, second_inviter_id, created_at, ip_address, language)
       VALUES (?, ?, ?, 0, ?, ?, NOW(), ?, ?)
     `, [username, phone, hashed, inviterId, secondInviterId, ipAddress, userLanguage])
     userId = result.insertId
-    await bindRegistrationDevice(conn,deviceHash,userId)
+    if(deviceReserved)await bindRegistrationDevice(conn,deviceHash,userId)
+    await consumeRegistrationApproval(conn,gate,userId)
+    awardedBonus=gate.usable&&!Number(gate.approval.allow_bonus)?0:REGISTER_BONUS_AMOUNT
     if(agentCodesEnabled())await ensureAgentCode(conn,userId)
 
-    await createBonusForUser(conn, userId, REGISTER_BONUS_AMOUNT, getTranslation(userLanguage, 'register_bonus_description'), 'register')
+    if(awardedBonus)await createBonusForUser(conn, userId, awardedBonus, getTranslation(userLanguage, 'register_bonus_description'), 'register')
     await insertPublicNotification(fastify, conn, userId, `🎉 ${username} 加入平台`, 'register', publicNotificationTexts('pub_register', { username }).myanmar_message)
 
     await conn.commit()
@@ -176,7 +190,7 @@ export async function register(request, reply) {
     `ဘာသာစကား: <b>${userLanguage === 'my' ? 'မြန်မာ' : 'တရုတ်'}</b>`,
     `ဖိတ်ခေါ်သူ: <b>${esc(inviterUsername || 'မရှိ')}</b> (ID: <b>${inviterId || 'N/A'}</b>) ${agentLabel}`,
     `ဒုတိယ ဖိတ်ခေါ်သူ: <b>${esc(secondInviterUsername || 'မရှိ')}</b> (ID: <b>${secondInviterId || 'N/A'}</b>)`,
-    '', `🎁 Register Bonus: <b>${REGISTER_BONUS_AMOUNT.toLocaleString('en-US')}Ks</b> (မယူရသေး)`
+    '', `🎁 Register Bonus: <b>${awardedBonus.toLocaleString('en-US')}Ks</b> (မယူရသေး)`
   ].join('\n'))
 
   return {
@@ -189,7 +203,7 @@ export async function register(request, reply) {
     language: userLanguage,
     inviter_id: inviterId,
     second_inviter_id: secondInviterId,
-    register_bonus: REGISTER_BONUS_AMOUNT,
+    register_bonus: awardedBonus,
     ip_info: ipAddress
   }
 }
@@ -303,7 +317,7 @@ export async function telegramConfirm(request, reply) {
         `Telegram ID: <b>${telegram_id}</b>`,
         `ဖိတ်ခေါ်သူ ID: <b>${inviterId || 'မရှိ'}</b>`,
         `ဒုတိယ ဖိတ်ခေါ်သူ ID: <b>${secondInviterId || 'မရှိ'}</b>`,
-        '', `🎁 Register Bonus: <b>${REGISTER_BONUS_AMOUNT.toLocaleString('en-US')}Ks</b> (ယူပြီး)`
+        '', `🎁 Register Bonus: <b>${awardedBonus.toLocaleString('en-US')}Ks</b> (ယူပြီး)`
       ].join('\n'))
     }
 

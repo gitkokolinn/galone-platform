@@ -303,7 +303,7 @@ export function Inspector({
             )}
           </div>
           {(hasRisks ||
-            r.is_frozen ||
+            r.access_banned || r.is_frozen ||
             r.account_restricted ||
             r.on_hold ||
             r.pending_edit_amount != null) && (
@@ -469,6 +469,7 @@ export function Inspector({
                     </button>
                   </Callout>
                 )}
+                {r.access_banned && <Callout kind="danger">အကောင့်အသုံးပြုခွင့် ကန့်သတ်ထားပါသည်။ Main admin စစ်ဆေးပြီးမှ ဆက်လုပ်ပေးပါ။</Callout>}
                 {r.is_frozen && <Callout>အကောင့်ယာယီပိတ်ထားသည် — {r.freeze_reason}</Callout>}
                 {r.on_hold && <Callout>ခေတ္တစောင့်ဆိုင်းထားသည် — {r.hold_reason}</Callout>}
                 {r.pending_edit_amount != null && (
@@ -532,7 +533,7 @@ export function Inspector({
           {type === 'deposit' ? (
             <button
               className="primary"
-              disabled={!canAct || r.is_frozen || r.on_hold || r.pending_edit_amount != null}
+              disabled={!canAct || r.access_banned || r.is_frozen || r.on_hold || r.pending_edit_amount != null}
               onClick={() => open('approve')}
             >
               <Check size={18} /> စစ်ဆေးပြီး အတည်ပြုမည်
@@ -547,7 +548,7 @@ export function Inspector({
                 <>
                   <button
                     disabled={
-                      !canAct || !canPay || r.is_frozen || r.account_restricted || r.on_hold
+                      !canAct || !canPay || r.access_banned || r.is_frozen || r.account_restricted || r.on_hold
                     }
                     onClick={() => open('verify')}
                   >
@@ -558,7 +559,7 @@ export function Inspector({
                     disabled={
                       !canAct ||
                       !canPay ||
-                      r.is_frozen ||
+                      r.access_banned || r.is_frozen ||
                       r.account_restricted ||
                       r.on_hold ||
                       !verified

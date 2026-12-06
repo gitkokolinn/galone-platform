@@ -1,3 +1,4 @@
+import AccessBanNotice from './accessBanNotice';
 import AccountReviewNotice from './accountReviewNotice';
 import ConnectionStatus from './connectionStatus';
 import {PageBoundary, PageError, PageLoading} from './pageRecovery';
@@ -54,7 +55,9 @@ const Commoner = () => {
   const [language] = useLanguage();
   const game = useGame();
   const welcome=useRegistrationWelcome(game,authChecked);
-  const homeActive = location.pathname === '/'&&!welcome.blocking;
+  const banned=game.user?.access_ban?.active===true;
+  const accessReadOnly=['/profile','/notifications','/customer-service','/change-password','/refundVideos','/how-to-play'].includes(location.pathname);
+  const homeActive = location.pathname === '/'&&!welcome.blocking&&!banned;
 
   // Get translation function
   const t = (key: string): string => {
@@ -257,7 +260,7 @@ const Commoner = () => {
       )}
 
       {/* Asked once, on the first login only (the server remembers the answer) */}
-      <PushPrompt enabled={game.isAuthenticated && !!game.user && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} onOpenChange={setPushPromptOpen}/>
+      <PushPrompt rewardOffered={game.bonuses.some(b=>b.bonus_type==='register')} enabled={game.isAuthenticated && !!game.user && !banned && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} onOpenChange={setPushPromptOpen}/>
       {welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} covered={pushPromptOpen}/>}
 
       {/* Main content with blur when frozen */}
@@ -269,16 +272,17 @@ const Commoner = () => {
             setIsMuted={setIsMuted}
             game={game}
           />
-          <AccountReviewNotice active={!!game.user?.account_restricted} t={t}/>
+          <AccountReviewNotice active={!banned&&!!game.user?.account_restricted} t={t}/>
+          {banned&&accessReadOnly&&location.pathname!=='/customer-service'&&<AccessBanNotice compact state={game.user!.access_ban!} language={language} t={t}/>}
           <ConnectionStatus/>
           <BetRecovery/>
           {location.pathname !== "/" && <BackHome/>}
           <div className="route-stage">
-            <PersistentHome active={homeActive} ownerKey={String(game.user?.user_id ?? '')} homePath="/" context={pageContext}>
+            {!banned&&<PersistentHome active={homeActive} ownerKey={String(game.user?.user_id ?? '')} homePath="/" context={pageContext}>
               <Home routeActive={homeActive}/>
-            </PersistentHome>
+            </PersistentHome>}
             {!homeActive && <main id="main-content" key={location.pathname} className="route-foreground route-fade flex-1 min-h-0 flex flex-col" tabIndex={-1}>
-              <PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={pageContext}/></Suspense></PageBoundary>
+              {banned&&!accessReadOnly?<AccessBanNotice state={game.user!.access_ban!} language={language} t={t}/>:<><PageBoundary><Suspense fallback={<PageLoading/>}><Outlet context={pageContext}/></Suspense></PageBoundary></>}
             </main>}
           </div>
         </div>

@@ -1,3 +1,5 @@
+import {mergeAccess,type AccessState} from '../../../shared/accountAccess.js';
+import {PLAYER_ACCESS_CHANGED} from '../utils/sessionClient';
 import {startPublicRecovery} from '../../../shared/publicRecovery.js';
 import {beginLogout,confirmLogout,logoutPending} from '../utils/logoutConfirmation';
 import {submitBet,retryBet,usePendingBet} from '../utils/betSubmission';
@@ -28,6 +30,7 @@ function betErrorMessage(error: any): string {
 }
 
 export interface User {
+  access_ban?: AccessState;
   user_id: string;
   username: string;
   balance: number;
@@ -780,6 +783,7 @@ const useGameInternal = () => {
       is_frozen: (data.user as any).is_frozen ?? false,
       freeze_reason: (data.user as any).freeze_reason ?? null,
     };
+    if(String(userRef.current?.user_id)===String(fresh.user_id))fresh.access_ban=mergeAccess(userRef.current?.access_ban,(data.user as User).access_ban);
     if(String(userRef.current?.user_id)===String(fresh.user_id)&&Number(userRef.current?.account_review_version||0)>Number(fresh.account_review_version||0)){fresh.account_restricted=userRef.current?.account_restricted;fresh.account_review_version=userRef.current?.account_review_version}
     if(sequence!==balanceSequence.current&&String(userRef.current?.user_id)===String(fresh.user_id)){
       for(const field of ['balance','commission_balance','withdraw_hold','verified_recharge_amount'] as const){
@@ -1087,6 +1091,10 @@ const useGameInternal = () => {
       case 'drawing_update':
         setCurrentDrawing(previous=>preferDrawing(previous,message.data));
         break;
+      case 'account_access': {
+        const apply=(prev:User|null)=>prev?{...prev,access_ban:mergeAccess(prev.access_ban,message.data as AccessState)}:prev;
+        userRef.current=apply(userRef.current);setUser(apply);break;
+      }
       case 'account_review': {
         const data=message.data as {account_restricted:boolean;account_review_version?:number};
         const apply=(prev:User|null)=>!prev||Number(prev.account_review_version||0)>Number(data.account_review_version||0)?prev:{...prev,account_restricted:!!data.account_restricted,account_review_version:Number(data.account_review_version||0)};
@@ -1425,6 +1433,11 @@ const useGameInternal = () => {
     catch (err) { console.error('Failed to refresh current drawing bets:', err); }
   };
 
+  useEffect(()=>{
+    const changed=(event:Event)=>{const state=(event as CustomEvent<AccessState>).detail;if(!state)return;const apply=(previous:User|null)=>previous?{...previous,access_ban:mergeAccess(previous.access_ban,state)}:previous;userRef.current=apply(userRef.current);setUser(apply)};
+    window.addEventListener(PLAYER_ACCESS_CHANGED,changed);return()=>window.removeEventListener(PLAYER_ACCESS_CHANGED,changed);
+  },[]);
+
   const refreshBalance = useCallback(async():Promise<boolean> => {
     const id=String(userRef.current?.user_id??'');if(!id)return false;
     const sequence=++balanceSequence.current;
@@ -1432,7 +1445,7 @@ const useGameInternal = () => {
       const data=await api.getUser(id);
       if(String(userRef.current?.user_id)!==id)return false;
       if(sequence!==balanceSequence.current)return true;
-      setUser(previous=>previous&&String(previous.user_id)===id?{...previous,...data,verified_recharge_amount:data.verified_recharge_amount??previous.verified_recharge_amount}:previous);
+      setUser(previous=>previous&&String(previous.user_id)===id?{...previous,...data,access_ban:mergeAccess(previous.access_ban,data.access_ban),verified_recharge_amount:data.verified_recharge_amount??previous.verified_recharge_amount}:previous);
       return true;
     }catch{return false}
   }, []);
@@ -1991,7 +2004,7 @@ const useGameInternal = () => {
 videoStatus: settings.video_status,   // <-- add
     bettingSystemOpen: settings.betting_status === "open",
     refreshSettings, isUserFrozen,
-    userFrozen: !!user?.is_frozen||!!user?.account_restricted,
+    userFrozen: !!user?.is_frozen||!!user?.account_restricted||!!user?.access_ban?.active,
     userFreezeReason: user?.account_restricted?t("account_review_message"):user?.freeze_reason ?? null,
   };
 };

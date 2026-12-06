@@ -39,7 +39,8 @@ function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=fals
   checkReview(secret,staff,type,r,body.review_token);
   if(!Number.isSafeInteger(Number(r.amount))||Number(r.amount)<1)financeFail('ဒီပမာဏကို Main Admin စစ်ဆေးရန် လွှဲပေးပါ။',409);
   if(hold){const h=await financeHold(conn,type,r.id);if(h)financeFail(h.staff_message,409)}
-  const[[u]]=await conn.query("SELECT user_id,role,is_frozen,language,account_restricted,commisionBalance FROM users WHERE user_id=? FOR UPDATE",[r.user_id]);if(!u||u.role!=='user')financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
+  const[[u]]=await conn.query("SELECT user_id,role,is_frozen,language,access_ban,account_restricted,commisionBalance FROM users WHERE user_id=? FOR UPDATE",[r.user_id]);if(!u||u.role!=='user')financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
+  if(frozen&&u.access_ban)financeFail('အကောင့်အသုံးပြုခွင့် ကန့်သတ်ထားပါသည်။ Main admin စစ်ဆေးပြီးမှ ဆက်လုပ်ပေးပါ။',409);
   if(frozen&&u.is_frozen==='true')financeFail('ကစားသူအကောင့်ကို ယာယီပိတ်ထားပါသည်။ Main Admin စစ်ဆေးပြီးမှ ဆက်လုပ်ပေးပါ။',409);
   if(type!=='deposit'&&frozen&&Number(u.account_restricted))financeFail('ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားပါသည်။ အဓိကစီမံခန့်ခွဲသူ စစ်ဆေးရန် လွှဲပေးပါ။',409);
   if(type==='commission'&&frozen){if(Number(u.commisionBalance)<Number(r.amount))financeFail('မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။',409);const gate=await commissionGate(app,conn,r.user_id,{checkPending:false,checkPayment:false});if(gate)financeFail(commissionGateText(gate.code),gate.status);}

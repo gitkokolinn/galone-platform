@@ -21,9 +21,10 @@ async function action(app,{id,actor,before,reason='',kind,checkClaim=true,requir
    await conn.query('UPDATE commission_withdraw_requests SET claimed_by=?,claimed_at=COALESCE(claimed_at,UTC_TIMESTAMP()),processing_by=COALESCE(processing_by,?),processing_at=COALESCE(processing_at,UTC_TIMESTAMP()) WHERE id=?',[actor,actor,id]);
   }else if(kind==='complete'){
    if(requireVerified&&!row.amount_verified_at)financeFail('လက်ခံသူနှင့် ပမာဏကို အရင်စစ်ပေးပါ။',409);
-   const[[user]]=await conn.query('SELECT username,role,commisionBalance,is_frozen FROM users WHERE user_id=? FOR UPDATE',[row.user_id]);
+   const[[user]]=await conn.query('SELECT username,role,commisionBalance,is_frozen,access_ban FROM users WHERE user_id=? FOR UPDATE',[row.user_id]);
    if(!user||user.role!=='user')financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
    userName=user.username;
+   if(user.access_ban)financeFail('အကောင့်အသုံးပြုခွင့် ကန့်သတ်ထားပါသည်။ Main admin စစ်ဆေးရန် လွှဲပေးပါ။',409);
    if(user.is_frozen==='true')financeFail('အကောင့်ကို ယာယီပိတ်ထားသဖြင့် မိတ်ဆက်ခထုတ် အတည်ပြုမရပါ။',409);
    const gate=await commissionGate(app,conn,row.user_id,{checkPending:false,checkPayment:false});if(gate)throw Object.assign(Error(commissionGateText(gate.code)),{statusCode:gate.status,code:gate.code});
    if(!Number.isSafeInteger(Number(row.amount))||Number(row.amount)<=0||Number(user.commisionBalance)<Number(row.amount))financeFail('မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။',409);

@@ -1,3 +1,4 @@
+import RegistrationReviews from './owner/RegistrationReviews';
 import {AlertProvider} from '../shared/AlertProvider';
 import {OwnerDashboard,StaffManagement,OwnerAudit,SupportOverview} from './pages/OwnerControl';
 import { useEffect, useState } from 'react'
@@ -58,6 +59,7 @@ function Shell() {
     '/audit':['လုပ်ဆောင်မှု မှတ်တမ်း',"စီမံခန့်ခွဲသူ လုပ်ဆောင်ချက်များ"],
     '/support-overview':["ကစားသူဝန်ဆောင်မှု",'စကားဝိုင်းများ စောင့်ကြည့်ရန်'],
     '/money':['ငွေသွင်း / ငွေထုတ်','တောင်းဆိုချက်များ စစ်ဆေးဆောင်ရွက်ရန်'],
+    '/registration-reviews':['အကောင့်ဖွင့်ခွင့်','Admin အတည်ပြုချက် လိုအပ်သော တောင်းဆိုမှုများ'],
     '/alerts':['သတိပေးချက်များ','စစ်ဆေးရန်လိုအပ်သော အချက်များ'],
     '/rewards':['ဆုကြေးမှတ်တမ်း','ပေးထားသောဆုကြေးနှင့် ကစားသူရယူမှု'],
     '/agents':['အေးဂျင့်များ','မိတ်ဆက်မှု၊ မိတ်ဆက်ခနှင့် ပန်းတိုင်ဆုကြေး'],
@@ -89,6 +91,7 @@ function Shell() {
             <Route path="/users" element={<Users />} />
             <Route path="/users/:id" element={<UserDetail />} />
             <Route path="/money" element={<Money key="money"/>}/>
+            <Route path="/registration-reviews" element={<RegistrationReviews/>}/>
             <Route path="/alerts" element={<Money key="alerts"/>}/>
             <Route path="/rewards" element={<Rewards/>}/>
             <Route path="/agents" element={<Agents />} />

@@ -1,3 +1,4 @@
+import {accessState} from './accountAccess.js';
 import {ensureSupportPushSchema,enqueueSupportPush} from './supportPush.js';
 import {ensureSupportTranslationSchema,supportTranslationConfig} from './supportTranslation.js';
 import {ensureSupportFileSchema,decorateChatFiles,attachmentView} from './supportFiles.js';
@@ -47,7 +48,7 @@ const shape=r=>({...r,id:Number(r.id),user_id:r.user_id==null?null:Number(r.user
 export async function conversationForUser(db,userId){const[[r]]=await db.query('SELECT * FROM support_conversations WHERE user_id=?',[userId]);return r?shape(r):null}
 export async function conversationForGuest(db,guestId){const[[r]]=await db.query('SELECT * FROM support_conversations WHERE guest_id=?',[guestId]);return r?shape(r):null}
 const displayNameSQL="COALESCE(NULLIF(u.username,''),CONCAT('ဧည့်သည် #',g.id),CONCAT('ကစားသူ #',c.user_id),'အကောင့်ဟောင်း')";
-export async function conversationForStaff(db,id){const[[r]]=await db.query(`SELECT c.*,${displayNameSQL} AS username,COALESCE(u.language,g.language) AS language,COALESCE(u.account_restricted,0) AS account_restricted,s.name AS assigned_name FROM support_conversations c LEFT JOIN users u ON u.user_id=c.user_id LEFT JOIN support_guests g ON g.id=c.guest_id LEFT JOIN staff_accounts s ON s.id=c.assigned_to WHERE c.id=?`,[chatId(id)]);if(!r)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);return shape(r)}
+export async function conversationForStaff(db,id){const[[r]]=await db.query(`SELECT c.*,${displayNameSQL} AS username,COALESCE(u.language,g.language) AS language,COALESCE(u.account_restricted,0) AS account_restricted,u.access_ban,u.access_ban_version,s.name AS assigned_name FROM support_conversations c LEFT JOIN users u ON u.user_id=c.user_id LEFT JOIN support_guests g ON g.id=c.guest_id LEFT JOIN staff_accounts s ON s.id=c.assigned_to WHERE c.id=?`,[chatId(id)]);if(!r)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);return shape(r)}
 export async function staffMessageReceipt(app,id,staffId,clientId){
  id=chatId(id);if(typeof clientId!=='string'||!/^[-\w]{12,80}$/.test(clientId))chatFail('စာပို့အမှတ် မမှန်ပါ။');
  await conversationForStaff(app.mysql,id);
@@ -66,8 +67,10 @@ export async function chatHistory(app,conversation,query={},staff=false){
  const before=query.before?chatId(query.before):null,after=query.after?chatId(query.after):null;if(before&&after)chatFail('စာမျက်နှာရွေးချယ်မှု မမှန်ပါ။');
  const[rows]=await app.mysql.query(`SELECT id,author_role,client_id,body,created_at FROM support_messages WHERE conversation_id=? ${before?'AND id<?':after?'AND id>?':''} ORDER BY id ${after?'ASC':'DESC'} LIMIT 51`,[conversation.id,...(before?[before]:after?[after]:[])]);
  const more=rows.length>50,messages=rows.slice(0,50).map(m=>({...m,id:Number(m.id),...(staff||m.author_role==='user'?{}:{client_id:undefined})}));if(!after)messages.reverse();
+ let registration_review=null;
+ if(staff&&conversation.guest_id){const[[row]]=await app.mysql.query('SELECT reference,username,phone,status,created_at FROM registration_approval_requests WHERE guest_id=? ORDER BY id DESC LIMIT 1',[conversation.guest_id]);registration_review=row||null}
  const safe=staff?conversation:{id:conversation.id,status:conversation.status,user_read_id:conversation.user_read_id,staff_read_id:conversation.staff_read_id,created_at:conversation.created_at,updated_at:conversation.updated_at};
- return{translation_enabled:translationEnabled,conversation:safe,messages:await decorateChatFiles(app.mysql,messages),has_older:!after&&more,next_before:messages[0]?.id||null,has_newer:!!after&&more,staff_online:onlineSupport(app),server_time:new Date()};
+ return{translation_enabled:translationEnabled,conversation:staff?{...safe,access_ban:accessState(safe),registration_review}:safe,messages:await decorateChatFiles(app.mysql,messages),has_older:!after&&more,next_before:messages[0]?.id||null,has_newer:!!after&&more,staff_online:onlineSupport(app),server_time:new Date()};
 }
 export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment}){
  if(!staffId&&Number(!!userId)+Number(!!guestId)!==1)chatFail('စာပို့သူ မမှန်ပါ။',403);

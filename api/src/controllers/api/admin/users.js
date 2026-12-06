@@ -1,3 +1,4 @@
+import {accessState} from '../../../services/accountAccess.js';
 import {changeAccountFreeze} from '../../../services/accountFreeze.js';
 import {purgePlayerDeviceHistory} from '../../../services/playerDevices.js';
 import {setAccountReview,reviewState,publishAccountReview} from '../../../services/accountReview.js';
@@ -76,7 +77,7 @@ export async function getUserDetail(request, reply) {
     await conn.beginTransaction()
     const [rows] = await conn.query(`
     SELECT user_id, username, phone, balance, commisionBalance, commision,
-           inviter_id, second_inviter_id, is_agent, is_frozen, freeze_reason,account_restricted,account_restriction_reason,account_restriction_by,account_restriction_at,account_review_version,
+           inviter_id, second_inviter_id, is_agent, is_frozen, freeze_reason,access_ban,access_ban_version,account_restricted,account_restriction_reason,account_restriction_by,account_restriction_at,account_review_version,
            verified_betting_amount, vip_level, lifetime_deposit, withdraw_hold, created_at
     FROM users WHERE user_id = ? FOR UPDATE
   `, [id])
@@ -112,6 +113,7 @@ export async function getUserDetail(request, reply) {
     allTimeCommission: Number(u.commision) || 0,
     isAgent: Boolean(u.is_agent),
     accountReview:reviewState(u),
+    accessBan: accessState(u),
     isFrozen: u.is_frozen === 'true',
     freezeReason: u.freeze_reason || null,
     verifiedBettingAmount: Number(u.verified_betting_amount) || 0,

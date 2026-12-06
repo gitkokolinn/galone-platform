@@ -13,6 +13,7 @@ const isPlayerApi = (config?: AxiosRequestConfig) => {
 };
 const sessionTransport = axios.create({timeout:12000,withCredentials:true});
 const confirmations = new Map<string, Promise<boolean | null>>();
+export const PLAYER_ACCESS_CHANGED='galone:player-access-changed';
 let redirecting = false;
 export const PLAYER_SESSION_CHANGED='galone:player-session-changed';
 let privateVersion=0,privateController=new AbortController();
@@ -93,6 +94,7 @@ axios.interceptors.response.use(response => {
   assertPrivateResponse(config);
   if(isPlayerApi(config)&&!axios.isCancel(error)&&(!error.response||[502,503,504].includes(error.response.status)))serverConnectionFailed();
   const token = localStorage.getItem('token');
+  if(error.response?.status===403&&error.response?.data?.code==='ACCOUNT_ACCESS_BANNED'&&token&&isPlayerApi(config)&&String(config?.headers?.Authorization)===`Bearer ${token}`)window.dispatchEvent(new CustomEvent(PLAYER_ACCESS_CHANGED,{detail:error.response.data.access_ban}));
   if (error.response?.status === 401 && token && isPlayerApi(config) &&
       String(config.headers?.Authorization) === `Bearer ${token}` &&
       !/\/auth\/(login|register|logout)(?:\?|$)/.test(config.url) && !redirecting) {
