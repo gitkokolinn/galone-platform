@@ -25,7 +25,7 @@ export function useFinance(){
   const generation=epoch.current;
   // Caller cancellation and a finite deadline are independent. A poll tick
   // never cancels a read, but an abandoned path/session still can.
-  const deadline=AbortSignal.timeout(12000),attempt=signal?AbortSignal.any([signal,deadline]):deadline;
+  const deadline=AbortSignal.timeout(body instanceof FormData?120000:format==='blob'?60000:12000),attempt=signal?AbortSignal.any([signal,deadline]):deadline;
   try{
    const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(ownerMode?{Authorization:'Bearer '+ownerToken()}:{}),...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});
    let data;try{data=format==='blob'&&response.ok?await response.blob():format==='text'&&response.ok?await response.text():await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}

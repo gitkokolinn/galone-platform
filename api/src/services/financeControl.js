@@ -1,3 +1,4 @@
+import {riskMaterialKey} from './riskEvidence.js';
 import {prepareUserNotification,publishPreparedNotification} from './notify.js';
 import {setAccountFreeze,financeCanUnfreeze} from './accountFreeze.js';
 import {commissionGate,commissionGateText} from './commissionGate.js';
@@ -148,7 +149,7 @@ export async function financeUserAction(app,staff,id,action,body={}){
  }
  const result=await financeOperation(app,staff,body.operation_id,action,'user',id,payload,async conn=>{
   const[[u]]=await conn.query("SELECT user_id,is_frozen,account_freeze_by,account_freeze_version,account_restricted,account_restriction_by,account_review_version FROM users WHERE user_id=? AND role='user' FOR UPDATE",[id]);if(!u)financeFail('ကစားသူအကောင့်ကို ရှာမတွေ့ပါ။',404);
-  let notification,accountReview,accountFreeze;
+  let notification,accountReview,accountFreeze,warningCreated;
   if(['restrict','unrestrict'].includes(action)&&Number(u.account_restricted)&&staff.kind!=='owner'&&!financeCanReleaseReview(u))financeFail('အဓိကစီမံခန့်ခွဲသူ ချမှတ်ထားသော ကန့်သတ်ချက်ဖြစ်ပါသည်။ အဓိကစီမံခန့်ခွဲသူကသာ ပြောင်းလဲနိုင်ပါသည်။',403);
   if(action==='restrict'){accountReview=await setAccountReview(conn,id,true,payload.reason,actorOf(staff));await conn.query('INSERT INTO finance_user_notes(user_id,staff_id,actor_kind,note) VALUES(?,?,?,?)',[id,staff.id,staff.kind==='owner'?'owner':'finance','ငွေစာရင်း ယာယီကန့်သတ်: '+payload.reason])}
   if(action==='unrestrict'){
@@ -172,9 +173,9 @@ export async function financeUserAction(app,staff,id,action,body={}){
   }
   if(action==='notify'){const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_support',?,?,0)",[id,payload.ch,payload.my]);notification=insert.insertId}
   if(action==='escalate'){
-   const event='finance:'+staff.id+':'+body.operation_id;await conn.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,evidence,related_refs,review_status,owner_required) VALUES(?,'other',?,?,'irregular_request',?,?,?,'open',1)",[id,'ငွေစာရင်းမှ ထပ်မံစစ်ဆေးရန် လွှဲထားသည်',event,payload.reason,'ငွေစာရင်းဝန်ထမ်းက စစ်ဆေးရန် တင်ထားသည့်အချက်ဖြစ်သည်။ အတည်မပြုရသေးပါ။','finance staff #'+staff.id]);
+   const event='finance:'+staff.id+':'+body.operation_id,refs='finance staff #'+staff.id,key=riskMaterialKey({user_id:id,risk_type:'irregular_request'},{reason:payload.reason,actor:actorOf(staff)});const[[legacy]]=await conn.query("SELECT id FROM fraud_alerts WHERE user_id=? AND risk_type='irregular_request' AND reason=? AND related_refs=? AND snapshot_key IS NULL LIMIT 1 FOR UPDATE",[id,payload.reason,refs]);if(legacy)await conn.query('UPDATE IGNORE fraud_alerts SET snapshot_key=? WHERE id=?',[key,legacy.id]);const[created]=await conn.query("INSERT IGNORE INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,evidence,related_refs,review_status,owner_required,snapshot_key) VALUES(?,'other',?,?,'irregular_request',?,?,?,'open',1,?)",[id,'ငွေစာရင်းမှ ထပ်မံစစ်ဆေးရန် လွှဲထားသည်',event,payload.reason,'ငွေစာရင်းဝန်ထမ်းက စစ်ဆေးရန် တင်ထားသည့်အချက်ဖြစ်သည်။ အတည်မပြုရသေးပါ။',refs,key]);warningCreated=!!created.affectedRows;
   }
-  return{ok:true,result:action,user_id:id,notification_id:notification||null,...(accountFreeze?{account_freeze:accountFreeze.after,previous_account_freeze:accountFreeze.before}:{}),...(accountReview?{account_review:accountReview.after,previous_account_review:accountReview.before}:{})};
+  return{ok:true,result:action,user_id:id,notification_id:notification||null,...(action==='escalate'?{warning_created:warningCreated}:{}),...(accountFreeze?{account_freeze:accountFreeze.after,previous_account_freeze:accountFreeze.before}:{}),...(accountReview?{account_review:accountReview.after,previous_account_review:accountReview.before}:{})};
  });
  if(!result.duplicate){
   if(action==='restrict'||action==='unrestrict')publishAccountReview(app,id,result.account_review);

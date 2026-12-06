@@ -22,10 +22,10 @@ export default function UserPanel({id,finance,onClose,onChanged,onRequest,onHist
   setError(saved?'မူလလုပ်ဆောင်ချက် ပြီးပြီး/မပြီး အတည်မပြုရသေးပါ။ ထပ်မလုပ်မီ အခြေအနေပြန်စစ်ပေးပါ။':'');
   setAction({type,operation_id:b?.operation_id||uid(),body:b||null,uncertain:!!saved,expected_version:b?.expected_version??Number((type==='unfreeze'?u?.account_freeze_version:u?.account_review_version)||0)});
  }
- function completed(type){clearFinanceIntent(finance.session.actor,id,type);clearFinanceDraft(finance.session.actor,id,type);setAction(null);setTick(n=>n+1);onChanged?.();finance.tell(({note:'မှတ်စု သိမ်းပြီးပါပြီ။',notify:'ကစားသူထံ အသိပေးစာ ပို့ပြီးပါပြီ။',unfreeze:'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်ပေးပြီးပါပြီ။',freeze:'အကောင့်ကို ယာယီပိတ်ပြီးပါပြီ။',escalate:'ထပ်စစ်ရန် စာရင်းထဲ တင်ထားပြီးပါပြီ။',restrict:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ပြီးပါပြီ။',unrestrict:'ငွေစာရင်းကန့်သတ်ချက် ဖြေလွှတ်ပြီးပါပြီ။'})[type])}
+ function completed(type,outcome){clearFinanceIntent(finance.session.actor,id,type);clearFinanceDraft(finance.session.actor,id,type);setAction(null);setTick(n=>n+1);onChanged?.();finance.tell(type==='escalate'&&outcome?.warning_created===false?'ဤအကြောင်းအရာအတွက် သတိပေးချက် ရှိပြီးသားဖြစ်ပါသည်။ လက်ရှိ စစ်ဆေးမှုမှတ်တမ်းကို ပြန်ကြည့်ပေးပါ။':({note:'မှတ်စု သိမ်းပြီးပါပြီ။',notify:'ကစားသူထံ အသိပေးစာ ပို့ပြီးပါပြီ။',unfreeze:'အကောင့်ဝင်ခွင့် ပြန်ဖွင့်ပေးပြီးပါပြီ။',freeze:'အကောင့်ကို ယာယီပိတ်ပြီးပါပြီ။',escalate:'ထပ်စစ်ရန် စာရင်းထဲ တင်ထားပြီးပါပြီ။',restrict:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ပြီးပါပြီ။',unrestrict:'ငွေစာရင်းကန့်သတ်ချက် ဖြေလွှတ်ပြီးပါပြီ။'})[type])}
  async function reconcile(intent){
   const receipt=await finance.request('/operations/'+intent.operation_id);
-  if(receipt.found&&receipt.action===intent.type&&Number(receipt.user_id)===Number(id)){completed(intent.type);return true}
+  if(receipt.found&&receipt.action===intent.type&&Number(receipt.user_id)===Number(id)){completed(intent.type,receipt.result);return true}
   return false;
  }
  async function checkOutcome(){if(submitting.current||!action)return;submitting.current=true;setBusy(true);try{if(!await reconcile(action))setError('မူလလုပ်ဆောင်ချက် ပြီးပြီး/မပြီး အတည်မပြုရသေးပါ။ အချိန်ခဏစောင့်၍ ပြန်စစ်ပါ၊ သို့မဟုတ် မူလလုပ်ဆောင်ချက်ကိုသာ ပြန်ပို့ပါ။')}catch{setError('အခြေအနေ ပြန်စစ်မရသေးပါ။ မူလလုပ်ဆောင်ချက်ကို ထိန်းထားပါတယ်။ ချိတ်ဆက်မှုရလျှင် ပြန်စစ်ပေးပါ။')}finally{submitting.current=false;setBusy(false)}}
@@ -36,7 +36,7 @@ export default function UserPanel({id,finance,onClose,onChanged,onRequest,onHist
   try{
    saveFinanceIntent(finance.session.actor,id,intent.type,body);
    setAction({...intent,body,uncertain:true});
-   await finance.request(`/users/${id}/${intent.type}`,{method:'POST',body});completed(intent.type);
+   const result=await finance.request(`/users/${id}/${intent.type}`,{method:'POST',body});completed(intent.type,result);
   }catch(e){
    if(e.status&&e.status<500&&![408,429].includes(e.status)){clearFinanceIntent(finance.session.actor,id,intent.type);setAction({...intent,body:null,uncertain:false});setError(e.message);if([403,409].includes(e.status))void refreshDetails()}
    else{try{if(await reconcile(intent))return}catch{}setError('ဆောင်ရွက်ပြီး/မပြီး အတည်မပြုရသေးပါ။ ထပ်မံအသစ်မတင်ဘဲ အခြေအနေပြန်စစ်ပေးပါ။ မူလလုပ်ဆောင်ချက်အမှတ်ကို ထိန်းထားပါတယ်။')}

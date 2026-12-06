@@ -26,7 +26,7 @@ export async function moderationView(db,args,staff=false){
  const source=r?.conversation_id||args.conversation?.id;if(!source)return null;
  const[[stored]]=r?[ [r] ]:await db.query('SELECT * FROM support_chat_moderation WHERE conversation_id=?',[source]);
  if(staff){const[history]=await db.query('SELECT id,actor,action,detail,created_at FROM support_moderation_audit WHERE conversation_id=? ORDER BY id DESC LIMIT 30',[source]);const[appeals]=await db.query("SELECT id,reason_key,status,created_at,reviewed_at FROM support_chat_appeals WHERE conversation_id=? ORDER BY id DESC LIMIT 20",[source]);return{...(publicPolicy(r)||{active:false,source_id:Number(source),version:Number(stored?.version||0)}),private_note:stored?.private_note||'',reason_key:stored?.reason_key,can_block_browser:!!args.conversation?.last_browser_hash,browser_blocked:!!(await db.query('SELECT 1 FROM support_chat_browser_blocks WHERE conversation_id=? LIMIT 1',[source]))[0].length,history,appeals}}
- const[[appeal]]=key?await db.query('SELECT id,status,created_at FROM support_chat_appeals WHERE conversation_id=? AND policy_version=? AND requester_key=?',[source,r.version,key]):[[]];
+ const[[appeal]]=key?await db.query(`SELECT id,status,created_at FROM support_chat_appeals WHERE requester_key=? AND ((conversation_id=? AND policy_version=?) OR status='pending' OR created_at>DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 24 HOUR)) ORDER BY id DESC LIMIT 1`,[key,source,r.version]):[[]];
  return{...publicPolicy(r),appeal:appeal||null};
 }
 export async function moderateChat(app,id,actor,body){
@@ -34,7 +34,8 @@ export async function moderateChat(app,id,actor,body){
  const {action,operation_id:nonce,expected_version:expected}=body||{};
  if(!['block','release','appeal-reject'].includes(action)||!/^[-\w]{12,80}$/.test(nonce||'')||!Number.isSafeInteger(expected)||expected<0)fail('လုပ်ဆောင်ချက်နှင့် နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပေးပါ။');
  const fingerprint=createHash('sha256').update(JSON.stringify({id,...body})).digest('hex'),conn=await app.mysql.getConnection();let c,result;
- try{await conn.beginTransaction();const[[old]]=await conn.query('SELECT fingerprint,response FROM support_moderation_operations WHERE actor=? AND operation_id=?',[actor,nonce]);if(old){if(old.fingerprint!==fingerprint)fail('လုပ်ဆောင်မှုအမှတ်ကို ပြန်သုံးမရပါ။',409);await conn.commit();return typeof old.response==='string'?JSON.parse(old.response):old.response}
+ try{const[[old]]=await conn.query('SELECT fingerprint,response FROM support_moderation_operations WHERE actor=? AND operation_id=?',[actor,nonce]);if(old){if(old.fingerprint!==fingerprint)fail('လုပ်ဆောင်မှုအမှတ်ကို ပြန်သုံးမရပါ။',409);await conn.commit();return typeof old.response==='string'?JSON.parse(old.response):old.response}
+ await conn.beginTransaction();
  const[[row]]=await conn.query('SELECT * FROM support_conversations WHERE id=? FOR UPDATE',[id]);if(!row)fail('စကားဝိုင်း မတွေ့ပါ။',404);c=row;
  const[[replay]]=await conn.query('SELECT fingerprint,response FROM support_moderation_operations WHERE actor=? AND operation_id=?',[actor,nonce]);if(replay){if(replay.fingerprint!==fingerprint)fail('လုပ်ဆောင်မှုအမှတ်ကို ပြန်သုံးမရပါ။',409);await conn.commit();return typeof replay.response==='string'?JSON.parse(replay.response):replay.response}
  await conn.query('INSERT IGNORE INTO support_chat_moderation(conversation_id) VALUES(?)',[id]);const[[prior]]=await conn.query('SELECT * FROM support_chat_moderation WHERE conversation_id=? FOR UPDATE',[id]);

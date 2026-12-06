@@ -58,8 +58,9 @@ const server = http.createServer(async (req,res) => {
     const origin = req.headers.origin;
     if (origin && ![`https://${req.headers.host}`,`http://${req.headers.host}`].includes(origin)) return json(res,403,{detail:'Origin not allowed'});
     if (limited(req,path)) { res.setHeader('Retry-After','60'); return json(res,429,{detail:'Please try again shortly'}); }
-    const chatUpload=req.method==='POST'&&/^\/api\/(?:support\/chat\/attachments|support-staff\/conversations\/\d+\/attachments)$/.test(path);
-    const bodyLimit=chatUpload?10*1024*1024+16384:req.method==='POST'&&/^\/api\/(?:staff\/replay-video|live-staff\/(?:replay|replay-recording))\/\d+$/.test(path)?20*1024*1024:1048576;
+    const chatUpload=req.method==='POST'&&/^\/api\/(?:support\/(?:guest\/)?chat\/attachments|support-staff\/conversations\/\d+\/attachments)$/.test(path);
+    const payoutUpload=req.method==='POST'&&/^\/api\/(?:finance-staff|admin\/finance)\/requests\/(?:withdraw|commission)\/[1-9][0-9]*\/receipt$/.test(path);
+    const bodyLimit=payoutUpload?5*1024*1024+16384:chatUpload?10*1024*1024+16384:req.method==='POST'&&/^\/api\/(?:staff\/replay-video|live-staff\/(?:replay|replay-recording))\/\d+$/.test(path)?20*1024*1024:1048576;
     if (Number(req.headers['content-length'] || 0) > bodyLimit) return json(res,413,{detail:'Request too large'});
     const proxy = http.request({hostname:'127.0.0.1',port:apiPort,path:req.url,method:req.method,headers:headers(req)},upstream => {
       const responseHeaders = {...upstream.headers,'cache-control':'no-store'};

@@ -12,7 +12,7 @@ test.before(async()=>{for(const [kind,u,p] of [['support',process.env.TEST_SUPPO
 test.after(()=>db.end());
 test('member chat moderation blocks only new messages and files; wallet and authentication are unchanged',async()=>{
  const u=await user(),original=message(),sent=(await call('/support/chat/messages',{auth:u,body:original})).data,id=sent.conversation_id;
- const op=action(0);await moderation(id,op);await moderation(id,op);await moderation(id,action(0),staff,409);
+ const op=action(0);await Promise.all([moderation(id,op),moderation(id,op)]);await moderation(id,op);await moderation(id,action(0),staff,409);
  const history=(await call('/support/chat',{auth:u})).data;assert(history.restriction.active);assert.equal(history.messages[0].id,sent.message.id);assert(!('private_note' in history.restriction));assert(!JSON.stringify(history.restriction).includes('LOCAL staff audit note'));
  await call('/support/chat/messages',{auth:u,body:message(),status:403});await call('/support/chat/attachments',{auth:u,body:file(),status:403});assert((await call('/support/chat/messages',{auth:u,body:original})).data.duplicate);
  const listed=(await call('/support-staff/conversations?filter=blocked')).data;assert(listed.data.some(c=>c.id===id));assert(!(await call('/support-staff/conversations?filter=unread')).data.data.some(c=>c.id===id));assert((await call('/support-staff/conversations?filter=open')).data.counts.blocked_count>=1);
