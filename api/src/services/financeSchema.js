@@ -1,3 +1,4 @@
+import {ensureRiskEvidence} from './riskEvidence.js';
 import {ensureRejectionSchema} from './financeRejections.js';
 import {ensurePayoutReceipts} from './payoutReceipts.js';
 export async function ensureFinanceSchema(db) {
@@ -32,7 +33,7 @@ export async function ensureFinanceSchema(db) {
     const[[c]]=await db.query("SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='commission_withdraw_requests' AND COLUMN_NAME=?",[name]);
     if(!c.n)await db.query(`ALTER TABLE commission_withdraw_requests ADD COLUMN ${name} ${definition}`);
   }
-  await ensureRejectionSchema(db);
+  await ensureRejectionSchema(db);await ensureRiskEvidence(db);
   for (const [table,name,cols] of [
     ['commission_withdraw_requests','finance_status_created','status,created_at,id'],['commission_withdraw_requests','finance_status_updated','status,updated_at,id'],
     ['recharge_requests','finance_status_created','status,created_at,id'],['withdraw_requests','finance_status_created','status,created_at,id'],

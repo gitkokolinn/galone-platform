@@ -1,3 +1,4 @@
+import RiskReviewDialog from './RiskReviewDialog';
 import PayoutReceipt from './PayoutReceipt';
 import AccountReviewNotice from './AccountReviewNotice';
 import AccountViewAction from '../shared/AccountViewAction';
@@ -90,6 +91,7 @@ export function Inspector({
     [reasonCh, setReasonCh] = useState(''),
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState('');
+  const[riskReview,setRiskReview]=useState(null);
   const[actualAmount,setActualAmount]=useState(''),[privateNote,setPrivateNote]=useState(''),[relatedRequest,setRelatedRequest]=useState(''),[decision,setDecision]=useState('');
   const submitting = useRef(false),
     tabRefs = useRef([]),
@@ -498,7 +500,7 @@ export function Inspector({
                   ဆုံးဖြတ်ပေးပါ။
                 </p>
                 {data.risks?.length ? (
-                  data.risks.map((a) => <RiskCard key={a.id} risk={a} />)
+                  data.risks.map((a) => <RiskCard key={a.id} risk={a} owner={finance.session.role==='super_admin'} onReview={canAct?(risk,status)=>setRiskReview({id:risk.id,status}):undefined}/>)
                 ) : (
                   <Empty title="သတိပေးချက် မရှိသေးပါ" />
                 )}
@@ -603,6 +605,7 @@ export function Inspector({
           </button>
         </div>
       )}
+      {riskReview&&<RiskReviewDialog review={riskReview} finance={finance} onClose={()=>setRiskReview(null)} onChanged={onChanged}/>}
       {action && (
         <Modal
           title={(type === 'commission' ? 'မိတ်ဆက်ခထုတ် · ' : '') + titles[action.kind]}

@@ -172,7 +172,7 @@ export async function financeUserAction(app,staff,id,action,body={}){
   }
   if(action==='notify'){const[insert]=await conn.query("INSERT INTO notifications(user_id,type,notification,myanmar_notification,is_seen) VALUES(?,'finance_support',?,?,0)",[id,payload.ch,payload.my]);notification=insert.insertId}
   if(action==='escalate'){
-   const event='finance:'+staff.id+':'+body.operation_id;await conn.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,evidence,related_refs,review_status) VALUES(?,'other',?,?,'irregular_request',?,?,?,'open')",[id,'ငွေစာရင်းမှ ထပ်မံစစ်ဆေးရန် လွှဲထားသည်',event,payload.reason,'ငွေစာရင်းဝန်ထမ်းက စစ်ဆေးရန် တင်ထားသည့်အချက်ဖြစ်သည်။ အတည်မပြုရသေးပါ။','finance staff #'+staff.id]);
+   const event='finance:'+staff.id+':'+body.operation_id;await conn.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,evidence,related_refs,review_status,owner_required) VALUES(?,'other',?,?,'irregular_request',?,?,?,'open',1)",[id,'ငွေစာရင်းမှ ထပ်မံစစ်ဆေးရန် လွှဲထားသည်',event,payload.reason,'ငွေစာရင်းဝန်ထမ်းက စစ်ဆေးရန် တင်ထားသည့်အချက်ဖြစ်သည်။ အတည်မပြုရသေးပါ။','finance staff #'+staff.id]);
   }
   return{ok:true,result:action,user_id:id,notification_id:notification||null,...(accountFreeze?{account_freeze:accountFreeze.after,previous_account_freeze:accountFreeze.before}:{}),...(accountReview?{account_review:accountReview.after,previous_account_review:accountReview.before}:{})};
  });
@@ -185,4 +185,4 @@ export async function financeUserAction(app,staff,id,action,body={}){
  }
  return result;
 }
-export async function financeRiskReview(app,staff,id,body){id=idOf(id);if(!['reviewed','dismissed'].includes(body.status))financeFail('စစ်ဆေးမှုအခြေအနေကို ရွေးပေးပါ။');const r=await reviewRisk(app,id,body.status,actorOf(staff));if(!r.ok)financeFail('သတိပေးချက်ကို ရှာမတွေ့ပါ။',404);await auditFinance(app.mysql,staff,'risk_review','risk',id,{status:r.review_status||body.status});return r}
+export async function financeRiskReview(app,staff,id,body){id=idOf(id);const r=await reviewRisk(app,id,body.status,actorOf(staff),{expected_version:body.expected_version,expected_fingerprint:body.expected_fingerprint,note:body.note,owner:staff.kind==='owner'});if(!r.ok)financeFail('သတိပေးချက်ကို ရှာမတွေ့ပါ။',404);return r}

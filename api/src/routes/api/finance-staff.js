@@ -1,3 +1,4 @@
+import {riskDetail} from '../../services/risk.js';
 import {uploadPayoutReceipt,downloadPayoutReceipt,PAYOUT_IMAGE_LIMIT} from '../../services/payoutReceipts.js';
 import crypto from 'node:crypto';
 import {playerDevices} from '../../services/playerDevices.js';
@@ -29,6 +30,7 @@ export default async function financeStaffRoutes(app,options={}){
   return state;
  });
 
+ app.get('/alerts/:id',async req=>riskDetail(app.mysql,idOf(req.params.id)));
  app.get('/requests/:type',async req=>listFinanceRequests(app,kindOf(req.params.type),req.query,actorOf(req.financeStaff)));
  app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});
  app.post('/requests/:type/:id/receipt',{bodyLimit:PAYOUT_IMAGE_LIMIT+16384},req=>uploadPayoutReceipt(app,req,req.params.type,req.params.id));

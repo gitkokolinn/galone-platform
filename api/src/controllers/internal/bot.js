@@ -129,8 +129,7 @@ export async function paymentSet(request) {
 // ── risk ─────────────────────────────────────────────────────────────
 // body: { reviewer, status: 'reviewed' | 'dismissed' }   ← inline button callback risk:<status>:<id>
 export async function riskReview(request, reply) {
-  const r = await reviewRisk(request.server, Number(request.params.id), request.body?.status, request.body?.reviewer)
-  return r
+  return reply.code(410).send({ok:false,result:'dashboard_required',staff_message:'နောက်ဆုံးတွေ့ရှိချက်ကို Dashboard တွင် ဖွင့်ပြီး စစ်ဆေးမှတ်စုနှင့်အတူ သတ်မှတ်ပေးပါ။'})
 }
 // the bot can report its own risk events too. body: { user_id, risk_type, reason, refs, evidence, event_key }
 export async function riskAlert(request, reply) {

@@ -1,3 +1,4 @@
+import {reviewRisk} from '../../../services/risk.js';
 import {changeAccountFreeze} from '../../../services/accountFreeze.js';
 'use strict'
 import { getPagination, paginated, logAdminAction } from './_shared.js'
@@ -69,18 +70,8 @@ export async function resolveFraud(request, reply) {
   const fastify = request.server
   const { id } = request.params
 
-  const [result] = await fastify.mysql.query(`
-    UPDATE fraud_alerts SET resolved = 1, resolved_at = NOW(), resolved_by_admin_id = ?
-    WHERE id = ? AND resolved = 0
-  `, [request.currentAdmin.admin_id, id])
+  const r=await reviewRisk(fastify,Number(id),'reviewed','admin#'+request.currentAdmin.admin_id,{expected_version:request.body?.expected_version,expected_fingerprint:request.body?.expected_fingerprint,note:request.body?.note,owner:request.currentAdmin.role==='super_admin'});if(!r.ok)return reply.code(404).send({detail:'သတိပေးချက် မတွေ့ပါ။'});return{success:true}
 
-  if (result.affectedRows === 0) {
-    return reply.code(400).send({ detail: 'Alert not found or already resolved' })
-  }
-
-  await logAdminAction(fastify, request.currentAdmin.admin_id, 'resolve_fraud', 'fraud_alert', id)
-  await emitFraudResolved(fastify, id)
-  return { success: true }
 }
 
 // POST /api/admin/fraud/:id/freeze-user
@@ -97,10 +88,7 @@ export async function freezeUserFromFraud(request, reply) {
   const freezeReason = reason || `Frozen from fraud alert: ${alert.flag}`
 
   await changeAccountFreeze(fastify, alert.user_id, true, freezeReason, 'owner#'+request.currentAdmin.admin_id)
-  await fastify.mysql.query(`
-    UPDATE fraud_alerts SET resolved = 1, resolved_at = NOW(), resolved_by_admin_id = ?
-    WHERE id = ?
-  `, [request.currentAdmin.admin_id, id])
+
 
   const sockets = fastify.wsConnections.get(String(alert.user_id))
   if (sockets) {
