@@ -1,7 +1,8 @@
+import {readFileSync} from 'node:fs';
 import './guard.js';
 import {randomUUID} from 'node:crypto';import {mkdir,unlink} from 'node:fs/promises';import {resolve} from 'node:path';
 import {fingerprint} from '../src/services/financeData.js';import {checkedChatFile,supportFileRoot,persistChatFile} from '../src/services/supportFiles.js';
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5XcAAAAASUVORK5CYII=','base64');
+const png=readFileSync(new URL('../../testing/fixtures/payout-test.png',import.meta.url));
 // Old wallet suites supply the external-transfer evidence as a guarded fixture.
 // The receipt acceptance suite separately exercises every real report/upload API.
 export async function seedPayoutReceipt(db,type,id,actor='local-fixture'){

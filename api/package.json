@@ -29,6 +29,7 @@
     "image-size": "^2.1.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.23.3",
+    "sharp": "0.34.5",
     "web-push": "^3.6.7"
   }
 }

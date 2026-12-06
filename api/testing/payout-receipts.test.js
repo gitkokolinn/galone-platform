@@ -1,9 +1,10 @@
+import {readFileSync} from 'node:fs';
 import {completeWithdraw} from '../src/services/money.js';
 import './guard.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import jwt from 'jsonwebtoken';
 import {getPool} from '../src/lib/db.js';
 const db=getPool(),base='http://127.0.0.1:4000/api',users=[],requests=[];let staff,owner;
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5XcAAAAASUVORK5CYII=','base64');
+const png=readFileSync(new URL('../../testing/fixtures/payout-test.png',import.meta.url));
 const table=type=>type==='withdraw'?'withdraw_requests':'commission_withdraw_requests';
 async function call(path,{body,auth=staff,status=200}={}){const response=await fetch(base+path,{method:body?'POST':'GET',headers:{...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(auth?.cookie?{Cookie:auth.cookie,'X-Finance-CSRF':auth.csrf}:{}),...(auth?.token?{Authorization:'Bearer '+auth.token}:{})},...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});const value=response.headers.get('content-type')?.startsWith('image/')?Buffer.from(await response.arrayBuffer()):await response.json();assert.equal(response.status,status,path+': '+(Buffer.isBuffer(value)?'image':JSON.stringify(value)));return value}
 async function fixture(type){const n=randomUUID().slice(0,7),[u]=await db.query("INSERT INTO users(username,phone,password,balance,withdraw_hold,commisionBalance,language) VALUES(?,?,'fixture-only',20000,?,20000,'my')",['pr'+n,'09pr'+n,type==='withdraw'?5000:0]);users.push(u.insertId);const[r]=await db.query(`INSERT INTO ${table(type)}(user_id,amount,method,acc_name,acc_number,status${type==='withdraw'?',hold_state':''}) VALUES(?,5000,'kpay','LOCAL RECEIPT','09123456789','pending'${type==='withdraw'?",'held'":''})`,[u.insertId]);const f={type,id:r.insertId,uid:u.insertId,auth:{token:jwt.sign({user_id:String(u.insertId),auth_version:0},process.env.JWT_SECRET)}};requests.push(f);return f}
@@ -15,7 +16,7 @@ for(const type of ['withdraw','commission'])test(`${type}: private image receipt
  const f=await fixture(type);await act(f,'claim');await act(f,'verify',{amount:5000});
  await act(f,'complete',{bank_checked:true,transfer_reference:'03127'},400);await upload(f,png,'receipt.png',409);
  await act(f,'report-transfer',{bank_checked:true});await act(f,'cancel',{reason_key:'player_request'},409);await act(f,'release',{},409);
- await upload(f,Buffer.from('not an image'),'receipt.png',415);await upload(f,png,'receipt.exe',415);
+ await upload(f,Buffer.from('not an image'),'receipt.png',415);await upload(f,png.subarray(0,Math.floor(png.length/2)),'broken.png',415);await upload(f,png,'receipt.exe',415);
  const uploaded=await upload(f),again=await upload(f);assert.equal(uploaded.receipt.id,again.receipt.id);assert(again.duplicate);
  const path=`/withdraw/${type}/${f.id}/receipt`;await call(path,{auth:f.auth,status:404});
  // Transfer confirmation remains valid after the original verification window.

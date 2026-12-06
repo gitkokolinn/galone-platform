@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import {prepareUserNotification,publishPreparedNotification} from './notify.js';
 import {randomUUID} from 'node:crypto';
 import {mkdir,stat,unlink} from 'node:fs/promises';
@@ -43,10 +44,12 @@ export async function decoratePayouts(db,type,rows){
  const[states]=await db.query('SELECT request_id,receipt_id,reported_at FROM payout_transfer_states WHERE request_type=? AND request_id IN (?)',[type,rows.map(r=>r.id)]),map=new Map(states.map(s=>[Number(s.request_id),s]));
  return rows.map(r=>({...r,has_payout_receipt:r.status==='completed'&&!!map.get(Number(r.id))?.receipt_id,payout_reported_at:map.get(Number(r.id))?.reported_at||null}));
 }
-export function checkPayoutImage(name,buffer){
+export async function checkPayoutImage(name,buffer){
  if(buffer.length>PAYOUT_IMAGE_LIMIT)fail('ပြေစာပုံတစ်ပုံလျှင် 5 MB အောက်သာ တင်နိုင်ပါသည်။',413);
  if(!['.jpg','.jpeg','.png','.webp'].includes(extname(name||'').toLowerCase()))fail('JPG၊ PNG သို့မဟုတ် WebP ပြေစာပုံကို ရွေးပေးပါ။',415);
- return checkedChatFile(name,buffer);
+ const checked=checkedChatFile(name,buffer);
+ try{const decoder=sharp(buffer,{limitInputPixels:25000000,failOn:'warning'}),meta=await decoder.metadata();if((meta.pages||1)>1)throw Error('Animated receipt');await decoder.stats()}catch{fail('ပြေစာပုံ ပျက်နေပါသည်။ ဖွင့်ကြည့်၍ရသော ပုံကို ပြန်ရွေးပေးပါ။',415)}
+ return checked;
 }
 export async function uploadPayoutReceipt(app,req,type,id){
  const table=payoutKind(type),actor=actorOf(req.financeStaff);id=Number(id);if(!Number.isSafeInteger(id)||id<1)fail('တောင်းဆိုချက် မတွေ့ပါ။',404);
@@ -55,7 +58,7 @@ export async function uploadPayoutReceipt(app,req,type,id){
   if(part.type==='file'){if(part.fieldname!=='file'||buffer)fail('ပြေစာပုံတစ်ပုံသာ ရွေးပေးပါ။',400);name=part.filename;buffer=await part.toBuffer();if(part.file.truncated)fail('ပြေစာပုံတစ်ပုံလျှင် 5 MB အောက်သာ တင်နိုင်ပါသည်။',413)}
   else if(part.fieldname==='note')note=String(part.value).trim();else if(part.fieldname==='expected_version')expectedVersion=Number(part.value);else fail('ပြေစာအချက်အလက် မမှန်ပါ။',400);
  }
- if(!buffer)fail('ပြေစာပုံကို ရွေးပေးပါ။',400);const checked=checkPayoutImage(name,buffer),key=randomUUID(),conn=await app.mysql.getConnection();let committed=false,written=false,result,notice,userId;
+ if(!buffer)fail('ပြေစာပုံကို ရွေးပေးပါ။',400);const checked=await checkPayoutImage(name,buffer),key=randomUUID(),conn=await app.mysql.getConnection();let committed=false,written=false,result,notice,userId;
  try{
   await conn.beginTransaction();const[[row]]=await conn.query(`SELECT * FROM ${table} WHERE id=? FOR UPDATE`,[id]);if(!row)fail('တောင်းဆိုချက် မတွေ့ပါ။',404);
   const state=await payoutState(conn,type,id);if(!state||state.fingerprint!==fingerprint(type,row))fail('ငွေလွှဲပြီးကြောင်း အရင်မှတ်သားပြီး အချက်အလက် ပြန်စစ်ပေးပါ။');
