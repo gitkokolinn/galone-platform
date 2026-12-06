@@ -1,4 +1,6 @@
 import {campaignActions} from '../../../shared/ownerCampaigns.js';
+import {depositCorrection} from '../../../shared/depositCorrection.js';
+import TransactionNumberGuide from '../components/transactionNumberGuide';
 import { moneyWording, formatDate as localizedDate, useLanguage, translate, readableError } from "../i18n";
 import { normalizeStatus, statusText, pickText } from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
@@ -125,18 +127,20 @@ function NoticeRow({kind,id,title,message,icon,read,expanded,busy,createdAt,lang
 
 const PrivateNotifCard = ({item,t,lang,onMarkSeen,busy,onOpen,expanded,game}: {item:PrivateNotification;t:(key:string)=>string;lang:Language;onMarkSeen:(id:number)=>void;busy:boolean;onOpen:()=>void;expanded:boolean;game:ReturnType<typeof useGame>}) => {
   const type=item.type||"default";
+  const correction=type==='recharge'?depositCorrection(item.context):null;
   const paymentRows = type === "recharge" ? [...game.rechargeHistory,...game.pendingRecharges]
     : type === "commission_withdraw" ? [...game.commissionWithdrawHistory,...game.pendingCommissionWithdrawals]
     : type === "withdraw" ? [...game.withdrawHistory,...game.pendingWithdrawals] : [];
-  const hasPaymentDetails = paymentRows.length > 0;
+  const hasPaymentDetails = paymentRows.some(row=>!correction||Number(row.id)===correction.requestId);
   const actionKey=item.action_url as keyof typeof campaignActions;
   const campaignAction=actionKey && Object.hasOwn(campaignActions,actionKey) ? <Link to={actionKey} className="inbox-context-link">{campaignActions[actionKey][lang]}</Link> : undefined;
   const titles: Record<Language,Record<string,string>> = {
     ch: {commission_withdraw:translate("commission_withdraw","ch"),withdraw:"提现更新",recharge:"充值更新",bet:"投注更新",bonus:"奖励通知",win:"中奖结果",reminder:"提现条件提醒"},
     my: {commission_withdraw:"မိတ်ဆက်ခ ထုတ်ယူမှု",withdraw:"ငွေထုတ်အခြေအနေ",recharge:"ငွေသွင်းအခြေအနေ",bet:"လောင်းကြေးအခြေအနေ",bonus:"ဆုကြေးအကြောင်းကြားချက်",win:"ဆုပေါက်ရလဒ်",reminder:"ငွေထုတ်သတ်မှတ်ချက်"},
   };
-  return <NoticeRow kind="private" id={item.id} title={(lang==="ch"?item.title_ch:item.title_my)||titles[lang][type]||t("notification")} message={lang==="ch"?(item.chinese_message||item.message):(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="deposit_reminder"} category={type} hasDetails={hasPaymentDetails} action={campaignAction || (type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined)}>
-    {hasPaymentDetails&&<PaymentActivity game={game} kind={type} t={t}/>}
+  return <NoticeRow kind="private" id={item.id} title={correction?t('tx_correction_title'):(lang==="ch"?item.title_ch:item.title_my)||titles[lang][type]||t("notification")} message={lang==="ch"?(item.chinese_message||item.message):(item.myanmar_message||item.message)} icon={privateIcons[type]||<FaBell/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={!!correction||type==="deposit_reminder"} category={type} hasDetails={!!correction||hasPaymentDetails} action={correction?<Link to={correction.url} className="inbox-context-link" data-deposit-correction-link>{t('tx_correction_action')}</Link>:campaignAction || (type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined)}>
+    {correction&&<div className="mt-3 border-t border-white/10 pt-3"><TransactionNumberGuide method={correction.method} t={t} image={false}/></div>}
+    {hasPaymentDetails&&<PaymentActivity game={game} kind={type} t={t} requestId={correction?.requestId}/>}
   </NoticeRow>;
 };
 
@@ -155,9 +159,9 @@ const SysNotifCard = ({item,onMarkSeen,t,lang,busy,expanded,onOpen}: {item:Syste
   return <NoticeRow kind="system" id={item.id} title={item.title} message={item.message} icon={systemIcons[type]||<FaInfoCircle/>} read={item.read} expanded={expanded} busy={busy} createdAt={item.created_at} lang={lang} t={t} onOpen={onOpen} onMarkSeen={onMarkSeen} warning={type==="warning"||type==="deposit_reminder"} category={type} action={type==="deposit_reminder"?<Link to="/recharge" className="inbox-context-link"><FaWallet aria-hidden="true"/>{t("recharge_now")}</Link>:undefined}/>;
 };
 
-const PaymentActivity=({game,kind,t}:{game:ReturnType<typeof useGame>;kind:string;t:(key:string)=>string})=>{
+const PaymentActivity=({game,kind,t,requestId}:{game:ReturnType<typeof useGame>;kind:string;t:(key:string)=>string;requestId?:number})=>{
  const rows=kind==='recharge'?[...game.rechargeHistory,...game.pendingRecharges]:kind==='commission_withdraw'?[...game.commissionWithdrawHistory,...game.pendingCommissionWithdrawals]:[...game.withdrawHistory,...game.pendingWithdrawals];
- const unique=[...new Map(rows.map(row=>[Number(row.id),row])).values()].sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,8);
+ const unique=[...new Map(rows.filter(row=>!requestId||Number(row.id)===requestId).map(row=>[Number(row.id),row])).values()].sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,8);
  const[busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
  const refresh=async()=>{if(busy)return;setBusy(true);setFailed(false);try{const results=await Promise.all(kind==='recharge'?[game.refreshRechargeHistory(),game.refreshPendingRecharges()]:kind==='commission_withdraw'?[game.refreshCommissionWithdrawHistory(),game.refreshPendingCommissionWithdrawals()]:[game.refreshWithdrawHistory(),game.refreshPendingWithdrawals()]);if(results.some(result=>result===false))setFailed(true)}catch{setFailed(true)}finally{setBusy(false)}};
  useEffect(()=>{void refresh()},[kind]);

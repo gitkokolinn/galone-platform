@@ -1,4 +1,5 @@
 import {wholeKyat} from '../i18n';
+import TransactionNumberGuide from '../components/transactionNumberGuide';
 import {paymentServiceStatus} from "../utils/api";
 import PaymentReceipt, {
   type PaymentReceiptData,
@@ -26,15 +27,10 @@ import { TEST_API_BASE } from "../config";
 import { apiErrorText, apiErrorCode } from "../utils/api";
 import PaymentClosedNotice from "../components/paymentClosedNotice";
 import { useState, useEffect, useRef } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext,useSearchParams } from "react-router-dom";
 import axios from "axios";
 
 const API_BASE_URL_PORT = TEST_API_BASE;
-
-const TX_GUIDE_IMAGES: Record<Method, string> = {
-  kpay: "/kk.jpg",
-  wave: "/ww.jpg",
-};
 
 type Method = "kpay" | "wave";
 type ToastType = "success" | "error";
@@ -199,7 +195,15 @@ const RechargePage = () => {
     return translate(key, language);
   };
 
-  const [method, setMethod] = useState<Method>("kpay");
+  const[searchParams]=useSearchParams(),guideRequested=searchParams.get('help')==='transaction',guideMethod=searchParams.get('method');
+  const guideRef=useRef<HTMLDetailsElement>(null);
+  const [method, setMethod] = useState<Method>(()=>guideRequested&&guideMethod==='wave'?'wave':'kpay');
+  useEffect(()=>{
+   if(!guideRequested)return;
+   if(guideMethod==='kpay'||guideMethod==='wave')setMethod(guideMethod);
+   const frame=requestAnimationFrame(()=>{const guide=guideRef.current;if(guide){guide.open=true;guide.scrollIntoView({block:'start'});guide.focus({preventScroll:true})}});
+   return()=>cancelAnimationFrame(frame);
+  },[guideRequested,guideMethod]);
   const [toast, setToast] = useState<Toast | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -976,28 +980,14 @@ const RechargePage = () => {
             </>}
           </div>
         </div>
-        <details className="wallet-disclosure" data-wallet-help>
+        <details ref={guideRef} tabIndex={-1} id="transaction-number-help" className="wallet-disclosure scroll-mt-20" data-wallet-help>
           <summary>{t("wallet_help_label")}</summary>
           <div className="wallet-disclosure-content">
-            <h3>{t("how_to_find_tx_id")}</h3>
-            <p>
-              {method === "kpay" ? t("kpay_guide_text") : t("wave_guide_text")}
-            </p>
-            <a
-              className="wallet-guide-image"
-              href={TX_GUIDE_IMAGES[method]}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("tx_guide_image")}
-            >
-              <img
-                loading="lazy"
-                decoding="async"
-                src={TX_GUIDE_IMAGES[method]}
-                alt={t("tx_guide_image")}
-              />
-            </a>
-            <p>{t("transaction_id_note")}</p>
+            <TransactionNumberGuide method={method} t={t}/>
+            {!isFormDisabled&&<button type="button" data-transaction-guide-fill onClick={()=>{
+              const input=document.getElementById('recharge-transactionId');
+              if(input){if(guideRef.current)guideRef.current.open=false;input.scrollIntoView({block:'center'});input.focus({preventScroll:true})}
+            }}>{t('tx_guide_fill_action')}</button>}
             <p>{t("account_name_note")}</p>
             <p>{t("phone_number_note")}</p>
             <p>

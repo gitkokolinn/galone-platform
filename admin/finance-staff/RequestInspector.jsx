@@ -251,7 +251,7 @@ export function Inspector({
     finance.config?.rejections_by_type?.[type === 'commission' ? 'withdraw' : type] ||
     Object.fromEntries(
       Object.entries(finance.config?.rejections || {}).filter(
-        ([key]) => type === 'deposit' || key !== 'not_received',
+        ([key]) => type === 'deposit' || !['not_received','wrong_transaction_number'].includes(key),
       ),
     );
   const selectedRejection = rejectionOptions[reasonKey];
