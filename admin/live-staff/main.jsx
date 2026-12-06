@@ -459,7 +459,7 @@ function App() {
     refresh,
   });
   const drawing = data?.drawing,
-    id = drawing?.id,
+    id = drawing?.id??0,
     unfinished = drawing?.resultOne === "none",
     evidence = drawing?.tilted_video,
     pendingEvidence = evidence && evidence.status !== "complete",
@@ -1010,6 +1010,15 @@ function App() {
               </section>
             </div>
           </>
+        ) : data ? (
+          <div className="dashboard-grid" data-live-first-round>
+            <LiveMonitor {...{t,frame,videoURL,reload,livePaused,monitorAlert,monitorWarningText,freshnessNotice,freshnessState,videoState,listenPlayer,startPlayer}} revision={data.live?.revision} autoPauseReason={data.live?.auto_pause_reason} onRefresh={()=>setReload(v=>v+1)} onSettings={()=>setAux("settings")}/>
+            <section className="panel operations">
+              <h2>ပွဲစဉ်အသစ် စတင်ရန်</h2>
+              <p className="operation-hint">ပထမဆုံးပွဲ မစတင်ရသေးပါ။ တိုက်ရိုက်လင့်ခ်ကို စစ်ဆေးပြီး အဆင်သင့်ဖြစ်ပါက ပွဲစတင်ပေးပါ။</p>
+              <div className="primary-actions"><button className="primary" disabled={!canUse} onClick={()=>ask('ပွဲစတင်မည်','restart')}><Play size={20}/>ပွဲစတင်မည်</button></div>
+            </section>
+          </div>
         ) : (
           <section className="panel">
             <p>{t.checking}</p>

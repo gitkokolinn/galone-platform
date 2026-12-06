@@ -63,7 +63,7 @@ export async function broadcastRound(fastify,type,details={}){
 export async function createRound(fastify,{restart=false,actor='system',expectedDrawingId,expectedLive}={}){
  const id=await transaction(fastify,async conn=>{
   const state=await control(conn);const[[last]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');
-  if(expectedDrawingId!==undefined&&Number(expectedDrawingId)!==last?.id)fail('ဒီခလုတ်က ပွဲဟောင်းအတွက် ဖြစ်နေပါပြီ။ လက်ရှိပွဲအတွက် ခလုတ်အသစ်ကို သုံးပေးပါ။');
+  if(expectedDrawingId!==undefined&&Number(expectedDrawingId)!==(last?.id??0))fail('ဒီခလုတ်က ပွဲဟောင်းအတွက် ဖြစ်နေပါပြီ။ လက်ရှိပွဲအတွက် ခလုတ်အသစ်ကို သုံးပေးပါ။');
   if(last){const[[evidence]]=await conn.query('SELECT status FROM tilted_video_evidence WHERE drawing_id=? FOR UPDATE',[last.id]);if(evidence&&evidence.status!=='complete')fail('အံစောင်းဗီဒီယို မတင်ရသေးပါ သို့မဟုတ် User ဘက်တွင် ပြနေဆဲပါ။ ဗီဒီယိုပြပြီးမှ နောက်ပွဲစနိုင်ပါတယ်။');}
   if(last?.resultOne==='none')fail('လက်ရှိပွဲ မပြီးသေးပါ။ ရလဒ်ထည့်ပါ သို့မဟုတ် ပွဲပယ်ဖျက်ပြီးမှ ပွဲအသစ်စတင်ပါ။');
   if(state.mode!=='running'&&!restart)fail('ခဏရပ်ထားသောပွဲကို “ပွဲစတင်မည်” နှိပ်ပြီး ပြန်စတင်ပေးပါ။');

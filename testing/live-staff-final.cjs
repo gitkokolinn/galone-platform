@@ -3,6 +3,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const{start,out}=require('./live-staff-fixture.cjs');
 (async()=>{const app=await start(),checks=[];async function check(name,run){if(process.env.LIVE_FINAL_CASE&&process.env.LIVE_FINAL_CASE!==name)return;await run();checks.push({name,passed:true});console.log('PASS '+name)}
  try{
+  await check('first-round',async()=>{const x=await app.setup({drawing:null,viewport:{width:390,height:844}});try{
+   await x.p.locator('[data-live-first-round]').waitFor();assert(await x.p.locator('.video-frame iframe').isVisible());assert.equal(x.requests.filter(r=>r.method==='POST').length,0);
+   const begin=x.p.getByRole('button',{name:'ပွဲစတင်မည်',exact:true});assert(await begin.isEnabled());await begin.click();const confirmation=x.p.locator('dialog[open]');await confirmation.waitFor();assert.equal(x.requests.filter(r=>r.path==='/api/live-staff/round/restart').length,0);
+   await confirmation.locator('.button-row button.primary').click();await x.p.locator('.staff-shell[data-round-state=open] .round-banner').waitFor();assert.equal(await x.p.locator('[data-live-first-round]').count(),0);
+   const sent=x.requests.filter(r=>r.path==='/api/live-staff/round/restart');assert.equal(sent.length,1);assert.equal(JSON.parse(sent[0].body).drawing_id,0);assert(x.s.drawing.id>0);assert.deepEqual(x.errors,[]);
+   await x.p.screenshot({path:out+'/first-round-started.png'});
+  }finally{await x.close()}});
   await check('entry',async()=>{const x=await app.setup({entryFail:true});try{
    const fallback=x.p.locator('#live-startup');await fallback.getByRole('alert').waitFor();assert(await fallback.getByRole('link',{name:'ပြန်ဖွင့်မည်',exact:true}).isVisible());assert((await fallback.innerText()).includes('မဖွင့်နိုင်သေးပါ'));
    x.s.entryFail=false;await fallback.getByRole('link').click();await x.p.locator('.round-banner').waitFor();assert(x.s.signed);assert.equal(x.requests.filter(r=>r.path.endsWith('/login')).length,0);assert.deepEqual(x.errors,[]);

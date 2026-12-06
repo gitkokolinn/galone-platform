@@ -17,6 +17,13 @@ while removing the prelaunch customer dataset. Two explicit scopes exist:
   and live playback are closed; the saved YouTube URL and payment configuration
   stay intact. Staff may explicitly start the first new round when ready.
 
+After clearing all rounds, Live Staff shows a first-round start panel and keeps
+the Live monitor/settings available. Only start/restart may submit the explicit
+empty-state sentinel `drawing_id: 0`; the transaction checks that no round exists
+under the shared game-control lock. Once the first round exists, another request
+with that sentinel is stale and rejected. No placeholder result or test round is
+seeded into the newly cleared customer database.
+
 For either scope, historical customer-related audit/operation caches are removed.
 A single new `prelaunch_data_reset` audit receipt permanently prevents another
 reset. A retry with the same operation identity returns the receipt, including
