@@ -226,6 +226,25 @@ export async function sendBetActivity(data) {
   }
   return result.ok ? result.message_id : null
 }
+export async function sendActivityError(text) {
+  if (process.env.GALONE_TESTING === 'true') return false
+  const chatId = process.env.ERROR_ALERT_CHAT_ID || ACTIVITY_CHAT_ID
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${ACTIVITY_BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(10000)
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!data.ok) console.error('Error alert send failed:', data.description || `HTTP ${response.status}`)
+    return data.ok === true
+  } catch (error) {
+    console.error('Error alert send failed:', error.message)
+    return false
+  }
+}
+
 export const sendRechargeResultActivity = data => enqueue(text(rechargeResultMessage(data)))
 export const sendWithdrawResultActivity = data => enqueue(text(withdrawResultMessage(data)))
 export const sendCommissionWithdrawResultActivity = data => enqueue(text(commissionWithdrawResultMessage(data)))

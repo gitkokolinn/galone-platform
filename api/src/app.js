@@ -24,6 +24,7 @@ import mainControlRoutes from './routes/api/admin/control.js';
 import {ensureAuthSessions} from './services/authSessions.js'
 import {ensureDepositReceiverSchema} from './services/depositReceivers.js';
 import {ensureBetActivitySchema} from './services/activityFeed.js';
+import {reportError,installProcessErrorHandlers} from './services/errorAlerts.js';
 import depositReceiverRoutes from './routes/api/admin/deposit-receivers.js';
 import {ensureNotificationReads} from './services/notificationReads.js'
 import multipart from '@fastify/multipart'
@@ -88,9 +89,10 @@ import adminWsRoutes from './routes/ws/admin.js'
 import broadcastRoutes from './routes/broadcast/index.js'
 
 const fastify = Fastify({ trustProxy: ['127.0.0.1','::1'], logger: { redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-staff-key', 'req.headers.x-bot-key'], serializers: { req(req) { return {method:req.method, url:req.url?.split('?')[0], hostname:req.hostname}; } } } })
+installProcessErrorHandlers()
 fastify.setErrorHandler((error,request,reply)=>{
  const status=error.statusCode>=400&&error.statusCode<500?error.statusCode:500;
- if(status===500)request.log.error({err:error},'Request failed');
+ if(status===500){request.log.error({err:error},'Request failed');void reportError(error,{source:'api',method:request.method,route:request.url?.split('?')[0]})}
  const chinese=request.currentUser?.language==='ch'||request.headers['accept-language']?.startsWith('zh');
  reply.code(status).send({detail:status===500?(chinese?'暂时无法完成，请稍后重试。':'လောလောဆယ် ဆောင်ရွက်မရပါ။ ခဏနေရင် ထပ်စမ်းပေးပါ။'):error.message});
 });
@@ -232,6 +234,7 @@ const start = async () => {
     console.log(`Server is running on port ${port}`)
   } catch (err) {
     fastify.log.error(err)
+    await reportError(err, {source: 'api-startup'})
     process.exit(1)
   }
 }
