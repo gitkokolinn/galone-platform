@@ -1,4 +1,5 @@
 import {playerDevices} from '../../../services/playerDevices.js';
+import {changeAccessBan,accessState,ACCESS_REASONS} from '../../../services/accountAccess.js';
 'use strict'
 import {playerHistory,exportPlayerHistory} from '../../../services/playerHistory.js';
 import {logAdminAction} from '../../../controllers/api/admin/_shared.js';
@@ -10,6 +11,16 @@ import {
 } from '../../../controllers/api/admin/users.js'
 
 export default async function adminUserRoutes(fastify) {
+  const owner=[fastify.authenticateAdmin,fastify.requireSuperAdmin];
+  fastify.get('/admin/users/:id/access',{preHandler:owner},async req=>{
+    if(!/^[1-9]\d*$/.test(req.params.id)||!Number.isSafeInteger(Number(req.params.id)))throw Object.assign(Error('အကောင့်အမှတ် မမှန်ပါ။'),{statusCode:400});
+    const[[user]]=await fastify.mysql.query("SELECT user_id,access_ban,access_ban_version FROM users WHERE user_id=? AND role='user'",[req.params.id]);
+    if(!user)throw Object.assign(Error('ကစားသူအကောင့် မတွေ့ပါ။'),{statusCode:404});
+    const[devices]=await fastify.mysql.query('SELECT d.id,d.os,d.browser,d.kind,d.first_ip,d.last_ip,d.last_seen_at,(SELECT COUNT(*) FROM player_devices other WHERE other.device_hash=d.device_hash) AS same_device_accounts FROM player_devices d WHERE d.user_id=? ORDER BY d.last_seen_at DESC LIMIT 100',[user.user_id]);
+    const[rules]=await fastify.mysql.query('SELECT id,subject_type,subject_value,active,version,created_at,updated_at FROM registration_review_rules WHERE source_user_id=? ORDER BY id DESC',[user.user_id]);
+    return{access_ban:accessState(user),devices,rules,reasons:ACCESS_REASONS};
+  });
+  fastify.post('/admin/users/:id/access',{preHandler:owner,bodyLimit:16384},req=>changeAccessBan(fastify,req));
   const manualActionSchema = {
     body: {type:'object',additionalProperties:false,properties:{
       amount:{anyOf:[{type:'number'},{type:'string',maxLength:40}]},

@@ -1,4 +1,6 @@
 import {observePlayerDevice} from '../services/playerDevices.js';
+import {accessState,accessDenied} from '../services/accountAccess.js';
+import {accessMutationAllowed} from '../../../shared/accountAccess.js';
 import {sessionMatches} from '../services/authSessions.js'
 import {SESSION_SIGN_OPTIONS} from '../services/sessionPolicy.js'
 import {verifyUserSession,upgradeUserSession} from '../services/userSessions.js'
@@ -25,9 +27,10 @@ export default fp(async function (fastify, opts) {
     }
     try {
       const decoded = verifyUserSession(token, SECRET_KEY)
-      const [[account]] = await fastify.mysql.query('SELECT user_id, is_frozen, auth_version, language,account_restricted FROM users WHERE user_id = ?', [decoded.user_id])
+      const [[account]] = await fastify.mysql.query('SELECT user_id, is_frozen, auth_version, language,account_restricted,access_ban,access_ban_version FROM users WHERE user_id = ?', [decoded.user_id])
       if (!account) return reply.code(401).send({code:'AUTH_ACCOUNT_UNAVAILABLE',detail:text('account_unavailable')})
       if(!sessionMatches(decoded,account))return reply.code(401).send({code:'AUTH_SESSION_REVOKED',detail:text('session_revoked')})
+      if(accessState(account).active&&!accessMutationAllowed(request.method,request.url))return reply.code(403).send({...accessDenied(account),detail:getTranslation(account.language||language,'account_access_banned')});
       if (account.is_frozen === 'true' && request.method !== 'GET') return reply.code(403).send({detail:getTranslation(decoded.language||language,'account_frozen')})
       decoded.language=['ch','my'].includes(account.language)?account.language:(decoded.language||'my')
       if(Number(account.account_restricted)&&request.method==='POST'&&/^\/api\/(?:bet\/(?:one|two|three)|withdraw(?:\/commission)?)(?:\?|$)/.test(request.url))return reply.code(403).send({code:'account_review',detail:getTranslation(decoded.language,'account_review')})

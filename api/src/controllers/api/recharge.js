@@ -1,3 +1,4 @@
+import {lockedAccountAccess} from '../../services/accountAccess.js';
 import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
 import {boundedInteger} from '../../lib/pagination.js'
@@ -85,7 +86,7 @@ export async function createRechargeRequest(request, reply) {
   try {
     await conn.query('SELECT GET_LOCK(?, 10) AS got', [lockName])
     await conn.beginTransaction()
-    await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [user_id])
+    await lockedAccountAccess(conn, user_id)
     const prior=await previousSubmission(conn,request,'recharge');if(prior){await conn.commit();return prior.status==='cancelled'?reply.code(409).send(prior):prior}
 
     // Task 01: a Pending deposit (processing is still "pending") blocks a new one until it is Completed/Cancelled

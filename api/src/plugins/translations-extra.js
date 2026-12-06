@@ -6,6 +6,7 @@
 
 export const EXTRA = {
   my: {
+    account_access_banned: 'သင့်အကောင့်အသုံးပြုခွင့်ကို ကန့်သတ်ထားပါသည်။ ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်ပေးပါ။',
     // ── request status / website messages ───────────────────────────
     recharge_success: 'ငွေသွင်းတောင်းဆိုမှု တင်ပြီးပါပြီ။ စစ်ဆေးပြီးတာနဲ့ လက်ကျန်ငွေထဲ ထည့်ပေးပါမယ်။',
     recharge_pending_exists: 'ငွေသွင်းတောင်းဆိုမှုတစ်ခု စစ်ဆေးနေဆဲပါ။ ပြီးဆုံးမှ အသစ်တင်နိုင်ပါမယ်။',
@@ -73,6 +74,7 @@ export const EXTRA = {
   },
 
   ch: {
+    account_access_banned: '您的账户使用权限已受限，请联系客服。',
     recharge_success: '充值申请已提交，审核通过后将立即到账。',
     recharge_pending_exists: '您有一笔充值申请正在审核中，处理完成后才能提交新的申请。',
     withdraw_pending_exists: '您有一笔提现申请正在审核中，处理完成后才能提交新的申请。',

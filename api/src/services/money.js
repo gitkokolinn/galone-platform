@@ -93,9 +93,10 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
     }
 
     const [[user]] = await conn.query(
-      `SELECT user_id, username, vip_level, lifetime_deposit, turnover_required, turnover_done, language
+      `SELECT user_id, username, vip_level, lifetime_deposit, turnover_required, turnover_done, language,access_ban
          FROM users WHERE user_id = ? FOR UPDATE`, [req.user_id])
     if (!user) { await conn.rollback(); return { ok: false, result: 'user_not_found' } }
+    if(user.access_ban){await conn.rollback();return{ok:false,result:'account_banned',staff_message:'အကောင့်အသုံးပြုခွင့် ကန့်သတ်ထားပါသည်။ Main admin စစ်ဆေးရန် လွှဲပေးပါ။'}}
 
     const amount = current
     const now = new Date()
@@ -405,9 +406,10 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
       await conn.rollback(); return { ok: true, result: 'not_verified', staff_message: STAFF.withdrawNotVerified }
     }
     const amount = Number(row.amount)
-    const [[user]] = await conn.query('SELECT username, balance, withdraw_hold, is_frozen,account_restricted FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
+    const [[user]] = await conn.query('SELECT username, balance, withdraw_hold, is_frozen,access_ban,account_restricted FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
     if (!user) { await conn.rollback(); return { ok: false, result: 'user_not_found' } }
     if(Number(user.account_restricted)){await conn.rollback();return{ok:false,result:'account_review',staff_message:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားသောကြောင့် ငွေထုတ်အတည်ပြု၍ မရပါ။'}}
+    if (user.access_ban) {await conn.rollback();return {ok:false,result:'account_banned',staff_message:'အကောင့်အသုံးပြုခွင့် ကန့်သတ်ထားပါသည်။ Main admin စစ်ဆေးရန် လွှဲပေးပါ။'}}
     if (user.is_frozen === 'true') { await conn.rollback(); return {ok:false,result:'account_frozen',staff_message:'အကောင့်ကို ယာယီပိတ်ထားသဖြင့် ငွေထုတ်အတည်ပြုမရပါ။'} }
     reference=requireTransferReference(transferReference)
     userName = user.username

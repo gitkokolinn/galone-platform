@@ -1,3 +1,4 @@
+import {accessState} from '../../services/accountAccess.js';
 import {publicPaymentState} from '../../plugins/payment-service.js'
 'use strict'
 
@@ -24,7 +25,7 @@ export async function getUserProfile(request, reply) {
   const [rows] = await fastify.mysql.query(`
     SELECT user_id, username, phone, balance, commisionBalance, commision,
            inviter_id, second_inviter_id, is_agent, role, created_at,
-           verified_betting_amount, is_frozen, freeze_reason,account_restricted,account_review_version, vip_level, lifetime_deposit, withdraw_hold
+           verified_betting_amount, is_frozen, freeze_reason,account_restricted,account_review_version,access_ban,access_ban_version, vip_level, lifetime_deposit, withdraw_hold
     FROM users WHERE user_id = ?
   `, [user_id])
   const u = rows[0]
@@ -97,7 +98,7 @@ export async function getUserProfile(request, reply) {
     last_recharge_amount: lastRechargeAmount,
     vip_level: Number(u.vip_level) || 1, lifetime_deposit: Number(u.lifetime_deposit) || 0,
     withdraw_hold: Number(u.withdraw_hold) || 0,
-    account_restricted:!!Number(u.account_restricted),account_review_version:Number(u.account_review_version||0),is_frozen: u.is_frozen === 'true', freeze_reason: u.freeze_reason
+    access_ban:accessState(u),account_restricted:!!Number(u.account_restricted),account_review_version:Number(u.account_review_version||0),is_frozen: u.is_frozen === 'true', freeze_reason: u.freeze_reason
   }
 }
 
@@ -108,7 +109,7 @@ export async function getUser(request, reply) {
   if (!fastify.requireSelf(request, reply, user_id)) return
 
   const [rows] = await fastify.mysql.query(
-    'SELECT user_id, username, balance, commisionBalance, is_frozen, freeze_reason,account_restricted,account_review_version FROM users WHERE user_id = ?',
+    'SELECT user_id, username, balance, commisionBalance, is_frozen, freeze_reason,account_restricted,account_review_version,access_ban,access_ban_version FROM users WHERE user_id = ?',
     [user_id]
   )
   const u = rows[0]
@@ -117,7 +118,7 @@ export async function getUser(request, reply) {
   return {
     user_id: u.user_id, username: u.username,
     balance: Number(u.balance) || 0, commission_balance: Number(u.commisionBalance) || 0,
-    account_restricted:!!Number(u.account_restricted),account_review_version:Number(u.account_review_version||0),is_frozen: u.is_frozen === 'true', freeze_reason: u.freeze_reason
+    access_ban:accessState(u),account_restricted:!!Number(u.account_restricted),account_review_version:Number(u.account_review_version||0),is_frozen: u.is_frozen === 'true', freeze_reason: u.freeze_reason
   }
 }
 
@@ -129,7 +130,7 @@ export async function getInitUser(request, reply) {
 
   const [userRows] = await fastify.mysql.query(`
     SELECT user_id, username, balance, commisionBalance, verified_betting_amount,
-           verified_recharge_amount, is_frozen, freeze_reason,account_restricted,account_review_version, language, vip_level, lifetime_deposit, withdraw_hold
+           verified_recharge_amount, is_frozen, freeze_reason,account_restricted,account_review_version,access_ban,access_ban_version, language, vip_level, lifetime_deposit, withdraw_hold
     FROM users WHERE user_id = ?
   `, [user_id])
   const u = userRows[0]
@@ -148,7 +149,7 @@ export async function getInitUser(request, reply) {
         balance: Number(u.balance) || 0, commission_balance: Number(u.commisionBalance) || 0,
         verified_betting_amount: Number(u.verified_betting_amount) || 0,
         verified_recharge_amount: Number(u.verified_recharge_amount) || 0,
-        last_recharge_amount: 0, is_frozen: true, freeze_reason: freezeReason
+        last_recharge_amount: 0, access_ban:accessState(u),is_frozen: true, freeze_reason: freezeReason
       },
       is_frozen: true, freeze_reason: freezeReason,
       drawing: null,
@@ -201,7 +202,7 @@ export async function getInitUser(request, reply) {
       balance: Number(u.balance) || 0, commission_balance: Number(u.commisionBalance) || 0,
       verified_betting_amount: Number(u.verified_betting_amount) || 0,
       verified_recharge_amount: Number(u.verified_recharge_amount) || 0,
-      last_recharge_amount: lastRechargeAmount,account_restricted:!!Number(u.account_restricted),account_review_version:Number(u.account_review_version||0), is_frozen: false, freeze_reason: null,
+      last_recharge_amount: lastRechargeAmount,access_ban:accessState(u),account_restricted:!!Number(u.account_restricted),account_review_version:Number(u.account_review_version||0), is_frozen: false, freeze_reason: null,
       vip_level: Number(u.vip_level) || 1, lifetime_deposit: Number(u.lifetime_deposit) || 0,
       withdraw_hold: Number(u.withdraw_hold) || 0
     },

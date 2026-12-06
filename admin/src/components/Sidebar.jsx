@@ -29,7 +29,7 @@ export default function Sidebar({ open, onNavigate }) {
     { to: '/', label: t('dashboard'), icon: LayoutGrid, end: true },
     { to: '/drawings', label: t('drawings'), icon: Dices },
     { to: '/users', label: t('users'), icon: Users },
-    ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network}]:[]),
+    ...(admin?.role==='super_admin'?[{to:'/agents',label:'အေးဂျင့်များ',icon:Network},{to:'/registration-reviews',label:'အကောင့်ဖွင့်ခွင့်',icon:ShieldAlert}]:[]),
     ...(admin?.role==='super_admin'?[{to:'/campaigns',label:'အသိပေးစာနှင့် ဆုကြေး',icon:Bell}]:[]),
     ...(admin?.role==='super_admin'?[{to:'/money',label:'ငွေသွင်း / ငွေထုတ်',icon:ArrowDownToLine,badge:Number(rechargeData?.total||0)+Number(withdrawData?.total||0)+Number(commissionData?.total||0),badgeColor:'jade'},{to:'/rewards',label:'ဆုကြေးမှတ်တမ်း',icon:FileBarChart},{to:'/alerts',label:'သတိပေးချက်များ',icon:ShieldAlert,badge:fraudData?.total,badgeColor:'coral'}]:[
     { to: '/recharge', label: t('recharge_requests'), icon: ArrowDownToLine, badge: rechargeData?.total, badgeColor: 'jade' },
@@ -69,8 +69,8 @@ export default function Sidebar({ open, onNavigate }) {
           <NavGroup label="မှတ်တမ်းများ" active={['/rewards','/audit'].includes(pathname)}>
             {NAV.filter(n=>['/rewards','/audit'].includes(n.to)).map(item=><SidebarLink key={item.to} item={item} onNavigate={onNavigate}/>)}
           </NavGroup>
-          <NavGroup label="အခြားစီမံမှုများ" active={['/drawings','/announcements','/staff','/support-overview','/settings'].some(p=>pathname===p||pathname.startsWith(p+'/'))}>
-            {NAV.filter(n=>['/drawings','/announcements','/staff','/support-overview','/settings'].includes(n.to)).map(item=><SidebarLink key={item.to} item={item} onNavigate={onNavigate}/>)}
+          <NavGroup label="အခြားစီမံမှုများ" active={['/drawings','/announcements','/staff','/support-overview','/settings','/registration-reviews'].some(p=>pathname===p||pathname.startsWith(p+'/'))}>
+            {NAV.filter(n=>['/drawings','/announcements','/staff','/support-overview','/settings','/registration-reviews'].includes(n.to)).map(item=><SidebarLink key={item.to} item={item} onNavigate={onNavigate}/>)}
           </NavGroup>
         </>}
       </nav>

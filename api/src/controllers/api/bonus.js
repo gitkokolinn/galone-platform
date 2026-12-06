@@ -1,3 +1,4 @@
+import {lockedAccountAccess} from '../../services/accountAccess.js';
 import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {boundedInteger} from '../../lib/pagination.js'
 'use strict'
@@ -34,7 +35,7 @@ export async function claimBonus(request, reply) {
   let amount, description, lang, newBalance
   try {
     await conn.beginTransaction()
-    await conn.query('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE', [userId])
+    await lockedAccountAccess(conn, userId)
 
     const [rows] = await conn.query(`
       SELECT b.id, b.user_id, b.amount, b.description, b.status, b.bonus_type, u.language
@@ -83,6 +84,7 @@ export async function claimBonus(request, reply) {
     await conn.commit()
   } catch (err) {
     await conn.rollback()
+    if(err.code==='ACCOUNT_ACCESS_BANNED')throw err;
     fastify.log.error(err, `Error claiming bonus ${bonus_id}`)
     return reply.code(500).send({ detail: err.message })
   } finally {

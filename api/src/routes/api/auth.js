@@ -1,5 +1,6 @@
 import {observePlayerDevice} from '../../services/playerDevices.js';
 import {registrationDeviceStatus} from '../../services/registrationDevices.js';
+import {createRegistrationApproval,readRegistrationApproval} from '../../services/registrationApprovals.js';
 import {normalizePhoneInput,validPhoneInput} from '../../services/accountIdentity.js';
 import { login, register, logout, getMe, changePassword, telegramInit, telegramConfirm, telegramPoll, telegramExchange} from "../../controllers/api/auth.js"
 import {getTranslation} from '../../plugins/translations.js'
@@ -34,6 +35,10 @@ export default async function authRoutes(fastify, opts) {
   
   fastify.post('/auth/register', { preHandler: [] }, register );
   fastify.get('/auth/registration-device',registrationDeviceStatus);
+  const reviewAttempts=new Map();
+  const reviewLimit=async(req,reply)=>{reply.header('Cache-Control','no-store');const now=Date.now(),old=reviewAttempts.get(req.ip);const state=old&&old.until>now?old:{n:0,until:now+60000};reviewAttempts.set(req.ip,state);if(++state.n>30)return reply.code(429).send({detail:'ခဏနားပြီး ပြန်ကြိုးစားပေးပါ။'});if(reviewAttempts.size>10000)for(const[key,value]of reviewAttempts)if(value.until<now)reviewAttempts.delete(key)};
+  fastify.post('/auth/registration-review',{preHandler:reviewLimit,bodyLimit:2048},createRegistrationApproval);
+  fastify.get('/auth/registration-review',{preHandler:reviewLimit},readRegistrationApproval);
   fastify.post('/auth/login', { preHandler: [] }, login );
   fastify.post('/auth/logout', { preHandler: [fastify.optionalAuthenticate] }, logout );
   fastify.get('/auth/me', { preHandler: [fastify.authenticate] }, getMe );

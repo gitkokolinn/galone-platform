@@ -10,8 +10,8 @@ type Phase = "idle" | "claiming" | "claimed" | "nothing" | "already" | "error";
 // No confirm dialog; the button is disabled while processing; the server credits all pending days in one
 // transaction, so a double click / retry can never pay twice. Cashback adds no turnover.
 export const CashbackCard = ({
-  userId, tick, t, onClaimed, registerRefresh,
-}: { userId: string | undefined; tick: number; t: Translate; onClaimed?: () => void; registerRefresh?:(refresh:(()=>Promise<boolean>)|null)=>void }) => {
+  userId, tick, t, onClaimed, registerRefresh,readOnly=false,
+}: { readOnly?:boolean;userId: string | undefined; tick: number; t: Translate; onClaimed?: () => void; registerRefresh?:(refresh:(()=>Promise<boolean>)|null)=>void }) => {
   const [info, setInfo] = useState<CashbackInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState("");
@@ -33,7 +33,7 @@ export const CashbackCard = ({
   useEffect(()=>{registerRefresh?.(load);return()=>registerRefresh?.(null)},[load,registerRefresh]);
 
   const handleClaim = async () => {
-    if (busy.current || phase === "claiming") return;
+    if (readOnly||busy.current || phase === "claiming") return;
     busy.current = true;
     setPhase("claiming");
     setMsg("");
@@ -88,7 +88,7 @@ export const CashbackCard = ({
 
           <button
             onClick={handleClaim}
-            disabled={claiming||reading||readFailed}
+            disabled={readOnly||claiming||reading||readFailed}
             className={`hit-area w-full rounded-lg py-2.5 text-sm font-black text-black bg-[#D4AF37] transition ${claiming ? "opacity-60 cursor-not-allowed animate-pulse" : "active:scale-[0.98]"}`}
           >
             {claiming ? t("cashback_claiming") : t("cashback_claim_all")}
