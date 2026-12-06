@@ -1735,8 +1735,8 @@ const useGameInternal = () => {
   const isUserFrozen = useCallback((): { frozen: boolean; reason: string | null } => {
     if (!user) return { frozen: false, reason: null };
     return {
-      frozen: user.is_frozen === true||!!user.account_restricted,
-      reason: user.account_restricted?t("account_review_message"):user.freeze_reason || null
+      frozen: user.is_frozen === true||!!user.account_restricted||!!user.access_ban?.active,
+      reason: user.access_ban?.active?t("access_ban_title"):user.account_restricted?t("account_review_message"):user.freeze_reason || null
     };
   }, [user]);
 
@@ -2005,7 +2005,7 @@ videoStatus: settings.video_status,   // <-- add
     bettingSystemOpen: settings.betting_status === "open",
     refreshSettings, isUserFrozen,
     userFrozen: !!user?.is_frozen||!!user?.account_restricted||!!user?.access_ban?.active,
-    userFreezeReason: user?.account_restricted?t("account_review_message"):user?.freeze_reason ?? null,
+    userFreezeReason: user?.access_ban?.active?t("access_ban_title"):user?.account_restricted?t("account_review_message"):user?.freeze_reason ?? null,
   };
 };
 
