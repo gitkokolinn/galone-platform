@@ -1,9 +1,10 @@
+import {seedPayoutPath,seedPayoutReceipt} from './payout-fixture.js';
 import './guard.js';
 import jwt from 'jsonwebtoken';
 import {snapshotPaymentOverrides,restorePaymentOverrides,setAllPaymentOverrides} from './payment-state-fixture.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import bcrypt from 'bcrypt';import {getPool} from '../src/lib/db.js';
 const base='http://127.0.0.1:4000/api';
-async function api(path,{method='GET',body,token,staff,status=200,headers={}}={}){const r=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});const d=await r.json();assert.equal(r.status,status,`${path}: ${JSON.stringify(d)}`);return{data:d,response:r}}
+async function api(path,{method='GET',body,token,staff,status=200,headers={}}={}){if(body?.transfer_reference&&status===200)await seedPayoutPath(getPool(),path);const r=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});const d=await r.json();assert.equal(r.status,status,`${path}: ${JSON.stringify(d)}`);return{data:d,response:r}}
 async function login(username=process.env.TEST_FINANCE_STAFF_USERNAME,password=process.env.TEST_FINANCE_STAFF_PASSWORD){const{data,response}=await api('/finance-staff/login',{method:'POST',body:{username,password}});return{...data,cookie:response.headers.get('set-cookie').split(';')[0]}}
 const get=(path,staff)=>api('/finance-staff'+path,{staff}).then(r=>r.data);
 const act=async(staff,type,id,action,body={},status=200)=>{const d=await get(`/requests/${type}/${id}`,staff);return api(`/finance-staff/requests/${type}/${id}/${action}`,{method:'POST',staff,body:{operation_id:randomUUID(),review_token:d.review_token,risk_checked:true,...body},status}).then(r=>r.data)};

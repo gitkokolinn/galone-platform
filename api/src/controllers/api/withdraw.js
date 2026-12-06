@@ -1,3 +1,4 @@
+import {decoratePayouts} from '../../services/payoutReceipts.js';
 import {assertAccountAccess} from '../../services/accountAccess.js';
 import {commissionWithdrawalAmount} from '../../../../shared/commissionWithdrawal.js';
 import {linkPlayerDevice} from '../../services/playerDevices.js';
@@ -322,7 +323,7 @@ export async function getCommissionHistory(request, reply) {
     created_at: r.created_at ? r.created_at.toISOString() : null,
     updated_at: r.updated_at ? r.updated_at.toISOString() : null
   }))
-  return { history: data, count: data.length }
+  return { history: await decoratePayouts(fastify.mysql,'commission',data), count: data.length }
 }
 
 

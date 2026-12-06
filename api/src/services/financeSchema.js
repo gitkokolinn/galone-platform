@@ -1,4 +1,6 @@
+import {ensurePayoutReceipts} from './payoutReceipts.js';
 export async function ensureFinanceSchema(db) {
+  await ensurePayoutReceipts(db);
   const ddl = [
     `CREATE TABLE IF NOT EXISTS staff_accounts(id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,name VARCHAR(100) NOT NULL,username VARCHAR(80) NOT NULL UNIQUE,password_hash VARCHAR(255) NOT NULL,role VARCHAR(30) NOT NULL DEFAULT 'live_staff',is_active TINYINT NOT NULL DEFAULT 1,session_version INT NOT NULL DEFAULT 1,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB`,
     `CREATE TABLE IF NOT EXISTS finance_request_holds(request_type VARCHAR(20) NOT NULL,request_id BIGINT UNSIGNED NOT NULL,on_hold TINYINT NOT NULL DEFAULT 1,reason VARCHAR(1000) NOT NULL,staff_id INT UNSIGNED NOT NULL,updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),PRIMARY KEY(request_type,request_id)) ENGINE=InnoDB`,

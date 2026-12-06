@@ -1,3 +1,4 @@
+import PayoutReceipt from './payoutReceipt';
 import type { ReactNode } from "react";
 import { FaCheckCircle, FaCopy } from "react-icons/fa";
 import { formatDate } from "../i18n";
@@ -134,10 +135,12 @@ export function WalletRecipient({
   );
 }
 export function WalletHistory({
+  payoutType,
   rows,
   title,
   t,
 }: {
+  payoutType?:'withdraw'|'commission';
   rows: PaymentRequestView[];
   title: string;
   t: (key: string) => string;
@@ -172,6 +175,7 @@ export function WalletHistory({
                     {statusText(row.status)}
                   </span>
                 </summary>
+                {row.has_payout_receipt&&payoutType&&<PayoutReceipt id={row.id} type={payoutType} t={t}/>}
                 <dl>
                   <div>
                     <dt>{t("account_name")}</dt>

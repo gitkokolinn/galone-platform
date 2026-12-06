@@ -1456,5 +1456,11 @@
   "review_bonus_allowed": "许可在24小时内仅可使用一次，可按奖励规则继续注册。",
   "review_no_bonus": "许可在24小时内仅可使用一次。本次注册许可不包含新账户奖励。",
   "push_prompt_account_updates": "开启充值、提现和账户状态通知",
-  "review_checking_device": "正在检查注册许可…"
+  "review_checking_device": "正在检查注册许可…",
+  "payout_receipt_view": "查看转账凭证",
+  "payout_receipt_loading": "正在加载凭证…",
+  "payout_receipt_failed": "暂时无法加载凭证，请重试。",
+  "payout_receipt_close": "关闭",
+  "payout_receipt_save": "保存凭证",
+  "payout_receipt_title": "转账凭证"
 }

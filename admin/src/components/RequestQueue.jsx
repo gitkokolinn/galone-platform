@@ -192,7 +192,7 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
                   )
                 ) : (
                   <button
-                    onClick={e=>{e.stopPropagation();setApproving(true)}}
+                    onClick={e=>{e.stopPropagation();if(kind==='recharge')setApproving(true);else navigate(`/money?section=${kind}&status=pending&review_type=${kind}&review_id=${r.id}`)}}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-jade/15 text-jade text-[12px] hover:bg-jade/25 transition-colors"
                   >
                     <Check size={12} /> {t('approve')}

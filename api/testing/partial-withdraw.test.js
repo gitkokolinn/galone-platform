@@ -1,9 +1,10 @@
+import {seedPayoutReceipt} from './payout-fixture.js';
 import './guard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {getPool} from '../src/lib/db.js';
-import {approveDeposit,cancelWithdraw,completeWithdraw} from '../src/services/money.js';
+import {approveDeposit,cancelWithdraw,completeWithdraw as rawCompleteWithdraw} from '../src/services/money.js';
 import {settleRound} from '../src/services/roundLifecycle.js';
 import {snapshotPaymentOverrides,restorePaymentOverrides,setAllPaymentOverrides} from './payment-state-fixture.js';
 
@@ -121,7 +122,7 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
    const u=await qualified();await deposit(u);
    const legacy=async amount=>{const[r]=await db.query("INSERT INTO withdraw_requests(user_id,amount,method,acc_name,acc_number,status,hold_state) VALUES(?,?,'test','LOCAL','local','pending','none')",[u.user_id,amount]);return r.insertId};
    const excessive=await legacy(25000);let result=await completeWithdraw(app,{id:excessive,actor:'local',requireVerified:false,checkClaim:false,transferReference:'03127'});assert.equal(result.result,'insufficient_withdrawable');await split(u,30000,20000,10000,10000);
-   await cancelWithdraw(app,{id:excessive,reason:'local legacy replacement',actor:'local',checkClaim:false});
+   await assert.rejects(()=>cancelWithdraw(app,{id:excessive,reason:'local legacy replacement',actor:'local',checkClaim:false}),e=>e.statusCode===409);
    assert.equal((await eligibility(u)).hasCompletedWithdrawal,false);
    const valid=await legacy(10000);result=await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false,transferReference:'03127'});assert.equal(result.result,'completed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true);
    assert.equal((await completeWithdraw(app,{id:valid,actor:'local',requireVerified:false,checkClaim:false,transferReference:'03127'})).result,'already_processed');assert.equal((await split(u,20000,10000,10000,10000)).hasCompletedWithdrawal,true,'completion remains authoritative on later reads');
@@ -138,3 +139,5 @@ test('cleared cash remains withdrawable while newly funded cash completes wageri
   await restorePaymentOverrides(db,prior);if(control)await db.query('UPDATE game_control SET mode=?,close_requested=? WHERE id=1',[control.mode,control.close_requested]);await new Promise(r=>setTimeout(r,150));await db.end();
  }
 });
+
+async function completeWithdraw(app,options){await seedPayoutReceipt(app.mysql,'withdraw',options.id,options.actor);return rawCompleteWithdraw(app,options)}

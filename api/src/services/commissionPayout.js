@@ -1,8 +1,9 @@
+import {requirePayoutReceipt,assertNotTransferred,payoutState} from './payoutReceipts.js';
 import {financeFail} from './financeAuth.js';
 import {financeHold} from './financeWalletPolicy.js';
 import {commissionGate,commissionGateText} from './commissionGate.js';
 import {notifyUser,prepareUserNotification,publishPreparedNotification} from './notify.js';
-import {requireTransferReference,transferNotificationParams} from './withdrawTransfer.js';
+import {transferNotificationParams} from './withdrawTransfer.js';
 import {sendCommissionWithdrawResultActivity} from './activityFeed.js';
 
 // Every approval channel locks the same request and commission wallet. The
@@ -18,6 +19,7 @@ async function action(app,{id,actor,before,reason='',kind,checkClaim=true,requir
   if(before)await before(conn,row);
   if(checkClaim&&row.claimed_by&&row.claimed_by!==actor){await conn.rollback();return{ok:false,result:'claimed_by_other'}}
   if(kind==='claim'){
+   const transfer=await payoutState(conn,'commission',id);if(transfer&&(transfer.handled_by||transfer.reported_by)!==actor)await assertNotTransferred(conn,'commission',id);
    await conn.query('UPDATE commission_withdraw_requests SET claimed_by=?,claimed_at=COALESCE(claimed_at,UTC_TIMESTAMP()),processing_by=COALESCE(processing_by,?),processing_at=COALESCE(processing_at,UTC_TIMESTAMP()) WHERE id=?',[actor,actor,id]);
   }else if(kind==='complete'){
    if(requireVerified&&!row.amount_verified_at)financeFail('လက်ခံသူနှင့် ပမာဏကို အရင်စစ်ပေးပါ။',409);
@@ -28,11 +30,12 @@ async function action(app,{id,actor,before,reason='',kind,checkClaim=true,requir
    if(user.is_frozen==='true')financeFail('အကောင့်ကို ယာယီပိတ်ထားသဖြင့် မိတ်ဆက်ခထုတ် အတည်ပြုမရပါ။',409);
    const gate=await commissionGate(app,conn,row.user_id,{checkPending:false,checkPayment:false});if(gate)throw Object.assign(Error(commissionGateText(gate.code)),{statusCode:gate.status,code:gate.code});
    if(!Number.isSafeInteger(Number(row.amount))||Number(row.amount)<=0||Number(user.commisionBalance)<Number(row.amount))financeFail('မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။',409);
-   reference=requireTransferReference(transferReference);
+   await requirePayoutReceipt(conn,'commission',row);reference=null;
    await conn.query('UPDATE users SET commisionBalance=commisionBalance-? WHERE user_id=?',[row.amount,row.user_id]);
    await conn.query("UPDATE commission_withdraw_requests SET status='completed',completed_by=?,transfer_reference_last5=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='pending'",[actor,reference,id]);
-   notice=await prepareUserNotification(conn,row.user_id,'notif_commission_transferred',transferNotificationParams(row,reference),{type:'commission_withdraw',data:{request_id:id,transfer_reference_last5:reference}});
+   notice=await prepareUserNotification(conn,row.user_id,'notif_commission_receipt',transferNotificationParams(row,reference),{type:'commission_withdraw',data:{request_id:id,has_payout_receipt:true}});
   }else{
+   await assertNotTransferred(conn,'commission',id);
    reason=String(reason||'').trim();if(!reason)financeFail('ပယ်ဖျက်အကြောင်းရင်း ရေးပေးပါ။');
    await conn.query("UPDATE commission_withdraw_requests SET status='declined',cancel_reason=?,completed_by=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='pending'",[reason.slice(0,255),actor,id]);
    const[[player]]=await conn.query('SELECT username FROM users WHERE user_id=?',[row.user_id]);userName=player?.username||'';

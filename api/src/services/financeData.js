@@ -1,3 +1,4 @@
+import {payoutView} from './payoutReceipts.js';
 import {financeCanUnfreeze} from './accountFreeze.js';
 import {financeCanReleaseReview} from './accountReview.js';
 import {commissionGate,commissionGateText} from './commissionGate.js';
@@ -70,7 +71,7 @@ export async function requestDetail(app,type,id){
  const[[receipt]]=type!=='deposit'?await app.mysql.query('SELECT reference,created_at FROM finance_transfer_receipts WHERE request_type=? AND request_id=?',[type,id]):[[null]];
  let eligibility=null;if(type==='commission'&&r.status==='pending'){const gate=await commissionGate(app,app.mysql,r.user_id,{checkPending:false,checkPayment:false});eligibility=gate?{ok:false,code:gate.code,message:commissionGateText(gate.code)}:r.is_frozen==='true'?{ok:false,code:'account_frozen',message:'အကောင့် ယာယီပိတ်ထားသဖြင့် မိတ်ဆက်ခထုတ် အတည်ပြုမရပါ။'}:Number(r.commission_balance)<Number(r.amount)?{ok:false,code:'insufficient_commission',message:'မိတ်ဆက်ခလက်ကျန် မလုံလောက်ပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။'}:{ok:true};}
  const safe=shapeRequest(type,r,names);for(const k of ['tg_chat_id','tg_message_id','tg_base_text','reminder_3_at','reminder_5_at','reminder_10_at'])delete safe[k];
- return{request:safe,eligibility,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{actor_kind:check.actor_kind,staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt:r.transfer_reference_last5?{reference:r.transfer_reference_last5,reference_last5:r.transfer_reference_last5,created_at:r.updated_at}:receipt||null,review_fingerprint:fingerprint(type,r),server_time:new Date()};
+ return{payout_receipt:await payoutView(app.mysql,type,id),request:safe,eligibility,risks,notes:notes[0],audit:audit[0].map(a=>({...a,actor_name:names[a.actor]||a.actor})),verification:check?{actor_kind:check.actor_kind,staff_id:check.staff_id,verified_at:check.verified_at,current:check.fingerprint===fingerprint(type,r)}:null,receipt:r.transfer_reference_last5?{reference:r.transfer_reference_last5,reference_last5:r.transfer_reference_last5,created_at:r.updated_at}:receipt||null,review_fingerprint:fingerprint(type,r),server_time:new Date()};
 }
 const optionOf=(value,options,fallback)=>{if(value==null||value==='')return fallback;if(typeof value!=='string'||!Object.hasOwn(options,value))financeFail('စစ်ထုတ်မှု ရွေးချယ်ချက် မမှန်ပါ။');return value};
 const rangeOf=q=>{const from=dateOf(q.from),to=dateOf(q.to,true);if(from&&to&&from>=to)financeFail('စတင်ရက်နှင့် ဆုံးရက်ကို ပြန်စစ်ပေးပါ။');return{from,to}};

@@ -60,3 +60,5 @@ dialog.finance-modal .confirmation-account .detail-field strong{min-width:0;over
 .owner-finance-section{display:none}@media(max-width:800px){.owner-embedded .finance-page-title h1,.owner-embedded .finance-page-title .finance-eyebrow{display:none}.owner-finance-section{display:grid;gap:2px;font-size:11px;line-height:1.7}.owner-finance-section select{width:100%;min-width:0;max-width:100%;min-height:44px;font-size:12px;padding:6px 24px 6px 8px}}
 
 .owner-single-section .sidebar{display:none!important}.owner-single-section .finance-page-title{display:none}.owner-single-section .finance-header{min-height:48px;height:auto;padding-block:6px}.owner-single-section .header-actions{margin-left:auto}.owner-embedded .finance-request-table{font-size:12px}
+
+.payout-receipt{padding:14px;border:1px solid var(--line,#dbe5df);border-radius:12px;margin:12px 0}.payout-receipt img{display:block;max-width:100%;max-height:240px;object-fit:contain;margin:10px auto}.payout-receipt [role=alert]{color:#a23424}.payout-receipt summary{cursor:pointer;padding:10px 0}

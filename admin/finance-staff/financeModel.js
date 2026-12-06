@@ -39,6 +39,8 @@ export function outcomeReached(action,detail,actor,staffId){
  const r=detail?.request;if(!r)return false;
  if(action==='approve'||action==='complete')return r.status==='completed';
  if(action==='cancel')return r.status==='cancelled';
+ if(action==='takeover-transfer')return r.claimed_by===actor&&detail.payout_receipt?.handled_by===actor;
+ if(action==='report-transfer')return detail.payout_receipt?.reported===true&&detail.payout_receipt.reported_by===actor;
  if(action==='claim')return r.claimed_by===actor;
  if(action==='release')return !r.claimed_by;
  if(action==='verify')return verificationReady(detail,staffId,String(actor).startsWith('admin#')?'owner':'finance');
@@ -49,10 +51,10 @@ export function outcomeReached(action,detail,actor,staffId){
 
 export function confirmationError(kind,fields,expected,{risk=false}={}){
  if(['approve','verify'].includes(kind)&&integerAmount(fields.amount)!==Number(expected))return 'တောင်းဆိုထားသော ပမာဏနှင့် မကိုက်သေးပါ။ ပမာဏကို ပြန်စစ်ပေးပါ။';
- if(['approve','complete'].includes(kind)&&!fields.checked)return 'ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
- if(kind==='complete'&&!validTransferReference(fields.reference))return 'ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံးကို တိတိကျကျ ထည့်ပေးပါ။';
- if(['approve','verify','complete'].includes(kind)&&risk&&!fields.riskChecked)return 'ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
- if(['hold','release-hold'].includes(kind)&&!fields.reason?.trim())return 'ဆောင်ရွက်ရသည့် အကြောင်းရင်းကို ရေးပေးပါ။';
+ if(['approve','complete','report-transfer','takeover-transfer'].includes(kind)&&!fields.checked)return 'ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
+ if(kind==='complete'&&!fields.receiptId)return 'ငွေလွှဲပြေစာပုံကို အရင်တင်ပေးပါ။';
+ if(['approve','verify','complete','report-transfer'].includes(kind)&&risk&&!fields.riskChecked)return 'ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
+ if(['hold','release-hold','takeover-transfer'].includes(kind)&&!fields.reason?.trim())return 'ဆောင်ရွက်ရသည့် အကြောင်းရင်းကို ရေးပေးပါ။';
  if(kind==='cancel'&&(!fields.reasonKey||fields.reasonKey==='custom'&&(!fields.reason?.trim()||!fields.reasonCh?.trim())))return 'ပယ်ဖျက်အကြောင်းရင်း ရွေးပေးပါ။ မိမိရေးမည်ဆိုပါက မြန်မာနှင့် တရုတ်စာ နှစ်မျိုးလုံး ဖြည့်ပေးပါ။';
  return '';
 }

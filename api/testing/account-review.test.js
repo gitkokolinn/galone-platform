@@ -1,8 +1,9 @@
+import {seedPayoutPath,seedPayoutReceipt} from './payout-fixture.js';
 import './guard.js';
 import test from 'node:test';import assert from 'node:assert/strict';import jwt from 'jsonwebtoken';import {randomUUID} from 'node:crypto';import WebSocket from 'ws';
 import {getPool} from '../src/lib/db.js';import {snapshotPaymentOverrides,restorePaymentOverrides,setAllPaymentOverrides} from './payment-state-fixture.js';import {settleRound} from '../src/services/roundLifecycle.js';
 const base='http://127.0.0.1:4000/api';
-async function api(path,{token,staff,body,status=200}={}){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});const data=await r.json();assert.equal(r.status,status,path+': '+JSON.stringify(data));return{data,r}}
+async function api(path,{token,staff,body,status=200}={}){if(body?.transfer_reference&&status===200)await seedPayoutPath(getPool(),path);const r=await fetch(base+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(staff?{Cookie:staff.cookie,'X-Finance-CSRF':staff.csrf}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});const data=await r.json();assert.equal(r.status,status,path+': '+JSON.stringify(data));return{data,r}}
 
 test('financial review preserves sessions/support while restricting all new stakes and payouts until an audited release with owner-origin reviews protected',{timeout:60000},async()=>{
  const db=getPool(),prior=await snapshotPaymentOverrides(db),stamp=String(Date.now()).slice(-8),[[owner]]=await db.query("SELECT id,role,session_version FROM admin_users WHERE role IN ('super_admin','admin') ORDER BY id LIMIT 1"),ownerToken=jwt.sign({admin_id:owner.id,version:owner.session_version},process.env.ADMIN_JWT_SECRET);let uid,round,socket;

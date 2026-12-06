@@ -1,3 +1,4 @@
+import {requirePayoutReceipt,assertNotTransferred,payoutState} from './payoutReceipts.js';
 import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {DEPOSIT_REFERENCE_REASON} from '../../../shared/depositCorrection.js';
 import {enqueueUserPush} from './pushDelivery.js';
@@ -11,7 +12,7 @@ import {financeHold} from './financeWalletPolicy.js'
 
 import { STAFF } from './staffTexts.js'
 import { notifyUser,prepareUserNotification,publishPreparedNotification } from './notify.js'
-import {requireTransferReference,transferNotificationParams} from './withdrawTransfer.js'
+import {transferNotificationParams} from './withdrawTransfer.js'
 import { checkBonusAbuse } from './risk.js'
 import { refreshRequestMessage } from './requestMessages.js'
 import { vipForDeposit, vipConfig } from '../plugins/vip.js'
@@ -349,6 +350,7 @@ export async function claimWithdraw(fastify, { id, actor, force = false, before 
     const [[w]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
     if (!w) { await conn.rollback(); return { ok: false, result: 'not_found' } }
     if (w.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: w.status, staff_message: STAFF.withdrawAlreadyDone } }
+    const transfer=await payoutState(conn,'withdraw',id);if(transfer&&(transfer.handled_by||transfer.reported_by)!==name)await assertNotTransferred(conn,'withdraw',id);
     if (before) await before(conn, w)
     if (w.claimed_by && w.claimed_by !== name && !force) {
       await conn.rollback()
@@ -411,7 +413,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
     if(Number(user.account_restricted)){await conn.rollback();return{ok:false,result:'account_review',staff_message:'ငွေစာရင်းစစ်ဆေးရန် ယာယီကန့်သတ်ထားသောကြောင့် ငွေထုတ်အတည်ပြု၍ မရပါ။'}}
     if (user.access_ban) {await conn.rollback();return {ok:false,result:'account_banned',staff_message:'အကောင့်အသုံးပြုခွင့် ကန့်သတ်ထားပါသည်။ Main admin စစ်ဆေးရန် လွှဲပေးပါ။'}}
     if (user.is_frozen === 'true') { await conn.rollback(); return {ok:false,result:'account_frozen',staff_message:'အကောင့်ကို ယာယီပိတ်ထားသဖြင့် ငွေထုတ်အတည်ပြုမရပါ။'} }
-    reference=requireTransferReference(transferReference)
+    await requirePayoutReceipt(conn,'withdraw',row);reference=null
     userName = user.username
 
     if (row.hold_state === 'held') {
@@ -437,7 +439,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
       throw e
     }
     await audit(conn, 'withdraw', id, 'completed', actor, { amount,transfer_reference_last5:reference })
-    notice=await prepareUserNotification(conn,row.user_id,'notif_withdraw_transferred',transferNotificationParams(row,reference),{type:'withdraw',data:{request_id:id,transfer_reference_last5:reference}})
+    notice=await prepareUserNotification(conn,row.user_id,'notif_withdraw_receipt',transferNotificationParams(row,reference),{type:'withdraw',data:{request_id:id,has_payout_receipt:true}})
     await conn.commit()
     w = row
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
@@ -477,6 +479,7 @@ export async function cancelWithdraw(fastify, { id, reason, actor, checkClaim = 
     if (checkClaim && row.claimed_by && row.claimed_by !== name) {
       await conn.rollback(); return { ok: true, result: 'claimed_by_other', claimed_by: row.claimed_by, staff_message: STAFF.claimedByOther(who(row.claimed_by)) }
     }
+    await assertNotTransferred(conn,'withdraw',id)
     const [[player]] = await conn.query('SELECT username FROM users WHERE user_id = ? FOR UPDATE', [row.user_id])
     if (row.hold_state === 'held') {
       await syncUserTurnover(conn,row.user_id)

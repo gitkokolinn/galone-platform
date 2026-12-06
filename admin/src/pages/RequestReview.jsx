@@ -91,6 +91,7 @@ export default function RequestReview() {
   async function approve(_reason,reference) {
     setBusy(true)
     try {
+      if(kind!=='recharge'){navigate(`/money?section=${kind}&status=pending&review_type=${kind}&review_id=${requestId}`);return}
       if (kind === 'recharge') await approveRecharge(Number(requestId)).unwrap()
       else if (kind === 'withdraw') await approveWithdraw({id:Number(requestId),transfer_reference:reference}).unwrap()
       else await approveCommission({id:Number(requestId),transfer_reference:reference}).unwrap()
@@ -105,6 +106,7 @@ export default function RequestReview() {
 
   async function reject(reason) {
     try {
+      if(kind!=='recharge'){navigate(`/money?section=${kind}&status=pending&review_type=${kind}&review_id=${requestId}`);return}
       if (kind === 'recharge') await rejectRecharge({ id: Number(requestId), reason }).unwrap()
       else if (kind === 'withdraw') await rejectWithdraw({ id: Number(requestId), reason }).unwrap()
       else await rejectCommission({ id: Number(requestId), reason }).unwrap()
@@ -184,7 +186,7 @@ export default function RequestReview() {
             ) : (
               <div className="flex gap-2">
                 <button
-                  disabled={isFetching||kind==='commission'&&(commissionDetail.isFetching||!!commissionDetail.data?.claimedBy)} onClick={()=>setApproving(true)}
+                  disabled={isFetching||kind==='commission'&&(commissionDetail.isFetching||!!commissionDetail.data?.claimedBy)} onClick={()=>(kind==='recharge'?setApproving(true):navigate(`/money?section=${kind}&status=pending&review_type=${kind}&review_id=${requestId}`))}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-jade text-ink text-[13px] font-medium hover:bg-jade/90 transition-colors"
                 >
                   <Check size={14} /> {t('approve')}

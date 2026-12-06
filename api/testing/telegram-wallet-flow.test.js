@@ -1,3 +1,4 @@
+import {seedPayoutReceipt} from './payout-fixture.js';
 import './guard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,9 @@ test('guided Telegram wallet -> staff connector -> real local money ledger, with
   const second=(await create()).withdraw_id;await staff(`/requests/withdraw/${second}/posted`,{chat_id:groups.withdraw,message_id:30});
   await run('withdraw',{callback:callback('withdraw',second,'review',30)});await reply('withdraw','၅၀၀၀');await reply('withdraw','၀၃၁၂၇');const confirm=sent.at(-1).message_id;
   const denied=await staff(`/withdraw/${second}/complete`,{actor:'222'});assert.equal(denied.result,'claimed_by_other');assert.equal(Number((await balance(u.user_id)).withdraw_hold),5000);
+  await seedPayoutReceipt(db,'withdraw',second,'111');
   await run('withdraw',{callback:callback('withdraw',second,'confirm',confirm)});assert.equal(Number((await balance(u.user_id)).balance),15000);assert.equal(Number((await balance(u.user_id)).withdraw_hold),0);
+  await seedPayoutReceipt(db,'withdraw',second,'111');
   await staff(`/withdraw/${second}/complete`,{actor:'111'});assert.equal(Number((await balance(u.user_id)).balance),15000);
   const[[ledger]]=await db.query("SELECT COUNT(*) AS n FROM transactions WHERE ref_type='withdraw' AND ref_id=? AND type='withdraw'",[second]);assert.equal(ledger.n,1);
   assert.equal(apiCalls.filter(p=>p===`/deposit/${id}/approve`).length,2); // guided approval plus the intentional duplicate check

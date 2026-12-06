@@ -1,5 +1,5 @@
+import PayoutReceipt from './PayoutReceipt';
 import AccountReviewNotice from './AccountReviewNotice';
-import {transferReferenceInput,validTransferReference} from '../../shared/transferReference.js';
 import AccountViewAction from '../shared/AccountViewAction';
 import FinanceAudit from './FinanceAudit';
 import RequestFields from './RequestFields';
@@ -85,7 +85,6 @@ export function Inspector({
     [amount, setAmount] = useState(''),
     [checked, setChecked] = useState(false),
     [riskChecked, setRiskChecked] = useState(false),
-    [reference, setReference] = useState(''),
     [reason, setReason] = useState(''),
     [reasonKey, setReasonKey] = useState(''),
     [reasonCh, setReasonCh] = useState(''),
@@ -133,7 +132,6 @@ export function Inspector({
     setAmount('');
     setChecked(false);
     setRiskChecked(false);
-    setReference('');
     setReason('');
     setReasonCh('');
     setReasonKey('');
@@ -145,6 +143,7 @@ export function Inspector({
       user_id: r.user_id,
       amount: r.amount,
       fingerprint: data.review_fingerprint,
+      payout_version:data.payout_receipt?.version,
     });
   }
   async function submit(e) {
@@ -152,7 +151,7 @@ export function Inspector({
     if (submitting.current) return;
     const invalid = confirmationError(
       action.kind,
-      { amount, checked, riskChecked, reference, reason, reasonKey, reasonCh },
+      { amount, checked, riskChecked, receiptId:data.payout_receipt?.id, reason, reasonKey, reasonCh },
       action.amount,
       { risk: hasRisks },
     );
@@ -171,11 +170,11 @@ export function Inspector({
         method: 'POST',
         body: {
           operation_id: action.operation_id,
+          expected_version:action.payout_version,
           review_token: action.review_token,
           amount: amountOf(amount),
           bank_checked: checked,
           risk_checked: riskChecked,
-          transfer_reference: reference,
           reason,
           reason_key: reasonKey,
           reason_my: reason,
@@ -185,7 +184,7 @@ export function Inspector({
       if (
         result.result === 'already_processed' &&
         result.status !==
-          (['approve', 'complete'].includes(action.kind) ? 'completed' : 'cancelled')
+          (['approve', 'complete','report-transfer','takeover-transfer'].includes(action.kind) ? 'completed' : 'cancelled')
       )
         throw Error(
           'ဤတောင်းဆိုချက်ကို အခြားလုပ်ဆောင်ချက်ဖြင့် ပြီးဆုံးထားပါပြီ။ ယခုလုပ်ဆောင်ချက် မဆောင်ရွက်ခဲ့ပါ။ နောက်ဆုံးအခြေအနေကို ပြန်စစ်ပေးပါ။',
@@ -193,7 +192,7 @@ export function Inspector({
       setAction(null);
       onChanged();
       finance.tell(
-        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
+        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', 'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားပြီးပါပြီ။ ပြေစာတင်ပေးပါ', 'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် လွှဲယူပြီးပါပြီ။ ငွေထပ်မလွှဲပါနှင့်', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
       );
     } catch (e) {
       if (!e.status || e.status >= 500 || [408, 429].includes(e.status)) {
@@ -220,6 +219,8 @@ export function Inspector({
     release: 'ကိုင်တွယ်နေမှု ရပ်ရန်',
     verify: 'လက်ခံသူနှင့် ပမာဏစစ်ရန်',
     complete: 'ငွေလွှဲပြီးကြောင်း အတည်ပြုရန်',
+    'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားရန်',
+    'takeover-transfer':'ငွေလွှဲပြီးသားတောင်းဆိုချက်ကို လွှဲယူရန်',
     cancel: 'အကြောင်းရင်းဖြင့် ပယ်ဖျက်ရန်',
     hold: 'ခေတ္တစောင့်ဆိုင်းထားရန်',
     'release-hold': 'စောင့်ဆိုင်းမှု ဖြုတ်ရန်',
@@ -227,6 +228,8 @@ export function Inspector({
   const actionButtons = {
     approve: 'ငွေသွင်း အတည်ပြုမည်',
     complete: 'လွှဲပြီးကြောင်း အတည်ပြုမည်',
+    'report-transfer':'ငွေလွှဲပြီး — ပြေစာတင်မည်',
+    'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် ဆက်ဆောင်ရွက်ရန် လွှဲယူမည်',
     cancel: 'တောင်းဆိုချက် ပယ်ဖျက်မည်',
     claim: 'မိမိကိုင်တွယ်မည်',
     release: 'ကိုင်တွယ်မှု ပြန်လွှတ်မည်',
@@ -245,8 +248,8 @@ export function Inspector({
             ? Undo2
             : Check;
   const amountAction = action && ['approve', 'verify'].includes(action.kind),
-    bankAction = action && ['approve', 'complete'].includes(action.kind),
-    riskAction = action && ['approve', 'verify', 'complete'].includes(action.kind);
+    bankAction = action && ['approve', 'complete','report-transfer','takeover-transfer'].includes(action.kind),
+    riskAction = action && ['approve', 'verify', 'complete','report-transfer'].includes(action.kind);
   const rejectionOptions =
     finance.config?.rejections_by_type?.[type === 'commission' ? 'withdraw' : type] ||
     Object.fromEntries(
@@ -419,6 +422,8 @@ export function Inspector({
                   verified={verified}
                   verification={data.verification}
                 />
+                {r.status==='completed'&&data.payout_receipt?.id&&<div className="request-completed"><strong>ငွေလွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ</strong><Field label="ဆောင်ရွက်ချိန်" value={when(r.updated_at)}/></div>}
+                {type!=='deposit'&&<PayoutReceipt finance={finance} type={type} id={id} receipt={data.payout_receipt} pending={r.status==='pending'} onChanged={onChanged}/>}
                 {type !== 'deposit' && data.receipt && (
                   <div className="request-completed">
                     <strong>
@@ -433,7 +438,7 @@ export function Inspector({
                     <Check size={15} /> ငွေသွင်း အတည်ပြုပြီးပါပြီ · {when(r.updated_at)}
                   </div>
                 )}
-                {type !== 'deposit' && data.verification?.verified_at && (
+                {type !== 'deposit' && !data.payout_receipt?.reported && data.verification?.verified_at && (
                   <p className="small-help">
                     နောက်ဆုံးပမာဏစစ်ချိန် · {when(data.verification.verified_at)}။ စစ်ဆေးပြီး 15 မိနစ်အတွင်း
                     အတည်ပြုပေးပါ။
@@ -562,18 +567,18 @@ export function Inspector({
                       r.access_banned || r.is_frozen ||
                       r.account_restricted ||
                       r.on_hold ||
-                      !verified
+                      (data.payout_receipt?.reported?!data.payout_receipt?.id:!verified)
                     }
-                    onClick={() => open('complete')}
+                    onClick={() => open(data.payout_receipt?.reported?'complete':'report-transfer')}
                   >
-                    လွှဲပြီးကြောင်း အတည်ပြုမည်
+                    {data.payout_receipt?.reported?'လွှဲပြီးကြောင်း အတည်ပြုမည်':'ငွေလွှဲပြီး — ပြေစာတင်မည်'}
                   </button>
-                  <button disabled={!canAct} onClick={() => open('release')}>
+                  <button disabled={!canAct||!!data.payout_receipt?.reported} onClick={() => open('release')}>
                     ကိုင်တွယ်မှု ပြန်လွှတ်မည်
                   </button>
                 </>
               ) : (
-                <Callout>အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။</Callout>
+                <><Callout>အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။</Callout>{finance.session.role==='super_admin'&&data.payout_receipt?.reported&&<button disabled={!canAct} onClick={()=>open('takeover-transfer')}>Main admin · ပြေစာလုပ်ငန်းစဉ် လွှဲယူမည်</button>}</>
               )}
             </>
           )}
@@ -582,7 +587,7 @@ export function Inspector({
           </button>
           <button
             className="danger-outline"
-            disabled={!canAct || (type !== 'deposit' && r.claimed_by && !mine)}
+            disabled={!canAct || !!data.payout_receipt?.reported || (type !== 'deposit' && r.claimed_by && !mine)}
             onClick={() => open('cancel')}
           >
             အကြောင်းရင်းဖြင့် ပယ်ဖျက်မည်
@@ -614,7 +619,7 @@ export function Inspector({
                   !canAct ||
                   action.fingerprint !== data.review_fingerprint ||
                   r.status !== 'pending' ||
-                  (action.kind === 'complete' && (!validTransferReference(reference) || !checked)) ||
+                  (action.kind === 'complete' && (!data.payout_receipt?.id || !checked)) || (action.kind==='report-transfer'&&!checked) ||
                   (amountAction && amountOf(amount) !== action.amount) ||
                   (action.kind === 'cancel' && !reasonKey)
                 }
@@ -683,25 +688,6 @@ export function Inspector({
                 ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးပါပြီ။
               </label>
             )}
-            {action.kind === 'complete' && (
-              <label className="field">
-                ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး
-                <input
-                  required
-                  inputMode="numeric"
-                  pattern="[0-9]{5}"
-                  minLength={5}
-                  maxLength={120}
-                  placeholder="ဥပမာ 03127"
-                  aria-label="ငွေလွှဲလုပ်ငန်းစဉ်နံပါတ် နောက်ဆုံး 5 လုံး"
-                  value={reference}
-                  aria-invalid={reference!==''&&!validTransferReference(reference)}
-                  aria-describedby="transfer-reference-help"
-                  onChange={(e) => setReference(transferReferenceInput(e.target.value))}
-                />
-                <span id="transfer-reference-help" className={reference&&!validTransferReference(reference)?'field-error':'small-help'}>ပြေစာပါ လုပ်ငန်းစဉ်နံပါတ်၏ နောက်ဆုံး 5 လုံးသာ ထည့်ပေးပါ။ ရှေ့ဆုံး 0 ပါလျှင် ထည့်ရပါမယ်။</span>
-              </label>
-            )}
             {riskAction && hasRisks && (
               <label className="checkbox">
                 <input
@@ -713,7 +699,7 @@ export function Inspector({
                 ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးပါပြီ။
               </label>
             )}
-            {['hold', 'release-hold'].includes(action.kind) && (
+            {['hold', 'release-hold','takeover-transfer'].includes(action.kind) && (
               <label className="field">
                 အကြောင်းရင်း
                 <textarea

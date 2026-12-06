@@ -27,8 +27,8 @@ export function useFinance(){
   // never cancels a read, but an abandoned path/session still can.
   const deadline=AbortSignal.timeout(12000),attempt=signal?AbortSignal.any([signal,deadline]):deadline;
   try{
-   const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(ownerMode?{Authorization:'Bearer '+ownerToken()}:{}),...(body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:JSON.stringify(body)}:{})});
-   let data;try{data=format==='text'&&response.ok?await response.text():await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}
+   const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(ownerMode?{Authorization:'Bearer '+ownerToken()}:{}),...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});
+   let data;try{data=format==='blob'&&response.ok?await response.blob():format==='text'&&response.ok?await response.text():await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}
    if(generation!==epoch.current)throw new DOMException('Stale session','AbortError');
    if(!response.ok){
     // An uncertain logout is checked against the canonical session endpoint.
