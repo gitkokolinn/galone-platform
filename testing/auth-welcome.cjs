@@ -12,6 +12,7 @@ const labels={my:require('../user/src/locales/my.json'),ch:require('../user/src/
   if(options.push)await c.addInitScript(()=>{const fake={permission:'default',requestPermission:async()=>{window.__permissionCalls=(window.__permissionCalls||0)+1;fake.permission='denied';return 'denied'}};Object.defineProperty(window,'Notification',{value:fake,configurable:true});Object.defineProperty(navigator.serviceWorker,'register',{value:async()=>({}),configurable:true});Object.defineProperty(navigator.serviceWorker,'ready',{value:Promise.resolve({}),configurable:true})});
   await c.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));
   await c.route('**/*',async route=>{const req=route.request(),url=new URL(req.url()),p=url.pathname;if(url.origin!==origin)return route.abort();if(!p.startsWith('/api/'))return route.continue();state.calls.push({path:p,method:req.method()});const json=(data,status=200)=>route.fulfill({json:data,status}).catch(()=>{});
+   if(p==='/api/auth/welcome-check'||p.startsWith('/api/bonus/protection/'))return json({required:false});
    if(p==='/api/auth/register'||p==='/api/auth/login'){
     assert.equal(req.method(),'POST');const data=req.postDataJSON(),signup=p.endsWith('/register');(signup?state.registers:state.logins).push(data);if(state.holdAuth)await new Promise(r=>state.held.push(r));state.signed=true;
     return json({...user(),username:signup?data.username:user().username,token:'auth-fixture-token',register_bonus:signup?state.bonus.amount:undefined});

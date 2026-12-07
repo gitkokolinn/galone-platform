@@ -1475,5 +1475,18 @@
   "support_appeal_send": "提交复核申请",
   "support_appeal_pending": "申请已收到，请等待工作人员复核。",
   "support_appeal_reviewed": "申请已审核，目前仍维持限制。",
-  "support_appeal_error": "暂时无法确认申请状态，请重试。系统会防止重复提交。"
+  "support_appeal_error": "暂时无法确认申请状态，请重试。系统会防止重复提交。",
+  "guard_title": "安全验证",
+  "guard_help": "请输入图片中的5位数字后继续。",
+  "guard_image": "用于安全验证的5位数字图片",
+  "guard_label": "图片中的5位数字",
+  "guard_refresh": "换一张图片",
+  "guard_enter": "请输入完整的5位图片验证码。",
+  "guard_retry": "距离可重试还有：",
+  "guard_connection": "安全验证尚未完成，请在连接恢复后重试。",
+  "guard_ineligible_title": "新用户奖励领取资格",
+  "guard_ineligible": "新用户奖励仅可领取一次，本次无法重复领取。账户仍可继续使用，如需复核请联系客服。",
+  "guard_continue": "继续使用账户",
+  "guard_once": "新用户奖励仅可领取一次。",
+  "guard_not_available": "不可重复领取"
 }

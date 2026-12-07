@@ -83,7 +83,7 @@ jobs:
         run: npm run build
       - name: Install browser for all five interfaces
         run: |
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox
           sudo apt-get install -y --no-install-recommends fonts-noto-core
       - name: Check player sessions, signup, rewards and offline recovery in browser
         env:
@@ -181,6 +181,18 @@ jobs:
         with:
           name: main-admin-integrated
           path: /tmp/owner-integrated-results
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Check welcome protection with private Chromium and Firefox contexts
+        env:
+          USE_BUNDLED_CHROMIUM: '1'
+          WELCOME_UI_OUT: /tmp/welcome-protection-browser
+        run: node testing/welcome-protection-live.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: welcome-protection-browser
+          path: /tmp/welcome-protection-browser
           if-no-files-found: ignore
           retention-days: 7
       - name: Run isolated API checks

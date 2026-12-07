@@ -5,6 +5,7 @@ import {normalizePhoneInput,validPhoneInput} from '../../services/accountIdentit
 import { login, register, logout, getMe, changePassword, telegramInit, telegramConfirm, telegramPoll, telegramExchange} from "../../controllers/api/auth.js"
 import {getTranslation} from '../../plugins/translations.js'
 import {normalizeUsername,validUsername,validUserPassword} from '../../services/userCredentials.js';
+import {welcomeCheck,solveWelcomeChallenge} from '../../services/welcomeProtection.js';
 
 
 
@@ -34,6 +35,8 @@ export default async function authRoutes(fastify, opts) {
   });
   
   fastify.post('/auth/register', { preHandler: [] }, register );
+  fastify.post('/auth/welcome-check',{bodyLimit:2048},welcomeCheck);
+  fastify.post('/auth/welcome-challenge',{bodyLimit:2048},solveWelcomeChallenge);
   fastify.get('/auth/registration-device',registrationDeviceStatus);
   const reviewAttempts=new Map();
   const reviewLimit=async(req,reply)=>{reply.header('Cache-Control','no-store');const now=Date.now(),old=reviewAttempts.get(req.ip);const state=old&&old.until>now?old:{n:0,until:now+60000};reviewAttempts.set(req.ip,state);if(++state.n>30)return reply.code(429).send({detail:'ခဏနားပြီး ပြန်ကြိုးစားပေးပါ။'});if(reviewAttempts.size>10000)for(const[key,value]of reviewAttempts)if(value.until<now)reviewAttempts.delete(key)};

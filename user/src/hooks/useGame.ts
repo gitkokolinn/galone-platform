@@ -739,8 +739,8 @@ const useGameInternal = () => {
       const response = await axios.get(`${API_BASE_URL_PORT}/bonuses/${userId}`);
       return response.data;
     },
-    claimBonus: async (bonusId: number): Promise<ClaimBonusResponse> => {
-      const response = await axios.post(`${API_BASE_URL_PORT}/bonus/claim/${bonusId}`);
+    claimBonus: async (bonusId: number,protection?:object): Promise<ClaimBonusResponse> => {
+      const response = await axios.post(`${API_BASE_URL_PORT}/bonus/claim/${bonusId}`,protection||{});
       return response.data;
     },
     getSystemNotifications: async (userId: string): Promise<SystemNotificationsResponse> => {
@@ -1631,14 +1631,14 @@ const useGameInternal = () => {
     } catch (err) { console.error('Failed to refresh bonuses:', err); return false; }
   };
 
-  const claimBonus = async (bonusId: number): Promise<ClaimBonusResponse> => {
+  const claimBonus = async (bonusId: number,protection?:object): Promise<ClaimBonusResponse> => {
     if (!userRef.current) throw new Error(t("user_not_connected"));
     if (bonusFlight.current) throw new Error(t("claiming_bonus_wait"));
     const flight={id:bonusId,version:privateSessionVersion()};bonusFlight.current=flight;bonusVersion.current++;
     setClaimingBonusId(bonusId);
     try {
       const sequence=balanceSequence.current,owner=String(userRef.current.user_id);
-      const result = await api.claimBonus(bonusId);
+      const result = await api.claimBonus(bonusId,protection);
       acceptBonusReceipt(bonusId);
       if(sequence===balanceSequence.current&&String(userRef.current?.user_id)===owner){
         ++balanceSequence.current;

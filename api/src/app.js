@@ -1,5 +1,6 @@
 import {ensurePlayerDevices} from './services/playerDevices.js';
 import {ensureRegistrationDevices} from './services/registrationDevices.js';
+import {ensureWelcomeProtection,cleanupWelcomeProtection} from './services/welcomeProtection.js';
 import {ensureAccountAccess} from './services/accountAccess.js';
 import {ensureRegistrationApprovals} from './services/registrationApprovals.js';
 import registrationReviewRoutes from './routes/api/admin/registration-review.js';
@@ -94,6 +95,7 @@ import broadcastRoutes from './routes/broadcast/index.js'
 const fastify = Fastify({ trustProxy: ['127.0.0.1','::1'], logger: { redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.x-staff-key', 'req.headers.x-bot-key'], serializers: { req(req) { return {method:req.method, url:req.url?.split('?')[0], hostname:req.hostname}; } } } })
 installProcessErrorHandlers()
 fastify.setErrorHandler((error,request,reply)=>{
+ if(error.welcomeProtection){if(error.retry_after)reply.header('Retry-After',String(error.retry_after));return reply.code(error.statusCode).send({code:error.code,detail:error.message,...(error.retry_after?{retry_after:error.retry_after}:{})})}
  const status=error.statusCode>=400&&error.statusCode<500?error.statusCode:500;
  if(status===500){request.log.error({err:error},'Request failed');void reportError(error,{source:'api',method:request.method,route:request.url?.split('?')[0]})}
  const chinese=request.currentUser?.language==='ch'||request.headers['accept-language']?.startsWith('zh');
@@ -223,6 +225,9 @@ await fastify.register(financeStaffRoutes, {prefix: '/api/finance-staff'})
 // History indexes depend on the finance audit tables, including on a fresh install.
 await ensurePlayerDevices(fastify.mysql)
 await ensureRegistrationDevices(fastify.mysql)
+await ensureWelcomeProtection(fastify.mysql)
+const welcomeCleanup=setInterval(()=>{void cleanupWelcomeProtection(fastify.mysql).catch(error=>fastify.log.error(error,'Welcome protection cleanup delayed'))},3600000);welcomeCleanup.unref();
+fastify.addHook('onClose',async()=>clearInterval(welcomeCleanup));
 await ensureOwnerAnalytics(fastify.mysql)
 initSupportEvents(fastify)
 await fastify.register(supportRoutes, {prefix:'/api/support'})

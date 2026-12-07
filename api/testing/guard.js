@@ -12,8 +12,14 @@ assertTestingConfig();
 // All current external integration code uses fetch or web-push. Fetch is denied here;
 // Telegram and push also have explicit no-op guards in their clients.
 const localFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
+export const rawLocalFetch = (input, init) => {
   const u = new URL(input instanceof Request ? input.url : String(input));
   if (!['127.0.0.1','localhost','[::1]'].includes(u.hostname)) return Promise.reject(new Error('External connections are disabled in local testing.'));
   return localFetch(input, init);
+};
+globalThis.fetch=async(input,init)=>{
+ const url=new URL(input instanceof Request?input.url:String(input));
+ if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return rawLocalFetch(input,init);
+ const{prepareWelcomeFixture}=await import('./welcome-fixture.js');
+ return rawLocalFetch(input,await prepareWelcomeFixture(input,init));
 };

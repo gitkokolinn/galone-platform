@@ -316,11 +316,11 @@ async function insertPublicNotification(fastify, conn, userId, message, type, my
 async function fetchUserBonuses(conn, userId, limit = 20, {pendingOnly=false,beforeId} = {}) {
   limit = boundedInteger(limit,20,101)
   const filters=['b.user_id = ?'],values=[userId]
-  if(pendingOnly)filters.push("b.status = 'pending'")
+  if(pendingOnly)filters.push("b.status = 'pending' AND COALESCE(w.status,'pending')<>'denied'")
   if(beforeId){filters.push('b.id < ?');values.push(beforeId)}
   const [rows] = await conn.query(`
-    SELECT b.id,b.amount,COALESCE(IF(u.language='ch',JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.body_ch')),JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.body_my'))),b.description) description,b.status,b.bonus_type,b.created_at,b.claimed_at
-    FROM bonuses b LEFT JOIN owner_campaign_recipients r ON r.bonus_id=b.id LEFT JOIN owner_campaigns c ON c.id=r.campaign_id LEFT JOIN users u ON u.user_id=b.user_id WHERE ${filters.join(' AND ')} ORDER BY b.id DESC LIMIT ?
+    SELECT b.id,b.amount,COALESCE(IF(u.language='ch',JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.body_ch')),JSON_UNQUOTE(JSON_EXTRACT(c.payload,'$.body_my'))),b.description) description,IF(w.status='denied','ineligible',b.status) status,b.bonus_type,b.created_at,b.claimed_at
+    FROM bonuses b LEFT JOIN welcome_guard_awards w ON w.bonus_id=b.id LEFT JOIN owner_campaign_recipients r ON r.bonus_id=b.id LEFT JOIN owner_campaigns c ON c.id=r.campaign_id LEFT JOIN users u ON u.user_id=b.user_id WHERE ${filters.join(' AND ')} ORDER BY b.id DESC LIMIT ?
   `, [...values, limit])
   return rows.map(r => ({
     id: r.id, amount: Number(r.amount), description: r.description,
@@ -332,7 +332,7 @@ async function fetchUserBonuses(conn, userId, limit = 20, {pendingOnly=false,bef
 
 async function fetchUnclaimedBonusCount(conn, userId) {
   const [[{ cnt }]] = await conn.query(
-    `SELECT COUNT(*) AS cnt FROM bonuses WHERE user_id = ? AND status = 'pending'`, [userId]
+    `SELECT COUNT(*) AS cnt FROM bonuses b LEFT JOIN welcome_guard_awards w ON w.bonus_id=b.id WHERE b.user_id = ? AND b.status = 'pending' AND COALESCE(w.status,'pending')<>'denied'`, [userId]
   )
   return cnt || 0
 }

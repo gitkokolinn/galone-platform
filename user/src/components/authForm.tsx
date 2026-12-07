@@ -14,6 +14,7 @@ import {normalizeUsername,usernameProblem,passwordEnough,usernameLength,limitUse
 import ReferralCodeInput from './referralCodeInput';
 import AuthLanguageMenu from './authLanguageMenu';
 import SignupGiftMessage from './signupGiftMessage';
+import WelcomeProtection,{useWelcomeProtection} from './welcomeProtection';
 import '../auth.css';
 
 export type AuthMode='login'|'register';
@@ -29,6 +30,7 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
  const [deviceChecking,setDeviceChecking]=useState(signup),[deviceBlocked,setDeviceBlocked]=useState(false),[reviewRequired,setReviewRequired]=useState(false),[reviewAllowance,setReviewAllowance]=useState<{phone:string;bonus:boolean}|null>(null);
  const [showPassword,setShowPassword]=useState(false),[showConfirm,setShowConfirm]=useState(false);
  const [referral,setReferral]=useState(()=>pendingReferral(params));
+ const protection=useWelcomeProtection('register');
  const alive=useRef(true),authRequest=useRef<AbortController|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;authRequest.current?.abort()}},[]);
  useEffect(()=>setErrors({}),[language]);
@@ -68,10 +70,11 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
   try{
    if(logoutPending()&&!await confirmLogout())throw Error(t('logout_server_unconfirmed'));
    if(signup)await prepareRegistrationDevice(undefined,normalizePhoneInput(values.phone));
+   const guard=signup?await protection.authorize():{};if(signup&&!guard)return;
    const body=signup?{username:normalizeUsername(values.username),phone:normalizePhoneInput(values.phone),password:values.password,inviteCode:referral||undefined,language}
     :{phone:values.identifier,password:values.password,rememberMe:false,language};
-   const response=await fetch(`${TEST_SERVER_ORIGIN}/api/auth/${mode}`,{method:'POST',signal:requestSignal(controller.signal),credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-   const data=await response.json();if(!data||typeof data!=='object'||Array.isArray(data))throw Error(t('general_error'));if(!response.ok)throw Object.assign(Error(readableError(data.detail,t('general_error'))),{code:data.code});
+   const response=await fetch(`${TEST_SERVER_ORIGIN}/api/auth/${mode}`,{method:'POST',signal:requestSignal(controller.signal),credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,...guard})});
+   const data=await response.json();if(!data||typeof data!=='object'||Array.isArray(data))throw Error(t('general_error'));if(!response.ok){if(signup&&await protection.recover(data))return;throw Object.assign(Error(readableError(data.detail,t('general_error'))),{code:data.code})}
    if(!alive.current||!currentPrivateSession(version))return;
    if(typeof data.token!=='string'||!data.token||!data.user_id)throw Error(t('general_error'));
    localStorage.setItem('user',JSON.stringify({user_id:data.user_id,username:data.username,balance:data.balance,language:data.language||language}));
@@ -112,7 +115,8 @@ export default function AuthForm({mode,embedded=false,onSwitch,onSuccess}:Props)
     {signup&&<div className="auth-field"><label htmlFor={fieldId('confirmPassword')}><FaLock aria-hidden="true"/>{t('confirm_password')}</label><div className="auth-input-wrap auth-password-wrap"><input id={fieldId('confirmPassword')} name="confirmPassword" type={showConfirm?'text':'password'} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={values.confirmPassword} onChange={change} aria-label={t('confirm_password')} aria-invalid={!!errors.confirmPassword} aria-describedby={described('confirmPassword')} placeholder={t('auth_password_repeat')}/><button type="button" className="auth-password-toggle" onClick={()=>setShowConfirm(previous=>!previous)} aria-label={t(showConfirm?'password_hide':'password_show')} aria-pressed={showConfirm}>{showConfirm?<FaEyeSlash aria-hidden="true"/>:<FaEye aria-hidden="true"/>}</button></div>{error('confirmPassword')}</div>}
     {signup&&<details className="auth-referral"><summary><span>{t(referral?'auth_referral_added':'auth_referral_optional')}</span>{referral&&<strong>{referral}</strong>}<FaChevronDown aria-hidden="true"/></summary><div><ReferralCodeInput value={referral} onChange={value=>{setReferral(value);rememberReferral(value)}}/></div></details>}
     {!signup&&<Link className="auth-help-link" to="/preview/customer-service-preview"><FaHeadset aria-hidden="true"/>{t('auth_password_help')}</Link>}
-    <button type="submit" className="auth-submit" disabled={busy}>{busy?<FaSpinner aria-hidden="true" className="animate-spin"/>:null}<span>{t(busy?(signup?'registering':'logging_in'):(signup?'auth_register_action':'auth_login_action'))}</span>{!busy&&<FaArrowRight aria-hidden="true"/>}</button>
+    {signup&&<WelcomeProtection guard={protection}/>}
+    <button type="submit" className="auth-submit" disabled={busy||signup&&protection.retry>0}>{busy?<FaSpinner aria-hidden="true" className="animate-spin"/>:null}<span>{t(busy?(signup?'registering':'logging_in'):(signup?'auth_register_action':'auth_login_action'))}</span>{!busy&&<FaArrowRight aria-hidden="true"/>}</button>
    </fieldset>
   </form>}
   <div className="auth-switch"><p>{t(signup?'auth_already_member':'auth_new_member')}</p>{onSwitch?<button type="button" disabled={busy} onClick={onSwitch} data-login-register-bonus={!signup||undefined}>{t(signup?'auth_login_action':'auth_register_action')}<FaArrowRight aria-hidden="true"/></button>:<Link data-login-register-bonus={!signup||undefined} to={switchTo}>{t(signup?'auth_login_action':'auth_register_action')}<FaArrowRight aria-hidden="true"/></Link>}</div>
