@@ -1,4 +1,5 @@
 import {assertCancellationSafe,storeRejection} from './financeRejections.js';
+import {assertPayoutWork} from './payoutWork.js';
 import {requirePayoutReceipt,assertNotTransferred,payoutState} from './payoutReceipts.js';
 import {financeFail} from './financeAuth.js';
 import {financeHold} from './financeWalletPolicy.js';
@@ -9,13 +10,14 @@ import {sendCommissionWithdrawResultActivity} from './activityFeed.js';
 
 // Every approval channel locks the same request and commission wallet. The
 // normal wallet and its withdrawal hold are never debited or refunded here.
-async function action(app,{id,actor,before,reason='',rejection,kind,checkClaim=true,requireVerified=false,transferReference}){
+async function action(app,{id,actor,before,reason='',rejection,kind,checkClaim=true,requireVerified=false,transferReference,workHolder}){
  id=Number(id);if(!Number.isSafeInteger(id)||id<1)financeFail('တောင်းဆိုချက်အမှတ် မမှန်ပါ။');
  const conn=await app.mysql.getConnection();let row,userName='',reference,notice;
  try{
   await conn.beginTransaction();[[row]]=await conn.query('SELECT * FROM commission_withdraw_requests WHERE id=? FOR UPDATE',[id]);
   if(!row){await conn.rollback();return{ok:false,result:'not_found'}}
   if(row.status!=='pending'){await conn.rollback();return{ok:true,result:'already_processed',status:row.status==='declined'?'cancelled':row.status}}
+  await assertPayoutWork(conn,'commission',id,workHolder);
   if(kind==='complete'){const hold=await financeHold(conn,'commission',id);if(hold){await conn.rollback();return hold}}
   if(before)await before(conn,row);
   if(checkClaim&&row.claimed_by&&row.claimed_by!==actor){await conn.rollback();return{ok:false,result:'claimed_by_other'}}

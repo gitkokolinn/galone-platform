@@ -35,6 +35,14 @@ export function verificationReady(detail,staffId,actorKind='finance'){
  const v=detail?.verification,now=Date.parse(detail?.server_time)||Date.now(),at=Date.parse(v?.verified_at);
  return !!(v?.current&&(v.actor_kind||'finance')===actorKind&&Number(v.staff_id)===Number(staffId)&&Number.isFinite(at)&&now-at>=0&&now-at<15*60000);
 }
+export function mergePayoutDetail(previous,incoming){
+ if(!previous)return incoming;if(!incoming)return previous;
+ if(previous.request?.status!=='pending'&&incoming.request?.status==='pending')return previous;
+ if(Number(previous.payout_receipt?.version||0)>Number(incoming.payout_receipt?.version||0))return previous;
+ if(previous.payout_receipt?.reported&&!incoming.payout_receipt?.reported)return previous;
+ if(previous.payout_work&&incoming.payout_work&&Number(previous.payout_work.version)>Number(incoming.payout_work.version))return previous;
+ return Date.parse(incoming.server_time||0)>=Date.parse(previous.server_time||0)?incoming:previous;
+}
 export function outcomeReached(action,detail,actor,staffId){
  const r=detail?.request;if(!r)return false;
  if(action==='approve'||action==='complete')return r.status==='completed';

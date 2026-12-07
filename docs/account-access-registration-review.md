@@ -2,7 +2,7 @@
 
 The new access ban is independent from the existing login freeze and accounting review. It updates `users.access_ban` and its monotonic version without changing `auth_version` or closing the player's socket. Logged-in players retain their balance/history, notifications, password changes and customer service. Player money/bet/reward mutations are rejected by authentication and by locked wallet checks. Existing financial records, settlement and balances are preserved.
 
-Only the main admin can apply/release this ban, manage registration rules or decide signup applications. Finance and customer service staff can see the restriction and escalate it. The account action lives in the existing player action dropdown. Signup applications are under **Other management → Account signup permissions**. Ban release and device/IP rule release are separate, audited actions.
+Main admin can apply/release all bans, manage registration rules and decide signup applications. Finance staff can apply bans with the same bilingual reasons and explicitly selected observed device/IP evidence; they can release finance-origin bans only. A main-admin ban cannot be replaced or released by finance. Customer service can see and escalate the restriction. Finance ban decisions use separate durable operation receipts and finance audit rows; signup approvals and rule releases remain main-admin only. The account action lives in the existing player action dropdown. Signup applications are under **Other management → Account signup permissions**. Ban release and device/IP rule release are separate, audited actions.
 
 Prewritten MY/CH reasons cover device/reward linkage, shared-network review, reward-policy violations and identity review. Custom reasons require both languages. The reviewer's internal note is stored in the admin audit, separate from the public reason. Network sharing alone is described as requiring review, not proven fraud.
 
@@ -30,3 +30,9 @@ The device identifier is a signed first-party browser cookie, not verified phone
 - Required CI includes all five builds, browser suites, these new contracts and API tests. Production verification uses health/static assets only; it does not ban real players or submit real applications.
 
 All schema changes are additive. Database backups include the new rules, applications, decisions and operation receipts.
+
+## Finance staff controls
+
+Finance: Players → account details → Account → Account restrictions → Account Ban. The form previews both languages, requires a private note and allows explicitly selected observed browser/IP evidence. New rules require main-admin approval of future signups; they never approve applications or allocate a welcome bonus. Existing login, customer-service access, balances and separate accounting restrictions remain intact. Releasing a finance-origin ban does not release its device/IP rules. Owner-origin bans remain owner-only.
+
+Finance nonce receipts are stored in `finance_access_operations`, separate from owner nonce receipts; audit records identify finance staff rather than an unrelated admin with the same numeric ID. Rule creator/updater namespaces distinguish finance and owner identities. Both operation data and existing rules are covered by the normal database backup/reset classification. Browser regression checks include a lost response, closing/reopening the form, replaying the same nonce and preserving the owner boundary.

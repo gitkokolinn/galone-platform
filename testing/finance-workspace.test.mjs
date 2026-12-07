@@ -1,6 +1,12 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {ledgerTime} from '../admin/src/lib/format.js';
-import {integerAmount,initialFilters,listPath,dateRangeError,verificationReady,outcomeReached,confirmationError,filterSummary} from '../admin/finance-staff/financeModel.js';
+import {integerAmount,initialFilters,listPath,dateRangeError,verificationReady,outcomeReached,confirmationError,filterSummary,mergePayoutDetail} from '../admin/finance-staff/financeModel.js';
+test('a late payout read cannot undo a reported transfer, stored receipt, handoff or completed request',()=>{
+ const base={server_time:'2026-12-07T08:00:00Z',request:{status:'pending'},payout_work:{mine:true,version:2},payout_receipt:{reported:true,id:9,version:3}},late={...base,server_time:'2026-12-07T08:01:00Z'};
+ for(const patch of [{payout_receipt:null},{payout_receipt:{reported:true,version:2}},{payout_work:{mine:false,version:1}}])assert.equal(mergePayoutDetail(base,{...late,...patch}),base);
+ const done={...base,request:{status:'completed'}};assert.equal(mergePayoutDetail(done,late),done);assert.equal(mergePayoutDetail(base,late),late);
+ const released={...late,payout_work:null,payout_receipt:null,request:{status:'pending',claimed_by:null}},prepared={...base,payout_receipt:null};assert.equal(mergePayoutDetail(prepared,released),released);
+});
 test('finance amount confirmation accepts whole multilingual digits and rejects decimal/exponent syntax',()=>{for(const [v,n]of[['10,000',10000],['၁၀၀၀၀',10000],['１００００',10000]])assert.equal(integerAmount(v),n);for(const v of['','1e4','10000.00','10.500','1,00','-500','Infinity','9007199254740992'])assert(Number.isNaN(integerAmount(v)),v)});
 test('finance filters preserve exact query fields and clamp unsafe URL values',()=>{const f=initialFilters('?section=withdraw&method=wave&mine=true&alerts=true&from=2026-11-01&to=2026-11-20&q=00071&page=2&limit=10');const path=listPath(f);for(const s of['status=pending','q=00071','page=2','method=wave','mine=true','alerts=true','limit=10','from=2026-11-01'])assert(path.includes(s));assert.equal(initialFilters('?page=-20&section=bad&method=bad').page,1);assert.equal(initialFilters('?section=alerts').status,'open');assert.equal(listPath(initialFilters('')),'/requests/deposit?status=pending&q=&page=1');});
 test('finance dates validate real calendar days and ascending ranges',()=>{assert.equal(dateRangeError('2026-11-01','2026-11-30'),'');for(const pair of[['2026-02-30','2026-03-01'],['2026-11-30','2026-11-01'],['bad','']])assert(dateRangeError(...pair));});

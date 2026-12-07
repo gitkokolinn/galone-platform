@@ -1,4 +1,6 @@
 import {riskDetail} from '../../services/risk.js';
+import {accountAccessDetail,changeAccessBan} from '../../services/accountAccess.js';
+import {payoutWorkHolder,payoutWorkView} from '../../services/payoutWork.js';
 import {uploadPayoutReceipt,downloadPayoutReceipt,PAYOUT_IMAGE_LIMIT} from '../../services/payoutReceipts.js';
 import crypto from 'node:crypto';
 import {playerDevices} from '../../services/playerDevices.js';
@@ -18,7 +20,8 @@ export default async function financeStaffRoutes(app,options={}){
   });
   app.get('/session',async req=>({staff:{id:req.financeStaff.id,name:req.financeStaff.name,actor:actorOf(req.financeStaff),role:'super_admin'},csrf:'',...runtimeInfo()}));
  }else ({secret}=await registerFinanceAuth(app));
- app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,rejections_by_type:rejectionReasonsByType,permissions:{approve_deposit:true,complete_withdraw:true,complete_commission:true,hold:true,notify:true,note:true,freeze:true,unfreeze:'finance_origin',change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true,release_account_review:'finance_origin'},large_amount:500000,...runtimeInfo()}));
+ app.addHook('preHandler',async req=>{if(req.financeStaff)req.financeStaff.workHolder=payoutWorkHolder(secret,req.financeStaff,req.headers['x-finance-work']);});
+ app.get('/config',async()=>({notifications:notificationTemplates,rejections:rejectionReasons,rejections_by_type:rejectionReasonsByType,permissions:{access_ban:true,release_access_ban:'finance_origin',approve_deposit:true,complete_withdraw:true,complete_commission:true,hold:true,notify:true,note:true,freeze:true,unfreeze:'finance_origin',change_password:false,bonus:false,adjust_balance:false,manage_staff:false,payment_service:true,account_review:true,release_account_review:'finance_origin'},large_amount:500000,...runtimeInfo()}));
  app.get('/summary',async req=>financeSummary(app,req.financeStaff));
  app.get('/payment',async()=>app.paymentState());
  app.post('/payment',async req=>{
@@ -32,7 +35,7 @@ export default async function financeStaffRoutes(app,options={}){
 
  app.get('/alerts/:id',async req=>riskDetail(app.mysql,idOf(req.params.id)));
  app.get('/requests/:type',async req=>listFinanceRequests(app,kindOf(req.params.type),req.query,actorOf(req.financeStaff)));
- app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});
+ app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,payout_work:await payoutWorkView(app.mysql,type,req.params.id,req.financeStaff.workHolder,r.request),review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});
  app.post('/requests/:type/:id/receipt',{bodyLimit:PAYOUT_IMAGE_LIMIT+16384},req=>uploadPayoutReceipt(app,req,req.params.type,req.params.id));
  app.get('/requests/:type/:id/receipt',(req,reply)=>downloadPayoutReceipt(app,req,reply));
  app.post('/requests/:type/:id/:action',async req=>financeWalletAction(app,req.financeStaff,secret,kindOf(req.params.type),req.params.id,req.params.action,req.body));
@@ -47,6 +50,8 @@ export default async function financeStaffRoutes(app,options={}){
  app.get('/users/:id/history',async req=>playerHistory(app.mysql,req.params.id,req.query));
  app.get('/users/:id/history/daily',async req=>playerHistory(app.mysql,req.params.id,req.query,'daily'));
  app.get('/users/:id',async req=>financeUser(app,req.params.id));
+ app.get('/users/:id/access',async req=>accountAccessDetail(app.mysql,idOf(req.params.id),{finance:!options.owner}));
+ app.post('/users/:id/access',async req=>changeAccessBan(app,req));
  app.post('/users/:id/:action',async req=>financeUserAction(app,req.financeStaff,req.params.id,req.params.action,req.body));
  app.get('/alerts',async req=>listFinanceRisks(app,req.query,req.financeStaff));
  app.get('/directory-options',async()=>financeDirectoryOptions(app));

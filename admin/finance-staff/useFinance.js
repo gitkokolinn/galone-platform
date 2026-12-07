@@ -8,8 +8,10 @@ const API=ownerMode?'/api/admin/finance':'/api/finance-staff';
 const ownerToken=()=>{try{return JSON.parse(localStorage.getItem('golone_admin_auth')||'{}').token||''}catch{return ''}};
 const TIMEOUT_TEXT='ဆာဗာအဖြေ ပြန်လာရန် ကြာနေပါတယ်။ ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
 const NETWORK_TEXT='ဆာဗာနှင့် ချိတ်ဆက်မရသေးပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
+function workIdentity(){try{let id=sessionStorage.getItem('galone-finance-work-tab');if(!/^[a-f0-9-]{36}$/i.test(id||'')){id=crypto.randomUUID();sessionStorage.setItem('galone-finance-work-tab',id)}return id}catch{return crypto.randomUUID()}}
 
 export function useFinance(){
+ const workId=useRef(null);if(!workId.current)workId.current=workIdentity();
  const alerts=useAlerts(),sound=alerts.enabled;
  const[attention,setAttention]=useState({}),attentionState=useRef(emptyFinanceAttention());
  const[startupError,setStartupError]=useState(''),[sessionAttempt,setSessionAttempt]=useState(0);
@@ -27,7 +29,7 @@ export function useFinance(){
   // never cancels a read, but an abandoned path/session still can.
   const deadline=AbortSignal.timeout(body instanceof FormData?120000:format==='blob'?60000:12000),attempt=signal?AbortSignal.any([signal,deadline]):deadline;
   try{
-   const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{...(ownerMode?{Authorization:'Bearer '+ownerToken()}:{}),...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});
+   const response=await fetch(API+path,{method,credentials:'include',signal:attempt,headers:{'X-Finance-Work':workId.current,...(ownerMode?{Authorization:'Bearer '+ownerToken()}:{}),...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-Finance-CSRF':csrf.current}:{})},...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});
    let data;try{data=format==='blob'&&response.ok?await response.blob():format==='text'&&response.ok?await response.text():await response.json()}catch(error){if(attempt.aborted)throw error;throw Error('အချက်အလက် မရရှိပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပေးပါ။')}
    if(generation!==epoch.current)throw new DOMException('Stale session','AbortError');
    if(!response.ok){
