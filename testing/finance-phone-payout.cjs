@@ -73,6 +73,24 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
  assert.equal(posts.length,1);assert.equal(posts[0].status,'dismissed');assert.equal(posts[0].expected_fingerprint,risk.evidence_fingerprint);assert.equal(posts[0].expected_version,0);assert.equal(s.errors.length,0,s.errors.join('\n'));report.checks.push({case:'dismiss warning from '+surface,passed:true});
  }finally{await s.close()}
  }
+
+ {
+ const s=await setup({width:390,height:844}),p=s.p,posts=[],ops=new Map();let active=false,version=0,canRelease=true,drop=true;
+ try{
+ const reasons=(await import(path.join(root,'shared/accountAccess.js'))).ACCESS_REASONS;
+ await s.c.route('**/api/finance-staff/users/42',r=>r.fulfill({json:{user:{user_id:42,username:'LOCAL player',phone:'09123456789',balance:20000,access_banned:active},deposits:[],withdrawals:[],bets:[],notes:[],notifications:[],risks:[]}}));
+ await s.c.route('**/api/finance-staff/users/42/access',async r=>{
+ if(r.request().method()==='GET')return r.fulfill({json:{access_ban:{active,version,my:'စစ်ဆေးရန် ကန့်သတ်ထားသည်',at:stamp()},can_release:canRelease,reasons,devices:[{id:5,os:'Android',browser:'Chrome',first_ip:'198.51.100.3',last_ip:'198.51.100.3',last_seen_at:stamp()}]}});
+ const b=r.request().postDataJSON();posts.push(b);if(!ops.has(b.client_request_id)){active=b.active;version++;ops.set(b.client_request_id,true)}if(drop){drop=false;return r.abort('connectionreset')}return r.fulfill({json:{ok:true,duplicate:true,access_ban:{active,version}}});
+ });
+ await p.getByRole('button',{name:'အကောင့် 42 ကြည့်မည်',exact:true}).click();await p.getByText('အကောင့် ကန့်သတ်မှုများ',{exact:true}).click();await p.getByRole('button',{name:'အသုံးပြုခွင့် Ban လုပ်မည်',exact:true}).click();
+ const d=p.locator('.finance-modal');await d.locator('select').selectOption('device_bonus');await d.locator('textarea').fill('LOCAL finance private review');await d.getByText('စက် / IP မှ အကောင့်သစ်ဖွင့်ခွင့်ပါ စစ်ဆေးခိုင်းမည်',{exact:true}).click();await d.getByRole('checkbox').first().check();await d.getByRole('button',{name:'Ban လုပ်ရန် အတည်ပြုမည်',exact:true}).click();await d.getByRole('alert').waitFor();assert(active);const first=posts[0].client_request_id;
+ await d.locator('.modal-footer').getByRole('button',{name:'ပိတ်မည်',exact:true}).click();await p.getByRole('button',{name:'Ban အခြေအနေကြည့်မည်',exact:true}).click();await p.locator('.finance-modal').getByRole('button',{name:'မူလလုပ်ဆောင်ချက် ပြန်ပို့မည်',exact:true}).click();await p.locator('.finance-modal').waitFor({state:'detached'});assert.equal(posts.length,2);assert.equal(posts[1].client_request_id,first);assert.equal(version,1);assert.deepEqual(posts[0].device_ids,[5]);
+ await p.getByRole('button',{name:'Ban အခြေအနေကြည့်မည်',exact:true}).click();await p.locator('.finance-modal textarea').fill('LOCAL cleared finance review');await p.locator('.finance-modal').getByRole('button',{name:'Ban ပြန်ဖြေရန် အတည်ပြုမည်',exact:true}).click();await p.locator('.finance-modal').waitFor({state:'detached'});assert.equal(active,false);assert.equal(version,2);
+ active=true;canRelease=false;await p.getByRole('button',{name:'အသုံးပြုခွင့် Ban လုပ်မည်',exact:true}).click();await p.locator('.finance-modal').getByText('Main admin ချမှတ်ထားသော Ban ဖြစ်ပါသည်။ Main admin ကသာ ပြန်ဖြေနိုင်ပါသည်။',{exact:true}).waitFor();assert(await p.locator('.finance-modal').getByRole('button',{name:'Ban ပြန်ဖြေရန် အတည်ပြုမည်',exact:true}).isDisabled());
+ assert.equal(s.errors.length,0,s.errors.join('\n'));report.checks.push({case:'finance ban, optional device evidence, durable lost-response retry, finance release and main-admin authority',passed:true});
+ }finally{await s.close()}
+ }
  fs.writeFileSync(out+'/results.json',JSON.stringify(report,null,2));console.log('PASS phone payout: no confirmation dialogs, fixed action, restored request, safe upload retry at 390 and 320 pixels');
  }finally{await browser.close();if(local)await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
