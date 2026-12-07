@@ -10,12 +10,12 @@ const root=path.resolve(__dirname,'..'),out=process.env.WELCOME_UI_OUT||'/tmp/we
  const sharp=require('../api/node_modules/sharp'),png=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="210" height="70"><rect width="210" height="70" fill="#f1ede0"/><text x="18" y="49" font-family="DejaVu Sans" font-size="38" fill="#263a2c">5 8 2 7 3</text></svg>')).png().toBuffer(),image='data:image/png;base64,'+png.toString('base64');
  const server=http.createServer((req,res)=>{if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end()}const u=new URL(req.url,'http://fixture'),owner=u.pathname.startsWith('/owner-testing'),dir=root+(owner?'/admin/dist':'/user/dist');let f=path.resolve(dir,'.'+u.pathname.replace(owner?/^\/owner-testing/:/^$/,''));if(!f.startsWith(dir+'/')||!fs.existsSync(f)||!fs.statSync(f).isFile())f=dir+'/index.html';res.setHeader('Content-Type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'})[path.extname(f)]||'application/octet-stream');fs.createReadStream(f).pipe(res)});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port,ip='2001:db8:'+crypto.randomBytes(2).toString('hex')+'::1',report=[],browsers=[];
- fs.mkdirSync(out,{recursive:true});let sequence=0,savedDevice=null;
+ fs.mkdirSync(out,{recursive:true});let sequence=0,savedBrowser=null;
  try{
   const chrome=await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox']});browsers.push(chrome);
   const ff=await firefox.launch({headless:true,timeout:30000,firefoxUserPrefs:{'security.sandbox.content.level':0,'security.sandbox.gpu.level':0,'security.sandbox.rdd.level':0,'security.sandbox.socket.process.level':0,'dom.ipc.forkserver.enable':false},env:{...process.env,XDG_CACHE_HOME:'/tmp/galone-welcome-cache',MOZ_DISABLE_CONTENT_SANDBOX:'1',MOZ_DISABLE_RDD_SANDBOX:'1',MOZ_DISABLE_GMP_SANDBOX:'1',MOZ_DISABLE_SOCKET_PROCESS_SANDBOX:'1',MOZ_DISABLE_GPU_SANDBOX:'1'}});browsers.push(ff);
   async function flow(engine,label,language,width,expectedCaptcha,{failOnce=false,deny=false,support=false}={}){
-   const c=await engine.newContext({viewport:{width,height:740},screen:{width:393,height:873},hasTouch:true,locale:language==='ch'?'zh-CN':'my',timezoneId:'Asia/Yangon',userAgent:engine===ff?'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0':'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',serviceWorkers:'block'});
+   let c=await engine.newContext({viewport:{width,height:740},screen:{width:393,height:873},hasTouch:true,locale:language==='ch'?'zh-CN':'my',timezoneId:'Asia/Yangon',userAgent:engine===ff?'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0':'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',serviceWorkers:'block'});
    assert.equal((await c.cookies()).length,0,'fresh private browser starts without a prior device cookie');
    const t=require('../user/src/locales/'+language+'.json'),state={registrations:0,checks:0,solves:0,claimChecks:0,proofs:[],fail:failOnce},errors=[];
    await c.addInitScript(language=>{if(window!==window.top)return;localStorage.setItem('language',language);Object.defineProperty(navigator,'maxTouchPoints',{get:()=>5})},language);
@@ -38,7 +38,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.WELCOME_UI_OUT||'/tmp/we
     return await route.fulfill({response});
     }catch(error){if(!state.closing&&!/disposed|Target closed|has been closed|aborted|NS_BINDING_ABORTED/.test(error.message))errors.push(error.message);await route.abort().catch(()=>{})}
    });
-   const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
+   let p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
    await p.goto(base+'/register');await p.locator('input[name=username]').waitFor();
    const suffix=crypto.randomBytes(4).toString('hex'),phone='09'+Date.now().toString().slice(-8)+String(sequence++);
    await p.locator('input[name=username]').fill('wg'+suffix);await p.locator('input[name=phone]').fill(phone);await p.locator('input[name=password]').fill('WelcomePhone2026#Local');await p.locator('input[name=confirmPassword]').fill('WelcomePhone2026#Local');
@@ -48,10 +48,17 @@ const root=path.resolve(__dirname,'..'),out=process.env.WELCOME_UI_OUT||'/tmp/we
     if(label==='new-private-browser'){await p.locator('[data-welcome-answer]').fill('00000');await p.locator('.auth-form .auth-submit').click();await p.locator('.welcome-protection-error').waitFor();assert(await p.locator('[data-welcome-answer]').isVisible());assert.equal(await p.locator('[data-welcome-answer]').inputValue(),'');assert.equal(state.registrations,0)}
     await p.locator('[data-welcome-answer]').fill(language==='my'?'၅၈၂၇၃':'５８２７３');await p.screenshot({path:out+'/'+label+'-registration.png',fullPage:true});await p.locator('.auth-form .auth-submit').click()}
    await p.waitForFunction(()=>!!localStorage.getItem('token'));assert.equal(state.registrations,1);
-   if(deny)await c.addCookies([savedDevice]);
+   if(deny){
+    // Keep the original rewarded browser identity throughout. Switch accounts
+    // through the real login form; copying cookies while reads are in flight
+    // would let a late Set-Cookie race the fixture's artificial replacement.
+    state.closing=true;await c.close();c=savedBrowser.c;p=savedBrowser.p;
+    await p.evaluate(()=>{localStorage.removeItem('token');localStorage.removeItem('user')});await p.goto(base+'/login');
+    await p.locator('input[name=identifier]').fill(phone);await p.locator('input[name=password]').fill('WelcomePhone2026#Local');await p.locator('.auth-form .auth-submit').click();await p.waitForFunction(()=>!!localStorage.getItem('token'));
+   }
    await p.locator('[data-registration-reward]').waitFor();await p.locator('[data-registration-reward] .auth-submit').click();
    if(deny){
-    await p.getByRole('button',{name:t.guard_continue}).waitFor();const user=await p.evaluate(()=>JSON.parse(localStorage.getItem('user'))),[[row]]=await db.query('SELECT balance,access_ban FROM users WHERE user_id=?',[user.user_id]);assert.equal(Number(row.balance),0);assert.equal(row.access_ban,null);await p.screenshot({path:out+'/'+label+'.png'});await p.getByRole('button',{name:t.guard_continue}).click();await p.locator('[data-registration-reward]').waitFor({state:'detached'});assert(await p.evaluate(()=>!!localStorage.getItem('token')));report.push({label,language,engine:'Chromium',balance:0,deniedWithoutBan:true,passed:true});state.closing=true;await c.close();console.log('PASS '+label);return;
+    await p.getByRole('button',{name:t.guard_continue}).waitFor();const user=await p.evaluate(()=>JSON.parse(localStorage.getItem('user'))),[[row]]=await db.query('SELECT balance,access_ban FROM users WHERE user_id=?',[user.user_id]);assert.equal(Number(row.balance),0);assert.equal(row.access_ban,null);await p.screenshot({path:out+'/'+label+'.png'});await p.getByRole('button',{name:t.guard_continue}).click();await p.locator('[data-registration-reward]').waitFor({state:'detached'});assert(await p.evaluate(()=>!!localStorage.getItem('token')));report.push({label,language,engine:'Chromium',balance:0,deniedWithoutBan:true,passed:true});state.closing=true;savedBrowser.state.closing=true;await c.close();console.log('PASS '+label);return;
    }
    if(expectedCaptcha){await p.locator('[data-registration-reward] [data-welcome-answer]').waitFor();
     if(support){await p.locator('[data-registration-reward] a[href="/customer-service"]').click();await p.waitForURL('**/customer-service');await p.locator('[data-registration-reward]').waitFor({state:'detached'});await p.goto(base+'/');await p.locator('[data-registration-reward]').waitFor();await p.locator('[data-registration-reward] .auth-submit').click();await p.locator('[data-welcome-answer]').waitFor()}
@@ -61,8 +68,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.WELCOME_UI_OUT||'/tmp/we
    }
    await p.locator('[data-registration-reward]').waitFor({state:'detached'});
    const user=await p.evaluate(()=>JSON.parse(localStorage.getItem('user'))),[[row]]=await db.query('SELECT balance,access_ban FROM users WHERE user_id=?',[user.user_id]);assert.equal(Number(row.balance),2000);assert.equal(row.access_ban,null);assert.deepEqual(errors,[]);
-   if(!savedDevice)savedDevice=(await c.cookies()).find(cookie=>cookie.name==='galone_player_device');
-   report.push({label,language,width,engine:engine===ff?'Firefox':'Chromium',freshPrivateContext:true,expectedCaptcha,...state,user_id:user.user_id,balance:Number(row.balance),passed:true});state.closing=true;await c.close();console.log('PASS '+label);
+   report.push({label,language,width,engine:engine===ff?'Firefox':'Chromium',freshPrivateContext:true,expectedCaptcha,...state,user_id:user.user_id,balance:Number(row.balance),passed:true});if(label==='first-user'){savedBrowser={c,p,state,errors};console.log('PASS '+label);return}state.closing=true;await c.close();console.log('PASS '+label);
   }
   await flow(chrome,'first-user','my',390,false);
   await flow(chrome,'new-private-browser','my',320,true);
