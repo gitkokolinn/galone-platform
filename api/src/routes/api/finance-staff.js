@@ -35,7 +35,7 @@ export default async function financeStaffRoutes(app,options={}){
 
  app.get('/alerts/:id',async req=>riskDetail(app.mysql,idOf(req.params.id)));
  app.get('/requests/:type',async req=>listFinanceRequests(app,kindOf(req.params.type),req.query,actorOf(req.financeStaff)));
- app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,payout_work:await payoutWorkView(app.mysql,type,req.params.id,req.financeStaff.workHolder),review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});
+ app.get('/requests/:type/:id',async req=>{const type=kindOf(req.params.type),r=await requestDetail(app,type,idOf(req.params.id));return{...r,payout_work:await payoutWorkView(app.mysql,type,req.params.id,req.financeStaff.workHolder,r.request),review_token:mintReview(secret,req.financeStaff,type,r.request,r.review_fingerprint)}});
  app.post('/requests/:type/:id/receipt',{bodyLimit:PAYOUT_IMAGE_LIMIT+16384},req=>uploadPayoutReceipt(app,req,req.params.type,req.params.id));
  app.get('/requests/:type/:id/receipt',(req,reply)=>downloadPayoutReceipt(app,req,reply));
  app.post('/requests/:type/:id/:action',async req=>financeWalletAction(app,req.financeStaff,secret,kindOf(req.params.type),req.params.id,req.params.action,req.body));

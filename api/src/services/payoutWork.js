@@ -17,17 +17,18 @@ export async function workState(db,type,id){
  if(!tables[type])return null;
  const[[row]]=await db.query('SELECT * FROM finance_payout_work WHERE request_type=? AND request_id=?',[type,id]);return row||null;
 }
-export async function assertPayoutWork(db,type,id,holder){
+export async function assertPayoutWork(db,type,id,holder,row){
  const work=await workState(db,type,id);
+ if(!work&&row?.claimed_by)workFail('ယခင်က ကိုင်တွယ်ထားသော တောင်းဆိုချက်ဖြစ်ပါသည်။ ငွေမထပ်လွှဲဘဲ Main admin ထံ မူလငွေလွှဲကို စစ်ဆေးခိုင်းပါ။');
  if(work&&(!holder||work.holder_hash!==holder))workFail('အခြားစက်မှ ဤငွေထုတ်ကို ဆောင်ရွက်နေပါသည်။ ငွေထပ်မလွှဲပါနှင့်။ လိုအပ်ပါက Main admin ထံ ဆက်သွယ်ပေးပါ။');
  return work;
 }
-export async function payoutWorkView(db,type,id,holder){
- const work=await workState(db,type,id);return work?{mine:!!holder&&work.holder_hash===holder,version:Number(work.version),started_at:work.started_at}:null;
+export async function payoutWorkView(db,type,id,holder,row){
+ const work=await workState(db,type,id);return work?{mine:!!holder&&work.holder_hash===holder,version:Number(work.version),started_at:work.started_at}:tables[type]&&row?.status==='pending'&&row.claimed_by?{mine:false,version:0,legacy:true}:null;
 }
 export async function startPayoutWork(db,type,row,staff,fingerprint){
  if(!staff.workHolder)workFail('ဤစက်အတွက် လုံခြုံသောလုပ်ဆောင်မှုအမှတ် မရသေးပါ။ စာမျက်နှာပြန်ဖွင့်ပေးပါ။',400);
- const old=await assertPayoutWork(db,type,row.id,staff.workHolder);
+ const old=await assertPayoutWork(db,type,row.id,staff.workHolder,row);
  if(old){if(old.fingerprint!==fingerprint)workFail('လက်ခံသူ သို့မဟုတ် ပမာဏ ပြောင်းသွားပါပြီ။ ငွေမလွှဲဘဲ Main admin ထံ စစ်ဆေးခိုင်းပါ။');return old}
  await db.query('INSERT INTO finance_payout_work(request_type,request_id,holder_hash,actor,fingerprint) VALUES(?,?,?,?,?)',[type,row.id,staff.workHolder,staff.actor||`${staff.kind==='owner'?'admin':'finance'}#${staff.id}`,fingerprint]);
  return workState(db,type,row.id);

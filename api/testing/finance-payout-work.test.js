@@ -56,3 +56,12 @@ test('older loaded dashboards sharing a username remain isolated by their separa
  await call(path(f)+'/claim',{auth:other,phone:'',body:{operation_id:randomUUID(),review_token:d.review_token},status:409});
  await call(path(f)+'/release',{auth:other,phone:'',body:{operation_id:randomUUID(),review_token:d.review_token,bank_checked:true},status:409});
 });
+test('previously claimed payouts without phone ownership never reopen for payment without an owner bank decision',async()=>{
+ for(const decision of ['sent','not_sent']){
+  const f=await fixture('withdraw');await db.query('UPDATE withdraw_requests SET claimed_by=? WHERE id=?',[login.staff.actor,f.id]);const d=(await call(path(f))).data;assert(d.payout_work.legacy);assert.equal(d.payout_work.mine,false);assert.equal(d.payout_work.version,0);
+  for(const kind of ['prepare','verify','report-transfer','release','hold','cancel'])await act(f,kind,phoneA,{amount:5000,bank_checked:true,reason:'LOCAL old request must be reviewed',reason_key:'player_request'},409);
+  const p='/admin/finance/requests/withdraw/'+f.id,read=(await call(p,{auth:owner,phone:phoneB})).data;await call(p+'/recover-work',{auth:owner,phone:phoneB,body:{operation_id:randomUUID(),review_token:read.review_token,expected_work_version:0,decision,bank_checked:true,reason:'LOCAL legacy bank statement verified'}});
+  const after=(await call(p,{auth:owner,phone:phoneB})).data;
+  if(decision==='sent'){assert(after.payout_work.mine);assert(after.payout_receipt.reported);assert.equal(after.payout_receipt.reported_by,login.staff.actor);await act(f,'prepare',phoneA,{},409)}else{assert.equal(after.payout_work,null);assert.equal(after.request.claimed_by,null);await act(f,'prepare',phoneA)}
+ }
+});

@@ -62,7 +62,7 @@ export async function uploadPayoutReceipt(app,req,type,id){
  if(!buffer)fail('ပြေစာပုံကို ရွေးပေးပါ။',400);const checked=await checkPayoutImage(name,buffer),key=randomUUID(),conn=await app.mysql.getConnection();let committed=false,written=false,result,notice,userId;
  try{
   await conn.beginTransaction();const[[row]]=await conn.query(`SELECT * FROM ${table} WHERE id=? FOR UPDATE`,[id]);if(!row)fail('တောင်းဆိုချက် မတွေ့ပါ။',404);
-  if(row.status==='pending')await assertPayoutWork(conn,type,id,req.financeStaff.workHolder);
+  if(row.status==='pending')await assertPayoutWork(conn,type,id,req.financeStaff.workHolder,row);
   const state=await payoutState(conn,type,id);if(!state||state.fingerprint!==fingerprint(type,row))fail('ငွေလွှဲပြီးကြောင်း အရင်မှတ်သားပြီး အချက်အလက် ပြန်စစ်ပေးပါ။');
   if(row.status!=='pending'&&row.status!=='completed')fail('ပယ်ဖျက်ထားသော တောင်းဆိုချက်တွင် ပြေစာတင်မရပါ။');
   if(row.status==='pending'&&(state.handled_by||state.reported_by)!==actor)fail('ငွေလွှဲပြီးကြောင်း မှတ်သားထားသော ဝန်ထမ်းကသာ ပြေစာတင်နိုင်ပါသည်။',403);
