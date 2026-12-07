@@ -58,6 +58,21 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
  report.checks.push({viewport,passed:true,snapshots});
  }catch(e){await p.screenshot({path:out+'/'+viewport.width+'-failure.png'});fs.writeFileSync(out+'/'+viewport.width+'-failure.txt',await p.locator('body').innerText());throw e}finally{await s.close()}
  }
+
+ for(const surface of ['warnings','player','request']){
+ const s=await setup({width:390,height:844}),p=s.p,posts=[];
+ const risk={id:8,user_id:42,username:'LOCAL player',risk_type:'shared_ip',review_status:'open',review_version:0,evidence_fingerprint:'a'.repeat(64),created_at:stamp(),reason:'စစ်ဆေးရန် နမူနာတွေ့ရှိချက်',evidence:'LOCAL fixture'};
+ try{
+ await s.c.route('**/api/finance-staff/alerts/8',r=>r.fulfill({json:{risk,history:[]}}));
+ await s.c.route('**/api/finance-staff/alerts/8/review',r=>{posts.push(r.request().postDataJSON());return r.fulfill({json:{ok:true}})});
+ await s.c.route('**/api/finance-staff/users/42',r=>r.fulfill({json:{user:{user_id:42,username:'LOCAL player',phone:'09123456789',balance:20000},deposits:[],withdrawals:[],bets:[],notes:[],notifications:[],risks:[risk]}}));
+ if(surface==='warnings')await p.goto(base+'/finance-staff/?section=alerts');
+ else if(surface==='player'){await p.getByRole('button',{name:'အကောင့် 42 ကြည့်မည်',exact:true}).click();await p.locator('.user-panel').getByRole('tab',{name:/သတိပေးချက်/}).click()}
+ else{s.rows[0].open_alerts=1;await p.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).click();await p.locator('.request-popup').getByRole('tab',{name:/သတိပေးချက်/}).click()}
+ await p.getByRole('button',{name:'မသက်ဆိုင်သဖြင့် ပယ်မည်',exact:true}).click();await p.locator('.finance-modal textarea').fill('LOCAL evidence reviewed and unrelated');await p.locator('.finance-modal').getByRole('button',{name:'အတည်ပြုမည်',exact:true}).click();await p.locator('.finance-modal').waitFor({state:'detached'});
+ assert.equal(posts.length,1);assert.equal(posts[0].status,'dismissed');assert.equal(posts[0].expected_fingerprint,risk.evidence_fingerprint);assert.equal(posts[0].expected_version,0);assert.equal(s.errors.length,0,s.errors.join('\n'));report.checks.push({case:'dismiss warning from '+surface,passed:true});
+ }finally{await s.close()}
+ }
  fs.writeFileSync(out+'/results.json',JSON.stringify(report,null,2));console.log('PASS phone payout: no confirmation dialogs, fixed action, restored request, safe upload retry at 390 and 320 pixels');
  }finally{await browser.close();if(local)await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
