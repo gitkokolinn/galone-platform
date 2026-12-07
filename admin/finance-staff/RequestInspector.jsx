@@ -2,10 +2,11 @@ import RiskReviewDialog from './RiskReviewDialog';
 import PayoutReceipt from './PayoutReceipt';
 import PayoutWorkflow from './PayoutWorkflow';
 import AccountReviewNotice from './AccountReviewNotice';
+import AccountReviewRelease from './AccountReviewRelease';
 import AccountViewAction from '../shared/AccountViewAction';
 import FinanceAudit from './FinanceAudit';
 import RequestFields from './RequestFields';
-import { outcomeReached, verificationReady, confirmationError } from './financeModel';
+import { outcomeReached, verificationReady, confirmationError,cancellationBlock } from './financeModel';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, X, ShieldCheck, Ban, Clock3, UserCheck, Undo2 } from 'lucide-react';
 import { actionLabel } from '../src/lib/adminText';
@@ -81,7 +82,7 @@ export function Inspector({
   onNext,
 }) {
   const { type, id } = selection,
-    { data, error, loading } = useResource(finance.request, `/requests/${type}/${id}`, tick),
+    { data, error, loading,refresh:refreshDetails } = useResource(finance.request, `/requests/${type}/${id}`, tick),
     r = data?.request;
   const [action, setAction] = useState(null),
     [amount, setAmount] = useState(''),
@@ -93,6 +94,7 @@ export function Inspector({
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState('');
   const[riskReview,setRiskReview]=useState(null);
+  const[reviewOpen,setReviewOpen]=useState(false);
   const[actualAmount,setActualAmount]=useState(''),[privateNote,setPrivateNote]=useState(''),[relatedRequest,setRelatedRequest]=useState(''),[decision,setDecision]=useState('');
   const submitting = useRef(false),
     tabRefs = useRef([]),
@@ -133,6 +135,7 @@ export function Inspector({
     ),
     canPay = type !== 'commission' || data?.eligibility?.ok !== false;
   const fastPayout=type!=='deposit'&&r?.status==='pending';
+  const cancelBlocked=cancellationBlock(data,finance.session.actor);
   function open(kind) {
     setAmount('');
     setChecked(false);
@@ -154,6 +157,7 @@ export function Inspector({
   async function submit(e) {
     e.preventDefault();
     if (submitting.current) return;
+    if(action.kind==='cancel'&&cancelBlocked){setFailure(cancelBlocked);return}
     let invalid = confirmationError(
       action.kind,
       { amount, checked, riskChecked, receiptId:data.payout_receipt?.id, reason, reasonKey, reasonCh },
@@ -344,7 +348,7 @@ export function Inspector({
           )}
           {r.account_restricted && (
             <div className="request-review-notice">
-              <AccountReviewNotice user={r} onUser={onUser} />
+              <AccountReviewNotice user={r} compact owner={finance.session.role==='super_admin'} canAct={canAct} onRelease={()=>setReviewOpen(true)} onUser={onUser} />
             </div>
           )}
           {type === 'commission' &&
@@ -605,14 +609,16 @@ export function Inspector({
           </button>
           <button
             className="danger-outline"
-            disabled={!canAct || !!r.review_class || Number(r.actual_amount)>0 || !!data.payout_receipt?.reported || (type !== 'deposit' && r.claimed_by && !mine)}
+            disabled={!canAct || !!cancelBlocked}
             onClick={() => open('cancel')}
           >
             အကြောင်းရင်းဖြင့် ပယ်ဖျက်မည်
           </button>
+          {cancelBlocked?<p className="request-cancel-help" role="status" data-cancel-blocked>{cancelBlocked}</p>:r.account_restricted&&<p className="request-cancel-help">ငွေစာရင်းကန့်သတ်ချက်ကို ဖြေစရာမလိုဘဲ ဤတောင်းဆိုချက်ကို ပယ်ဖျက်နိုင်ပါသည်။ ပယ်ဖျက်ပြီးလည်း အကောင့်ကန့်သတ်ချက် ဆက်ရှိပါမည်။</p>}
         </div>
       )}
       {riskReview&&<RiskReviewDialog review={riskReview} finance={finance} onClose={()=>setRiskReview(null)} onChanged={onChanged}/>}
+      {reviewOpen&&r&&<AccountReviewRelease user={r} finance={finance} canAct={canAct} onClose={()=>setReviewOpen(false)} onRefresh={refreshDetails} onChanged={()=>{void refreshDetails();onChanged()}}/>}
       {action && (
         <Modal
           title={(type === 'commission' ? 'မိတ်ဆက်ခထုတ် · ' : '') + titles[action.kind]}
@@ -638,6 +644,7 @@ export function Inspector({
                   !canAct ||
                   action.fingerprint !== data.review_fingerprint ||
                   r.status !== 'pending' ||
+                  (action.kind==='cancel'&&!!cancelBlocked)||
                   (action.kind === 'complete' && (!data.payout_receipt?.id || !checked)) || (action.kind==='report-transfer'&&!checked) ||
                   (amountAction && amountOf(amount) !== action.amount) ||
                   (['cancel','review'].includes(action.kind) && !reasonKey) || (action.kind==='cancel'&&type!=='deposit'&&!checked) || (action.kind==='resolve-review'&&!checked)
@@ -650,6 +657,7 @@ export function Inspector({
           }
         >
           <form id={'finance-confirm-' + type + id} onSubmit={submit} noValidate>
+            {action.kind==='cancel'&&cancelBlocked&&<Callout kind="warning">{cancelBlocked}</Callout>}
             <div className="confirmation-summary">
               {r.username} · #{id}
               <strong>{points(action.amount)}</strong>

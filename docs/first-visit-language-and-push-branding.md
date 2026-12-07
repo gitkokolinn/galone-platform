@@ -2,10 +2,14 @@
 
 The first visit with no saved Myanmar/Chinese preference shows a bilingual
 language screen before the application providers or router mount. Either
-button saves the existing `language` preference and continues immediately.
-Existing preferences skip the screen. The URL is retained, including referral
-codes, login destinations and fragments. Blocked preference storage retains
-the choice in memory for that visit. Normal account and permission flows begin
+button saves the existing `language` preference. Anonymous first visitors then
+reach Preview before any signup/login dialog, including when they opened an
+agent, direct-auth, protected-page or unknown link. Referral queries and fragments
+remain on Preview, and safe protected destinations are kept for subsequent login.
+The referral also survives client navigation in memory when storage is blocked.
+Existing preferences keep normal deep-link behavior. A saved authenticated
+session retains its requested route after language selection. Blocked preference
+storage retains the choice in memory for that visit. Normal account and permission flows begin
 after language selection; no automatic permission request is added.
 
 The application shell is a lazy module behind the language screen. Document

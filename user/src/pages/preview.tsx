@@ -55,7 +55,7 @@ function PreviewContent() {
 
   useEffect(() => {
     const invite = searchParams.get("ref") ?? searchParams.get("invite");
-    if (invite) {
+    if (invite && !location.state?.firstVisitPreview) {
       openRegister();
     }
   }, []);
