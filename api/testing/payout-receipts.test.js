@@ -34,7 +34,8 @@ test('legacy completion routes cannot bypass receipt requirement',async()=>{cons
 test('inbox failure rolls back finalization and retains the uploaded receipt for retry',async()=>{
  const f=await fixture('withdraw');await act(f,'claim');await act(f,'verify',{amount:5000});await act(f,'report-transfer',{bank_checked:true});await upload(f);
  const app={mysql:{async getConnection(){const c=await db.getConnection();return new Proxy(c,{get(target,key){if(key==='query')return(sql,...args)=>{if(/^INSERT INTO notifications/i.test(String(sql).trim()))throw Error('Fixture inbox failure');return target.query(sql,...args)};const value=target[key];return typeof value==='function'?value.bind(target):value}})}},log:{error(){}}};
- await assert.rejects(()=>completeWithdraw(app,{id:f.id,actor:'local rollback',checkClaim:false,requireVerified:false}),/Fixture inbox failure/);
+ const[[work]]=await db.query('SELECT holder_hash FROM finance_payout_work WHERE request_type=? AND request_id=?',[f.type,f.id]);
+ await assert.rejects(()=>completeWithdraw(app,{id:f.id,actor:'local rollback',workHolder:work.holder_hash,checkClaim:false,requireVerified:false}),/Fixture inbox failure/);
  const[[r]]=await db.query('SELECT status,hold_state FROM withdraw_requests WHERE id=?',[f.id]);assert.equal(r.status,'pending');assert.equal(r.hold_state,'held');const[[u]]=await db.query('SELECT withdraw_hold FROM users WHERE user_id=?',[f.uid]);assert.equal(Number(u.withdraw_hold),5000);assert((await call('/finance-staff/requests/withdraw/'+f.id)).payout_receipt.id);
 });
 
@@ -53,5 +54,5 @@ test('audited owner takeover preserves the original transfer and prevents ordina
  await act(f,'takeover-transfer',{reason:'LOCAL takeover',bank_checked:true,expected_version:d.payout_receipt.version},403);
  await call(path,{auth:owner,body:{operation_id:randomUUID(),review_token:d.review_token,reason:'LOCAL missing evidence staff',bank_checked:true,expected_version:0},status:409});
  await call(path,{auth:owner,body:{operation_id:randomUUID(),review_token:d.review_token,reason:'LOCAL missing evidence staff',bank_checked:true,expected_version:d.payout_receipt.version}});d=await read();assert(d.payout_receipt.reported_by.startsWith('finance#'));assert(d.payout_receipt.handled_by.startsWith('admin#'));
- await upload(f,png,'receipt.png',403);const body=new FormData();body.set('file',new Blob([png]),'owner-receipt.png');await call(`/admin/finance/requests/withdraw/${f.id}/receipt`,{auth:owner,body});d=await read();await call(`/admin/finance/requests/withdraw/${f.id}/complete`,{auth:owner,body:{operation_id:randomUUID(),review_token:d.review_token,bank_checked:true,risk_checked:true}});assert.equal((await read()).request.status,'completed');
+ await upload(f,png,'receipt.png',409);const body=new FormData();body.set('file',new Blob([png]),'owner-receipt.png');await call(`/admin/finance/requests/withdraw/${f.id}/receipt`,{auth:owner,body});d=await read();await call(`/admin/finance/requests/withdraw/${f.id}/complete`,{auth:owner,body:{operation_id:randomUUID(),review_token:d.review_token,bank_checked:true,risk_checked:true}});assert.equal((await read()).request.status,'completed');
 });

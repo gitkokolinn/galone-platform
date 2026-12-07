@@ -1,5 +1,6 @@
 import {assertCancellationSafe,storeRejection} from './financeRejections.js';
 import {requirePayoutReceipt,assertNotTransferred,payoutState} from './payoutReceipts.js';
+import {assertPayoutWork} from './payoutWork.js';
 import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {DEPOSIT_REFERENCE_REASON} from '../../../shared/depositCorrection.js';
 import {enqueueUserPush} from './pushDelivery.js';
@@ -346,7 +347,7 @@ export async function afterDepositCancelled(fastify, req, why, { silentNotify = 
 function who(claimedBy) { return claimedBy || 'another staff' }
 
 // first real action locks the request to one staff member. Same person can continue; others are told to stop.
-export async function claimWithdraw(fastify, { id, actor, force = false, before }) {
+export async function claimWithdraw(fastify, { id, actor, force = false, before,workHolder }) {
   const name = actorName(actor)
   const conn = await fastify.mysql.getConnection()
   try {
@@ -354,6 +355,7 @@ export async function claimWithdraw(fastify, { id, actor, force = false, before 
     const [[w]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
     if (!w) { await conn.rollback(); return { ok: false, result: 'not_found' } }
     if (w.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: w.status, staff_message: STAFF.withdrawAlreadyDone } }
+    await assertPayoutWork(conn,'withdraw',id,workHolder);
     const transfer=await payoutState(conn,'withdraw',id);if(transfer&&(transfer.handled_by||transfer.reported_by)!==name)await assertNotTransferred(conn,'withdraw',id);
     if (before) await before(conn, w)
     if (w.claimed_by && w.claimed_by !== name && !force) {
@@ -370,9 +372,10 @@ export async function claimWithdraw(fastify, { id, actor, force = false, before 
 
 export async function releaseWithdrawClaim(fastify, { id, actor, force = false }) {
   const name = actorName(actor)
-  const [r] = await fastify.mysql.query(
-    `UPDATE withdraw_requests SET claimed_by = NULL, claimed_at = NULL, amount_verified_at = NULL
-      WHERE id = ? AND status = 'pending' AND (claimed_by = ? OR ? = 1)`, [id, name, force ? 1 : 0])
+  const conn=await fastify.mysql.getConnection();let r;
+  try{await conn.beginTransaction();await conn.query('SELECT id FROM withdraw_requests WHERE id=? FOR UPDATE',[id]);await assertPayoutWork(conn,'withdraw',id,null);await assertNotTransferred(conn,'withdraw',id);
+   [r]=await conn.query(`UPDATE withdraw_requests SET claimed_by=NULL,claimed_at=NULL,amount_verified_at=NULL WHERE id=? AND status='pending' AND (claimed_by=? OR ?=1)`,[id,name,force?1:0]);await conn.commit();
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
   if (r.affectedRows) refreshRequestMessage(fastify, 'withdraw', id).catch(() => {})
   return { ok: true, result: r.affectedRows ? 'released' : 'not_released' }
 }
@@ -393,7 +396,7 @@ export async function verifyWithdrawAmount(fastify, { id, amount, actor }) {
 }
 
 // [Confirm]. `requireVerified` = true for Telegram (the -amount reply must have happened), false for the admin panel.
-export async function completeWithdraw(fastify, { id, actor, requireVerified = true, checkClaim = true, before, transferReference }) {
+export async function completeWithdraw(fastify, { id, actor, requireVerified = true, checkClaim = true, before, transferReference,workHolder }) {
   const name = actorName(actor)
   const conn = await fastify.mysql.getConnection()
   let w, userName,notice,reference
@@ -402,6 +405,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
     const [[row]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
     if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
     if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.withdrawAlreadyDone } }
+    await assertPayoutWork(conn,'withdraw',id,workHolder);
     const hold = await financeHold(conn, 'withdraw', id)
     if (hold) { await conn.rollback(); return hold }
     if (before) await before(conn, row)
@@ -468,7 +472,7 @@ export async function completeWithdraw(fastify, { id, actor, requireVerified = t
 }
 
 // reject / cancel with a reason. The held money is released exactly once.
-export async function cancelWithdraw(fastify, { id, reason, rejection, actor, checkClaim = true, before }) {
+export async function cancelWithdraw(fastify, { id, reason, rejection, actor, checkClaim = true, before,workHolder }) {
   const why = String(reason || '').trim().slice(0, 255)
   if (!why) return { ok: false, result: 'reason_required', staff_message: STAFF.rejectNoReason }
   const name = actorName(actor)
@@ -479,6 +483,7 @@ export async function cancelWithdraw(fastify, { id, reason, rejection, actor, ch
     const [[row]] = await conn.query('SELECT * FROM withdraw_requests WHERE id = ? FOR UPDATE', [id])
     if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
     if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.withdrawAlreadyDone } }
+    await assertPayoutWork(conn,'withdraw',id,workHolder);
     if (before) await before(conn, row)
     if (checkClaim && row.claimed_by && row.claimed_by !== name) {
       await conn.rollback(); return { ok: true, result: 'claimed_by_other', claimed_by: row.claimed_by, staff_message: STAFF.claimedByOther(who(row.claimed_by)) }
