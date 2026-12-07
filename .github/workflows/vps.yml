@@ -97,6 +97,11 @@ jobs:
           SUPPORT_OUT: /tmp/support-final-results
           FINANCE_UI_OUT: /tmp/finance-commission-results
         run: |
+          FINANCE_STEP=23 node testing/finance-design.cjs
+          FINANCE_STEP=25 node testing/finance-design.cjs
+          FINANCE_STEP=26 node testing/finance-design.cjs
+          FINANCE_STEP=27 node testing/finance-design.cjs
+          FINANCE_STEP=28 node testing/finance-design.cjs
           node testing/live-staff-final.cjs
           node testing/live-staff-settings.cjs
           node testing/support-final-readiness.cjs

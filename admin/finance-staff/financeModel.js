@@ -43,6 +43,19 @@ export function mergePayoutDetail(previous,incoming){
  if(previous.payout_work&&incoming.payout_work&&Number(previous.payout_work.version)>Number(incoming.payout_work.version))return previous;
  return Date.parse(incoming.server_time||0)>=Date.parse(previous.server_time||0)?incoming:previous;
 }
+export function cancellationBlock(detail,actor){
+ const r=detail?.request;if(!r)return 'တောင်းဆိုချက်အချက်အလက်ကို အရင်ပြန်ဖတ်ပေးပါ။';
+ if(r.status!=='pending')return 'ဤတောင်းဆိုချက်ကို ဆောင်ရွက်ပြီးပါပြီ။ နောက်ဆုံးမှတ်တမ်းကို ပြန်ကြည့်ပေးပါ။';
+ if(detail.payout_receipt?.reported)return 'ငွေလွှဲပြီးကြောင်း မှတ်သားထားသဖြင့် ပယ်ဖျက်၍မရပါ။ ငွေထပ်မလွှဲဘဲ ပြေစာလုပ်ငန်းစဉ်ကို ဆက်လုပ်ပေးပါ။';
+ if(r.review_class||r.type==='deposit'&&Number(r.actual_amount)>0)return 'ငွေရောက်/မရောက် သို့မဟုတ် ပမာဏကို စစ်ဆေးနေသဖြင့် ပယ်ဖျက်၍မရသေးပါ။ Main admin က ဘဏ်မှတ်တမ်းစစ်ပြီး အတည်ပြုရန် လိုပါသည်။';
+ if(r.type!=='deposit'){
+  const work=detail.payout_work;
+  if(work?.legacy||!work&&r.claimed_by)return 'ယခင်က ကိုင်တွယ်ထားသော ငွေထုတ်ဖြစ်ပါသည်။ Main admin က ငွေလွှဲပြီး/မပြီးကို အရင်စစ်ပြီး ကိုင်တွယ်မှု ပြန်သတ်မှတ်ပေးရပါမည်။';
+  if(work&&!work.mine)return 'အခြားဖုန်း သို့မဟုတ် browser မှ ကိုင်တွယ်နေသဖြင့် ဤစက်မှ ပယ်ဖျက်၍မရပါ။ မူလကိုင်တွယ်သည့်စက်မှ ဆောင်ရွက်ပါ၊ မရနိုင်လျှင် Main admin ထံ ဆက်သွယ်ပေးပါ။';
+  if(r.claimed_by&&r.claimed_by!==actor)return 'အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။ မူလကိုင်တွယ်သူနှင့် ငွေလွှဲပြီး/မပြီး စစ်ဆေးပြီးမှ ဆက်လုပ်ပေးပါ။';
+ }
+ return '';
+}
 export function outcomeReached(action,detail,actor,staffId){
  const r=detail?.request;if(!r)return false;
  if(action==='approve'||action==='complete')return r.status==='completed';

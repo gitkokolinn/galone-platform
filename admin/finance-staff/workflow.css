@@ -47,3 +47,5 @@
  .finance-workspace .finance-tools{padding:10px 16px 8px}.finance-workspace .finance-list-meta{padding:6px 16px 10px}
  .finance-workspace .finance-request-table th{padding:10px 14px}
 }
+.request-cancel-help{flex-basis:100%;margin:6px 0 0;padding:9px 12px;border:1px solid #d9e1dc;border-radius:8px;background:#f4f7f5;color:#465d50;font-size:12px;line-height:1.9;overflow-wrap:anywhere}
+.finance-review-details{font-size:12px;line-height:1.9}.finance-review-details summary{cursor:pointer;color:#6b4e16;text-decoration:underline;text-underline-offset:3px}.payout-flow-inspector .request-review-notice:has(.finance-review-card){max-height:none;overflow:visible}
