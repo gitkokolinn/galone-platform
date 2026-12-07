@@ -50,3 +50,9 @@ test('the paying phone can record an actual transfer after verification ages or 
  await db.query('UPDATE users SET account_restricted=1 WHERE user_id=?',[f.uid]);await act(f,'report-transfer',phoneA,{bank_checked:true});assert((await call(path(f))).data.payout_receipt.reported);
  await act(f,'prepare',phoneB,{},409);await call(path(f)+'/receipt',{body:image()});await act(f,'complete',phoneA,{bank_checked:true},409);
 });
+test('older loaded dashboards sharing a username remain isolated by their separate login sessions',async()=>{
+ const f=await fixture('withdraw');await act(f,'claim','');const response=await fetch(base+'/finance-staff/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:process.env.TEST_FINANCE_STAFF_USERNAME,password:process.env.TEST_FINANCE_STAFF_PASSWORD})});assert.equal(response.status,200);const other={...await response.json(),cookie:response.headers.get('set-cookie').split(';')[0]};
+ const d=(await call(path(f),{auth:other,phone:''})).data;assert.equal(d.payout_work.mine,false);
+ await call(path(f)+'/claim',{auth:other,phone:'',body:{operation_id:randomUUID(),review_token:d.review_token},status:409});
+ await call(path(f)+'/release',{auth:other,phone:'',body:{operation_id:randomUUID(),review_token:d.review_token,bank_checked:true},status:409});
+});

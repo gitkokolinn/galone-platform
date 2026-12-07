@@ -139,7 +139,7 @@ export function Inspector({
     setRiskChecked(false);
     setReason('');
     setReasonCh('');
-    setReasonKey('');setActualAmount('');setPrivateNote('');setRelatedRequest('');setDecision(r?.review_class==='deposit_received'?'correct_amount':r?.review_class==='deposit_unconfirmed'?'not_received':'not_sent');
+    setReasonKey('');setActualAmount('');setPrivateNote('');setRelatedRequest('');setDecision(kind==='recover-work'?'':r?.review_class==='deposit_received'?'correct_amount':r?.review_class==='deposit_unconfirmed'?'not_received':'not_sent');
     setFailure('');
     setAction({
       kind,
@@ -161,6 +161,7 @@ export function Inspector({
       { risk: hasRisks },
     );
     if(!invalid&&action.kind==='cancel'&&type!=='deposit'&&!checked)invalid='ငွေမလွှဲရသေးကြောင်း စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
+    if(!invalid&&action.kind==='recover-work'&&(!decision||!reason.trim()))invalid='ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက်နှင့် အကြောင်းရင်း ရွေးပေးပါ။';
     if(!invalid&&['release','recover-work'].includes(action.kind)&&!checked)invalid='မူလငွေလွှဲအခြေအနေကို စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
     if(!invalid&&action.kind==='cancel'&&reasonKey==='duplicate'&&!amountOf(relatedRequest))invalid='အတည်ပြုပြီး မူလတောင်းဆိုချက်အမှတ်ကို ထည့်ပေးပါ။';
     if(!invalid&&action.kind==='review'&&(!reasonKey||!privateNote.trim()||selectedRejection?.actual_amount&&!amountOf(actualAmount)))invalid='အကြောင်းရင်း၊ ဝန်ထမ်းမှတ်စုနှင့် တကယ်လက်ခံရရှိသည့် ပမာဏကို ဖြည့်ပေးပါ။';
@@ -202,7 +203,7 @@ export function Inspector({
       setAction(null);
       onChanged();
       finance.tell(
-        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', review:'Main admin စစ်ဆေးရန် လွှဲပေးပြီးပါပြီ', 'resolve-review':'ငွေလွှဲမှတ်တမ်း စစ်ဆေးပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', 'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားပြီးပါပြီ။ ပြေစာတင်ပေးပါ', 'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် လွှဲယူပြီးပါပြီ။ ငွေထပ်မလွှဲပါနှင့်', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
+        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', review:'Main admin စစ်ဆေးရန် လွှဲပေးပြီးပါပြီ', 'resolve-review':'ငွေလွှဲမှတ်တမ်း စစ်ဆေးပြီးပါပြီ', 'recover-work':'မူလငွေလွှဲကို စစ်ပြီး ဆက်ဆောင်ရွက်ရန် သတ်မှတ်ပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', 'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားပြီးပါပြီ။ ပြေစာတင်ပေးပါ', 'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် လွှဲယူပြီးပါပြီ။ ငွေထပ်မလွှဲပါနှင့်', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
       );
     } catch (e) {
       if (!e.status || e.status >= 500 || [408, 429].includes(e.status)) {
@@ -695,7 +696,7 @@ export function Inspector({
                 </span>
               </label>
             )}
-            {['resolve-review','recover-work'].includes(action.kind)&&<label className="field">စစ်ဆေးမှု ဆုံးဖြတ်ချက်<select value={decision} onChange={e=>setDecision(e.target.value)}>{action.kind==='resolve-review'&&r.review_class==='deposit_received'?<><option value="correct_amount">တကယ်လက်ခံငွေ {points(r.actual_amount)} အတိုင်း ပမာဏပြင်မည် (ငွေမထည့်သေးပါ)</option><option value="refund_handled">လက်ခံငွေကို ကစားသူထံ ပြန်လွှဲပြီးကြောင်း အတည်ပြုပြီး (ပယ်ဖျက်မှု ဆက်လုပ်ရန်)</option></>:r.review_class==='deposit_unconfirmed'?<option value="not_received">ငွေလက်ခံမရရှိကြောင်း အတည်ပြုပြီး</option>:<><option value="not_sent">ငွေမလွှဲရသေးကြောင်း အတည်ပြုပြီး</option><option value="sent">ငွေလွှဲပြီးကြောင်း အတည်ပြုပြီး — ပြေစာတင်မည်</option></>}</select></label>}
+            {['resolve-review','recover-work'].includes(action.kind)&&<label className="field">စစ်ဆေးမှု ဆုံးဖြတ်ချက်<select value={decision} onChange={e=>setDecision(e.target.value)}>{action.kind==='recover-work'&&<option value="">ဆုံးဖြတ်ချက် ရွေးပေးပါ</option>}{action.kind==='resolve-review'&&r.review_class==='deposit_received'?<><option value="correct_amount">တကယ်လက်ခံငွေ {points(r.actual_amount)} အတိုင်း ပမာဏပြင်မည် (ငွေမထည့်သေးပါ)</option><option value="refund_handled">လက်ခံငွေကို ကစားသူထံ ပြန်လွှဲပြီးကြောင်း အတည်ပြုပြီး (ပယ်ဖျက်မှု ဆက်လုပ်ရန်)</option></>:r.review_class==='deposit_unconfirmed'?<option value="not_received">ငွေလက်ခံမရရှိကြောင်း အတည်ပြုပြီး</option>:<><option value="not_sent">ငွေမလွှဲရသေးကြောင်း အတည်ပြုပြီး</option><option value="sent">ငွေလွှဲပြီးကြောင်း အတည်ပြုပြီး — ပြေစာတင်မည်</option></>}</select></label>}
             {bankAction && (
               <label className="checkbox">
                 <input

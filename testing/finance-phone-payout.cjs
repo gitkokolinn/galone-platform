@@ -59,6 +59,14 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
  }catch(e){await p.screenshot({path:out+'/'+viewport.width+'-failure.png'});fs.writeFileSync(out+'/'+viewport.width+'-failure.txt',await p.locator('body').innerText());throw e}finally{await s.close()}
  }
 
+
+ {
+ const s=await setup({width:390,height:844}),p=s.p;
+ try{
+ await p.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).click();await p.getByRole('button',{name:'စစ်ဆေးပြီး — ငွေလွှဲမည်',exact:true}).click();await p.getByRole('button',{name:'ငွေလွှဲပြီး — ပြေစာတင်မည်',exact:true}).waitFor();
+ const first=await p.evaluate(()=>sessionStorage.getItem('galone-finance-work-tab')),other=await s.c.newPage();await other.goto(base+'/finance-staff/?section=withdraw');await other.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).click();await other.getByRole('button',{name:'အခြားစက်မှ ဆောင်ရွက်နေသည်',exact:true}).waitFor();assert(await other.getByRole('button',{name:'အခြားစက်မှ ဆောင်ရွက်နေသည်',exact:true}).isDisabled());assert.notEqual(first,await other.evaluate(()=>sessionStorage.getItem('galone-finance-work-tab')));assert.equal(s.writes.filter(w=>w.path.endsWith('/prepare')).length,1);report.checks.push({case:'shared account on two browser sessions shows one paying phone and one read-only request',passed:true});await other.close();
+ }finally{await s.close()}
+ }
  for(const surface of ['warnings','player','request']){
  const s=await setup({width:390,height:844}),p=s.p,posts=[];
  const risk={id:8,user_id:42,username:'LOCAL player',risk_type:'shared_ip',review_status:'open',review_version:0,evidence_fingerprint:'a'.repeat(64),created_at:stamp(),reason:'စစ်ဆေးရန် နမူနာတွေ့ရှိချက်',evidence:'LOCAL fixture'};
