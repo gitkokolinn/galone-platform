@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {Check,ImagePlus,ShieldCheck} from 'lucide-react';
 import {Callout,CopyText,money,method,amountOf} from './ui';
 import './payoutWorkflow.css';
+import {mergePayoutDetail} from './financeModel';
 import PayoutReceipt from './PayoutReceipt';
 
 // Durable action IDs survive a refresh while switching to a payment app.
@@ -14,7 +15,7 @@ export default function PayoutWorkflow({data,finance,type,id,canAct,onChanged,on
  const flight=useRef(false),alive=useRef(true),root=useRef(null);const[footer,setFooter]=useState(null);
  useEffect(()=>{setFooter(root.current?.closest('.shared-inspector')?.querySelector('[data-payout-footer]')||null)},[]);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
- useEffect(()=>{setDetail(old=>Date.parse(data.server_time||0)>=Date.parse(old.server_time||0)?data:old)},[data]);
+ useEffect(()=>{setDetail(old=>mergePayoutDetail(old,data))},[data]);
  useEffect(()=>{if(!file){setPreview('');return}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url)},[file]);
  const r=detail.request,work=detail.payout_work,receipt=detail.payout_receipt,reported=!!receipt?.reported,mine=work?.mine===true;
  const risks=detail.risks?.some(x=>x.review_status==='open'),large=Number(r.amount)>=(finance.config?.large_amount||500000);
@@ -22,7 +23,7 @@ export default function PayoutWorkflow({data,finance,type,id,canAct,onChanged,on
  const otherStaff=!!r.claimed_by&&r.claimed_by!==finance.session.actor;
  const blocked=!!(otherStaff||r.access_banned||r.is_frozen||r.account_restricted||r.on_hold||r.review_class||r.pending_edit_amount!=null||detail.eligibility?.ok===false);
  const recording=mine&&!reported;const ready=canAct&&!busy&&(recording||!blocked)&&(recording||!risks||riskChecked);
- async function canonical(){const d=await finance.request(`/requests/${type}/${id}`);if(alive.current)setDetail(d);onChanged();return d}
+ async function canonical(){const d=await finance.request(`/requests/${type}/${id}`);if(alive.current)setDetail(old=>mergePayoutDetail(old,d));onChanged();return d}
  useEffect(()=>{const resume=()=>{if(document.visibilityState==='visible')void canonical().catch(()=>{})};window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);return()=>{window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume)}},[type,id,finance.request]);
  async function settle(saved){
   const op=await finance.request('/operations/'+saved.body.operation_id),d=await canonical();
@@ -48,6 +49,7 @@ export default function PayoutWorkflow({data,finance,type,id,canAct,onChanged,on
  }
  async function check(){if(flight.current)return;flight.current=true;setBusy('check');try{if(intent&&!await settle(intent))setError('မူလအဆင့် အတည်မပြုရသေးပါ။ မူလလုပ်ဆောင်ချက်ကိုသာ ပြန်ပို့နိုင်ပါသည်။');else if(!intent)await canonical()}catch(e){setError(e.message)}finally{flight.current=false;if(alive.current)setBusy('')}}
  function select(e){const f=e.target.files?.[0];if(!f)return;if(f.size>5*1024*1024||!/^image\/(jpeg|png|webp)$/.test(f.type)){setError('5 MB အောက် JPG၊ PNG သို့မဟုတ် WebP ပြေစာပုံ ရွေးပေးပါ။');e.target.value='';return}setFile(f);setError('')}
+ if(r.status!=='pending')return <p className="payout-transferred" role="status">{r.status==='completed'?'ငွေထုတ် အပြီးသတ်ပြီးပါပြီ။':'ဤတောင်းဆိုချက် ပယ်ဖျက်ပြီးပါပြီ။'}</p>;
  return <section ref={root} className="payout-flow" data-payout-workflow>
   <div className="payout-payee"><span>{method(r.method)} · {r.acc_name}</span><div><strong>{r.acc_number}</strong><CopyText value={r.acc_number}/></div><div><b>{money(r.amount)}</b><CopyText value={String(Number(r.amount))}/></div></div>
   <ol className="payout-steps" aria-label="ငွေထုတ် လုပ်ဆောင်မှုအဆင့်"><li className={work?'done':'current'}>1 စစ်ဆေးရန်</li><li className={reported?'done':mine?'current':''}>2 ငွေလွှဲရန်</li><li className={reported?'current':''}>3 ပြေစာပို့ရန်</li></ol>

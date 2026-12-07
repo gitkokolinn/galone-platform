@@ -50,7 +50,7 @@ const stamp=()=>new Date().toISOString(),report={pass,mode:'Account, money, sess
  await p.getByRole('button',{name:'စာရင်း 71 အသေးစိတ်',exact:true}).click();await snapshot('before-prepare');
  await p.getByRole('button',{name:'စစ်ဆေးပြီး — ငွေလွှဲမည်',exact:true}).click();await p.getByRole('button',{name:'ငွေလွှဲပြီး — ပြေစာတင်မည်',exact:true}).waitFor();await snapshot('prepared');
  const holder=await p.evaluate(()=>sessionStorage.getItem('galone-finance-work-tab'));assert(holder);assert.equal(s.rows[0].work,holder);
- await p.reload();await p.getByRole('button',{name:'ငွေလွှဲပြီး — ပြေစာတင်မည်',exact:true}).waitFor();assert.equal(await p.evaluate(()=>sessionStorage.getItem('galone-finance-work-tab')),holder);
+ await p.reload();await p.getByRole('button',{name:'ငွေလွှဲပြီး — ပြေစာတင်မည်',exact:true}).waitFor();assert(new URL(p.url()).searchParams.get('review_id'));await p.reload();await p.getByRole('button',{name:'ငွေလွှဲပြီး — ပြေစာတင်မည်',exact:true}).waitFor();assert.equal(await p.evaluate(()=>sessionStorage.getItem('galone-finance-work-tab')),holder);
  await p.getByRole('button',{name:'ငွေလွှဲပြီး — ပြေစာတင်မည်',exact:true}).click();await p.locator('.payout-file').waitFor();await snapshot('attach');
  const file=p.locator('.payout-file input');await file.setInputFiles(root+'/testing/fixtures/payout-test.png');s.state.uploadFailure=true;
  await p.getByRole('button',{name:'ပြေစာပို့ပြီး အပြီးသတ်မည်',exact:true}).click();await p.locator('.payout-error').waitFor();assert(s.rows[0].payout_receipt.reported);assert.equal(s.rows[0].status,'pending');
