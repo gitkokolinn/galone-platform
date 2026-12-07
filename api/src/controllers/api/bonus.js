@@ -7,6 +7,8 @@ import { getTranslation } from '../../plugins/translations.js'
 import { fetchUserBonuses } from '../../plugins/helpers.js'
 import {addWelcomeTurnover, syncUserTurnover, prepareUserTurnover} from '../../services/turnover.js'
 import {withdrawalWallet} from '../../services/withdrawalWallet.js'
+import {lockRegistrationReview} from '../../services/registrationApprovals.js';
+import {welcomeAttempt,assessWelcome,requireWelcomeProof,recordWelcomeDecision,protectionError} from '../../services/welcomeProtection.js';
 export async function getUserBonuses(request, reply) {
   const fastify = request.server
   const { user_id } = request.params
@@ -17,7 +19,7 @@ export async function getUserBonuses(request, reply) {
   const pendingOnly=request.query.pending_only==='true'
   const [rows, [[counts]]] = await Promise.all([
     fetchUserBonuses(fastify.mysql, user_id, limit+1,{pendingOnly,beforeId}),
-    fastify.mysql.query("SELECT COUNT(*) total,COALESCE(SUM(status='pending'),0) unclaimed FROM bonuses WHERE user_id=?",[user_id])
+    fastify.mysql.query("SELECT COUNT(*) total,COALESCE(SUM(b.status='pending' AND COALESCE(a.status,'pending')<>'denied'),0) unclaimed FROM bonuses b LEFT JOIN welcome_guard_awards a ON a.bonus_id=b.id WHERE b.user_id=?",[user_id])
   ])
   const bonuses=rows.slice(0,limit),hasMore=rows.length>limit
   return {bonuses,unclaimed_count:Number(counts.unclaimed),total:Number(pendingOnly?counts.unclaimed:counts.total),has_more:hasMore,next_before:hasMore?bonuses.at(-1).id:null}
@@ -28,13 +30,19 @@ export async function getUserBonuses(request, reply) {
 // a double-claim race if the same bonus_id is hit twice in quick succession.
 export async function claimBonus(request, reply) {
   const fastify = request.server
-  const { bonus_id } = request.params
+  const bonus_id=Number(request.params.bonus_id)
+  if(!Number.isSafeInteger(bonus_id)||bonus_id<1)return reply.code(400).send({detail:getTranslation(request.currentUser.language||'my','bonus_not_found')})
   const userId = request.currentUser.user_id
+
+  const[[kind]]=await fastify.mysql.query('SELECT bonus_type FROM bonuses WHERE id=? AND user_id=?',[bonus_id,userId]);
+  const welcome=kind?.bonus_type==='register';
+  const identity=welcome?await welcomeAttempt(request,reply,'claim',String(userId)):null;
 
   const conn = await fastify.mysql.getConnection()
   let amount, description, lang, newBalance
   try {
     await conn.beginTransaction()
+    if(welcome)await lockRegistrationReview(conn);
     await lockedAccountAccess(conn, userId)
 
     const [rows] = await conn.query(`
@@ -45,12 +53,26 @@ export async function claimBonus(request, reply) {
     const bonus = rows[0]
     if (!bonus) {
       await conn.rollback()
-      return reply.code(404).send({ detail: getTranslation('ch', 'bonus_not_found') })
+      return reply.code(404).send({ detail: getTranslation(request.currentUser.language||'my', 'bonus_not_found') })
     }
     lang = bonus.language || 'ch'
     if (bonus.status !== 'pending') {
       await conn.rollback()
       return reply.code(400).send({ detail: getTranslation(lang, 'bonus_already_claimed') })
+    }
+
+    if(welcome){
+      const assessment=await assessWelcome(conn,identity,{userId:Number(userId),bonusId:Number(bonus_id)});
+      if(assessment.outcome==='deny'){
+        await conn.query(`INSERT INTO welcome_guard_awards(user_id,bonus_id,signup_device,signup_ip,signal_hash,status,reason,related_users)
+          VALUES(?,?,?,?,?,'denied',?,?) ON DUPLICATE KEY UPDATE status='denied',reason=VALUES(reason),related_users=VALUES(related_users)`,[userId,bonus_id,identity.device,identity.ip,identity.signal,assessment.reasons[0],JSON.stringify(assessment.related)]);
+        await recordWelcomeDecision(conn,{identity,userId,bonusId:bonus_id,purpose:'claim',...assessment});
+        await conn.commit();throw protectionError(request,assessment.reasons.includes('same_account_reward')?'duplicate':'denied',403);
+      }
+      await requireWelcomeProof(conn,request,identity,'claim:'+userId+':'+bonus_id,assessment);
+      await conn.query(`INSERT IGNORE INTO welcome_guard_awards(user_id,bonus_id,signup_device,signup_ip,signal_hash) VALUES(?,?,?,?,?)`,[userId,bonus_id,identity.device,identity.ip,identity.signal]);
+      await conn.query("UPDATE welcome_guard_awards SET status='claimed',claim_device=?,claimed_at=UTC_TIMESTAMP(3) WHERE user_id=? AND bonus_id=?",[identity.device,userId,bonus_id]);
+      await recordWelcomeDecision(conn,{identity,userId,bonusId:bonus_id,purpose:'claim',outcome:'allow',reasons:assessment.reasons});
     }
 
     amount = Number(bonus.amount)
@@ -84,6 +106,7 @@ export async function claimBonus(request, reply) {
     await conn.commit()
   } catch (err) {
     await conn.rollback()
+    if(err.welcomeProtection){if(err.code==='WELCOME_CHALLENGE_REQUIRED')await recordWelcomeDecision(fastify.mysql,{identity,userId,bonusId:bonus_id,purpose:'claim',outcome:'challenge',reasons:['verification_required']});throw err}
     if(err.code==='ACCOUNT_ACCESS_BANNED')throw err;
     fastify.log.error(err, `Error claiming bonus ${bonus_id}`)
     return reply.code(500).send({ detail: err.message })

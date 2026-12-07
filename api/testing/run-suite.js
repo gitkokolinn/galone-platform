@@ -6,5 +6,6 @@ try{
  suites.push('prelaunch-reset');
  suites.push('deposit-reference');
  suites.push('account-access','finance-account-access');
+ suites.push('welcome-protection');
  const status=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,['--test','--test-concurrency=1',...suites.map(s=>'testing/'+s+'.test.js')],{stdio:'inherit',env:process.env});child.on('error',reject);child.on('exit',code=>resolve(code??1))});process.exitCode=status;
 }finally{await restorePaymentOverrides(db,prior);if(control)await db.query('UPDATE game_control SET mode=?,close_requested=? WHERE id=1',[control.mode,control.close_requested]);await db.end()}

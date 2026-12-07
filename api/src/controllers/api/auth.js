@@ -1,4 +1,5 @@
 import {lockRegistrationReview,registrationGate,consumeRegistrationApproval,reviewIdentity,APPROVAL_MESSAGE} from '../../services/registrationApprovals.js';
+import {welcomeAttempt,assessWelcome,requireWelcomeProof,rememberWelcomeSignup,recordWelcomeDecision} from '../../services/welcomeProtection.js';
 import {normalizePhoneInput,validPhoneInput,telegramUsernameCandidate} from '../../services/accountIdentity.js';
 import {browserDeviceHash} from '../../services/playerDevices.js';
 import {reserveRegistrationDevice,bindRegistrationDevice,registrationDeviceError} from '../../services/registrationDevices.js';
@@ -81,6 +82,7 @@ export async function register(request, reply) {
   if(preview.required&&!preview.usable)return reply.code(403).send({code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[userLanguage]});
   const[[deviceOwner]]=await fastify.mysql.query('SELECT user_id FROM registration_devices WHERE device_hash=?',[deviceHash]);
   if(deviceOwner?.user_id&&!preview.usable)return reply.code(409).send(registrationDeviceError(userLanguage));
+  const welcomeIdentity=await welcomeAttempt(request,reply,'register');
   // Password work stays outside the short rule/account transaction. Every
   // permission and device allowance is checked again under the mutex below.
   const hashed=await hashUserPassword(password);
@@ -93,6 +95,8 @@ export async function register(request, reply) {
     await conn.beginTransaction()
 
     await lockRegistrationReview(conn);
+    const welcomeAssessment=await assessWelcome(conn,welcomeIdentity);
+    await requireWelcomeProof(conn,request,welcomeIdentity,'register',welcomeAssessment);
     const gate=await registrationGate(conn,reviewIdentity(request,reply),phone);
     if(gate.usable&&username!==gate.approval.username){await conn.rollback();return reply.code(403).send({code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[userLanguage]})}
     if(gate.required&&!gate.usable){await conn.rollback();return reply.code(403).send({code:'REGISTRATION_APPROVAL_REQUIRED',detail:APPROVAL_MESSAGE[userLanguage]})}
@@ -150,12 +154,13 @@ export async function register(request, reply) {
     awardedBonus=gate.usable&&!Number(gate.approval.allow_bonus)?0:REGISTER_BONUS_AMOUNT
     if(agentCodesEnabled())await ensureAgentCode(conn,userId)
 
-    if(awardedBonus)await createBonusForUser(conn, userId, awardedBonus, getTranslation(userLanguage, 'register_bonus_description'), 'register')
+    if(awardedBonus){const bonusId=await createBonusForUser(conn, userId, awardedBonus, getTranslation(userLanguage, 'register_bonus_description'), 'register');await rememberWelcomeSignup(conn,userId,bonusId,welcomeIdentity)}
     await insertPublicNotification(fastify, conn, userId, `🎉 ${username} 加入平台`, 'register', publicNotificationTexts('pub_register', { username }).myanmar_message)
 
     await conn.commit()
   } catch (err) {
     await conn.rollback()
+    if(err.welcomeProtection){await recordWelcomeDecision(fastify.mysql,{identity:welcomeIdentity,purpose:'register',outcome:'challenge',reasons:['verification_required']});throw err}
     fastify.log.error(err, 'Registration error')
     return reply.code(500).send({ detail: getTranslation(userLanguage, 'server_error') })
   } finally {

@@ -2,6 +2,14 @@ import {decideRegistrationApproval,releaseRegistrationRule} from '../../../servi
 import {accessFail} from '../../../services/accountAccess.js';
 export default async function registrationReviewRoutes(app){
  const owner=[app.authenticateAdmin,app.requireSuperAdmin];
+ app.get('/admin/welcome-protection',{preHandler:owner},async(req,reply)=>{
+  reply.header('Cache-Control','no-store');const outcome=req.query.outcome||'all',page=Number(req.query.page||1);
+  if(!['all','allow','challenge','deny','cooldown'].includes(outcome)||!Number.isSafeInteger(page)||page<1||page>100000)accessFail('စစ်ထုတ်မှု ပြန်စစ်ပေးပါ။');
+  const where=outcome==='all'?'':'WHERE d.outcome=?',values=outcome==='all'?[]:[outcome];
+  const[[count]]=await app.mysql.query(`SELECT COUNT(*) n FROM welcome_guard_decisions d ${where}`,values);
+  const[rows]=await app.mysql.query(`SELECT d.id,d.user_id,d.bonus_id,d.purpose,d.outcome,d.reasons,d.related_users,d.policy_version,d.created_at,u.username FROM welcome_guard_decisions d LEFT JOIN users u ON u.user_id=d.user_id ${where} ORDER BY d.id DESC LIMIT 25 OFFSET ?`,[...values,(page-1)*25]);
+  return{data:rows.map(r=>({...r,reasons:typeof r.reasons==='string'?JSON.parse(r.reasons):r.reasons,related_users:typeof r.related_users==='string'?JSON.parse(r.related_users):r.related_users})),total:Number(count.n),page,total_pages:Math.max(1,Math.ceil(Number(count.n)/25))};
+ });
  app.get('/admin/registration-reviews',{preHandler:owner},async req=>{
   const q=req.query,status=q.status||'pending',page=Number(q.page||1);if(!['all','pending','approved','rejected','consumed','expired'].includes(status)||!Number.isSafeInteger(page)||page<1)accessFail('စစ်ထုတ်မှု ပြန်စစ်ပေးပါ။');
   const search=typeof q.q==='string'?q.q.trim().slice(0,100):'',conditions=[],values=[];

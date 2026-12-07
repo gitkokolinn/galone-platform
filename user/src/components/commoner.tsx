@@ -55,6 +55,7 @@ const Commoner = () => {
   const [language] = useLanguage();
   const game = useGame();
   const welcome=useRegistrationWelcome(game,authChecked);
+  const welcomeVisible=!!welcome.offer&&location.pathname!=='/customer-service';
   const banned=game.user?.access_ban?.active===true;
   const accessReadOnly=['/profile','/notifications','/customer-service','/change-password','/refundVideos','/how-to-play'].includes(location.pathname);
   const homeActive = location.pathname === '/'&&!welcome.blocking&&!banned;
@@ -260,11 +261,11 @@ const Commoner = () => {
       )}
 
       {/* Asked once, on the first login only (the server remembers the answer) */}
-      <PushPrompt rewardOffered={game.bonuses.some(b=>b.bonus_type==='register')} enabled={game.isAuthenticated && !!game.user && !banned && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} onOpenChange={setPushPromptOpen}/>
-      {welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} covered={pushPromptOpen}/>}
+      <PushPrompt rewardOffered={game.bonuses.some(b=>b.bonus_type==='register'&&b.status==='pending')} enabled={game.isAuthenticated && !!game.user && !banned && location.pathname!=='/customer-service'} userId={game.user?.user_id} t={t} onOpenChange={setPushPromptOpen}/>
+      {welcomeVisible&&welcome.offer&&<WelcomeBonus key={`${game.user?.user_id}:${welcome.offer.id}`} bonus={welcome.offer} game={game} covered={pushPromptOpen} onDismiss={welcome.dismiss}/>}
 
       {/* Main content with blur when frozen */}
-      <div inert={panelOpen||!!welcome.offer} aria-hidden={panelOpen||!!welcome.offer||undefined} className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
+      <div inert={panelOpen||welcomeVisible} aria-hidden={panelOpen||welcomeVisible||undefined} className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
         <div className="relative z-10 h-screen flex flex-col overflow-hidden bg-gradient-to-br from-[var(--bg-primary)] via-[var(--bg-secondary)] to-[var(--bg-tertiary)]">
           <TickerBar ticker={game.ticker} />
           <Header

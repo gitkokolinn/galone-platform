@@ -12,6 +12,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.ACCESS_UI_OUT||'/tmp/gal
   await c.addInitScript(({language,kind})=>{localStorage.setItem('language',language);if(kind==='member')localStorage.setItem('token','fixture-member-session');if(kind==='owner')localStorage.setItem('golone_admin_auth',JSON.stringify({token:'fixture-owner',admin:{id:7,admin_id:7,name:'Fixture Owner',role:'super_admin'}}))},{language,kind});
   await c.routeWebSocket('**/*',ws=>{sockets.push(ws);ws.onMessage(()=>{})});
   await c.route('**/*',async route=>{const req=route.request(),u=new URL(req.url()),p=u.pathname;if(u.origin!==base)return route.abort();if(!p.startsWith('/api/'))return route.continue();const json=(data,status=200)=>route.fulfill({json:data,status});
+   if(p==='/api/auth/welcome-check'||p.startsWith('/api/bonus/protection/'))return json({required:false});
    if(req.method()!=='GET'){
     const body=req.postData()?req.postDataJSON():{};writes.push({path:p,body});
     if(['/api/user/change-language','/api/push/locale'].includes(p))return json({success:true});
