@@ -81,8 +81,8 @@ export async function chatHistory(app,conversation,query={},staff=false,identity
 }
 export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment,browserHash}){
  if(!staffId&&Number(!!userId)+Number(!!guestId)!==1)chatFail('စာပို့သူ မမှန်ပါ။',403);
- if(!staffId&&body?.forward_from_id!=null)chatFail('ဤစာကို ရွေးပို့ခွင့် မရှိပါ။',403);
- let{text,clientId}=messageInput(body,!!attachment||staffId&&body?.forward_from_id!=null),forwardedFrom=null,cloned=null;
+ if(!staffId&&(body?.forward_from_id!=null||body?.saved_id!=null))chatFail('ဤစာကို ရွေးပို့ခွင့် မရှိပါ။',403);
+ let{text,clientId}=messageInput(body,!!attachment||staffId&&(body?.forward_from_id!=null||body?.saved_id!=null)),forwardedFrom=null,savedFrom=null,cloned=null;
  const role=staffId?'staff':'user',authorId=staffId||guestId||userId,conn=await app.mysql.getConnection();let result;
  try{await conn.beginTransaction();
  if(userId){const[[player]]=await conn.query('SELECT user_id FROM users WHERE user_id=? FOR UPDATE',[userId]);if(!player)chatFail('စာပို့ရန် အကောင့်ပြန်ဝင်ပေးပါ။',401)}
@@ -92,10 +92,10 @@ export async function sendChat(app,{userId,guestId,conversationId,staffId,body,a
  const[[c]]=await conn.query(`SELECT * FROM support_conversations WHERE ${staffId?'id':guestId?'guest_id':'user_id'}=? FOR UPDATE`,[staffId?chatId(conversationId):guestId||userId]);if(!c)chatFail('စကားဝိုင်း ရှာမတွေ့ပါ။',404);
  const[[prior]]=await conn.query(`SELECT ${messageFields()},COALESCE(initial_body,body) AS original_body FROM support_messages WHERE conversation_id=? AND author_role=? AND author_id=? AND client_id=?`,[c.id,role,authorId,clientId]);
  if(prior){const [[file]]=await conn.query('SELECT id,original_name,mime_type,size_bytes,sha256 FROM support_attachments WHERE message_id=?',[prior.id]);
-  if(body?.forward_from_id==null&&(!!file!==!!attachment||(file&&(file.sha256!==attachment.sha256||file.original_name!==attachment.original_name))))chatFail('စာပို့အမှတ်တူဖြင့် ဖိုင်အသစ် ထပ်ပို့၍မရပါ။',409);
-  if(prior.original_body!==text||Number(prior.reply_to_id||0)!==Number(body?.reply_to_id||0)||Number(prior.forwarded_from_id||0)!==Number(body?.forward_from_id||0))chatFail('စာပို့အမှတ်တူဖြင့် စာအသစ် ထပ်ပို့၍မရပါ။',409);
+  if(body?.forward_from_id==null&&body?.saved_id==null&&(!!file!==!!attachment||(file&&(file.sha256!==attachment.sha256||file.original_name!==attachment.original_name))))chatFail('စာပို့အမှတ်တူဖြင့် ဖိုင်အသစ် ထပ်ပို့၍မရပါ။',409);
+  if(prior.original_body!==text||Number(prior.reply_to_id||0)!==Number(body?.reply_to_id||0)||Number(prior.forwarded_from_id||0)!==Number(body?.forward_from_id||0)||Number(prior.source_saved_id||0)!==Number(body?.saved_id||0))chatFail('စာပို့အမှတ်တူဖြင့် စာအသစ် ထပ်ပို့၍မရပါ။',409);
   result={message:(await decorateMessages(conn,[{...prior,original_body:undefined,can_edit:!!staffId}]))[0],conversation_id:Number(c.id),duplicate:true};await conn.commit();return result}
- const forwarded=await forwardMessageInput(conn,staffId,body,attachment);if(forwarded.forwardedFrom){body=forwarded.body;text=messageInput(body,!!forwarded.attachment).text;attachment=forwarded.attachment;cloned=attachment;forwardedFrom=forwarded.forwardedFrom}
+ const forwarded=await forwardMessageInput(conn,staffId,body,attachment);if(forwarded.forwardedFrom||forwarded.savedFrom){body=forwarded.body;text=messageInput(body,!!forwarded.attachment).text;attachment=forwarded.attachment;cloned=attachment;forwardedFrom=forwarded.forwardedFrom||null;savedFrom=forwarded.savedFrom||null}
  const replyTo=await validateReply(conn,c.id,body),albumId=body?.album_id??null;if(albumId!==null&&(!staffId||typeof albumId!=='string'||!/^[-\w]{12,80}$/.test(albumId)))chatFail('ပုံတွဲအမှတ် မမှန်ပါ။');
 
  if(!staffId){await assertChatAllowed(conn,{conversation:c,guestId,browserHash},true);if(guestId&&browserHash)await conn.query('UPDATE support_conversations SET last_browser_hash=? WHERE id=?',[browserHash,c.id])}
@@ -106,12 +106,12 @@ export async function sendChat(app,{userId,guestId,conversationId,staffId,body,a
   await conn.query('UPDATE support_guests SET upload_day=?,upload_bytes=? WHERE id=?',[day,used+attachment.size_bytes,guestId]);
  }
  if(staffId&&c.assigned_to&&Number(c.assigned_to)!==staffId)chatFail('အခြားဝန်ထမ်း ကိုင်တွယ်နေပါသည်။ ပြန်စာ မပို့ရသေးပါ။',409);
- const[insert]=await conn.query('INSERT INTO support_messages(conversation_id,author_role,author_id,client_id,body,reply_to_id,forwarded_from_id,album_id) VALUES(?,?,?,?,?,?,?,?)',[c.id,role,authorId,clientId,text,replyTo,forwardedFrom,albumId]);
+ const[insert]=await conn.query('INSERT INTO support_messages(conversation_id,author_role,author_id,client_id,body,reply_to_id,forwarded_from_id,source_saved_id,album_id) VALUES(?,?,?,?,?,?,?,?,?)',[c.id,role,authorId,clientId,text,replyTo,forwardedFrom,savedFrom,albumId]);
  await conn.query(`UPDATE support_conversations SET status='open',assigned_to=?,updated_at=UTC_TIMESTAMP(3),awaiting_reply_since=${staffId?'NULL':'COALESCE(awaiting_reply_since,UTC_TIMESTAMP(3))'} WHERE id=?`,[staffId||c.assigned_to,c.id]);
  if(staffId&&!c.assigned_to)await conn.query("INSERT INTO support_chat_audit(conversation_id,staff_id,action) VALUES(?,?,'claim')",[c.id,staffId]);
  if(attachment)await conn.query('INSERT INTO support_attachments(message_id,conversation_id,storage_key,original_name,mime_type,size_bytes,sha256) VALUES(?,?,?,?,?,?,?)',[insert.insertId,c.id,attachment.storage_key,attachment.original_name,attachment.mime_type,attachment.size_bytes,attachment.sha256]);
  if(!staffId)await enqueueSupportPush(conn,c,insert.insertId);
- const[[message]]=await conn.query(`SELECT ${messageFields()} FROM support_messages WHERE id=?`,[insert.insertId]);await conn.commit();result={message:(await decorateMessages(conn,[{...message,id:Number(message.id),can_edit:!!staffId}]))[0],conversation_id:Number(c.id),duplicate:false};userId=c.user_id==null?null:Number(c.user_id);
+ const[[message]]=await conn.query(`SELECT ${messageFields()} FROM support_messages WHERE id=?`,[insert.insertId]);await conn.commit();result={message:(await decorateMessages(conn,[{...message,id:Number(message.id),can_edit:!!staffId}]))[0],conversation_id:Number(c.id),duplicate:false};userId=c.user_id==null?null:Number(c.user_id);guestId=c.guest_id==null?undefined:Number(c.guest_id);
  }catch(e){await conn.rollback();throw e}finally{conn.release();if(cloned)await discardUnreferencedFile(app.mysql,cloned)}
  clearTyping(app,{id:result.conversation_id,user_id:userId,guest_id:guestId},role);await app.supportChanged(userId,result.conversation_id);return result;
 }

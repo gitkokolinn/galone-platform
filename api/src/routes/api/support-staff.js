@@ -1,15 +1,17 @@
 import {publishTyping} from '../../services/supportTyping.js';
 import {moderateChat,moderationReasons,moderationView} from '../../services/supportModeration.js';
-import {mutateMessages} from '../../services/supportMessages.js';
-import {listSaved,saveSaved,conversationPreference,saveConversationPreference} from '../../services/supportWorkspace.js';
+import {mutateMessages,chatMediaArchive} from '../../services/supportMessages.js';
+import {listSaved,saveSaved,downloadSavedAttachment,conversationPreference,saveConversationPreference} from '../../services/supportWorkspace.js';
 import {subscribeSupportPush,unsubscribeSupportPush,startSupportPush} from '../../services/supportPush.js';
 import {translateSupportMessage,supportTranslationResponse} from '../../services/supportTranslation.js';
 import {CHAT_FILE_LIMIT,receiveChatFile,discardUnreferencedFile,downloadChatFile} from '../../services/supportFiles.js';
 import {ensureSupportSchema,initSupportEvents,listChats,searchChat,conversationForStaff,chatHistory,sendChat,readChat,chatAssignment,chatRateLimiter,staffMessageReceipt} from '../../services/supportChat.js';import {listSupportUsers,openSupportConversation,supportUserOnline,supportUserLastActive,supportConversationOnline} from '../../services/supportDirectory.js';import {registerSupportAuth} from '../../services/supportAuth.js';
 export default async function supportStaffRoutes(app){
  await ensureSupportSchema(app.mysql);initSupportEvents(app);await registerSupportAuth(app);const limit=chatRateLimiter(app);startSupportPush(app);
+ app.get('/saved-messages/:id/attachment',async(req,reply)=>downloadSavedAttachment(app,req,reply));
  app.get('/saved-messages',async req=>listSaved(app,req.supportStaff.id));
  app.post('/saved-messages',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,null,req.body)});
+ app.post('/saved-messages/attachments',{bodyLimit:CHAT_FILE_LIMIT+32768},async req=>{limit('saved-upload:'+req.supportStaff.id,30);const upload=await receiveChatFile(req,null,{fieldSize:20000});try{let metadata;try{metadata=JSON.parse(upload.body.text)}catch{throw Object.assign(Error('သိမ်းမည့်စာ အချက်အလက် မမှန်ပါ။'),{statusCode:400})}return await saveSaved(app,req.supportStaff.id,null,{...metadata,operation_id:upload.body.client_id,attachment_identity:{name:upload.attachment.original_name,sha256:upload.attachment.sha256,bytes:upload.attachment.size_bytes}},upload.attachment)}finally{await discardUnreferencedFile(app.mysql,upload.attachment)}});
  app.post('/saved-messages/:id',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,req.params.id,req.body)});
  app.get('/moderation/config',async()=>({reasons:moderationReasons}));
  app.post('/conversations/:id/typing',{bodyLimit:1024},async req=>{limit('typing:'+req.supportStaff.id,90);return publishTyping(app,await conversationForStaff(app.mysql,req.params.id),'staff',req.body,req.supportStaff.id)});
@@ -27,6 +29,7 @@ export default async function supportStaffRoutes(app){
  app.get('/users',async req=>{limit('directory:'+req.supportStaff.id,60);return listSupportUsers(app,req.query)});
  app.post('/users/:id/conversation',{bodyLimit:1024},async req=>{limit('open-chat:'+req.supportStaff.id,30);return openSupportConversation(app,req.params.id)});
  app.get('/conversations',async req=>{const data=await listChats(app,req.query,req.supportStaff.id);return{...data,data:data.data.map(row=>({...row,user_online:supportConversationOnline(app,row)}))}});
+ app.get('/conversations/:id/media',async req=>{limit('media:'+req.supportStaff.id,90);await conversationForStaff(app.mysql,req.params.id);return chatMediaArchive(app,Number(req.params.id),req.query)});
  app.get('/conversations/:id/search',async req=>{limit('search:'+req.supportStaff.id,90);return searchChat(app,await conversationForStaff(app.mysql,req.params.id),req.query)});
  app.get('/conversations/:id/messages',async req=>{const c=await conversationForStaff(app.mysql,req.params.id),data=await chatHistory(app,c,req.query,true,{staffId:req.supportStaff.id});return{...data,user_online:supportUserOnline(app,c.user_id),user_last_active_at:c.user_id==null?null:(await supportUserLastActive(app.mysql,c.user_id))||c.created_at||null}});
  app.get('/conversations/:id/receipts/:clientId',async req=>staffMessageReceipt(app,req.params.id,req.supportStaff.id,req.params.clientId));

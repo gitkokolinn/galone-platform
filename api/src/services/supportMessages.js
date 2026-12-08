@@ -1,16 +1,17 @@
 import {decorateChatFiles,cloneChatAttachment} from './supportFiles.js';
 import {workspaceMutation} from './supportWorkspace.js';
+import {chatTextParts} from '../../../shared/chatLinks.js';
 const fail=(text,statusCode=400)=>{throw Object.assign(Error(text),{statusCode})};
 const idOf=v=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<1)fail('စာအမှတ် မမှန်ပါ။');return n};
-export const messageFields=(alias='')=>['id','author_role','client_id','body','created_at','version','edited_at','deleted_at','reply_to_id','forwarded_from_id','album_id'].map(c=>alias+ c).join(',');
+export const messageFields=(alias='')=>['id','author_role','client_id','body','created_at','version','edited_at','deleted_at','reply_to_id','forwarded_from_id','source_saved_id','album_id'].map(c=>alias+ c).join(',');
 export async function ensureSupportMessages(db){
  const[columns]=await db.query('SHOW COLUMNS FROM support_messages'),have=new Set(columns.map(c=>c.Field));
- const additions={version:'INT UNSIGNED NOT NULL DEFAULT 1',edited_at:'DATETIME(3) NULL',deleted_at:'DATETIME(3) NULL',initial_body:'TEXT NULL',reply_to_id:'BIGINT UNSIGNED NULL',forwarded_from_id:'BIGINT UNSIGNED NULL',album_id:'VARCHAR(80) NULL'};
+ const additions={version:'INT UNSIGNED NOT NULL DEFAULT 1',edited_at:'DATETIME(3) NULL',deleted_at:'DATETIME(3) NULL',initial_body:'TEXT NULL',reply_to_id:'BIGINT UNSIGNED NULL',forwarded_from_id:'BIGINT UNSIGNED NULL',source_saved_id:'BIGINT UNSIGNED NULL',album_id:'VARCHAR(80) NULL'};
  const missing=Object.entries(additions).filter(([name])=>!have.has(name));if(missing.length)await db.query('ALTER TABLE support_messages '+missing.map(([name,type])=>'ADD '+name+' '+type).join(','));
  await db.query(`CREATE TABLE IF NOT EXISTS support_message_changes(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,conversation_id BIGINT UNSIGNED NOT NULL,message_id BIGINT UNSIGNED NOT NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),INDEX(conversation_id,id)) ENGINE=InnoDB`);
 }
 export async function decorateMessages(db,rows){
- const clean=rows.map(r=>({...r,id:Number(r.id),version:Number(r.version||1),body:r.deleted_at?'':r.body,forwarded:!!r.forwarded_from_id,reply_to_id:r.reply_to_id?Number(r.reply_to_id):null,forwarded_from_id:undefined,author_id:undefined}));
+ const clean=rows.map(r=>({...r,id:Number(r.id),version:Number(r.version||1),body:r.deleted_at?'':r.body,forwarded:!!r.forwarded_from_id||!!r.source_saved_id,source_saved_id:undefined,reply_to_id:r.reply_to_id?Number(r.reply_to_id):null,forwarded_from_id:undefined,author_id:undefined}));
  const decorated=await decorateChatFiles(db,clean),replyIds=[...new Set(clean.map(r=>r.reply_to_id).filter(Boolean))];
  const[originals]=replyIds.length?await db.query('SELECT id,conversation_id,author_role,body,deleted_at FROM support_messages WHERE id IN (?)',[replyIds]):[[]];const quotes=new Map(originals.map(r=>[Number(r.id),r]));
  return decorated.map(r=>{const original=quotes.get(r.reply_to_id);return{...r,...(r.deleted_at?{attachment:null}:{}),reply:original?{id:Number(original.id),author_role:original.author_role,body:original.deleted_at?'':original.body.slice(0,240),deleted:!!original.deleted_at}:null}});
@@ -26,7 +27,14 @@ export async function messageWindow(db,conversationId,query){
  }
  const[rows]=await db.query('SELECT '+messageFields()+',author_id FROM support_messages WHERE conversation_id=? '+(before?'AND id<?':after?'AND id>?':'')+' ORDER BY id '+(after?'ASC':'DESC')+' LIMIT 51',[conversationId,...(before?[before]:after?[after]:[])]),more=rows.length>50,visible=rows.slice(0,50);if(!after)visible.reverse();return{rows:visible,has_older:!after&&more,has_newer:!!after&&more};
 }
+export async function chatMediaArchive(app,conversationId,query){
+ const kind=query.kind||'image';if(!['image','file','link'].includes(kind))fail('ဖိုင်အမျိုးအစား မမှန်ပါ။');const before=query.before?idOf(query.before):null;
+ const filter=kind==='link'?"m.body REGEXP 'https?://'":kind==='image'?"a.mime_type LIKE 'image/%'":"a.id IS NOT NULL AND a.mime_type NOT LIKE 'image/%'";
+ const[rows]=await app.mysql.query('SELECT '+messageFields('m.')+' FROM support_messages m LEFT JOIN support_attachments a ON a.message_id=m.id WHERE m.conversation_id=? AND m.deleted_at IS NULL AND '+filter+(before?' AND m.id<?':'')+' ORDER BY m.id DESC LIMIT 31',[conversationId,...(before?[before]:[])]),page=rows.slice(0,30),messages=await decorateMessages(app.mysql,page);
+ return{messages:messages.map(m=>({...m,...(kind==='link'?{links:chatTextParts(m.body).filter(part=>part.href)}:{})})),has_more:rows.length>30,next_before:page.at(-1)?.id||null};
+}
 export async function forwardMessageInput(conn,staffId,body,attachment){
+ if(body?.saved_id!=null){if(!staffId||attachment||body.forward_from_id!=null)fail('ဤစာကို ရွေးပို့ခွင့် မရှိပါ။',403);const savedId=idOf(body.saved_id),[[saved]]=await conn.query('SELECT * FROM support_saved_messages WHERE id=? AND staff_id=? AND deleted=0',[savedId,staffId]);if(!saved)fail('သိမ်းထားသောစာကို မတွေ့တော့ပါ။',404);if(Number(saved.version)!==body.saved_version)fail('သိမ်းထားသောစာ ပြောင်းသွားပါပြီ။ ပြန်ရွေးပေးပါ။',409);const[[file]]=await conn.query('SELECT * FROM support_saved_attachments WHERE saved_id=?',[savedId]);if(body.saved_attachment_only===true&&!file)fail('သိမ်းထားသောပုံ / ဖိုင်ကို မတွေ့ပါ။',404);const text=body.saved_attachment_only===true?body.text:body.saved_language==='ch'?(saved.body_ch||saved.body_my):(saved.body_my||saved.body_ch);return{body:{...body,text},attachment:file?await cloneChatAttachment(file):null,savedFrom:savedId}}
  if(body?.forward_from_id==null)return{body,attachment};if(!staffId||attachment)fail('ဤစာကို ရွေးပို့ခွင့် မရှိပါ။',403);
  const id=idOf(body.forward_from_id),[[source]]=await conn.query('SELECT id,body,version,deleted_at FROM support_messages WHERE id=?',[id]);if(!source||source.deleted_at)fail('ရွေးပို့မည့်စာကို မတွေ့တော့ပါ။',409);
  if(Number(source.version)!==body.forward_version)fail('ရွေးပို့မည့်စာကို ပြင်ထားပါပြီ။ နောက်ဆုံးစာကို ပြန်ရွေးပေးပါ။',409);

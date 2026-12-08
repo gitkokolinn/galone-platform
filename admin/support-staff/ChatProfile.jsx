@@ -1,10 +1,11 @@
 import useOverlayBack from './useOverlayBack';
+import ProfileMedia from './ProfileMedia';
 import {useEffect,useRef,useState} from 'react';
 import {UserRound,BellOff,Bell,Pin,PinOff,Flag,ShieldBan,ShieldCheck,X,RefreshCw} from 'lucide-react';
 import {supportDisplayName,when} from './viewHelpers';
 import './workspace.css';
 export default function ChatProfile({support,conversation:c,onClose}){
- const dialog=useRef(null),live=useRef(true),intent=useRef(null),[preference,setPreference]=useState(c.preference||null),[moderation,setModeration]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(null),[note,setNote]=useState(''),[editingNote,setEditingNote]=useState(false);
+ const dialog=useRef(null),live=useRef(true),intent=useRef(null),[preference,setPreference]=useState(c.preference||null),[moderation,setModeration]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(null),[note,setNote]=useState(''),[editingNote,setEditingNote]=useState(false),[mediaOpen,setMediaOpen]=useState(false);
  useOverlayBack(()=>setConfirm(null),{enabled:!!confirm,busy});
  useOverlayBack(onClose,{busy});
  useEffect(()=>{live.current=true;dialog.current?.showModal();void load();return()=>{live.current=false}},[c.id]);
@@ -19,6 +20,7 @@ export default function ChatProfile({support,conversation:c,onClose}){
  {moderation?.active&&<p className="cs-profile-status" data-profile-blocked>{moderation.my}<br/>{moderation.expires_at?'ပြန်ဖွင့်မည့်အချိန် · '+when(moderation.expires_at,true)+' '+when(moderation.expires_at):'ပြန်ဖွင့်ပေးသည့်အထိ ပိတ်ထားသည်'}{moderation.browser_blocked&&<small>ဤ browser မှ ဧည့်သည်စာပို့မှုကိုပါ ကန့်သတ်ထားသည်။</small>}</p>}
  <div className="cs-profile-options"><button type="button" disabled={unavailable} aria-pressed={preference?.pinned||false} onClick={()=>void savePreference({pinned:!preference.pinned})}>{preference?.pinned?<PinOff size={19}/>:<Pin size={19}/>} {preference?.pinned?'အပေါ်တင်ထားခြင်း ဖယ်မည်':'စကားဝိုင်းကို အပေါ်တင်မည်'}</button><button type="button" disabled={unavailable} aria-pressed={preference?.follow_up||false} onClick={()=>void savePreference({follow_up:!preference.follow_up})}><Flag size={19}/> {preference?.follow_up?'ပြန်ဖြေရန်မှတ်ထားခြင်း ဖယ်မည်':'ပြန်ဖြေရန် မှတ်ထားမည်'}</button></div>
  {Number(c.account_restricted)>0&&<p className="cs-profile-status">ငွေစာရင်းစစ်ရန် ယာယီကန့်သတ်ထားသည်။ ပြန်ဖြေခြင်းကို သက်ဆိုင်ရာ ငွေစာရင်းဝန်ထမ်းက ဆောင်ရွက်ရပါမည်။</p>}{c.access_ban?.active&&<p className="cs-profile-status">အကောင့်အသုံးပြုခွင့် ပိတ်ထားသည်။ {c.access_ban.my} ပြန်ဖြေခွင့်ရှိသူထံ လွှဲပေးပါ။</p>}
+ <details onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>ပုံများ၊ ဖိုင်များနှင့် လင့်ခ်များ</summary>{mediaOpen&&<ProfileMedia id={c.id} support={support}/>}</details>
  <details className="cs-profile-note"><summary>မှတ်စု (လိုအပ်မှ)</summary><p>ကစားသူ မမြင်ပါ။ ရေးရန် မဖြစ်မနေ မလိုပါ။</p><textarea aria-label="ဤစကားဝိုင်း၏ မှတ်စု" rows={3} maxLength={1000} value={note} onFocus={()=>setEditingNote(true)} disabled={busy} onChange={e=>setNote(e.target.value)}/><button type="button" disabled={unavailable||note===(preference?.note||'')} onClick={()=>void savePreference({note})}>မှတ်စု သိမ်းမည်</button></details>
  <details><summary>စီမံမှု အသေးစိတ်</summary>{!moderation?.active&&c.is_guest&&moderation?.can_block_browser&&<button type="button" disabled={unavailable} onClick={()=>setConfirm({browser:true})}>ဤ browser မှ ဧည့်သည်စာပို့မှုကိုပါ ပိတ်ရန်</button>}{moderation?.appeals?.map(a=><p key={a.id}>ပြန်စစ်ရန်တောင်းဆိုချက် #{a.id} · {a.status==='pending'?'စစ်ဆေးရန် ကျန်နေသည်':a.status==='accepted'?'ပြန်ဖွင့်ပေးပြီး':'စစ်ဆေးပြီး'}</p>)}{moderation?.history?.map(h=><p key={h.id}>{h.actor} · {h.action==='block'?'စာပို့ခွင့်ပိတ်':h.action==='release'?'စာပို့ခွင့်ပြန်ဖွင့်':'ပြန်စစ်ပြီး'} · {when(h.created_at,true)} {when(h.created_at)}</p>)}{preference?.updated_at&&<small>နောက်ဆုံးပြင်ဆင်ချိန် · {when(preference.updated_at,true)} {when(preference.updated_at)}</small>}</details>
  </div></dialog>;
