@@ -26,14 +26,23 @@ export async function workspaceMutation(app,staffId,body,target,work){
   await conn.query('INSERT INTO support_workspace_operations(staff_id,operation_id,fingerprint,response) VALUES(?,?,?,?)',[staffId,nonce,fingerprint,JSON.stringify(result)]);await conn.commit();return result;
  }catch(error){await conn.rollback();throw error}finally{conn.release()}
 }
-export async function listSaved(app,staffId){
+export async function listSaved(app,staffId,query={}){
  const conn=await app.mysql.getConnection();
  try{await conn.beginTransaction();await conn.query('SELECT id FROM staff_accounts WHERE id=? FOR UPDATE',[staffId]);
   await seedSavedReplies(conn,staffId);await conn.commit();
  }catch(error){await conn.rollback();throw error}finally{conn.release()}
- const[rows]=await app.mysql.query('SELECT id,title,category,shortcut,body_my,body_ch,favorite,version,updated_at,last_used_at FROM support_saved_messages WHERE staff_id=? AND deleted=0 ORDER BY favorite DESC,last_used_at DESC,updated_at DESC,id DESC LIMIT 500',[staffId]);
+ const text=String(query.q||'').trim().replace(/^\//,''),category=query.category||'all',favorite=query.favorite;
+ const page=Number(query.page||1),pageSize=Number(query.page_size||100),prefix=query.shortcut_prefix;
+ if(text.length>200||!categories.has(category)&&category!=='all'||favorite!==undefined&&!['0','1'].includes(String(favorite))||!Number.isSafeInteger(page)||page<1||page>10000||!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>100||prefix!==undefined&&(typeof prefix!=='string'||prefix.length>30))fail('ရှာဖွေမှုနှင့် စာမျက်နှာရွေးချယ်မှုကို ပြန်စစ်ပေးပါ။');
+ const where=['staff_id=?','deleted=0'],values=[staffId];
+ if(text){where.push("LOCATE(LOWER(?),LOWER(CONCAT_WS(' ',title,shortcut,body_my,body_ch)))>0");values.push(text)}
+ if(category!=='all'){where.push('category=?');values.push(category)}
+ if(favorite!==undefined){where.push('favorite=?');values.push(Number(favorite))}
+ if(prefix!==undefined){where.push("shortcut<>'' AND LOCATE(LOWER(?),LOWER(shortcut))=1");values.push(prefix)}
+ const condition=where.join(' AND '),[[count]]=await app.mysql.query('SELECT COUNT(*) total FROM support_saved_messages WHERE '+condition,values),total=Number(count.total);
+ const[rows]=await app.mysql.query('SELECT id,title,category,shortcut,body_my,body_ch,favorite,version,updated_at,last_used_at FROM support_saved_messages WHERE '+condition+' ORDER BY favorite DESC,last_used_at DESC,updated_at DESC,id DESC LIMIT ? OFFSET ?',[...values,pageSize,(page-1)*pageSize]);
  const[files]=rows.length?await app.mysql.query('SELECT saved_id,original_name,mime_type,size_bytes FROM support_saved_attachments WHERE saved_id IN (?)',[rows.map(r=>r.id)]):[[]],attachments=new Map(files.map(f=>[Number(f.saved_id),{id:Number(f.saved_id),name:f.original_name,mime:f.mime_type,bytes:Number(f.size_bytes),saved:true}]));
- return{messages:rows.map(row=>({...row,id:Number(row.id),favorite:!!row.favorite,attachment:attachments.get(Number(row.id))||null})),categories:savedCategories};
+ return{messages:rows.map(row=>({...row,id:Number(row.id),favorite:!!row.favorite,attachment:attachments.get(Number(row.id))||null})),categories:savedCategories,total,page,page_size:pageSize,total_pages:Math.max(1,Math.ceil(total/pageSize)),has_more:page*pageSize<total};
 }
 export function savedInput(body){
  const title=String(body.title||'').trim(),category=body.category||'general',shortcut=String(body.shortcut||'').trim().replace(/^\//,''),body_my=String(body.body_my||'').trim(),body_ch=String(body.body_ch||'').trim();

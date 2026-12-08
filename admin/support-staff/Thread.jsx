@@ -51,7 +51,7 @@ export default function Thread({id,support,workspace,onBack}){
  useEffect(()=>{if(!file?.type.startsWith('image/')){setFilePreview('');return}const url=URL.createObjectURL(file);setFilePreview(url);return()=>URL.revokeObjectURL(url)},[file]);
  useLayoutEffect(()=>{const el=input.current;if(!el)return;el.style.height='0px';el.style.height=Math.min(116,Math.max(44,el.scrollHeight))+'px'},[draft]);
  useEffect(()=>{const el=view.current;if(!el||typeof ResizeObserver==='undefined')return;const resize=new ResizeObserver(()=>{if(near.current)el.scrollTop=el.scrollHeight});resize.observe(el);return()=>resize.disconnect()},[]);
- const mine=c?.assigned_to===support.session.id,other=c?.assigned_to&&!mine,t=key=>supportText(key,c?.language==='ch'?'ch':support.language);
+ const mine=c?.assigned_to===support.session.id,other=c?.assigned_to&&!mine,t=key=>supportText(key,support.language);
  const publishTyping=useTypingPublisher(support.request,`/conversations/${id}/typing`,!!c&&!other&&!busy&&!thread.data?.restriction?.active),typing=useTypingPresence(id,thread.data?.typing);
  useEffect(()=>{if(typing&&near.current)scrollEnd()},[typing]);
  async function checkReceipt(){

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {waitForStaffWorker,staffPushError} from './pushRegistration';
+import {waitForStaffWorker,staffPushError,staffPushHint} from './pushRegistration';
 const available=()=>typeof Notification!=='undefined'&&'serviceWorker'in navigator&&'PushManager'in window;
 const bytes=value=>{const raw=atob(value.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0))};
 const bounded=(promise,signal)=>new Promise((resolve,reject)=>{const abort=()=>reject(Error('ချိတ်ဆက်ချိန် ကြာနေပါသည်။ ပြန်စမ်းပေးပါ။'));if(signal.aborted)return abort();signal.addEventListener('abort',abort,{once:true});Promise.resolve(promise).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort))});
@@ -34,5 +34,5 @@ export default function useStaffPush(support){
   }catch(error){if(alive.current)setState(p=>({...p,error:staffPushError(error)}))}
   finally{busy.current=false;if(alive.current)setState(p=>({...p,busy:false}))}
  }
- return{...state,supported:available(),toggle};
+ return{...state,supported:available(),hint:staffPushHint(available()),toggle};
 }
