@@ -1,4 +1,5 @@
 'use strict'
+import {setTestingStream} from '../../services/streamControl.js'
 // controllers/broadcast/drawing.js — ESM
 
 import {
@@ -57,7 +58,7 @@ export async function broadcastStreamLink(request, reply) {
     return reply.code(400).send({detail:error.message})
   }
 
-  await fastify.mysql.query('UPDATE settings SET video = ? , video_status = ?', [url, 'resume'])
+  await setTestingStream(fastify,{url,status:'resume',actor:'broadcast',skipUnchanged:true,publish:false})
   fastify.broadcastToAll({ type: 'stream_changed', video: url, video_status: 'resume', timestamp: new Date().toISOString() })
 
   fastify.log.info(`Stream URL changed to '${url}' and broadcasted`)
@@ -446,10 +447,7 @@ export async function broadcastVideoStatus(request, reply) {
   }
 
   try {
-    await fastify.mysql.query(
-      'UPDATE settings SET video_status = ? WHERE id = 1',
-      [status]
-    )
+    await setTestingStream(fastify,{status,actor:'broadcast',skipUnchanged:true,publish:false})
   } catch (err) {
     request.log.error(err)
     return reply.code(500).send({ detail: 'Failed to update video status' })

@@ -1,4 +1,5 @@
 import {restoreSession} from '../shared/restoreSession';
+import {createLiveRecoveryPublisher} from '../../shared/liveRecovery.js';
 import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
 import {DEFAULT_ALERT_VOLUME} from '../shared/alertSound';
@@ -318,6 +319,7 @@ function App() {
   }, [confirmation]);
   useEffect(() => {
     const liveEdge = createLiveEdgeSync();
+    const recovery=createLiveRecoveryPublisher({send:(body,{signal})=>request('/live-health',{method:'POST',body,signal})});
     let wasUnavailable = document.visibilityState !== 'visible' || navigator.onLine === false;
     const onMessage = (event) => {
       if (
@@ -374,6 +376,9 @@ function App() {
       const allowSeek=document.visibilityState==='visible'&&navigator.onLine!==false&&!playerFault.current&&!playerEnded.current;
       const allowCatchUp=allowSeek&&recoveryAllowed.current;
       const seek=liveEdge.observe(info,{allowSeek,allowCatchUp});
+      recovery.observe({video:data?.live?.video,revision:Number(data?.live?.revision),position:info.currentTime,
+        healthy:allowSeek&&data?.live?.video_status==='resume'&&playerBroadcast.current==='live'&&liveEdge.hasFreshFrame()&&info.playerState===1,
+        visible:document.visibilityState==='visible',online:navigator.onLine!==false});
       if(seek!==null){sendPlayer('command','mute');sendPlayer('command','seekTo',[seek,true]);}
       if(liveEdge.hasFreshFrame() && !playerFault.current && !playerEnded.current){
         playerFreshness.current="ready";
@@ -426,11 +431,12 @@ function App() {
     window.addEventListener('pageshow',resume);document.addEventListener('visibilitychange',resume);
     return () => {
       clearInterval(handshake);clearInterval(nudge);clearInterval(telemetry);
+      recovery.stop();
       window.removeEventListener('message',onMessage);
       window.removeEventListener('online',resume);window.removeEventListener('offline',resume);
       window.removeEventListener('pageshow',resume);document.removeEventListener('visibilitychange',resume);
     };
-  }, [playerGeneration,listenPlayer,sendPlayer,startPlayer]);
+  }, [playerGeneration,listenPlayer,sendPlayer,startPlayer,request]);
   useEffect(()=>{
     if(freshnessState!=="checking" || data?.live?.video_status==="pause" || !liveEmbedUrl(data?.live?.video,location.origin))return;
     // Only spend the verification budget while staff can view the monitor.

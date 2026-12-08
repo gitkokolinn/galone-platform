@@ -1,3 +1,4 @@
+import {markLiveRecoveryOutage} from './liveRecovery.js';
 import {assertSupportedRuntime} from './runtime.js';
 import { youtubeEmbed } from "./youtube.js";
 import { livePayload } from "./announcements.js";
@@ -94,6 +95,7 @@ export async function reportLiveAutoPause(
     } else if (elapsed < 3000) {
       result = { ok: true, pending: true };
     } else {
+      await markLiveRecoveryOutage(conn,{now});
       await conn.query("UPDATE settings SET video_status='pause' WHERE id=1");
       await conn.query("UPDATE live_pause_guard SET reason=? WHERE id=1", [
         reason,

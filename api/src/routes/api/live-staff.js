@@ -15,6 +15,8 @@ import {
   broadcastRound,
 } from "../../services/roundLifecycle.js";
 import { setTestingStream } from "../../services/streamControl.js";
+import {reportLiveRecoveryPlayback} from '../../services/liveRecovery.js';
+import {wakeLiveRecoveryPush} from '../../services/pushDelivery.js';
 import {
   publishTiltedVideo,
   MAX_REPLAY_BYTES,
@@ -276,6 +278,11 @@ export default async function liveStaffRoutes(app) {
       return { ok: true };
     }),
   );
+  app.post('/live-health',async req=>{
+    const result=await reportLiveRecoveryPlayback(app,{...req.body,actor:`live-staff:${req.liveStaff.id}`,now:new Date()});
+    if(result.queued)wakeLiveRecoveryPush(app);
+    return result;
+  });
   app.post("/live-auto-pause", async (req) =>
     reportLiveAutoPause(app, {
       video: req.body?.video,

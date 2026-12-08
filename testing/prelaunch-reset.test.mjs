@@ -8,6 +8,10 @@ import {resetRules,applyDeleteSteps,executePrelaunchReset,stageResetFiles} from 
 
 const table=name=>({name,engine:'InnoDB'});
 const base=['users','admin_users','staff_accounts','settings','admin_audit_log'].map(table);
+test('a customer reset retires recovery incidents and observers so a new launch never announces an old outage',()=>{
+ const names=['live_recovery_state','live_recovery_incidents','live_recovery_observations'];
+ for(const scope of ['registered_users','all_test_data']){const plan=resetRules([...base,...names.map(table)],scope);for(const name of names)assert.equal(plan.steps.find(s=>s.table===name)?.where,'1=1')}
+});
 test('prelaunch reset classifies data explicitly, keeps credentials/payment configuration and never accepts unknown tables',()=>{
  const tables=[...base,...['requestone','drawing','deposit_receiver_accounts','deposit_receiver_schedules','support_push_subscriptions','registration_devices','push_delivery'].map(table)];
  const fks=[{child:'requestone',parent:'users'},{child:'requestone',parent:'drawing'},{child:'deposit_receiver_schedules',parent:'deposit_receiver_accounts'}];

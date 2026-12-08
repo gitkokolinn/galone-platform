@@ -39,7 +39,8 @@ test('invalid/untrusted player destinations and malformed broadcast IDs never em
 
 function legacyFixture(){
   const writes=[],events=[],messages=[];
-  const server={mysql:{query:async(...args)=>{writes.push(args);return []}},broadcastToAll:event=>events.push(event),log:{info(){}},wsConnections:new Map([['fixture',new Set([{}])]]),websocketServer:{clients:new Set([{readyState:1,send:message=>messages.push(JSON.parse(message))}])}};
+  const state={video:'',video_status:'pause'},query=async(sql,args)=>{writes.push([sql,args]);if(sql.startsWith('SELECT video'))return[[{...state}]];if(sql.startsWith('SELECT * FROM live_display'))return[[{mode:'youtube'}]];if(sql.startsWith('UPDATE settings SET video='))Object.assign(state,{video:args[0],video_status:args[1]});return[{affectedRows:1}]};
+  const server={mysql:{query,getConnection:async()=>({query,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}})},broadcastToAdmins(){},broadcastToAll:event=>events.push(event),log:{info(){}},wsConnections:new Map([['fixture',new Set([{}])]]),websocketServer:{clients:new Set([{readyState:1,send:message=>messages.push(JSON.parse(message))}])}};
   const reply={status:200,code(value){this.status=value;return this},send(body){return body}};
   return{server,reply,writes,events,messages};
 }
@@ -47,7 +48,7 @@ test('legacy stream changes persist canonical source and notify both roles with 
   const f=legacyFixture();
   const result=await broadcastStreamLink({server:f.server,body:{url:`https://www.youtube.com/watch?v=${id}&t=2h&list=old`}},f.reply);
   assert.equal(result.status,'success');assert.equal(result.video,'https://www.youtube.com/embed/'+id);
-  assert.deepEqual(f.writes[0][1],['https://www.youtube.com/embed/'+id,'resume']);
+  assert.deepEqual(f.writes.find(([sql])=>sql.startsWith('UPDATE settings SET video='))[1],['https://www.youtube.com/embed/'+id,'resume']);
   assert.equal(f.events[0].video_status,'resume');assert.equal(f.events[0].video,result.video);
   assert.equal(f.messages[0].status,'resume');
 });

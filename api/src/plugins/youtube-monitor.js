@@ -1,5 +1,6 @@
 'use strict'
 import fp from 'fastify-plugin'
+import {setTestingStream} from '../services/streamControl.js'
 import { tgSend, CHATS } from '../services/telegram.js'
 import { STAFF } from '../services/staffTexts.js'
 
@@ -70,8 +71,8 @@ export default fp(async function youtubeMonitor(fastify) {
   }
 
   // same effect as POST /videoStatus: persist + push { type: 'video_status' } to every socket
-  async function setVideoStatus(status) {
-    await fastify.mysql.query('UPDATE settings SET video_status = ? WHERE id = 1', [status])
+  async function setVideoStatus(status, expectedVideo) {
+    await setTestingStream(fastify,{status,expectedVideo,actor:'youtube-monitor',skipUnchanged:true,publish:false})
     const payload = JSON.stringify({ type: 'video_status', status, timestamp: new Date().toISOString() })
     let sent = 0
     for (const client of fastify.websocketServer.clients) {
@@ -87,8 +88,8 @@ export default fp(async function youtubeMonitor(fastify) {
     for (const chat of chats) await tgSend(chat, text)
   }
 
-  async function announce(status, liveState, { alertAdmin }) {
-    const clients = await setVideoStatus(status)
+  async function announce(status, liveState, { alertAdmin, expectedVideo }) {
+    const clients = await setVideoStatus(status, expectedVideo)
     fastify.log.info({ status, liveState, clients }, 'YouTube monitor changed video status')
     if (!alertAdmin) return
 
@@ -107,7 +108,8 @@ export default fp(async function youtubeMonitor(fastify) {
   async function tick(run) {
     try {
       // re-read every tick so a stream link changed via /change-stream is picked up
-      const videoId = parseVideoId(await readVideoSetting())
+      const configuredVideo = await readVideoSetting()
+      const videoId = parseVideoId(configuredVideo)
       if (run !== generation) return
       if (!videoId) {
         fastify.log.warn('YouTube monitor: no valid video ID in settings.video')
@@ -116,7 +118,7 @@ export default fp(async function youtubeMonitor(fastify) {
       if (videoId !== current.videoId) current = { videoId, isLive: null, misses: 0, lastState: null }
 
       const liveState = await getLiveState(videoId)
-      if (run !== generation) return
+      if (run !== generation || await readVideoSetting() !== configuredVideo) return
       current.lastState = liveState
 
       if (liveState === 'live') {
@@ -124,14 +126,14 @@ export default fp(async function youtubeMonitor(fastify) {
         if (current.isLive !== true) {
           const wasDown = current.isLive === false
           current.isLive = true
-          await announce('resume', liveState, { alertAdmin: wasDown }) // first check after start is not news
+          await announce('resume', liveState, { alertAdmin: wasDown, expectedVideo:configuredVideo }) // first check after start is not news
         }
       } else if (++current.misses >= MISS_LIMIT) {
         if (current.isLive !== false) {
           current.isLive = false
-          await announce('pause', liveState, { alertAdmin: true }) // first time: also alert the admin
+          await announce('pause', liveState, { alertAdmin: true, expectedVideo:configuredVideo }) // first time: also alert the admin
         } else {
-          await setVideoStatus('pause') // still down: repeat to users every check (no admin alert)
+          await setVideoStatus('pause',configuredVideo) // still down: repeat to users every check (no admin alert)
         }
       }
     } catch (err) {

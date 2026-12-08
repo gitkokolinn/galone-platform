@@ -2,6 +2,7 @@ import webpush from 'web-push';
 import '../controllers/api/push.js';
 import {createHash} from 'node:crypto';
 import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
+import {liveRecoveryNoticeEligible} from './liveRecovery.js';
 export async function ensurePushDelivery(db){
  await db.query(`CREATE TABLE IF NOT EXISTS push_delivery (
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, event_key VARCHAR(190) NOT NULL,
@@ -21,13 +22,13 @@ export async function enqueueUserPush(db,userId,eventKey,payload,{expiresAt=new 
  }
  return queued;
 }
-export async function deliverPendingPush(app,{now=new Date(),send}={}){
+export async function deliverPendingPush(app,{now=new Date(),send,onlyLiveRecovery=false}={}){
  // Automated tests inject a transport; production never sends under GALONE_TESTING.
  if(!send&&(process.env.GALONE_TESTING==='true'||!process.env.VAPID_PUBLIC_KEY||!process.env.VAPID_PRIVATE_KEY))return {sent:0};
  send??=((subscription,payload,options)=>webpush.sendNotification(subscription,payload,options));
  let sent=0;
  await app.mysql.query("UPDATE push_delivery SET state='expired' WHERE state IN ('pending','sending') AND expires_at<=?",[now]);
- const[rows]=await app.mysql.query("SELECT * FROM push_delivery WHERE ((state='pending' AND available_at<=?) OR (state='sending' AND available_at<=?)) AND expires_at>? ORDER BY id LIMIT 20",[now,now,now]);
+ const[rows]=await app.mysql.query("SELECT * FROM push_delivery WHERE ((state='pending' AND available_at<=?) OR (state='sending' AND available_at<=?)) AND expires_at>?"+(onlyLiveRecovery?" AND event_key LIKE 'live-recovery:%'":"")+" ORDER BY id LIMIT 20",[now,now,now]);
  for(let start=0;start<rows.length;start+=5)await Promise.all(rows.slice(start,start+5).map(async row=>{
   const[lease]=await app.mysql.query("UPDATE push_delivery SET state='sending',attempts=attempts+1,available_at=? WHERE id=? AND state=? AND available_at<=?",[new Date(now.getTime()+120000),row.id,row.state,now]);
   if(!lease.affectedRows)return;
@@ -36,6 +37,9 @@ export async function deliverPendingPush(app,{now=new Date(),send}={}){
    const[[active]]=await app.mysql.query('SELECT id FROM push_subscriptions WHERE user_id=? AND endpoint=? LIMIT 1',[row.user_id,row.endpoint]);
    if(!active){await app.mysql.query("UPDATE push_delivery SET state='cancelled' WHERE id=?",[row.id]);return}
    const stored=typeof row.payload==='string'?JSON.parse(row.payload):row.payload;
+   if(stored.data?.type==='live_recovered'&&!await liveRecoveryNoticeEligible(app.mysql,stored.data.live_recovery_id,{now,userId:row.user_id})){
+    await app.mysql.query("UPDATE push_delivery SET state='cancelled' WHERE id=?",[row.id]);return;
+   }
    const payload=JSON.stringify({...stored,...USER_PUSH_BRANDING}),keys=typeof row.subscription_keys==='string'?JSON.parse(row.subscription_keys):row.subscription_keys;
    const ttl=Math.max(0,Math.min(86400,Math.floor((new Date(row.expires_at).getTime()-now.getTime())/1000)));
    await send({endpoint:row.endpoint,keys},payload,{TTL:ttl,timeout:8000});
@@ -52,5 +56,13 @@ export async function deliverPendingPush(app,{now=new Date(),send}={}){
  }));
  // Payloads contain personal reward information: keep delivery history bounded.
  await app.mysql.query("DELETE FROM push_delivery WHERE expires_at<DATE_SUB(?,INTERVAL 7 DAY) LIMIT 500",[now]);
- return {sent};
+ return {sent,checked:rows.length};
+}
+const recoveryDrains=new WeakMap();
+// Health reporting stays fast; the durable queue/lease also handles restarts
+// and more than one worker. The regular automation tick drains any remainder.
+export function wakeLiveRecoveryPush(app){
+ if(recoveryDrains.has(app))return;
+ const work=(async()=>{for(let batch=0;batch<10;batch++){const result=await deliverPendingPush(app,{onlyLiveRecovery:true});if(!result.checked||result.checked<20)break}})().catch(error=>app.log.warn(error,'Live recovery push will retry')).finally(()=>recoveryDrains.delete(app));
+ recoveryDrains.set(app,work);
 }
