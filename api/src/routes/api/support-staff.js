@@ -10,7 +10,7 @@ export default async function supportStaffRoutes(app){
  await ensureSupportSchema(app.mysql);initSupportEvents(app);await registerSupportAuth(app);const limit=chatRateLimiter(app);startSupportPush(app);
  app.get('/saved-messages/:id/attachment',async(req,reply)=>downloadSavedAttachment(app,req,reply));
  app.post('/saved-messages/:id/use',async req=>{limit('saved-use:'+req.supportStaff.id,90);return useSavedMessage(app,req.supportStaff.id,req.params.id,req.body)});
- app.get('/saved-messages',async req=>listSaved(app,req.supportStaff.id));
+ app.get('/saved-messages',async req=>listSaved(app,req.supportStaff.id,req.query));
  app.post('/saved-messages',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,null,req.body)});
  app.post('/saved-messages/attachments',{bodyLimit:CHAT_FILE_LIMIT+32768},async req=>{limit('saved-upload:'+req.supportStaff.id,30);const upload=await receiveChatFile(req,null,{fieldSize:20000});try{let metadata;try{metadata=JSON.parse(upload.body.text)}catch{throw Object.assign(Error('သိမ်းမည့်စာ အချက်အလက် မမှန်ပါ။'),{statusCode:400})}return await saveSaved(app,req.supportStaff.id,null,{...metadata,operation_id:upload.body.client_id,attachment_identity:{name:upload.attachment.original_name,sha256:upload.attachment.sha256,bytes:upload.attachment.size_bytes}},upload.attachment)}finally{await discardUnreferencedFile(app.mysql,upload.attachment)}});
  app.post('/saved-messages/:id',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,req.params.id,req.body)});

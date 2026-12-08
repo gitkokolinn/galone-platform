@@ -28,3 +28,21 @@ test('a failed catalog upgrade rolls back all text, markers and audit before a c
  const {id,staff}=await create(),old=legacyStarterReplies.find(r=>r.shortcut==='review');await db.query('INSERT INTO support_saved_messages(staff_id,client_id,title,category,shortcut,body_my,body_ch) VALUES(?,?,?,?,?,?,?)',[id,'starter-review',...content.map(k=>old[k])]);const app={mysql:{async getConnection(){const c=await db.getConnection();let audited=false;return new Proxy(c,{get(t,k){if(k==='query')return async(sql,...args)=>{if(audited&&String(sql).startsWith('INSERT IGNORE INTO support_saved_messages'))throw Error('LOCAL catalog rollback');const result=await t.query(sql,...args);if(String(sql).startsWith('INSERT INTO support_workspace_audit'))audited=true;return result};return typeof t[k]==='function'?t[k].bind(t):t[k]}})}}};
  await assert.rejects(()=>listSaved(app,id),/LOCAL catalog rollback/);const[[count]]=await db.query('SELECT COUNT(*) n FROM support_saved_messages WHERE staff_id=?',[id]);assert.equal(Number(count.n),1);const[[unchanged]]=await db.query('SELECT * FROM support_saved_messages WHERE staff_id=?',[id]);assert.equal(unchanged.body_my,old.body_my);assert.equal(Number(unchanged.version),1);assert.equal(Number(unchanged.catalog_revision),0);const[[audit]]=await db.query('SELECT COUNT(*) n FROM support_workspace_audit WHERE staff_id=?',[id]);assert.equal(Number(audit.n),0);assert.equal((await call(staff)).messages.length,31);
 });
+
+test('a full legacy library stays searchable and paginated after upgrade without hiding approved replies',async()=>{
+ const {id,staff}=await create();
+ for(const row of legacyStarterReplies)await db.query('INSERT INTO support_saved_messages(staff_id,client_id,title,category,shortcut,body_my,body_ch,last_used_at) VALUES(?,?,?,?,?,?,?,?)',[id,'starter-'+row.shortcut,...content.map(k=>row[k]),new Date('2026-12-01T01:02:03Z')]);
+ const customCount=500-legacyStarterReplies.length;
+ const custom=Array.from({length:customCount},(_,i)=>[id,'pagination-'+i,i===0?'Literal %_ marker':'Custom '+i,'general','custom-'+i,'Keep my text '+i,i===0?'分页测试':'Custom Chinese '+i,i===0?1:0,new Date('2026-12-01T01:02:03Z')]);
+ await db.query('INSERT INTO support_saved_messages(staff_id,client_id,title,category,shortcut,body_my,body_ch,favorite,last_used_at) VALUES ?',[custom]);
+ const first=await call(staff);assert.equal(first.total,519);assert.equal(first.messages.length,100);assert.equal(first.has_more,true);
+ const all=[...first.messages];for(let page=2;page<=first.total_pages;page++){const data=await call(staff,'/saved-messages?page='+page);assert.equal(data.page,page);all.push(...data.messages)}
+ assert.equal(all.length,519);assert.equal(new Set(all.map(row=>row.id)).size,519);for(const row of starterReplies)assert(all.some(message=>content.every(k=>message[k]===row[k])),row.key);
+ const welcome=await call(staff,'/saved-messages?q=%2Fwelcome');assert.equal(welcome.total,1);assert.equal(welcome.messages[0].shortcut,'welcome');
+ const literal=await call(staff,'/saved-messages?q=%25_');assert.equal(literal.total,1);assert.equal(literal.messages[0].title,'Literal %_ marker');
+ const chinese=await call(staff,'/saved-messages?q='+encodeURIComponent('分页测试'));assert.equal(chinese.total,1);assert.equal(chinese.messages[0].shortcut,'custom-0');
+ const favorites=await call(staff,'/saved-messages?favorite=1&category=general');assert.equal(favorites.total,1);assert(favorites.messages[0].favorite);
+ const shortcut=await call(staff,'/saved-messages?shortcut_prefix=wel&page_size=6');assert.equal(shortcut.total,1);assert.equal(shortcut.messages[0].shortcut,'welcome');
+ const other=await create();assert.equal((await call(other.staff,'/saved-messages?q=Literal')).total,0);
+ const invalid=await fetch(base+'/saved-messages?page_size=501',{headers:{Cookie:staff.cookie},signal:AbortSignal.timeout(10000)});assert.equal(invalid.status,400);
+});
