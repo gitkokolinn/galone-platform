@@ -305,16 +305,17 @@ export async function approveDepositEdit(fastify, { id, supervisor, deny = false
   return out
 }
 
-export async function cancelDeposit(fastify, { id, reason, reasonKey, rejection, actor, before }) {
+export async function cancelDeposit(fastify, { id, reason, reasonKey, rejection, actor, before,operation }) {
   const why = String(reason || '').trim().slice(0, 255)
   if (!why) return { ok: false, result: 'reason_required', staff_message: STAFF.depositReasonRequired }
   const conn = await fastify.mysql.getConnection()
-  let req,preparedNotice
+  let req,preparedNotice,out
   try {
     await conn.beginTransaction()
+    const prior=operation?await operation.start(conn):null;if(prior){await conn.commit();return prior}
     const [[row]] = await conn.query('SELECT * FROM recharge_requests WHERE id = ? FOR UPDATE', [id])
     if (!row) { await conn.rollback(); return { ok: false, result: 'not_found' } }
-    if (row.status !== 'pending') { await conn.rollback(); return { ok: true, result: 'already_processed', status: row.status, staff_message: STAFF.depositAlreadyDone } }
+    if (row.status !== 'pending') { const result={ok:true,result:'already_processed',status:row.status,staff_message:STAFF.depositAlreadyDone};if(operation){await operation.finish(conn,result);await conn.commit()}else await conn.rollback();return result }
     if (before) await before(conn, row)
     await assertCancellationSafe(conn,'deposit',id)
     await storeRejection(conn,'deposit',row,rejection,actorName(actor))
@@ -324,12 +325,14 @@ export async function cancelDeposit(fastify, { id, reason, reasonKey, rejection,
     if(rejection&&reasonKey!==DEPOSIT_REFERENCE_REASON)preparedNotice=await prepareUserNotification(conn,row.user_id,'notif_deposit_reason',{request_id:Number(id),reason_my:rejection.my,reason_ch:rejection.ch},{type:'recharge',data:{request_id:Number(id),reason_code:reasonKey,method:row.method}})
     if(reasonKey===DEPOSIT_REFERENCE_REASON)preparedNotice=await prepareUserNotification(conn,row.user_id,'notif_deposit_transaction_invalid',{request_id:Number(id),method:row.method==='wave'?'WavePay':'KBZPay'},{type:'recharge',data:{request_id:Number(id),reason_code:DEPOSIT_REFERENCE_REASON,method:row.method}})
     const [[player]] = await conn.query('SELECT username FROM users WHERE user_id = ?', [row.user_id])
+    out={ok:true,result:'cancelled',id:Number(id),staff_message:STAFF.depositCancelled(id),...(preparedNotice?{notification_id:preparedNotice.id}:{})};
+    if(operation)await operation.finish(conn,out);
     await conn.commit()
     req = { ...row, username: player?.username || '' }
   } catch (err) { await conn.rollback().catch(() => {}); throw err } finally { conn.release() }
 
   await afterDepositCancelled(fastify, req, why, { actor: actorName(actor),preparedNotice })
-  return { ok: true, result: 'cancelled', id: Number(id), staff_message: STAFF.depositCancelled(id),...(preparedNotice?{notification_id:preparedNotice.id}:{}) }
+  return out
 }
 
 export async function afterDepositCancelled(fastify, req, why, { silentNotify = false, actor = '',preparedNotice } = {}) {
