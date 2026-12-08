@@ -1,3 +1,4 @@
+import useScrollLock from '../shared/useScrollLock';
 import RiskReviewDialog from './RiskReviewDialog';
 import PayoutReceipt from './PayoutReceipt';
 import PayoutWorkflow from './PayoutWorkflow';
@@ -26,20 +27,10 @@ import {
   money,
 } from './ui';
 const points = money;
-let popupLocks = 0,
-  overflowBeforePopups = '';
 export function RequestPopup({ label, onClose, children, variant = 'request', active = true }) {
   const ref = useRef(null),
     returnFocus = useRef(null);
-  useEffect(() => {
-    if (popupLocks++ === 0) {
-      overflowBeforePopups = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-    }
-    return () => {
-      if (--popupLocks === 0) document.body.style.overflow = overflowBeforePopups;
-    };
-  }, []);
+  useScrollLock();
   useLayoutEffect(() => {
     if (!active) return;
     const el = ref.current;
@@ -510,7 +501,7 @@ export function Inspector({
                   ဆုံးဖြတ်ပေးပါ။
                 </p>
                 {data.risks?.length ? (
-                  data.risks.map((a) => <RiskCard key={a.id} risk={a} owner={finance.session.role==='super_admin'} onReview={canAct?(risk,status)=>setRiskReview({id:risk.id,status}):undefined}/>)
+                  data.risks.map((a) => <RiskCard key={a.id} risk={a} finance={finance} onUser={onUser} owner={finance.session.role==='super_admin'} onReview={canAct?(risk,status)=>setRiskReview({id:risk.id,status}):undefined}/>)
                 ) : (
                   <Empty title="သတိပေးချက် မရှိသေးပါ" />
                 )}
