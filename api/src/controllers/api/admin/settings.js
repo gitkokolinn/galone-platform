@@ -1,4 +1,5 @@
 'use strict'
+import {setTestingStream} from '../../../services/streamControl.js'
 import { youtubeEmbed } from '../../../services/youtube.js'
 import { livePayload } from '../../../services/announcements.js'
 import { logAdminAction } from './_shared.js'
@@ -43,19 +44,19 @@ export async function updateSettings(request, reply) {
   const fields = []
   const params = []
   for (const key of EDITABLE_FIELDS) {
-    if (body[key] !== undefined) {
+    if (body[key] !== undefined && !['video','video_status'].includes(key)) {
       fields.push(`${key} = ?`)
       params.push(body[key])
     }
   }
 
-  if (!fields.length) return reply.code(400).send({ detail: 'No editable fields provided' })
+  if (!fields.length && body.video===undefined && body.video_status===undefined) return reply.code(400).send({ detail: 'No editable fields provided' })
 
   const [[row]] = await fastify.mysql.query('SELECT id FROM settings LIMIT 1')
   if (!row) return reply.code(404).send({ detail: 'Settings row not found' })
 
-  params.push(row.id)
-  await fastify.mysql.query(`UPDATE settings SET ${fields.join(', ')} WHERE id = ?`, params)
+  if(body.video!==undefined || body.video_status!==undefined)await setTestingStream(fastify,{url:body.video,status:body.video_status,actor:'owner:'+request.currentAdmin.admin_id,skipUnchanged:true,publish:false});
+  if(fields.length){params.push(row.id);await fastify.mysql.query(`UPDATE settings SET ${fields.join(', ')} WHERE id = ?`, params)}
 
   await logAdminAction(fastify, request.currentAdmin.admin_id, 'update_settings', 'settings', row.id, body)
   if(body.video_status === 'resume')await fastify.mysql.query("UPDATE live_display SET mode='youtube' WHERE id=1");

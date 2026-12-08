@@ -1,3 +1,4 @@
+import {canCancelUnreceivedDeposit} from '../../shared/financeReview';
 import StaffNote from '../shared/StaffNote';
 import StaffReasonSelect from '../shared/StaffReasonSelect';
 import useScrollLock from '../shared/useScrollLock';
@@ -128,7 +129,7 @@ export function Inspector({
     ),
     canPay = type !== 'commission' || data?.eligibility?.ok !== false;
   const fastPayout=type!=='deposit'&&r?.status==='pending';
-  const cancelBlocked=cancellationBlock(data,finance.session.actor);
+  const cancelBlocked=cancellationBlock(data,finance.session.actor),canCancelReview=canCancelUnreceivedDeposit(r),reviewLocked=!!r?.review_class;
   function open(kind) {
     setAmount('');
     setChecked(false);
@@ -157,6 +158,7 @@ export function Inspector({
       action.amount,
       { risk: hasRisks },
     );
+    if(!invalid&&action.kind==='cancel-unreceived'&&(!checked||!canCancelReview||action.review_version!==Number(r.review_version)))invalid='ဘဏ်မှတ်တမ်းစစ်ပြီး ငွေလက်ခံရရှိခြင်း မရှိကြောင်း အတည်ပြုပေးပါ။ အခြေအနေပြောင်းလျှင် ပြန်ဖတ်ပေးပါ။';
     if(!invalid&&action.kind==='cancel'&&type!=='deposit'&&!checked)invalid='ငွေမလွှဲရသေးကြောင်း စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
     if(!invalid&&action.kind==='recover-work'&&(!decision))invalid='ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက် ရွေးပေးပါ။';
     if(!invalid&&['release','recover-work'].includes(action.kind)&&!checked)invalid='မူလငွေလွှဲအခြေအနေကို စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
@@ -200,12 +202,12 @@ export function Inspector({
       setAction(null);
       onChanged();
       finance.tell(
-        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', review:'Main admin စစ်ဆေးရန် လွှဲပေးပြီးပါပြီ', 'resolve-review':'ငွေလွှဲမှတ်တမ်း စစ်ဆေးပြီးပါပြီ', 'recover-work':'မူလငွေလွှဲကို စစ်ပြီး ဆက်ဆောင်ရွက်ရန် သတ်မှတ်ပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', 'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားပြီးပါပြီ။ ပြေစာတင်ပေးပါ', 'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် လွှဲယူပြီးပါပြီ။ ငွေထပ်မလွှဲပါနှင့်', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
+        `${type === 'commission' ? 'မိတ်ဆက်ခထုတ်' : type === 'deposit' ? 'ငွေသွင်း' : 'ငွေထုတ်'} #${id} · ${points(action.amount)} · ${{ approve: 'အတည်ပြုပြီးပါပြီ', complete: 'လွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ', 'cancel-unreceived':'ငွေမရောက်ကြောင်း စစ်ပြီး ပယ်ချပြီးပါပြီ', review:'Main admin စစ်ဆေးရန် လွှဲပေးပြီးပါပြီ', 'resolve-review':'ငွေလွှဲမှတ်တမ်း စစ်ဆေးပြီးပါပြီ', 'recover-work':'မူလငွေလွှဲကို စစ်ပြီး ဆက်ဆောင်ရွက်ရန် သတ်မှတ်ပြီးပါပြီ', cancel: 'ပယ်ဖျက်ပြီးပါပြီ', claim: 'မိမိကိုင်တွယ်ရန် သတ်မှတ်ပြီးပါပြီ', release: 'ကိုင်တွယ်မှု ပြန်လွှတ်ပြီးပါပြီ', 'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားပြီးပါပြီ။ ပြေစာတင်ပေးပါ', 'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် လွှဲယူပြီးပါပြီ။ ငွေထပ်မလွှဲပါနှင့်', verify: 'လက်ခံသူနှင့်ပမာဏ စစ်ဆေးပြီးပါပြီ', hold: 'ခဏဆိုင်းထားပြီးပါပြီ', 'release-hold': 'ဆိုင်းထားမှု ဖြုတ်ပြီးပါပြီ' }[action.kind]}။`,
       );
     } catch (e) {
       if (!e.status || e.status >= 500 || [408, 429].includes(e.status)) {
         try {
-          if(['review','resolve-review'].includes(action.kind)){const receipt=await finance.request('/operations/'+action.operation_id);if(receipt.found){setAction(null);onChanged();finance.tell('စစ်ဆေးမှုအခြေအနေကို ပြန်စစ်ပြီး အတည်ပြုပြီးပါပြီ။');return}}
+          if(['review','resolve-review','cancel-unreceived'].includes(action.kind)){const receipt=await finance.request('/operations/'+action.operation_id);if(receipt.found){setAction(null);onChanged();finance.tell('စစ်ဆေးမှုအခြေအနေကို ပြန်စစ်ပြီး အတည်ပြုပြီးပါပြီ။');return}}
           const latest = await finance.request(`/requests/${type}/${id}`);
           if (outcomeReached(action.kind, latest, finance.session.actor, finance.session.id)) {
             setAction(null);
@@ -232,6 +234,7 @@ export function Inspector({
     'report-transfer':'ငွေလွှဲပြီးကြောင်း မှတ်သားရန်',
     'takeover-transfer':'ငွေလွှဲပြီးသားတောင်းဆိုချက်ကို လွှဲယူရန်',
     'recover-work':'Main admin · မူလငွေလွှဲကို စစ်ဆေးပြီး စက်ပြောင်းရန်',
+    'cancel-unreceived':'ငွေမရောက်ကြောင်း စစ်ပြီး ပယ်ချရန်',
     cancel: 'အကြောင်းရင်းဖြင့် ပယ်ဖျက်ရန်',
     hold: 'ခေတ္တစောင့်ဆိုင်းထားရန်',
     'release-hold': 'စောင့်ဆိုင်းမှု ဖြုတ်ရန်',
@@ -243,6 +246,7 @@ export function Inspector({
     'takeover-transfer':'ပြေစာလုပ်ငန်းစဉ် ဆက်ဆောင်ရွက်ရန် လွှဲယူမည်',
     'recover-work':'မူလငွေလွှဲကို စစ်ပြီး ဆက်ဆောင်ရွက်မည်',
     review:'ပယ်ဖျက်ခြင်းမလုပ်ဘဲ စစ်ဆေးရန် လွှဲမည်', 'resolve-review':'စစ်ဆေးမှု အတည်ပြုမည်',
+    'cancel-unreceived':'ငွေမရောက်ကြောင်း အတည်ပြုပြီး ပယ်ချမည်',
     cancel: 'တောင်းဆိုချက် ပယ်ဖျက်မည်',
     claim: 'မိမိကိုင်တွယ်မည်',
     release: 'ကိုင်တွယ်မှု ပြန်လွှတ်မည်',
@@ -251,7 +255,7 @@ export function Inspector({
     'release-hold': 'ဆိုင်းထားမှု ဖြုတ်မည်',
   };
   const ActionIcon =
-    action?.kind === 'cancel'
+    ['cancel','cancel-unreceived'].includes(action?.kind)
       ? Ban
       : action?.kind === 'hold'
         ? Clock3
@@ -261,7 +265,7 @@ export function Inspector({
             ? Undo2
             : Check;
   const amountAction = action && ['approve', 'verify'].includes(action.kind),
-    bankAction = action && (['approve', 'complete','report-transfer','takeover-transfer','resolve-review','recover-work'].includes(action.kind) || ['cancel','release'].includes(action.kind)&&type!=='deposit'),
+    bankAction = action && (['approve', 'complete','report-transfer','takeover-transfer','resolve-review','recover-work','cancel-unreceived'].includes(action.kind) || ['cancel','release'].includes(action.kind)&&type!=='deposit'),
     riskAction = action && ['approve', 'verify', 'complete','report-transfer'].includes(action.kind);
   const rejectionOptions =
     finance.config?.rejections_by_type?.[type === 'commission' ? 'withdraw' : type] ||
@@ -436,7 +440,7 @@ export function Inspector({
                   verification={data.verification}
                 />}
                 {r.status==='completed'&&data.payout_receipt?.id&&<div className="request-completed"><strong>ငွေလွှဲပြီးကြောင်း အတည်ပြုပြီးပါပြီ</strong><Field label="ဆောင်ရွက်ချိန်" value={when(r.updated_at)}/></div>}
-                {r.review_class&&<Callout>ငွေလွှဲအခြေအနေကို Main admin စစ်ဆေးရန် စောင့်နေပါသည်။ {r.actual_amount?`လက်ခံငွေ ${points(r.actual_amount)}`:''}{finance.session.role==='super_admin'&&<button type="button" disabled={!canAct} onClick={()=>open('resolve-review')}>Main admin စစ်ဆေးမှု အတည်ပြုရန်</button>}</Callout>}
+                {r.review_class&&<Callout>{canCancelReview?'ငွေရောက်မှုကို စစ်ဆေးရန် ဆိုင်းထားသည်။ ဘဏ်မှတ်တမ်းစစ်ပြီး ငွေမရောက်ကြောင်း အတည်ပြုနိုင်လျှင် အောက်ပါခလုတ်မှ ပယ်ချနိုင်ပါသည်။':'ငွေလွှဲအခြေအနေကို Main admin စစ်ဆေးရန် စောင့်နေပါသည်။'} {r.actual_amount?`လက်ခံငွေ ${points(r.actual_amount)}`:''}{fastPayout&&finance.session.role==='super_admin'&&<button type="button" disabled={!canAct} onClick={()=>open('resolve-review')}>Main admin စစ်ဆေးမှု အတည်ပြုရန်</button>}</Callout>}
                 {type!=='deposit'&&!fastPayout&&<PayoutReceipt finance={finance} type={type} id={id} receipt={data.payout_receipt} pending={false} onChanged={onChanged}/>}
                 {type !== 'deposit' && data.receipt && (
                   <div className="request-completed">
@@ -550,7 +554,7 @@ export function Inspector({
       )}
       {r?.status === 'pending' && !fastPayout && (
         <div className="actions">
-          {type === 'deposit' ? (
+          {type === 'deposit' ? (!reviewLocked&&
             <button
               className="primary"
               disabled={!canAct || r.access_banned || r.is_frozen || r.on_hold || r.pending_edit_amount != null}
@@ -597,17 +601,19 @@ export function Inspector({
               )}
             </>
           )}
-          <button disabled={!canAct} onClick={() => open(r.on_hold ? 'release-hold' : 'hold')}>
+          {!reviewLocked&&<button disabled={!canAct} onClick={() => open(r.on_hold ? 'release-hold' : 'hold')}>
             {r.on_hold ? 'ဆိုင်းထားမှု ဖြုတ်မည်' : 'ခေတ္တဆိုင်းထားမည်'}
-          </button>
-          <button
+          </button>}
+          {reviewLocked&&finance.session.role==='super_admin'&&<button className="primary" disabled={!canAct} onClick={()=>open('resolve-review')}>Main admin စစ်ဆေးမှု အတည်ပြုရန်</button>}
+          {canCancelReview&&<button className="danger-outline" disabled={!canAct} onClick={()=>open('cancel-unreceived')}>ငွေမရောက်ကြောင်း စစ်ပြီး ပယ်ချမည်</button>}
+          {!canCancelReview&&<button
             className="danger-outline"
             disabled={!canAct || !!cancelBlocked}
             onClick={() => open('cancel')}
           >
             အကြောင်းရင်းဖြင့် ပယ်ဖျက်မည်
-          </button>
-          {cancelBlocked?<p className="request-cancel-help" role="status" data-cancel-blocked>{cancelBlocked}</p>:r.account_restricted&&<p className="request-cancel-help">ငွေစာရင်းကန့်သတ်ချက်ကို ဖြေစရာမလိုဘဲ ဤတောင်းဆိုချက်ကို ပယ်ဖျက်နိုင်ပါသည်။ ပယ်ဖျက်ပြီးလည်း အကောင့်ကန့်သတ်ချက် ဆက်ရှိပါမည်။</p>}
+          </button>}
+          {canCancelReview?<p className="request-cancel-help">ဘဏ်မှတ်တမ်းစစ်ပြီး ငွေမရောက်ကြောင်း အတည်ပြုပေးပါ။ မှတ်စုရေးရန် မလိုပါ။</p>:cancelBlocked?<p className="request-cancel-help" role="status" data-cancel-blocked>{cancelBlocked}</p>:r.account_restricted&&<p className="request-cancel-help">ငွေစာရင်းကန့်သတ်ချက်ကို ဖြေစရာမလိုဘဲ ဤတောင်းဆိုချက်ကို ပယ်ဖျက်နိုင်ပါသည်။ ပယ်ဖျက်ပြီးလည်း အကောင့်ကန့်သတ်ချက် ဆက်ရှိပါမည်။</p>}
         </div>
       )}
       {riskReview&&<RiskReviewDialog review={riskReview} finance={finance} onClose={()=>setRiskReview(null)} onChanged={onChanged}/>}
@@ -626,7 +632,7 @@ export function Inspector({
                 type="submit"
                 form={'finance-confirm-' + type + id}
                 className={
-                  action.kind === 'cancel'
+                  ['cancel','cancel-unreceived'].includes(action.kind)
                     ? 'danger'
                     : action.kind === 'hold'
                       ? 'warning'
@@ -637,7 +643,7 @@ export function Inspector({
                   !canAct ||
                   action.fingerprint !== data.review_fingerprint ||
                   r.status !== 'pending' ||
-                  (action.kind==='cancel'&&!!cancelBlocked)||
+                  (action.kind==='cancel'&&!!cancelBlocked)||(action.kind==='cancel-unreceived'&&(!checked||!canCancelReview||action.review_version!==Number(r.review_version)))||
                   (action.kind === 'complete' && (!data.payout_receipt?.id || !checked)) || (action.kind==='report-transfer'&&!checked) ||
                   (amountAction && amountOf(amount) !== action.amount) ||
                   (['cancel','review'].includes(action.kind) && !reasonKey) || (action.kind==='cancel'&&type!=='deposit'&&!checked) || (action.kind==='resolve-review'&&!checked)
@@ -706,7 +712,7 @@ export function Inspector({
                   checked={checked}
                   onChange={(e) => setChecked(e.target.checked)}
                 />{' '}
-                {['cancel','release'].includes(action.kind)?'ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ငွေမလွှဲရသေးကြောင်း အတည်ပြုပါသည်။':'ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးပါပြီ။'}
+                {action.kind==='cancel-unreceived'?'ဘဏ်မှတ်တမ်းကို စစ်ပြီး ငွေလက်ခံရရှိခြင်း မရှိကြောင်း အတည်ပြုပါသည်။':['cancel','release'].includes(action.kind)?'ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ငွေမလွှဲရသေးကြောင်း အတည်ပြုပါသည်။':'ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးပါပြီ။'}
               </label>
             )}
             {riskAction && hasRisks && (

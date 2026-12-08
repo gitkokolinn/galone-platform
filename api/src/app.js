@@ -50,6 +50,7 @@ import testingRoutes from '../testing/routes.js'
 import roundLifecycle from './plugins/round-lifecycle.js'
 import staffRoutes from './routes/api/staff.js'
 import liveStaffRoutes from './routes/api/live-staff.js'
+import liveRecoveryRoutes from './routes/api/live-recovery.js'
 import financeStaffRoutes from './routes/api/finance-staff.js'
 import {initSupportEvents} from './services/supportChat.js'
 import supportRoutes from './routes/api/support.js'
@@ -180,6 +181,7 @@ await fastify.register(async function apiGroup(fastify) {
   fastify.register(agentRoutes, { prefix: '/api' })
   fastify.register(settingsRoutes, { prefix: '/api' })
   fastify.register(pushRoutes, { prefix: '/api' })
+  fastify.register(liveRecoveryRoutes, { prefix: '/api' })
   fastify.register(otherRoutes, { prefix: '/api' })
   fastify.register(newFeatureRoutes, { prefix: '/api' })
 })

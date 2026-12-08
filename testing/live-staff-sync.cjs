@@ -171,7 +171,7 @@ assert(local||(process.env.LIVE_SYNC_HOSTED==='1'&&origin==='https://galonegalon
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='playVideo').length),plays,'foreground recovery cannot restart an ended broadcast');
     assert.equal(await frame.evaluate(()=>window.commands.filter(c=>c.func==='seekTo').length),endedSeeks,'foreground sparse metadata cannot seek an ended broadcast');
     assert.deepEqual(errors,[]);
-    assert(writes.every(path=>path==='/api/live-staff/live-auto-pause'||path==='/api/live-staff/round/cancel'||/^\/api\/live-staff\/replay(?:-recording)?\//.test(path)),'all staff actions must stay inside the isolated round/video fixtures');
+    assert(writes.every(path=>path==='/api/live-staff/live-health'||path==='/api/live-staff/live-auto-pause'||path==='/api/live-staff/round/cancel'||/^\/api\/live-staff\/replay(?:-recording)?\//.test(path)),'all staff actions must stay inside the isolated round/video fixtures');
     console.log('PASS staff: missed onReady handshake, automatic muted start, covered cold DVR until live-edge acknowledgement, unknown-Live bounded failure and explicit refresh recovery, fresh periodic sparse-metadata catch-up without remount/subscription duplication, guarded hidden/offline/repeated onReady and ended recovery, late-load safety, responsive publication countdown, immediate camera start, uninterrupted recording at publication, queued upload and private preview, same playing iframe');
   }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1});

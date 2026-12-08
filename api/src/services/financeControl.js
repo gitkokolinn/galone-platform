@@ -1,3 +1,4 @@
+import {canCancelUnreceivedDeposit} from '../../../shared/financeReview.js';
 import {staffActionText,STAFF_ACTION_DEFAULTS} from './staffActionText.js';
 import {riskMaterialKey} from './riskEvidence.js';
 import {assertPayoutWork,startPayoutWork,releasePayoutWork,workState} from './payoutWork.js';
@@ -28,14 +29,21 @@ function checkReview(secret,staff,type,row,token){
  let v;try{v=JSON.parse(Buffer.from(body,'base64url').toString())}catch{financeFail('စစ်ဆေးမှုအချက်အလက် မမှန်ပါ။',409)}
  if(v.staff!==staff.id||v.session!==digest(staff.csrf)||v.type!==type||v.id!==Number(row.id)||!Number.isFinite(v.exp)||v.exp<Date.now()||v.fingerprint!==fingerprint(type,row))financeFail('အချက်အလက် ပြောင်းသွားပါပြီ သို့မဟုတ် စစ်ဆေးချိန်ကုန်သွားပါပြီ။ အသစ်ပြန်စစ်ပေးပါ။',409);
 }
-export async function financeOperation(app,staff,operationId,action,type,id,payload,fn){
+export function financeCommand(staff,operationId,action,type,id,payload){
  if(typeof operationId!=='string'||!/^[-\w]{12,80}$/.test(operationId))financeFail('လုပ်ဆောင်ချက် အမှတ်မမှန်ပါ။ စာမျက်နှာကို ပြန်ဖွင့်ပေးပါ။');
- const table=operationTable(staff),hash=digest(payload),conn=await app.mysql.getConnection();
- try{
-  await conn.beginTransaction();
-  try{await conn.query(`INSERT INTO ${table}(staff_id,operation_id,action,target_type,target_id,request_hash) VALUES(?,?,?,?,?,?)`,[staff.id,operationId,action,type,id,hash])}catch(e){if(e.code!=='ER_DUP_ENTRY')throw e;await conn.rollback();const[[old]]=await conn.query(`SELECT action,target_type,target_id,request_hash,response FROM ${table} WHERE staff_id=? AND operation_id=?`,[staff.id,operationId]);if(!old||old.action!==action||old.target_type!==type||Number(old.target_id)!==id||old.request_hash!==hash)financeFail('လုပ်ဆောင်ချက်အမှတ်ကို မတူသောအချက်အလက်ဖြင့် ပြန်သုံးမရပါ။',409);let response=old.response;if(typeof response==='string')response=JSON.parse(response);return{...response,duplicate:true}}
-  const result=await fn(conn);await auditFinance(conn,staff,action,type,id,payload);await conn.query(`UPDATE ${table} SET response=? WHERE staff_id=? AND operation_id=?`,[JSON.stringify(result),staff.id,operationId]);await conn.commit();return{...result,duplicate:false};
- }catch(e){await conn.rollback().catch(()=>{});throw e}finally{conn.release()}
+ const table=operationTable(staff),hash=digest(payload);
+ return{
+  async start(conn){
+   try{await conn.query(`INSERT INTO ${table}(staff_id,operation_id,action,target_type,target_id,request_hash) VALUES(?,?,?,?,?,?)`,[staff.id,operationId,action,type,id,hash]);return null}
+   catch(e){if(e.code!=='ER_DUP_ENTRY')throw e;const[[old]]=await conn.query(`SELECT action,target_type,target_id,request_hash,response FROM ${table} WHERE staff_id=? AND operation_id=? FOR SHARE`,[staff.id,operationId]);if(!old||old.action!==action||old.target_type!==type||Number(old.target_id)!==id||old.request_hash!==hash)financeFail('လုပ်ဆောင်ချက်အမှတ်ကို မတူသောအချက်အလက်ဖြင့် ပြန်သုံးမရပါ။',409);let response=old.response;if(typeof response==='string')response=JSON.parse(response);if(!response)financeFail('မူလလုပ်ဆောင်ချက်၏ အဖြေကို ပြန်စစ်ပေးပါ။',409);return{...response,duplicate:true}}
+  },
+  async finish(conn,result){await auditFinance(conn,staff,action,type,id,payload);await conn.query(`UPDATE ${table} SET response=? WHERE staff_id=? AND operation_id=?`,[JSON.stringify(result),staff.id,operationId])}
+ };
+}
+export async function financeOperation(app,staff,operationId,action,type,id,payload,fn){
+ const command=financeCommand(staff,operationId,action,type,id,payload),conn=await app.mysql.getConnection();
+ try{await conn.beginTransaction();const prior=await command.start(conn);if(prior){await conn.commit();return prior}const result=await fn(conn);await command.finish(conn,result);await conn.commit();return{...result,duplicate:false}}
+ catch(e){await conn.rollback().catch(()=>{});throw e}finally{conn.release()}
 }
 async function lockedRequest(conn,type,id){const[[r]]=await conn.query(`SELECT * FROM ${TABLES[type]} WHERE id=? FOR UPDATE`,[id]);if(!r)financeFail('တောင်းဆိုချက်ကို ရှာမတွေ့ပါ။',404);if(r.status!=='pending')financeFail('ဒီတောင်းဆိုချက်ကို ဆောင်ရွက်ပြီးပါပြီ။ စာရင်းအသစ်ကို ပြန်စစ်ပေးပါ။',409);return r}
 function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=false,claim=false,verification=false,receipt=false}={}){
@@ -60,6 +68,22 @@ function reviewGuard(app,staff,secret,type,body,{frozen=true,hold=true,risk=fals
 }
 export async function financeWalletAction(app,staff,secret,type,id,action,body={}){
  kindOf(type);id=idOf(id);body={...body,action};const actor=actorOf(staff);let result;
+ if(action==='cancel-unreceived'){
+  if(type!=='deposit'||body.bank_checked!==true||!Number.isSafeInteger(body.expected_review_version)||body.expected_review_version<0)financeFail('ငွေလက်ခံရရှိခြင်း မရှိကြောင်း ဘဏ်မှတ်တမ်းစစ်ပြီး အတည်ပြုပေးပါ။');
+  const choice=rejectionFor('deposit','no_transfer_confirmed'),command=financeCommand(staff,body.operation_id,action,type,id,{bank_checked:true,review_version:body.expected_review_version,reason_key:'no_transfer_confirmed'});
+  const rejection={...choice,key:'no_transfer_confirmed',private_note:null};
+  const before=async(conn,row)=>{
+   await reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false})(conn,row);
+   const[[hold]]=await conn.query("SELECT * FROM finance_request_holds WHERE request_type='deposit' AND request_id=? FOR UPDATE",[id]);
+   if(!canCancelUnreceivedDeposit({...row,type,review_class:hold?.review_class,review_actor_kind:hold?.actor_kind,actual_amount:hold?.actual_amount}))financeFail('ဤတောင်းဆိုချက်ကို Main admin စစ်ဆေးပြီးမှ ဆက်လုပ်နိုင်ပါသည်။ နောက်ဆုံးအခြေအနေကို ပြန်ဖတ်ပေးပါ။',409);
+   if(Number(hold.review_version)!==body.expected_review_version)financeFail('စစ်ဆေးမှု ပြောင်းသွားပါပြီ။ နောက်ဆုံးအခြေအနေကို ပြန်ဖတ်ပေးပါ။',409);
+   const[[amountEdit]]=await conn.query("SELECT id FROM request_amount_edits WHERE request_id=? AND status='pending_supervisor' LIMIT 1 FOR UPDATE",[id]);if(amountEdit)financeFail('ပမာဏပြင်ဆင်မှုကို Main admin စစ်ဆေးရန် ကျန်နေပါသည်။',409);
+   await conn.query("UPDATE finance_request_holds SET on_hold=0,review_class=NULL,review_version=review_version+1,reason=?,updated_at=UTC_TIMESTAMP(3) WHERE request_type='deposit' AND request_id=?",[choice.label,id]);
+   await conn.query('INSERT INTO request_audit(request_type,request_id,action,actor,detail) VALUES(?,?,?,?,?)',[type,id,action,actor,JSON.stringify({bank_checked:true,previous_review_class:hold.review_class,previous_review_version:Number(hold.review_version),operation_id:body.operation_id})]);
+  };
+  const[[player]]=await app.mysql.query('SELECT u.language FROM recharge_requests r JOIN users u ON u.user_id=r.user_id WHERE r.id=?',[id]);
+  return cancelDeposit(app,{id,actor,reason:player?.language==='ch'?choice.ch:choice.my,reasonKey:'no_transfer_confirmed',rejection,before,operation:command});
+ }
  if(type!=='deposit'&&action==='prepare'){
   return financeOperation(app,staff,body.operation_id,action,type,id,{holder:staff.workHolder||null},async conn=>{
    const r=await lockedRequest(conn,type,id);await reviewGuard(app,staff,secret,type,body,{risk:true})(conn,r);

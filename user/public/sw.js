@@ -8,6 +8,17 @@ self.addEventListener('message',event=>{
 self.addEventListener('push',event=>event.waitUntil((async()=>{
   let data={};
   try{data=event.data?.json()||{};if(typeof data!=='object'||Array.isArray(data))data={}}catch{data={body:event.data?.text()||''}}
+  // Live recovery notices are useful only while the same Live and betting
+  // session are still available. Suppress an offline phone's stale delivery.
+  if(data.data?.type==='live_recovered'){
+    const id=Number(data.data.live_recovery_id);
+    if(!Number.isSafeInteger(id)||id<1)return;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+    try{
+      const response=await fetch(new URL(`/api/live-recovery/${id}/status`,self.location.origin),{cache:'no-store',signal:controller.signal});
+      if(!response.ok||(await response.json()).eligible!==true)return;
+    }catch{return}finally{clearTimeout(timer)}
+  }
   const cached=await (await caches.open(localeCache)).match('/__push_locale');
   const language=data.language||data.data?.language||(cached?await cached.text():'my');
   const title=data.title||(language==='ch'?'咕隆咕隆':'ဂလုံးဂလုံး');

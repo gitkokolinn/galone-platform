@@ -1,4 +1,5 @@
 import {ensureLiveAutoPauseSchema} from './liveAutoPause.js';
+import {markLiveRecoveryOutage,clearLiveRecovery} from './liveRecovery.js';
 import {ensureTiltedVideoSchema,assertTestingReplay,REPLAY_START_BUFFER_MS} from './tiltedVideo.js';
 import {livePayload} from './announcements.js';
 import {fetchDrawing, revokeCommission} from '../plugins/helpers.js';
@@ -217,6 +218,7 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
   if(!reason)await event(conn,'result',id,values);
   if(reason){await event(conn,reason,id);if(reason==='timeout'){
    const[[settings]]=await conn.query('SELECT video_status FROM settings WHERE id=1 FOR UPDATE');
+   await markLiveRecoveryOutage(conn,{now});
    await conn.query("UPDATE game_control SET mode='paused',close_requested=0,previous_video_status=?,updated_at=UTC_TIMESTAMP(3) WHERE id=1",[settings.video_status]);
    await conn.query("UPDATE settings SET betting_status='close',video_status='pause' WHERE id=1");
   }}
@@ -234,7 +236,7 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
 }
 export async function requestDayClose(fastify,{expectedDrawingId}={}){
  let closedId=null;
- await transaction(fastify,async conn=>{const state=await control(conn);const[[latest]]=await conn.query('SELECT id FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');if(expectedDrawingId!==undefined&&Number(expectedDrawingId)!==latest?.id)fail('ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။');if(['closing','closed'].includes(state.mode))return;await conn.query("UPDATE game_control SET mode='closing',close_requested=1,updated_at=UTC_TIMESTAMP(3) WHERE id=1");const[[d]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');if(d?.status==='active'&&d.resultOne==='none'){await conn.query("UPDATE drawing SET status='closed',closed_at=COALESCE(closed_at,UTC_TIMESTAMP(3)) WHERE id=?",[d.id]);await event(conn,'betting_closed',d.id);closedId=d.id;}});
+ await transaction(fastify,async conn=>{const state=await control(conn);const[[latest]]=await conn.query('SELECT id FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');if(expectedDrawingId!==undefined&&Number(expectedDrawingId)!==latest?.id)fail('ပွဲပြောင်းသွားပါပြီ။ လက်ရှိပွဲကို ပြန်စစ်ပေးပါ။');if(['closing','closed'].includes(state.mode))return;await conn.query("UPDATE game_control SET mode='closing',close_requested=1,updated_at=UTC_TIMESTAMP(3) WHERE id=1");await clearLiveRecovery(conn);const[[d]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');if(d?.status==='active'&&d.resultOne==='none'){await conn.query("UPDATE drawing SET status='closed',closed_at=COALESCE(closed_at,UTC_TIMESTAMP(3)) WHERE id=?",[d.id]);await event(conn,'betting_closed',d.id);closedId=d.id;}});
  if(closedId)sendDrawingClosed({drawingId:closedId,bets:await closedBets(fastify,closedId).catch(()=>[])});
  await broadcastRound(fastify,null);await lifecycleTick(fastify);
 }
@@ -257,7 +259,7 @@ export async function lifecycleTick(fastify,{now=new Date(),timeoutPolicy=proces
  const changed=await transaction(fastify,async conn=>{const state=await control(conn);const[[last]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');
   if(last){const[[evidence]]=await conn.query('SELECT status FROM tilted_video_evidence WHERE drawing_id=?',[last.id]);if(evidence&&evidence.status!=='complete')return false;}
   if(!state.close_requested||!last||last.resultOne==='none'||!last.ended_at||now-new Date(last.ended_at)<RESULT_SECONDS*1000)return false;
-  await conn.query("UPDATE game_control SET mode='closed',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");await conn.query("UPDATE drawing SET operation='break' WHERE id=?",[last.id]);await event(conn,'closed',last.id);return true;
+  await conn.query("UPDATE game_control SET mode='closed',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");await clearLiveRecovery(conn);await conn.query("UPDATE drawing SET operation='break' WHERE id=?",[last.id]);await event(conn,'closed',last.id);return true;
  });if(changed){clearWaitState();await broadcastRound(fastify,'closed_for_today');sendDrawingDayEnded({});return;}
  // Persisted deadlines advance normal results after their full display window,
  // and tilted rounds only after their evidence clip. No browser/bot timer is required.
