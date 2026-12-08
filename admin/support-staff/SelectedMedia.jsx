@@ -1,0 +1,7 @@
+import {useEffect,useState} from 'react';
+import {X,ChevronLeft,ChevronRight,FileText} from 'lucide-react';
+import {fileSize} from './viewHelpers';
+function Item({file,index,total,onRemove,onMove,disabled}){
+ const[url,setUrl]=useState('');useEffect(()=>{if(!file.type.startsWith('image/'))return;const value=URL.createObjectURL(file);setUrl(value);return()=>URL.revokeObjectURL(value)},[file]);return <div className="cs-selected-media-item">{url?<img src={url} alt={file.name}/>:<FileText size={26}/>}<span title={file.name}>{file.name}<small>{fileSize(file.size)}</small></span><div>{total>1&&<><button type="button" disabled={disabled||index===0} aria-label={'ရှေ့ရွှေ့ရန် '+file.name} onClick={()=>onMove(index,-1)}><ChevronLeft size={16}/></button><button type="button" disabled={disabled||index===total-1} aria-label={'နောက်ရွှေ့ရန် '+file.name} onClick={()=>onMove(index,1)}><ChevronRight size={16}/></button></>}<button type="button" disabled={disabled} aria-label={'ဖိုင်ဖယ်ရန် '+file.name} onClick={()=>onRemove(index)}><X size={16}/></button></div></div>;
+}
+export default function SelectedMedia({files,disabled,onChange}){function move(index,delta){const next=[...files];[next[index],next[index+delta]]=[next[index+delta],next[index]];onChange(next)}return <div className="cs-selected-media" aria-label="ရွေးထားသောပုံနှင့်ဖိုင်များ">{files.map((file,index)=><Item key={file.name+file.size+index} file={file} index={index} total={files.length} disabled={disabled} onMove={move} onRemove={i=>onChange(files.filter((_,n)=>n!==i))}/>)}</div>}

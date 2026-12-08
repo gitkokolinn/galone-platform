@@ -7,6 +7,7 @@ test('campaign preview identity normalizes recipient order and validates exact w
  for(const amount of ['1.2','1e4',0,-1,'9007199254740992'])assert.throws(()=>campaignPayload({...base,amount}));
 });
 test('campaign previews reject unsafe destinations, missing languages, invalid targets and timezone-free schedules',()=>{
- for(const patch of [{url:'//evil.example'},{url:'javascript:alert(1)'},{title_ch:''},{body_my:''},{reason:''},{selection:{mode:'ids',ids:[]}},{selection:{mode:'ids',ids:[-1]}},{scheduled_at:'2026-11-27T12:00'},{scheduled_at:'invalid'},{client_request_id:'short'}])assert.throws(()=>campaignPayload({...base,...patch}));
+ for(const patch of [{url:'//evil.example'},{url:'javascript:alert(1)'},{title_ch:''},{body_my:''},{selection:{mode:'ids',ids:[]}},{selection:{mode:'ids',ids:[-1]}},{scheduled_at:'2026-11-27T12:00'},{scheduled_at:'invalid'},{client_request_id:'short'}])assert.throws(()=>campaignPayload({...base,...patch}));
+ assert(campaignPayload({...base,reason:''}).payload.reason);
  const r=campaignPayload({...base,kind:'notification',amount:undefined});assert.equal(r.payload.amount,null);
 });

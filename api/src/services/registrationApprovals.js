@@ -1,3 +1,4 @@
+import {staffActionText,STAFF_ACTION_DEFAULTS} from './staffActionText.js';
 import crypto from 'node:crypto';import {normalizeReviewIp} from './networkIdentity.js';
 export {normalizeReviewIp};
 import {browserDeviceHash} from './playerDevices.js';
@@ -53,7 +54,7 @@ export async function consumeRegistrationApproval(conn,gate,userId){
  if(result.affectedRows!==1)accessFail('ခွင့်ပြုချက်ကို အသုံးပြုပြီးပါပြီ။ နောက်ဆုံးအခြေအနေ ပြန်စစ်ပေးပါ။',409);
 }
 export async function decideRegistrationApproval(app,req){
- const id=Number(req.params.id),b=req.body||{},expected=accessVersion(b.expected_version),note=accessText(b.note);if(!Number.isSafeInteger(id)||id<1||!['approve','reject'].includes(b.action)||typeof b.allow_bonus!=='boolean')accessFail('အတည်ပြုမည့် အချက်အလက် ပြန်စစ်ပေးပါ။');
+ const id=Number(req.params.id),b=req.body||{},expected=accessVersion(b.expected_version),note=staffActionText(b.note,STAFF_ACTION_DEFAULTS['registration_'+b.action]);if(!Number.isSafeInteger(id)||id<1||!['approve','reject'].includes(b.action)||typeof b.allow_bonus!=='boolean')accessFail('အတည်ပြုမည့် အချက်အလက် ပြန်စစ်ပေးပါ။');
  const result=await accessOperation(app,req,['signup',id],{action:b.action,expected,note,allow_bonus:b.allow_bonus},async conn=>{
   await lockRegistrationReview(conn);const[[row]]=await conn.query('SELECT * FROM registration_approval_requests WHERE id=? FOR UPDATE',[id]);if(!row)accessFail('တောင်းဆိုချက် မတွေ့ပါ။',404);
   if(Number(row.version)!==expected||row.status==='consumed')accessFail('တောင်းဆိုချက် ပြောင်းသွားပါပြီ။ အသစ်ပြန်ဖတ်ပေးပါ။',409);
@@ -66,6 +67,6 @@ export async function decideRegistrationApproval(app,req){
  return result;
 }
 export async function releaseRegistrationRule(app,req){
- const id=Number(req.params.id),b=req.body||{},expected=accessVersion(b.expected_version),note=accessText(b.note);if(!Number.isSafeInteger(id)||id<1)accessFail('စည်းမျဉ်း မမှန်ပါ။');
+ const id=Number(req.params.id),b=req.body||{},expected=accessVersion(b.expected_version),note=staffActionText(b.note,STAFF_ACTION_DEFAULTS.rule_release);if(!Number.isSafeInteger(id)||id<1)accessFail('စည်းမျဉ်း မမှန်ပါ။');
  return accessOperation(app,req,['rule',id],{expected,note},async conn=>{await lockRegistrationReview(conn);const[[r]]=await conn.query('SELECT * FROM registration_review_rules WHERE id=? FOR UPDATE',[id]);if(!r)accessFail('စည်းမျဉ်း မတွေ့ပါ။',404);if(Number(r.version)!==expected||!r.active)accessFail('စည်းမျဉ်း ပြောင်းသွားပါပြီ။ ပြန်ဖတ်ပေးပါ။',409);await conn.query('UPDATE registration_review_rules SET active=0,version=version+1,updated_actor_kind=?,updated_by=?,updated_at=UTC_TIMESTAMP(3) WHERE id=?',['owner',req.currentAdmin.admin_id,id]);await accessAudit(conn,req,'registration_rule_released','user',r.source_user_id,{rule_id:id,note});return{ok:true}});
 }

@@ -1,3 +1,5 @@
+import {staffActionText,STAFF_ACTION_DEFAULTS} from './staffActionText.js';
+import {attachRiskAccounts} from './riskAccounts.js';
 import {riskMaterialKey,riskEvidenceHash,riskOwnerRequired,riskView,canonical} from './riskEvidence.js';
 'use strict'
 // Risk alerts (Task 12). Alerts go to the Owner/Admin risk Telegram group with [Reviewed] [Dismissed].
@@ -56,7 +58,7 @@ export async function reviewRisk(app,alertId,status,reviewer,{expected_version,e
  const fail=(message,statusCode=400)=>{throw Object.assign(Error(message),{statusCode})};
  if(!['open','reviewed','dismissed'].includes(status))fail('စစ်ဆေးမှုအခြေအနေကို ရွေးပေးပါ။');
  if(!Number.isSafeInteger(expected_version)||expected_version<0||!/^[a-f0-9]{64}$/.test(expected_fingerprint||''))fail('နောက်ဆုံးတွေ့ရှိချက်ကို Dashboard တွင် ပြန်ဖတ်ပြီးမှ စစ်ဆေးပေးပါ။',409);
- note=String(note||'').trim();if(!note||[...note].length>1000)fail('စစ်ဆေးတွေ့ရှိချက် မှတ်စုကို စာလုံးရေ 1000 အတွင်း ရေးပေးပါ။');
+ note=staffActionText(note,STAFF_ACTION_DEFAULTS['risk_'+status]);
  const conn=await app.mysql.getConnection();let row;
  try{await conn.beginTransaction();[[row]]=await conn.query('SELECT * FROM fraud_alerts WHERE id=? FOR UPDATE',[alertId]);if(!row){await conn.rollback();return{ok:false,result:'not_found'}}
  if(riskOwnerRequired(row)&&!owner)fail('Main admin အတည်ပြုရန် လွှဲထားသောအချက်ဖြစ်ပါသည်။ ငွေစာရင်းဝန်ထမ်းက ပိတ်၍မရပါ။',403);
@@ -71,7 +73,7 @@ export async function reviewRisk(app,alertId,status,reviewer,{expected_version,e
  if(row.tg_chat_id&&row.tg_message_id)void tgEdit(row.tg_chat_id,row.tg_message_id,buildText({userId:row.user_id,riskType:row.risk_type,reason:row.reason||row.flag,refs:row.related_refs,evidence:row.evidence,reviewLine:`${status==='open'?'🔎 Reopened':'✅ Reviewed'} — ${esc(reviewer)}`}),{keyboard:riskKeyboard(alertId)}).catch(()=>{});
  return{ok:true,result:status==='open'?'reopened':'reviewed',review_status:status};
 }
-export async function riskDetail(db,id){const[[row]]=await db.query('SELECT f.*,u.username,u.phone FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE f.id=?',[id]);if(!row)throw Object.assign(Error('သတိပေးချက် မတွေ့ပါ။'),{statusCode:404});const[history]=await db.query('SELECT actor,status,review_version,note,created_at FROM risk_review_history WHERE alert_id=? ORDER BY id DESC LIMIT 30',[id]);return{risk:riskView(row),history}}
+export async function riskDetail(db,id){const[[row]]=await db.query('SELECT f.*,u.username,u.phone FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE f.id=?',[id]);if(!row)throw Object.assign(Error('သတိပေးချက် မတွေ့ပါ။'),{statusCode:404});const[history]=await db.query('SELECT actor,status,review_version,note,created_at FROM risk_review_history WHERE alert_id=? ORDER BY id DESC LIMIT 30',[id]);return{risk:(await attachRiskAccounts(db,[riskView(row)]))[0],history}}
 
 // ── automatic checks ──────────────────────────────────────────────────────
 // Called fire-and-forget from register / deposit / withdraw. `requestId` makes the alert specific to ONE event.

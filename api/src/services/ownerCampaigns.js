@@ -1,3 +1,4 @@
+import {staffActionText,STAFF_ACTION_DEFAULTS} from './staffActionText.js';
 import {USER_PUSH_BRANDING} from '../../../shared/pushBranding.js';
 import {createHash} from 'node:crypto';
 import {ownerUserScope,ownerInteger,ownerChoice,ownerRange} from './ownerAnalytics.js';
@@ -31,7 +32,7 @@ export function campaignPayload(body,now=new Date()){
  if(body.scheduled_at&&(!/^\d{4}-\d{2}-\d{2}/.test(body.scheduled_at)||!Number.isFinite(Date.parse(body.scheduled_at.slice(0,10)))||new Date(body.scheduled_at.slice(0,10)).toISOString().slice(0,10)!==body.scheduled_at.slice(0,10)))fail('ပို့မည့်ရက်ကို ပြန်စစ်ပေးပါ။');
  if(scheduled&&(!Number.isFinite(scheduled.getTime())||scheduled.getTime()<now.getTime()-60000||scheduled.getTime()>now.getTime()+366*86400000))fail('ပို့မည့်အချိန်ကို ယခုမှ 366 ရက်အတွင်း ရွေးပေးပါ။');
  const url=body.url||'';if(!campaignDestinations.includes(url))fail('အသိပေးစာမှ သွားမည့်နေရာကို ပြန်ရွေးပေးပါ။');
- const payload={kind,title_my:text(body.title_my,200),title_ch:text(body.title_ch,200),body_my:text(body.body_my,2000),body_ch:text(body.body_ch,2000),reason:text(body.reason,1000),amount,url,scheduled_at:scheduled?.toISOString()||null};
+ const payload={kind,title_my:text(body.title_my,200),title_ch:text(body.title_ch,200),body_my:text(body.body_my,2000),body_ch:text(body.body_ch,2000),reason:staffActionText(body.reason,STAFF_ACTION_DEFAULTS['campaign_'+kind]),amount,url,scheduled_at:scheduled?.toISOString()||null};
  return {key,payload,selection:audience,fingerprint:createHash('sha256').update(JSON.stringify(canonical({payload,selection:audience}))).digest('hex')};
 }
 export async function ensureOwnerCampaigns(db){
@@ -87,7 +88,7 @@ export async function campaignAction(app,actor,id,action,body={}){
    if(payload.scheduled_at&&at.getTime()<Date.now())fail('သတ်မှတ်ထားသော ပို့ချိန် ကျော်သွားပါပြီ။ မူကြမ်းကို အချိန်အသစ်ဖြင့် ပြန်စစ်ပေးပါ။',409);
    await conn.query("UPDATE owner_campaigns SET state='scheduled',scheduled_at=?,version=version+1 WHERE id=?",[campaignTime(at),id]);await audit(conn,actor,'campaign_started',id,{count:row.target_count,amount:payload.amount,scheduled_at:at.toISOString()});
   }else if(action==='cancel'){
-   const reason=text(body.reason,1000);if(row.state==='cancelled'){await conn.commit();return campaignDetail(app,id)}
+   const reason=staffActionText(body.reason,STAFF_ACTION_DEFAULTS.campaign_cancel);if(row.state==='cancelled'){await conn.commit();return campaignDetail(app,id)}
    if(!['draft','scheduled','running'].includes(row.state)||body.expected_version!==Number(row.version))fail('လက်ရှိအခြေအနေကို ပြန်ဖတ်ပေးပါ။ ပြီးဆုံးသွားသော ပို့ခြင်းကို ပြန်ပယ်ဖျက်မရပါ။',409);
    await conn.query("UPDATE owner_campaigns SET state='cancelled',cancel_reason=?,completed_at=UTC_TIMESTAMP(3),version=version+1 WHERE id=?",[reason,id]);await conn.query("UPDATE owner_campaign_recipients SET state='cancelled' WHERE campaign_id=? AND state IN ('pending','failed')",[id]);await audit(conn,actor,'campaign_cancelled',id,{reason});
   }else if(action==='retry'){

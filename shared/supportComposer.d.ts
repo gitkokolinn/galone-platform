@@ -1,11 +1,17 @@
 export type FileFingerprint={name:string;size:number;sha256:string};
-export type PendingChatSend={clientId:string;text:string;file:FileFingerprint|null;localFile?:File|null;state:'sending'|'uncertain'};
-export type ComposerRecord={draft:string;file:File|null;pending:PendingChatSend|null;draftPersisted:boolean;pendingPersisted:boolean};
+export type PendingChatSend={clientId:string;text:string;file:FileFingerprint|null;localFile?:File|null;state:'sending'|'uncertain';replyTo?:number;forwardFrom?:number;forwardVersion?:number;albumId?:string;savedFrom?:number;savedVersion?:number;savedLanguage?:'my'|'ch';savedAttachmentOnly?:boolean};
+export type ComposerMode={type:'reply'|'edit'|'saved';message:{id:number;body:string;version?:number;attachment?:{id:number;name:string;mime:string;bytes:number;saved?:boolean}};previousDraft?:string};
+export type ComposerRecord={draft:string;file:File|null;pending:PendingChatSend|null;mode:ComposerMode|null;files:File[];batch:{albumId:string;items:(PendingChatSend&{sent:boolean})[]}|null;draftPersisted:boolean;pendingPersisted:boolean};
 export function createComposerStore(owner:string|number,storage?:Storage|null):{
  get(id:string|number):ComposerRecord;
  subscribe(id:string|number,listener:()=>void):()=>void;
  setDraft(id:string|number,draft:string):ComposerRecord;
  setFile(id:string|number,file:File|null):ComposerRecord;
+ setFiles(id:string|number,files:File[]):ComposerRecord;
+ startBatch(id:string|number,batch:{albumId:string;items:(PendingChatSend&{sent:boolean})[]}):ComposerRecord;
+ stopBatch(id:string|number):ComposerRecord;
+ bindBatchFiles(id:string|number,matches:Map<string,File>):void;
+ setMode(id:string|number,mode:ComposerMode|null):ComposerRecord;
  bindFile(id:string|number,requestId:string,file:File):void;
  stage(id:string|number,pending:Omit<PendingChatSend,'state'>):PendingChatSend;
  uncertain(id:string|number,requestId:string):void;

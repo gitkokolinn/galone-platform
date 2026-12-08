@@ -1,3 +1,4 @@
+import {attachRiskAccounts} from './riskAccounts.js';
 import {riskView} from './riskEvidence.js';
 import {payoutView} from './payoutReceipts.js';
 import {financeCanUnfreeze} from './accountFreeze.js';
@@ -62,7 +63,7 @@ export async function riskRows(db,userId){
   UNION ALL
   (SELECT ${columns} FROM fraud_alerts WHERE user_id=? AND review_status<>'open' ORDER BY created_at DESC,id DESC LIMIT 30)
  ) AS risks ORDER BY (review_status='open') DESC,created_at DESC,id DESC`,[userId,userId]);
- return rows.map(riskView);
+ return attachRiskAccounts(db,rows.map(riskView));
 }
 export async function requestDetail(app,type,id){
  kindOf(type);id=idOf(id);const[[r]]=await app.mysql.query(`SELECT r.*,u.username,u.phone,u.balance,u.commisionBalance AS commission_balance,u.withdraw_hold,u.vip_level,u.language,u.is_frozen,(u.access_ban IS NOT NULL) AS access_banned,u.freeze_reason,u.account_freeze_by,u.account_freeze_at,u.account_freeze_version,u.account_restricted,u.account_restriction_reason,u.account_restriction_by,u.account_restriction_at,u.account_review_version,u.turnover_required,u.turnover_done,u.created_at AS user_created_at,h.on_hold,h.reason AS hold_reason,h.review_class,h.actual_amount,h.review_version FROM ${TABLES[type]} r JOIN users u ON u.user_id=r.user_id LEFT JOIN finance_request_holds h ON h.request_type=? AND h.request_id=r.id WHERE r.id=?`,[type,id]);
@@ -133,7 +134,7 @@ export function financeRiskFilter(q={},staff){
 export async function listFinanceRisks(app,q={},staff){
  const{page,limit,offset}=pageOf(q),f=financeRiskFilter(q,staff),joins='FROM fraud_alerts f LEFT JOIN users u ON u.user_id=f.user_id WHERE '+f.where;
  const[[{total}]]=await app.mysql.query('SELECT COUNT(*) AS total '+joins,f.params);
- const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.event_type,f.review_version,f.review_note,f.owner_required,f.material_evidence,f.snapshot_key,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen '+joins+' ORDER BY '+f.order+' LIMIT ? OFFSET ?',[...f.params,limit,offset]);return pageResult(rows.map(riskView),total,page,limit);
+ const[rows]=await app.mysql.query('SELECT f.id,f.user_id,f.event_type,f.review_version,f.review_note,f.owner_required,f.material_evidence,f.snapshot_key,f.risk_type,f.reason,f.evidence,f.flag,f.related_refs,f.related_user_ids,f.review_status,f.reviewed_by,f.reviewed_at,f.created_at,u.username,u.phone,u.is_frozen '+joins+' ORDER BY '+f.order+' LIMIT ? OFFSET ?',[...f.params,limit,offset]);return pageResult(await attachRiskAccounts(app.mysql,rows.map(riskView)),total,page,limit);
 }
 export async function financeDirectoryOptions(app){
  const[names,rows]=await Promise.all([staffNames(app.mysql),app.mysql.query("SELECT DISTINCT reviewed_by FROM fraud_alerts WHERE reviewed_by IS NOT NULL AND reviewed_by<>'' ORDER BY reviewed_by LIMIT 200")]);

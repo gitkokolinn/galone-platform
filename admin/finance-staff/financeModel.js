@@ -75,7 +75,7 @@ export function confirmationError(kind,fields,expected,{risk=false}={}){
  if(['approve','complete','report-transfer','takeover-transfer'].includes(kind)&&!fields.checked)return 'ငွေလွှဲမှတ်တမ်း၊ ပမာဏနှင့် အကောင့်အချက်အလက်ကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
  if(kind==='complete'&&!fields.receiptId)return 'ငွေလွှဲပြေစာပုံကို အရင်တင်ပေးပါ။';
  if(['approve','verify','complete','report-transfer'].includes(kind)&&risk&&!fields.riskChecked)return 'ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးကြောင်း အမှန်ခြစ်ပေးပါ။';
- if(['hold','release-hold','takeover-transfer'].includes(kind)&&!fields.reason?.trim())return 'ဆောင်ရွက်ရသည့် အကြောင်းရင်းကို ရေးပေးပါ။';
+ if(kind==='hold'&&!fields.reason?.trim())return 'ဆိုင်းငံ့ရသည့် အကြောင်းရင်း ရွေးပေးပါ။';
  if(kind==='cancel'&&(!fields.reasonKey||fields.reasonKey==='custom'&&(!fields.reason?.trim()||!fields.reasonCh?.trim())))return 'ပယ်ဖျက်အကြောင်းရင်း ရွေးပေးပါ။ မိမိရေးမည်ဆိုပါက မြန်မာနှင့် တရုတ်စာ နှစ်မျိုးလုံး ဖြည့်ပေးပါ။';
  return '';
 }

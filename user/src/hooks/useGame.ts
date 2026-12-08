@@ -1279,6 +1279,9 @@ const useGameInternal = () => {
         break;
       }
       // ── Deposit / Withdraw / VIP / Cashback / Payment / Live / Ticker ──
+      case 'support_typing':
+        window.dispatchEvent(new CustomEvent('galone:support-typing',{detail:message}));
+        break;
       case 'support_presence_changed':
       case 'support_chat_updated':
         window.dispatchEvent(new Event('galone:support-changed'));

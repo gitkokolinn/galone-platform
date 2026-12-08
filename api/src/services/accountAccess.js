@@ -1,3 +1,4 @@
+import {staffActionText} from './staffActionText.js';
 import crypto from 'node:crypto';
 import {normalizeReviewIp} from './networkIdentity.js';
 import {ACCESS_REASONS,accessState} from '../../../shared/accountAccess.js';
@@ -39,7 +40,7 @@ export async function changeAccessBan(app,req){
  const b=req.body||{},userId=Number(req.params.id);if(!Number.isSafeInteger(userId)||userId<1||typeof b.active!=='boolean')accessFail('အကောင့်နှင့် လုပ်ဆောင်ချက် ပြန်စစ်ပေးပါ။');
  const expected=accessVersion(b.expected_version),reason=Object.hasOwn(ACCESS_REASONS,b.reason_code)?ACCESS_REASONS[b.reason_code]:null;
  if(b.active&&!reason)accessFail('အသုံးပြုခွင့်ကန့်သတ်ရသည့် အကြောင်းရင်း ရွေးပေးပါ။');
- const note=accessText(b.note),texts=b.active?(b.reason_code==='custom'?{my:accessText(b.reason_my),ch:accessText(b.reason_ch)}:{my:reason.my,ch:reason.ch}):null;
+ const note=staffActionText(b.note),texts=b.active?(b.reason_code==='custom'?{my:accessText(b.reason_my),ch:accessText(b.reason_ch)}:{my:reason.my,ch:reason.ch}):null;
  if(b.device_ids!==undefined&&!Array.isArray(b.device_ids)||b.ips!==undefined&&!Array.isArray(b.ips))accessFail('စက် / IP ရွေးချယ်မှု ပြန်စစ်ပေးပါ။');
  const deviceIds=[...new Set(b.device_ids||[])],ips=[...new Set((b.ips||[]).map(normalizeReviewIp))];if(deviceIds.length>20||ips.length>20||deviceIds.some(x=>!Number.isSafeInteger(x)||x<1)||ips.some(x=>!x))accessFail('စက် / IP ရွေးချယ်မှု ပြန်စစ်ပေးပါ။');
  const result=await accessOperation(app,req,['ban',userId],{active:b.active,expected,reason_code:b.reason_code||null,note,texts,deviceIds,ips},async conn=>{

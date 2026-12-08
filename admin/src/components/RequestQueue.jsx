@@ -1,3 +1,4 @@
+import {STAFF_ACTION_REASONS} from '../../../shared/staffActionReasons';
 import AccountViewAction from '../../shared/AccountViewAction';
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -217,7 +218,8 @@ function Row({ r, kind, isNew, accentText, t, onApprove, onReject, onSupervisor 
           confirmLabel={t('reject')}
           withReason
           reasonRequired
-          reasonLabel="အကြောင်းအရင်း (မဖြစ်မနေဖြည့်ပါ၊ ကစားသူမြင်ရပါမည်)"
+          reasonOptions={STAFF_ACTION_REASONS[kind==='recharge'?'reject_deposit':'reject_withdraw']}
+          reasonLabel="အကြောင်းရင်း ရွေးပေးပါ (ကစားသူမြင်ရပါမည်)"
           onConfirm={reject}
           onClose={() => setRejecting(false)}
         />

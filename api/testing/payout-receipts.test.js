@@ -42,7 +42,7 @@ test('inbox failure rolls back finalization and retains the uploaded receipt for
 test('only the owner can correct a completed receipt with a current version and audited reason',async()=>{
  const f=await fixture('withdraw');await act(f,'claim');await act(f,'verify',{amount:5000});await act(f,'report-transfer',{bank_checked:true});const first=await upload(f);await act(f,'complete',{bank_checked:true});
  const corrected=Buffer.concat([png,Buffer.from([0])]);await upload(f,corrected,'corrected.png',403);
- const make=version=>{const b=new FormData();b.set('file',new Blob([corrected]),'corrected.png');b.set('note','LOCAL corrected recipient receipt');b.set('expected_version',String(version));return b};
+ const make=version=>{const b=new FormData();b.set('file',new Blob([corrected]),'corrected.png');b.set('expected_version',String(version));return b};
  const path=`/admin/finance/requests/withdraw/${f.id}/receipt`;await call(path,{auth:owner,body:make(0),status:409});const current=await call(path,{auth:owner,body:make(first.receipt.version)});assert.notEqual(current.receipt.id,first.receipt.id);assert.equal(current.receipt.revisions.length,2);
  const latest=await call(`/withdraw/withdraw/${f.id}/receipt`,{auth:f.auth});assert(latest.equals(corrected));const old=await call(path+'?receipt_id='+first.receipt.id,{auth:owner});assert(old.equals(png));
  const[[audit]]=await db.query("SELECT COUNT(*) n FROM admin_audit_log WHERE action='payout_receipt_corrected' AND target_type='withdraw' AND target_id=?",[f.id]);assert.equal(Number(audit.n),1);

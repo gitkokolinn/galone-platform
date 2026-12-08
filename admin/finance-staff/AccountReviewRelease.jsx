@@ -1,3 +1,4 @@
+import StaffNote from '../shared/StaffNote';
 import {useEffect,useRef,useState,useId} from 'react';
 import {Callout,Modal,uid} from './ui';
 import {loadFinanceIntent,saveFinanceIntent,clearFinanceIntent,loadFinanceDraft,saveFinanceDraft,clearFinanceDraft} from './financeIntent';
@@ -27,7 +28,7 @@ export default function AccountReviewRelease({user,finance,canAct,onClose,onChan
   finally{flight.current=false;setBusy(false)}
  }
  async function submit(event){
-  event.preventDefault();if(flight.current||!canAct||!reason.trim()||!uncertain&&!current)return;
+  event.preventDefault();if(flight.current||!canAct||!uncertain&&!current)return;
   const body=intent.body||{operation_id:intent.operation_id,expected_version:intent.expected_version,reason:reason.trim()};
   if(!uncertain)try{saveFinanceIntent(actor,id,type,body)}catch{setError('ဒီ browser မှာ လုပ်ဆောင်ချက်အမှတ် သိမ်းမရသေးပါ။ Browser သတ်မှတ်ချက်ကို စစ်ပြီး ပြန်ကြိုးစားပေးပါ။');return}
   flight.current=true;setBusy(true);setError('');setIntent({...intent,body});
@@ -40,15 +41,15 @@ export default function AccountReviewRelease({user,finance,canAct,onClose,onChan
  return <Modal title="ငွေစာရင်းကန့်သတ်ချက် ဖြေလွှတ်မည်" busy={busy} onClose={onClose} footer={<>
   <button type="button" disabled={busy} onClick={onClose}>မလုပ်တော့ပါ</button>
   {uncertain&&<button type="button" className="primary" disabled={busy} onClick={check}>အခြေအနေ ပြန်စစ်မည်</button>}
-  <button type="submit" form={formId} className={uncertain?'secondary':'primary'} disabled={busy||!canAct||!reason.trim()||!uncertain&&!current}>{busy?'ဆောင်ရွက်နေသည်…':uncertain?'မူလလုပ်ဆောင်ချက် ပြန်ပို့မည်':'အတည်ပြုမည်'}</button>
+  <button type="submit" form={formId} className={uncertain?'secondary':'primary'} disabled={busy||!canAct||!uncertain&&!current}>{busy?'ဆောင်ရွက်နေသည်…':uncertain?'မူလလုပ်ဆောင်ချက် ပြန်ပို့မည်':'အတည်ပြုမည်'}</button>
  </>}>
   <form id={formId} onSubmit={submit}>
    <div className="modal-target"><strong>{user.username}</strong><span>#{id} · {user.phone}</span></div>
    <Callout kind="info">ငွေစာရင်း စစ်ဆေးပြီးမှ ပြန်ဖြေပေးပါ။ ကစားခြင်းနှင့် ငွေထုတ်ခြင်းအပေါ် ဤကန့်သတ်ချက်ကိုသာ ဖြေလွှတ်ပါမည်။ လက်ကျန်ငွေနှင့် တောင်းဆိုချက်အခြေအနေ မပြောင်းပါ။ Ban နှင့် အကောင့်ဝင်ခွင့်ပိတ်ထားမှု ရှိလျှင် သီးခြားဖြေရှင်းရန် လိုပါသည်။</Callout>
    {!uncertain&&!current&&<Callout kind="error">ကန့်သတ်မှုအခြေအနေ ပြောင်းသွားပါပြီ။ ဤနေရာကို ပိတ်ပြီး နောက်ဆုံးအချက်အလက်ကို ပြန်စစ်ပေးပါ။</Callout>}
    {error&&<Callout kind="error">{error}</Callout>}
-   {uncertain?<p className="finance-uncertain-help">ပို့ပြီး/မပြီးကို အရင်စစ်ပေးပါ။ ပြန်ပို့လျှင် မူလအချက်အလက်နှင့် လုပ်ဆောင်ချက်အမှတ်ကိုသာ ပြန်သုံးပါမည်။</p>:<p className="small-help">{persisted?'ရေးထားသောအကြောင်းရင်းကို ဒီ browser မှာ ယာယီသိမ်းပေးထားပါတယ်။':'ဒီ browser မှာ ယာယီသိမ်းမရသေးပါ။ Refresh မလုပ်မီ ရေးထားသောစာကို ကူးယူထားပေးပါ။'}</p>}
-   <label>စစ်ဆေးပြီး ပြန်ဖြေရသည့် အကြောင်းရင်း<textarea autoFocus required maxLength={1000} value={reason} disabled={busy||uncertain} onChange={e=>setReason(e.target.value)} placeholder="စစ်ဆေးတွေ့ရှိချက်ကို ရှင်းရှင်းလင်းလင်း ရေးပေးပါ။"/></label>
+   {uncertain?<p className="finance-uncertain-help">ပို့ပြီး/မပြီးကို အရင်စစ်ပေးပါ။ ပြန်ပို့လျှင် မူလအချက်အလက်နှင့် လုပ်ဆောင်ချက်အမှတ်ကိုသာ ပြန်သုံးပါမည်။</p>:<p className="small-help">{!persisted&&reason?'မှတ်စုကို ယာယီသိမ်းမရသေးပါ။ လိုအပ်ပါက ကူးယူထားပေးပါ။':'လုပ်ဆောင်သူ၊ အချိန်နှင့် ဖြေလွှတ်မှုကို အလိုအလျောက် မှတ်တမ်းတင်ပါမည်။'}</p>}
+   <StaffNote value={reason} disabled={busy||uncertain} onChange={setReason}/>
   </form>
  </Modal>;
 }

@@ -1,0 +1,1 @@
+export function createTypingPublisher(send:(body:{active:boolean;typing_id:string})=>Promise<unknown>,options?:{now?:()=>number;schedule?:typeof setTimeout;cancel?:typeof clearTimeout}):{change:(active?:boolean)=>void;stop:()=>void};

@@ -1,3 +1,4 @@
+import {staffActionText,STAFF_ACTION_DEFAULTS} from '../../../services/staffActionText.js';
 import {accessState} from '../../../services/accountAccess.js';
 import {changeAccountFreeze} from '../../../services/accountFreeze.js';
 import {purgePlayerDeviceHistory} from '../../../services/playerDevices.js';
@@ -159,7 +160,7 @@ export async function updateUser(request, reply) {
 
 // A financial review never revokes login or blocks customer service.
 export async function changeAccountReview(request,reply){
- const app=request.server,{restricted,reason:rawReason,expected_version}=request.body||{},reason=typeof rawReason==='string'?rawReason.trim():'';
+ const app=request.server,{restricted,reason:rawReason,expected_version}=request.body||{},reason=staffActionText(rawReason,STAFF_ACTION_DEFAULTS[restricted?'restrict':'unrestrict']);
  if(typeof restricted!=='boolean'||!reason||reason.length>1000||!Number.isSafeInteger(expected_version)||expected_version<0)return reply.code(400).send({detail:'အကြောင်းရင်းနှင့် လက်ရှိကန့်သတ်မှုအခြေအနေကို ပြန်စစ်ပေးပါ။'});
  const key=manualActionIdentity(request,'account_review',{restricted,reason,expected_version}),conn=await app.mysql.getConnection();
  try{

@@ -1,6 +1,6 @@
 import {useEffect,useRef} from 'react';
 import {ChevronDown,Check,X} from 'lucide-react';
-export const supportFilters=[['open','လက်ရှိ','open_count'],['unread','မဖတ်ရသေး','unread_conversations'],['unanswered','မဖြေရသေး','unanswered_count'],['unassigned','မကိုင်ရသေး','unassigned_count'],['mine','မိမိကိုင်ထား','mine_count'],['resolved','ဖြေရှင်းပြီး','resolved_count'],['blocked','စာပို့ခွင့်ပိတ်ထား','blocked_count'],['appeals','ပြန်စစ်ရန်တောင်းဆိုမှု','appeals_count'],['all','အားလုံး','all_count']];
+export const supportFilters=[['open','လက်ရှိ','open_count'],['unread','မဖတ်ရသေး','unread_conversations'],['unanswered','မဖြေရသေး','unanswered_count'],['unassigned','မကိုင်ရသေး','unassigned_count'],['mine','မိမိကိုင်ထား','mine_count'],['resolved','ဖြေရှင်းပြီး','resolved_count'],['blocked','စာပို့ခွင့်ပိတ်ထား','blocked_count'],['appeals','ပြန်စစ်ရန်တောင်းဆိုမှု','appeals_count'],['muted','အသိပေးချက်ပိတ်ထား','muted_count'],['pinned','အပေါ်တင်ထား','pinned_count'],['follow_up','ပြန်ဖြေရန် မှတ်ထား','follow_up_count'],['account_review','ငွေစာရင်းကန့်သတ်ထား','account_review_count'],['account_banned','အကောင့်ပိတ်ထား','account_banned_count'],['all','အားလုံး','all_count']];
 const count=value=>value==null?null:Math.max(0,Math.trunc(Number(value)||0));
 function Counter({value}){const n=count(value);return n===null?null:<b className="cs-filter-count">{n>99?'99+':n.toLocaleString('en-US')}</b>}
 export default function SupportFilters({filter,counts,onChange}){
