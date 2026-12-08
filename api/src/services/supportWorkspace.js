@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
-import {starterReplies,savedCategories} from '../../../shared/supportSaved.js';
+import {savedCategories} from '../../../shared/supportSaved.js';
+import {seedSavedReplies} from './supportSavedCatalog.js';
 import {cloneChatAttachment,discardUnreferencedFile,sendChatFile} from './supportFiles.js';
 const fail=(text,statusCode=400)=>{throw Object.assign(Error(text),{statusCode})};
 const idOf=value=>{const n=Number(value);if(!Number.isSafeInteger(n)||n<1)fail('စာအမှတ် မမှန်ပါ။');return n};
@@ -13,6 +14,7 @@ export async function ensureSupportWorkspace(db){
   ,`CREATE TABLE IF NOT EXISTS support_saved_attachments(saved_id BIGINT UNSIGNED PRIMARY KEY,storage_key CHAR(36) NOT NULL UNIQUE,original_name VARCHAR(255) NOT NULL,mime_type VARCHAR(120) NOT NULL,size_bytes INT UNSIGNED NOT NULL,sha256 CHAR(64) NOT NULL) ENGINE=InnoDB`
  ])await db.query(sql);
  const[columns]=await db.query('SHOW COLUMNS FROM support_saved_messages');if(!columns.some(c=>c.Field==='last_used_at'))await db.query('ALTER TABLE support_saved_messages ADD last_used_at DATETIME(3) NULL');
+ if(!columns.some(c=>c.Field==='catalog_revision'))await db.query('ALTER TABLE support_saved_messages ADD catalog_revision INT UNSIGNED NOT NULL DEFAULT 0');
 }
 export async function workspaceMutation(app,staffId,body,target,work){
  const nonce=body?.operation_id;if(typeof nonce!=='string'||!/^[-\w]{12,80}$/.test(nonce))fail('လုပ်ဆောင်မှုအမှတ် မမှန်ပါ။');
@@ -27,7 +29,7 @@ export async function workspaceMutation(app,staffId,body,target,work){
 export async function listSaved(app,staffId){
  const conn=await app.mysql.getConnection();
  try{await conn.beginTransaction();await conn.query('SELECT id FROM staff_accounts WHERE id=? FOR UPDATE',[staffId]);
-  for(const row of starterReplies)await conn.query('INSERT IGNORE INTO support_saved_messages(staff_id,client_id,title,category,shortcut,body_my,body_ch) VALUES(?,?,?,?,?,?,?)',[staffId,'starter-'+row.shortcut,row.title,row.category,row.shortcut,row.body_my,row.body_ch]);await conn.commit();
+  await seedSavedReplies(conn,staffId);await conn.commit();
  }catch(error){await conn.rollback();throw error}finally{conn.release()}
  const[rows]=await app.mysql.query('SELECT id,title,category,shortcut,body_my,body_ch,favorite,version,updated_at,last_used_at FROM support_saved_messages WHERE staff_id=? AND deleted=0 ORDER BY favorite DESC,last_used_at DESC,updated_at DESC,id DESC LIMIT 500',[staffId]);
  const[files]=rows.length?await app.mysql.query('SELECT saved_id,original_name,mime_type,size_bytes FROM support_saved_attachments WHERE saved_id IN (?)',[rows.map(r=>r.id)]):[[]],attachments=new Map(files.map(f=>[Number(f.saved_id),{id:Number(f.saved_id),name:f.original_name,mime:f.mime_type,bytes:Number(f.size_bytes),saved:true}]));
