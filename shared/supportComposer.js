@@ -5,7 +5,7 @@ const clientId=value=>typeof value==='string'&&/^[-\w]{12,80}$/.test(value);
 function pendingValue(value){
  if(!value||!clientId(value.clientId)||typeof value.text!=='string'||value.text.length>2000)return null;
  if(value.file&&!(typeof value.file.name==='string'&&Number.isSafeInteger(value.file.size)&&value.file.size>0&&value.file.size<=10485760&&/^[a-f0-9]{64}$/.test(value.file.sha256)))return null;
- return{clientId:value.clientId,text:value.text,file:value.file||null,state:'uncertain',localFile:null};
+ return{clientId:value.clientId,text:value.text,file:value.file||null,state:'uncertain',localFile:null,...(Number.isSafeInteger(value.replyTo)&&value.replyTo>0?{replyTo:value.replyTo}:{}),...(Number.isSafeInteger(value.forwardFrom)&&value.forwardFrom>0?{forwardFrom:value.forwardFrom,forwardVersion:value.forwardVersion}:{}),...(typeof value.albumId==='string'?{albumId:value.albumId}:{})};
 }
 export function createComposerStore(staffId,providedStorage){
  let storage=providedStorage;
@@ -15,9 +15,10 @@ export function createComposerStore(staffId,providedStorage){
  const write=(kind,id,value)=>{try{if(!storage)return false;if(value===null)storage.removeItem(key(kind,id));else storage.setItem(key(kind,id),value);return true}catch{return false}};
  const get=id=>{
   if(!records.has(id)){
-   const draft=read('draft',id),saved=read('pending',id);let pending=null;
+   const draft=read('draft',id),saved=read('pending',id),modeSaved=read('mode',id);let pending=null,mode=null;
    try{if(saved.value)pending=pendingValue(JSON.parse(saved.value))}catch{}
-   records.set(id,{draft:draft.value,file:null,pending,draftPersisted:draft.ok,pendingPersisted:saved.ok});
+   try{const m=JSON.parse(modeSaved.value);if(['reply','edit'].includes(m?.type)&&Number.isSafeInteger(m.message?.id)&&typeof m.message?.body==='string'&&m.message.body.length<=2000)mode=m}catch{}
+   records.set(id,{draft:draft.value,file:null,pending,mode,draftPersisted:draft.ok,pendingPersisted:saved.ok});
   }
   return records.get(id);
  };
@@ -26,6 +27,7 @@ export function createComposerStore(staffId,providedStorage){
   get,subscribe(id,listener){const group=listeners.get(id)||new Set();group.add(listener);listeners.set(id,group);return()=>{group.delete(listener);if(!group.size)listeners.delete(id)}},
   setDraft(id,draft){const old=get(id);return publish(id,{...old,draft,draftPersisted:write('draft',id,draft)})},
   setFile(id,file){return publish(id,{...get(id),file})},
+  setMode(id,mode){const old=get(id);write('mode',id,mode?JSON.stringify(mode):null);return publish(id,{...old,mode})},
   bindFile(id,requestId,file){const old=get(id);if(old.pending?.clientId!==requestId)return;publish(id,{...old,pending:{...old.pending,localFile:file}})},
   stage(id,pending){const old=get(id);if(old.pending)return old.pending;const next={...pending,state:'sending'};publish(id,{...old,pending:next,pendingPersisted:write('pending',id,JSON.stringify({...next,localFile:undefined}))});return next},
   uncertain(id,requestId){const old=get(id);if(old.pending?.clientId!==requestId)return;publish(id,{...old,pending:{...old.pending,state:'uncertain'}})},
@@ -33,7 +35,8 @@ export function createComposerStore(staffId,providedStorage){
   complete(id,requestId){
    const old=get(id),pending=old.pending;if(pending?.clientId!==requestId)return;
    const draft=old.draft.trim()===pending.text?'':old.draft,file=pending.localFile&&old.file===pending.localFile?null:old.file;
-   publish(id,{...old,draft,file,pending:null,draftPersisted:write('draft',id,draft),pendingPersisted:write('pending',id,null)});
+   const mode=old.mode?.type==='reply'&&old.mode.message.id===pending.replyTo?null:old.mode;if(mode!==old.mode)write('mode',id,null);
+   publish(id,{...old,draft,file,mode,pending:null,draftPersisted:write('draft',id,draft),pendingPersisted:write('pending',id,null)});
   },
   persist(id){const old=get(id);return publish(id,{...old,draftPersisted:write('draft',id,old.draft),pendingPersisted:write('pending',id,old.pending?JSON.stringify({...old.pending,localFile:undefined}):null)})},
  };

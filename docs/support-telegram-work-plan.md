@@ -1,0 +1,28 @@
+# Customer service and staff workflow release — 2026-12-08
+
+User authorized all previously discussed changes, including linked-account navigation and removing mandatory handwritten staff notes. Complete each phase with focused checks before proceeding; run combined regression checks after all phases. Preserve financial permissions, locks, versions, idempotency, private audit records, and Burmese/Chinese user copy.
+
+## Phases
+
+- [x] 1. Persistent saved messages with categories, favorites, bilingual copy, search, create/edit/delete; insert before sending. Forwarding with recipient preview follows in phase 2.
+- [x] 2. Staff message actions: reply quotes on both sides, copy original/translation, save, edit own sent messages, delete with retained private audit, multi-select, phone context menu and swipe reply. Versioned changes and retry-safe operations. Saved-media support follows in phase 5.
+- [x] 3. Chat profile: simple Block/Unblock, personal Mute/Unmute, pin/follow-up/optional notes; reuse blocked list and add muted/managed lists; sync across phones and preserve appeals.
+- [ ] 4. Reading/navigation: search-to-message/context, overlay Back, per-chat reading anchors, unread boundary/count, pending message bubble, grouped bubbles, compact header, safe clickable links, typing indicators.
+- [ ] 5. Media: multi-image selection/preview/order/captions, existing validated uploads and retry identity; profile media/files/links, viewer previous/next/zoom/download.
+- [ ] 6. Linked accounts in warnings: permission-scoped profile navigation, identity/evidence/date, preserve filters and scroll; shared Wi-Fi is association rather than proof.
+- [ ] 7. Staff actions: replace mandatory handwritten notes with preset reasons or action-derived audit across finance, support and owner surfaces. Keep receipt/amount/bank-state confirmations, permissions and version guards. Manual notes remain optional.
+- [ ] 8. Combined API, browser/mobile, build and cross-role regression; review diff, publish via repository checks and verify deployed artifacts if deployment remains authorized by repository workflow.
+
+## Already present — extend rather than duplicate
+
+Blocked inbox filter, message search, drafts, file validation/progress/cancel, translation/original toggle, downloads, sent/read receipts, reliable request reconciliation, and automatic staff claim on first send.
+
+## Validation record
+
+Baseline main: 8407a514ee90ae0ab50eebe18cd529dd7348b5b2. Prior read-only audit: `/workspace/audits/support-telegram-audit-20261208` (seven existing checks passed; search jump/back, old reading anchor and pending-bubble gaps reproduced). No production customer/account/financial mutation for tests.
+
+Phase 1: support build passed; real isolated API test passed (staff isolation, concurrent retry, stale versions, deletion, private audit); 390px browser checks passed (create/search/favorite/persist/edit/delete). Default replies are bilingual and do not automatically send or modify payment/account state.
+
+Phase 2: real isolated message API test passed (reply isolation, simultaneous edit retries, stale edit conflict, own-message permission, original-send replay after edit, cross-chat forward, delete and sanitized quotes, search exclusion, private audit, scoped context). Staff/user builds passed; 390px real local browser reply/edit/forward/delete checks passed. Message versions prevent late responses restoring old text. Pending forwards retain stable request IDs and reconcile before retry.
+
+Phase 3: real isolated API checks passed for same-account/two-phone preference replay and stale versions, muted unread preservation, compact managed filters, simple permanent Block/Unblock, unchanged financial/auth state and blocked-user financial appeals. 390px browser profile/mute/pin/follow-up/block/unblock/managed-list checks passed. Image inspection identified and fixed the browser dialog default max-width leaving a strip on phones.

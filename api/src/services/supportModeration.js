@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 const fail=(message,statusCode=400,code)=>{throw Object.assign(Error(message),{statusCode,code})};
 const active="m.active=1 AND (m.expires_at IS NULL OR m.expires_at>UTC_TIMESTAMP(3))";
 export const blockedChatSQL=(alias='c')=>`EXISTS(SELECT 1 FROM support_chat_moderation m WHERE (${alias}.id=m.conversation_id OR (${alias}.guest_id IS NOT NULL AND EXISTS(SELECT 1 FROM support_chat_browser_blocks b WHERE b.conversation_id=m.conversation_id AND b.browser_hash=${alias}.last_browser_hash))) AND ${active})`;
-export const moderationReasons={abuse:{label:'ဆဲဆိုခြင်း / စော်ကားခြင်း',my:'ဆဲဆိုခြင်း သို့မဟုတ် စော်ကားသောစာများကြောင့် စာပို့ခွင့်ကို ကန့်သတ်ထားပါသည်။',ch:'因发送辱骂或侮辱性内容，您的聊天发送权限已被限制。'},spam:{label:'စာအကြိမ်များစွာ ထပ်ပို့ခြင်း',my:'စာများကို အကြိမ်များစွာ ထပ်ပို့နေခြင်းကြောင့် စာပို့ခွင့်ကို ကန့်သတ်ထားပါသည်။',ch:'因反复发送垃圾消息，您的聊天发送权限已被限制。'},threat:{label:'ခြိမ်းခြောက်ခြင်း / မသင့်လျော်သောဖိုင်',my:'ခြိမ်းခြောက်သောစာ သို့မဟုတ် မသင့်လျော်သောဖိုင်များကြောင့် စာပို့ခွင့်ကို ကန့်သတ်ထားပါသည်။',ch:'因发送威胁性内容或不当文件，您的聊天发送权限已被限制。'}};
+export const moderationReasons={general:{label:'စာပို့ခွင့်ပိတ်ခြင်း',my:'ဖောက်သည်ဝန်ဆောင်မှုထံ စာပို့ခွင့်ကို ပိတ်ထားပါသည်။ ငွေသွင်း / ငွေထုတ်ကိစ္စရှိပါက အောက်တွင် ပြန်လည်စစ်ဆေးရန် တောင်းဆိုနိုင်ပါသည်။',ch:'您向客服发送消息的权限已被关闭。如涉及充值或提现问题，可在下方申请复核。'},abuse:{label:'ဆဲဆိုခြင်း / စော်ကားခြင်း',my:'ဆဲဆိုခြင်း သို့မဟုတ် စော်ကားသောစာများကြောင့် စာပို့ခွင့်ကို ကန့်သတ်ထားပါသည်။',ch:'因发送辱骂或侮辱性内容，您的聊天发送权限已被限制。'},spam:{label:'စာအကြိမ်များစွာ ထပ်ပို့ခြင်း',my:'စာများကို အကြိမ်များစွာ ထပ်ပို့နေခြင်းကြောင့် စာပို့ခွင့်ကို ကန့်သတ်ထားပါသည်။',ch:'因反复发送垃圾消息，您的聊天发送权限已被限制。'},threat:{label:'ခြိမ်းခြောက်ခြင်း / မသင့်လျော်သောဖိုင်',my:'ခြိမ်းခြောက်သောစာ သို့မဟုတ် မသင့်လျော်သောဖိုင်များကြောင့် စာပို့ခွင့်ကို ကန့်သတ်ထားပါသည်။',ch:'因发送威胁性内容或不当文件，您的聊天发送权限已被限制。'}};
 export async function ensureSupportModeration(db){
  const[columns]=await db.query('SHOW COLUMNS FROM support_conversations');if(!columns.some(x=>x.Field==='last_browser_hash'))await db.query('ALTER TABLE support_conversations ADD last_browser_hash CHAR(64) NULL');
  for(const sql of [
@@ -40,17 +40,17 @@ export async function moderateChat(app,id,actor,body){
  const[[replay]]=await conn.query('SELECT fingerprint,response FROM support_moderation_operations WHERE actor=? AND operation_id=?',[actor,nonce]);if(replay){if(replay.fingerprint!==fingerprint)fail('လုပ်ဆောင်မှုအမှတ်ကို ပြန်သုံးမရပါ။',409);await conn.commit();return typeof replay.response==='string'?JSON.parse(replay.response):replay.response}
  await conn.query('INSERT IGNORE INTO support_chat_moderation(conversation_id) VALUES(?)',[id]);const[[prior]]=await conn.query('SELECT * FROM support_chat_moderation WHERE conversation_id=? FOR UPDATE',[id]);
  if(Number(prior.version)!==expected)fail('ကန့်သတ်ချက် ပြောင်းသွားပါပြီ။ နောက်ဆုံးအခြေအနေ ပြန်ဖတ်ပေးပါ။',409);
- const note=String(body.private_note||'').trim();if(!note||[...note].length>1000)fail('ဝန်ထမ်းမှတ်စုကို စာလုံးရေ 1000 အတွင်း ဖြည့်ပေးပါ။');
+ const note=String(body.private_note||'').trim();if([...note].length>1000)fail('ဝန်ထမ်းမှတ်စုကို စာလုံးရေ 1000 အတွင်း ဖြည့်ပေးပါ။');
  let detail={note,previous_version:expected};
  if(action==='block'){
- const reason=moderationReasons[body.reason_key],hours={hour:1,day:24,week:168,permanent:0}[body.duration];if(!reason||hours===undefined||body.duration==='permanent'&&body.confirm_permanent!==true)fail('အကြောင်းရင်းနှင့် အချိန်ကာလကို ရွေးပေးပါ။ အမြဲပိတ်ရန် ထပ်မံအတည်ပြုပါ။');
+ const reasonKey=body.quick_block===true?'general':body.reason_key,duration=body.quick_block===true?'permanent':body.duration,reason=moderationReasons[reasonKey],hours={hour:1,day:24,week:168,permanent:0}[duration];if(!reason||hours===undefined||duration==='permanent'&&body.confirm_permanent!==true)fail('အကြောင်းရင်းနှင့် အချိန်ကာလကို ရွေးပေးပါ။ အမြဲပိတ်ရန် ထပ်မံအတည်ပြုပါ။');
  if(body.block_browser&&(!c.guest_id||!c.last_browser_hash))fail('ဤဧည့်သည်၏ browser ကို မတွေ့သေးပါ။');
  const expires=hours?new Date(Date.now()+hours*3600000):null;
- await conn.query('UPDATE support_chat_moderation SET active=1,version=version+1,reason_key=?,reason_my=?,reason_ch=?,private_note=?,expires_at=?,actor=?,updated_at=UTC_TIMESTAMP(3) WHERE conversation_id=?',[body.reason_key,reason.my,reason.ch,note,expires,actor,id]);
+ await conn.query('UPDATE support_chat_moderation SET active=1,version=version+1,reason_key=?,reason_my=?,reason_ch=?,private_note=?,expires_at=?,actor=?,updated_at=UTC_TIMESTAMP(3) WHERE conversation_id=?',[reasonKey,reason.my,reason.ch,note,expires,actor,id]);
  await conn.query('DELETE FROM support_chat_browser_blocks WHERE conversation_id=?',[id]);if(body.block_browser)await conn.query('INSERT INTO support_chat_browser_blocks(browser_hash,conversation_id) VALUES(?,?) ON DUPLICATE KEY UPDATE conversation_id=VALUES(conversation_id)',[c.last_browser_hash,id]);
  await conn.query("UPDATE support_conversations SET awaiting_reply_since=NULL,staff_read_id=GREATEST(staff_read_id,(SELECT COALESCE(MAX(id),0) FROM support_messages WHERE conversation_id=? AND author_role='user')) WHERE id=?",[id,id]);
  await conn.query("UPDATE support_push_delivery SET state='cancelled' WHERE conversation_id=? AND state IN ('pending','sending')",[id]);
- detail={...detail,reason_key:body.reason_key,duration:body.duration,block_browser:!!body.block_browser,expires_at:expires};
+ detail={...detail,reason_key:reasonKey,duration,block_browser:!!body.block_browser,expires_at:expires};
  }else{
  if(action==='release'){await conn.query('UPDATE support_chat_moderation SET active=0,version=version+1,private_note=?,actor=?,updated_at=UTC_TIMESTAMP(3) WHERE conversation_id=?',[note,actor,id]);await conn.query('DELETE FROM support_chat_browser_blocks WHERE conversation_id=?',[id])}
  const appealId=Number(body.appeal_id);if(action==='appeal-reject'&&(!Number.isSafeInteger(appealId)||appealId<1))fail('ပြန်လည်စစ်ဆေးရန် တောင်းဆိုချက်ကို ရွေးပေးပါ။');

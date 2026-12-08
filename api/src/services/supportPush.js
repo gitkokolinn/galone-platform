@@ -36,7 +36,7 @@ export async function enqueueSupportPush(db,conversation,messageId){
  SELECT p.staff_id,p.session_version,?,?,p.endpoint_hash,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 5 MINUTE)
  FROM support_push_subscriptions p JOIN staff_accounts s ON s.id=p.staff_id
  WHERE s.role='support_staff' AND s.is_active=1 AND s.session_version=p.session_version
- AND p.session_expires_at>UTC_TIMESTAMP() AND (? IS NULL OR p.staff_id=?)`,[messageId,conversation.id,conversation.assigned_to,conversation.assigned_to]);
+ AND p.session_expires_at>UTC_TIMESTAMP() AND (? IS NULL OR p.staff_id=?) AND NOT EXISTS(SELECT 1 FROM support_chat_preferences pref WHERE pref.staff_id=p.staff_id AND pref.conversation_id=? AND pref.muted=1)`,[messageId,conversation.id,conversation.assigned_to,conversation.assigned_to,conversation.id]);
 }
 export async function deliverSupportPush(app,{send,now=new Date()}={}){
  if(!send&&(process.env.GALONE_TESTING==='true'||!process.env.VAPID_PUBLIC_KEY||!process.env.VAPID_PRIVATE_KEY))return{sent:0};
@@ -48,7 +48,7 @@ export async function deliverSupportPush(app,{send,now=new Date()}={}){
   const[[active]]=await app.mysql.query(`SELECT p.endpoint,p.subscription_keys FROM support_push_subscriptions p JOIN staff_accounts s ON s.id=p.staff_id
    JOIN support_conversations c ON c.id=? JOIN support_messages m ON m.id=? AND m.conversation_id=c.id AND m.author_role='user'
    WHERE p.endpoint_hash=? AND p.staff_id=? AND p.session_version=? AND s.session_version=p.session_version AND s.is_active=1 AND s.role='support_staff'
-   AND p.session_expires_at>? AND c.staff_read_id<m.id AND c.status='open' AND (c.assigned_to IS NULL OR c.assigned_to=p.staff_id) AND NOT ${blockedChatSQL()}`,[row.conversation_id,row.message_id,row.endpoint_hash,row.staff_id,row.session_version,now]);
+   AND p.session_expires_at>? AND c.staff_read_id<m.id AND c.status='open' AND (c.assigned_to IS NULL OR c.assigned_to=p.staff_id) AND NOT ${blockedChatSQL()} AND NOT EXISTS(SELECT 1 FROM support_chat_preferences pref WHERE pref.staff_id=p.staff_id AND pref.conversation_id=c.id AND pref.muted=1)`,[row.conversation_id,row.message_id,row.endpoint_hash,row.staff_id,row.session_version,now]);
   if(!active){await app.mysql.query("UPDATE support_push_delivery SET state='cancelled' WHERE id=?",[row.id]);return}
   try{
    const keys=typeof active.subscription_keys==='string'?JSON.parse(active.subscription_keys):active.subscription_keys;

@@ -1,8 +1,8 @@
 import {checkPDF,checkZIP} from './supportDocuments.js';
 import {imageSize} from 'image-size';
 import {randomUUID,createHash} from 'node:crypto';
-import {mkdir,writeFile,unlink,stat} from 'node:fs/promises';
-import {createReadStream} from 'node:fs';
+import {mkdir,writeFile,unlink,stat,copyFile,chmod} from 'node:fs/promises';
+import {createReadStream,constants} from 'node:fs';
 import {resolve,extname} from 'node:path';
 const fail=(message,statusCode=400)=>{throw Object.assign(Error(message),{statusCode})};
 export const CHAT_FILE_LIMIT=10*1024*1024;
@@ -34,9 +34,9 @@ export function checkedChatFile(filename,buffer){
 export async function receiveChatFile(req,expectedUserId){
  if(!req.isMultipart())fail('ဖိုင်ရွေးပြီး ပြန်ပို့ပေးပါ။',415);
  let buffer,filename;const body={text:'',client_id:''},seen=new Set();
- try{for await(const part of req.parts({limits:{files:1,fields:3,parts:4,fileSize:CHAT_FILE_LIMIT,fieldSize:10000}})){
+ try{for await(const part of req.parts({limits:{files:1,fields:5,parts:6,fileSize:CHAT_FILE_LIMIT,fieldSize:10000}})){
   if(part.type==='file'){if(part.fieldname!=='file'||buffer)fail('တစ်ကြိမ်လျှင် ဖိုင်တစ်ခုသာ ပို့နိုင်ပါသည်။');filename=part.filename;buffer=await part.toBuffer();if(part.file.truncated)fail('ဖိုင်တစ်ခုလျှင် 10 MB အောက်သာ ပို့နိုင်ပါသည်။',413)}
-  else{if(!['text','client_id','owner_id'].includes(part.fieldname)||seen.has(part.fieldname))fail('ဖိုင်ပို့အချက်အလက် မမှန်ပါ။');seen.add(part.fieldname);body[part.fieldname]=String(part.value)}
+  else{if(!['text','client_id','owner_id','reply_to_id','album_id'].includes(part.fieldname)||seen.has(part.fieldname))fail('ဖိုင်ပို့အချက်အလက် မမှန်ပါ။');seen.add(part.fieldname);body[part.fieldname]=String(part.value)}
  }}catch(error){if(['FST_REQ_FILE_TOO_LARGE','FST_FILES_LIMIT','FST_FIELDS_LIMIT','FST_PARTS_LIMIT'].includes(error.code))fail('တစ်ကြိမ်လျှင် 10 MB အောက် ဖိုင်တစ်ခုသာ ပို့နိုင်ပါသည်။',413);throw error}
  if(expectedUserId&&body.owner_id!==undefined&&String(body.owner_id)!==String(expectedUserId))fail('အကောင့်ပြောင်းထားပါသည်။ စာမျက်နှာအသစ်မှ ပြန်ပို့ပေးပါ။',403);
  if(!buffer)fail('ပို့လိုသောဖိုင်ကို ရွေးပေးပါ။');const attachment={...checkedChatFile(filename,buffer),storage_key:randomUUID()};
@@ -45,9 +45,14 @@ export async function receiveChatFile(req,expectedUserId){
 export const attachmentView=row=>({id:Number(row.id),name:row.original_name,mime:row.mime_type,bytes:Number(row.size_bytes)});
 export async function decorateChatFiles(db,messages){if(!messages.length)return messages;const [rows]=await db.query('SELECT id,message_id,original_name,mime_type,size_bytes FROM support_attachments WHERE message_id IN (?)',[messages.map(m=>m.id)]),files=new Map(rows.map(r=>[Number(r.message_id),attachmentView(r)]));return messages.map(m=>({...m,attachment:files.get(Number(m.id))||null}))}
 export async function discardUnreferencedFile(db,attachment){if(!attachment)return;try{const [[used]]=await db.query('SELECT id FROM support_attachments WHERE storage_key=?',[attachment.storage_key]);if(!used)await unlink(resolve(supportFileRoot(),attachment.storage_key)).catch(()=>{})}catch{/* Keep the file when commit outcome is uncertain; never remove a possibly committed attachment. */}}
+export async function cloneChatAttachment(file){
+ if(!/^[a-f0-9-]{36}$/.test(file.storage_key))fail('ဖိုင် မတွေ့ပါ။',404);const storage_key=randomUUID(),root=supportFileRoot();
+ try{await copyFile(resolve(root,file.storage_key),resolve(root,storage_key),constants.COPYFILE_EXCL);await chmod(resolve(root,storage_key),0o600)}catch{await unlink(resolve(root,storage_key)).catch(()=>{});fail('ဖိုင်ကို ရွေးပို့မရသေးပါ။ ပြန်ကြိုးစားပေးပါ။',503)}
+ return{...file,storage_key};
+}
 export async function downloadChatFile(app,req,reply,{userId,guestId}={}){
  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)fail('ဖိုင် ရှာမတွေ့ပါ။',404);
- const [[file]]=await app.mysql.query(`SELECT a.* FROM support_attachments a JOIN support_conversations c ON c.id=a.conversation_id WHERE a.id=?${userId?' AND c.user_id=?':guestId?' AND c.guest_id=?':''}`,[id,...(userId?[userId]:guestId?[guestId]:[])]);
+ const [[file]]=await app.mysql.query(`SELECT a.* FROM support_attachments a JOIN support_conversations c ON c.id=a.conversation_id JOIN support_messages m ON m.id=a.message_id WHERE m.deleted_at IS NULL AND a.id=?${userId?' AND c.user_id=?':guestId?' AND c.guest_id=?':''}`,[id,...(userId?[userId]:guestId?[guestId]:[])]);
  if(!file||!/^[a-f0-9-]{36}$/.test(file.storage_key))fail('ဖိုင် ရှာမတွေ့ပါ။',404);
  const path=resolve(supportFileRoot(),file.storage_key);try{await stat(path)}catch{fail('ဖိုင်ကို လောလောဆယ် ဖတ်၍မရပါ။',404)}
  reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Security-Policy',"sandbox; default-src 'none'").header('Content-Disposition',`attachment; filename="attachment${extname(file.original_name).replace(/[^.a-z0-9]/gi,'')}"; filename*=UTF-8''${encodeURIComponent(file.original_name)}`).type(file.mime_type);return reply.send(createReadStream(path));

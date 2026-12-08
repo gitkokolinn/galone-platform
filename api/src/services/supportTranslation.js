@@ -72,8 +72,8 @@ export async function supportTranslationResponse(reply,run){
 export async function translateSupportMessage(app,{conversationId,messageId,target,reader}){
  if(!['my','ch'].includes(target))fail('translation_language_invalid',400);
  const id=Number(messageId);if(!Number.isSafeInteger(id)||id<1)fail('translation_message_invalid',400);
- const[[message]]=await app.mysql.query('SELECT id,body,author_role FROM support_messages WHERE id=? AND conversation_id=?',[id,conversationId]);
- if(!message||message.author_role===(reader==='staff'?'staff':'user'))fail('translation_message_not_found',404);
+ const[[message]]=await app.mysql.query('SELECT id,body,author_role,deleted_at FROM support_messages WHERE id=? AND conversation_id=?',[id,conversationId]);
+ if(!message||message.deleted_at||message.author_role===(reader==='staff'?'staff':'user'))fail('translation_message_not_found',404);
  if(!needsChatTranslation(message.body,target))return{status:'original',target};
  const config=app.supportTranslationConfig?.()||supportTranslationConfig();if(!config.enabled)fail('translation_unconfigured');
  // A model or prompt change must not keep serving an obsolete translation.
@@ -88,6 +88,7 @@ export async function translateSupportMessage(app,{conversationId,messageId,targ
  if(state.pending.size>=4)fail('translation_busy',429);
  const task=(async()=>{
   try{const text=await translateChatBody(message.body,target,{config,fetcher:app.supportTranslationFetch||globalThis.fetch});
+   const[[latest]]=await app.mysql.query('SELECT body,deleted_at FROM support_messages WHERE id=? AND conversation_id=?',[id,conversationId]);if(!latest||latest.deleted_at)fail('translation_message_not_found',404);if(latest.body!==message.body)fail('translation_retry_later',429);
    await app.mysql.query('INSERT INTO support_message_translations(message_id,target_language,source_hash,body) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE source_hash=VALUES(source_hash),body=VALUES(body)',[id,target,hash,text]);return{status:'ready',target,text};
   }catch(error){if(state.failures.size>=500)state.failures.delete(state.failures.keys().next().value);state.failures.set(key,Date.now()+15000);if(error.statusCode)throw error;fail('translation_provider_unavailable')}finally{state.pending.delete(key)}
  })();state.pending.set(key,task);return task;
