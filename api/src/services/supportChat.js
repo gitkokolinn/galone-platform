@@ -1,3 +1,4 @@
+import {typingState,clearTyping} from './supportTyping.js';
 import {ensureSupportModeration,assertChatAllowed,moderationView,blockedChatSQL} from './supportModeration.js';
 import {accessState} from './accountAccess.js';
 import {ensureSupportPushSchema,enqueueSupportPush} from './supportPush.js';
@@ -35,7 +36,7 @@ export async function ensureSupportSchema(db){
 }
 export function initSupportEvents(app){
  if(app.hasDecorator('supportSockets'))return;
- app.decorate('supportSockets',new Set());app.decorate('supportGuestSockets',new Set());
+ app.decorate('supportSockets',new Set());app.decorate('supportTypingStates',new Map());app.decorate('supportGuestSockets',new Set());
  app.decorate('supportChanged',async function(userId,conversationId){
   try{if(userId!=null)this.broadcastToUser?.(String(userId),{type:'support_chat_updated',conversation_id:conversationId});
   if(userId==null&&this.supportGuestSockets?.size){const[[c]]=await this.mysql.query('SELECT guest_id FROM support_conversations WHERE id=?',[conversationId]);for(const socket of this.supportGuestSockets)if(socket.readyState===1&&socket.guestId===Number(c?.guest_id))socket.send(JSON.stringify({type:'chat_changed',conversation_id:conversationId}));}
@@ -43,7 +44,7 @@ export function initSupportEvents(app){
   for(const s of this.supportSockets){if(s.readyState!==1)continue;if(valid.get(s.staffId)!==s.version||s.expires<Date.now()){s.close(4401,'session expired');continue}try{s.send(JSON.stringify({type:'chat_changed',conversation_id:conversationId}))}catch{}}
   }catch{this.log.warn('Support chat invalidation delayed; saved messages remain available.')}
  });
- app.addHook('onClose',async()=>{for(const s of app.supportSockets)s.close(1001,'server stopping');app.supportSockets.clear();for(const socket of app.supportGuestSockets||[])socket.close(1001,'server stopping');app.supportGuestSockets?.clear()});
+ app.addHook('onClose',async()=>{for(const s of app.supportSockets)s.close(1001,'server stopping');app.supportSockets.clear();app.supportTypingStates.clear();for(const socket of app.supportGuestSockets||[])socket.close(1001,'server stopping');app.supportGuestSockets?.clear()});
 }
 export const onlineSupport=app=>new Set([...app.supportSockets].filter(s=>s.readyState===1&&s.expires>Date.now()).map(s=>s.staffId)).size>0;
 export function chatRateLimiter(app){const map=new Map(),timer=setInterval(()=>{for(const[k,v]of map)if(v.until<Date.now())map.delete(k)},60000);timer.unref();app.addHook('onClose',async()=>clearInterval(timer));return(key,max=30)=>{let v=map.get(key);if(!v||v.until<Date.now()){v={n:0,until:Date.now()+60000};map.set(key,v)}if(++v.n>max)chatFail('စာပို့သည့်အကြိမ် များနေပါသည်။ ခဏနားပြီး ပြန်ပို့ပါ။',429)}}
@@ -74,8 +75,9 @@ export async function chatHistory(app,conversation,query={},staff=false,identity
  let registration_review=null;
  if(staff&&conversation.guest_id){const[[row]]=await app.mysql.query('SELECT reference,username,phone,status,created_at FROM registration_approval_requests WHERE guest_id=? ORDER BY id DESC LIMIT 1',[conversation.guest_id]);registration_review=row||null}
  const preference=staff&&identity.staffId?await conversationPreference(app.mysql,identity.staffId,conversation.id):undefined;
+ const[[unread]]=await app.mysql.query(`SELECT MIN(id) first_unread_id,COUNT(*) unread_count FROM support_messages WHERE conversation_id=? AND author_role=? AND deleted_at IS NULL AND id>?`,[conversation.id,staff?'user':'staff',staff?conversation.staff_read_id:conversation.user_read_id]);
  const safe=staff?conversation:{id:conversation.id,status:conversation.status,user_read_id:conversation.user_read_id,staff_read_id:conversation.staff_read_id,created_at:conversation.created_at,updated_at:conversation.updated_at};
- return{restriction,translation_enabled:translationEnabled,conversation:staff?{...safe,access_ban:accessState(safe),registration_review,preference}:safe,...updates,messages:await decorateMessages(app.mysql,messages),has_older:window.has_older,next_before:messages[0]?.id||null,has_newer:window.has_newer,staff_online:onlineSupport(app),server_time:new Date()};
+ return{restriction,translation_enabled:translationEnabled,conversation:staff?{...safe,access_ban:accessState(safe),registration_review,preference}:safe,...updates,typing:typingState(app,conversation.id,staff?'user':'staff'),first_unread_id:Number(unread.first_unread_id||0),unread_count:Number(unread.unread_count||0),messages:await decorateMessages(app.mysql,messages),has_older:window.has_older,next_before:messages[0]?.id||null,has_newer:window.has_newer,staff_online:onlineSupport(app),server_time:new Date()};
 }
 export async function sendChat(app,{userId,guestId,conversationId,staffId,body,attachment,browserHash}){
  if(!staffId&&Number(!!userId)+Number(!!guestId)!==1)chatFail('စာပို့သူ မမှန်ပါ။',403);
@@ -111,7 +113,7 @@ export async function sendChat(app,{userId,guestId,conversationId,staffId,body,a
  if(!staffId)await enqueueSupportPush(conn,c,insert.insertId);
  const[[message]]=await conn.query(`SELECT ${messageFields()} FROM support_messages WHERE id=?`,[insert.insertId]);await conn.commit();result={message:(await decorateMessages(conn,[{...message,id:Number(message.id),can_edit:!!staffId}]))[0],conversation_id:Number(c.id),duplicate:false};userId=c.user_id==null?null:Number(c.user_id);
  }catch(e){await conn.rollback();throw e}finally{conn.release();if(cloned)await discardUnreferencedFile(app.mysql,cloned)}
- await app.supportChanged(userId,result.conversation_id);return result;
+ clearTyping(app,{id:result.conversation_id,user_id:userId,guest_id:guestId},role);await app.supportChanged(userId,result.conversation_id);return result;
 }
 export async function readChat(app,conversation,role,lastId){
  const id=chatId(lastId),column=role==='user'?'user_read_id':'staff_read_id';const[[m]]=await app.mysql.query('SELECT id FROM support_messages WHERE id=? AND conversation_id=? AND author_role=?',[id,conversation.id,role==='user'?'staff':'user']);if(!m)chatFail('စာအမှတ် မမှန်ပါ။');

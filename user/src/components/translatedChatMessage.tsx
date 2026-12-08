@@ -1,3 +1,4 @@
+import ChatText from './chatText';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import axios from 'axios';
 import {needsChatTranslation,queueChatTranslation,translationLabels} from '../../../shared/supportTranslation.js';
@@ -15,5 +16,5 @@ export default function TranslatedChatMessage({message,enabled,target,guest,owne
  },[needed,key,target,guest,message.id,attempt]);
  const current=state?.key===key?state:null,translated=needed&&current?.status==='ready'?current.text:undefined;
  useLayoutEffect(()=>{if(translated)update.current()},[translated]);
- return <div className="support-translated-copy"><p>{translated||message.body}</p>{needed&&<div className="support-translation-note">{translated?<><small>{labels.automatic}</small><details onToggle={()=>requestAnimationFrame(()=>update.current())}><summary>{labels.original}</summary><p>{message.body}</p></details></>:current?.status==='error'?<><small role="status">{labels.failed}</small><button type="button" onClick={()=>setAttempt(n=>n+1)}>{labels.retry}</button></>:current?.status!=='original'&&<small role="status">{labels.loading}</small>}</div>}</div>;
+ return <div className="support-translated-copy"><p><ChatText text={translated||message.body}/></p>{needed&&<div className="support-translation-note">{translated?<><small>{labels.automatic}</small><details onToggle={()=>requestAnimationFrame(()=>update.current())}><summary>{labels.original}</summary><p><ChatText text={message.body}/></p></details></>:current?.status==='error'?<><small role="status">{labels.failed}</small><button type="button" onClick={()=>setAttempt(n=>n+1)}>{labels.retry}</button></>:current?.status!=='original'&&<small role="status">{labels.loading}</small>}</div>}</div>;
 }

@@ -1,3 +1,4 @@
+import useOverlayBack from './useOverlayBack';
 import {useEffect,useRef,useState} from 'react';
 import {Bookmark,Search,Plus,Star,Pencil,Trash2,X,ArrowLeft,MessageSquareText} from 'lucide-react';
 import {savedCategories} from '../../shared/supportSaved';
@@ -5,6 +6,7 @@ import './workspace.css';
 const empty={title:'',category:'general',shortcut:'',body_my:'',body_ch:'',favorite:false};
 export default function SavedMessages({support,language='my',onUse,onForward,onClose,initial}){
  const dialog=useRef(null),live=useRef(true),intent=useRef(null),[rows,setRows]=useState([]),[form,setForm]=useState(initial?{...empty,...initial}:null),[q,setQ]=useState(''),[category,setCategory]=useState('all'),[favorites,setFavorites]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(true),[removing,setRemoving]=useState(null);
+ useOverlayBack(onClose,{busy});
  useEffect(()=>{live.current=true;dialog.current?.showModal();void load();return()=>{live.current=false}},[]);
  async function load(){setLoading(true);try{const data=await support.request('/saved-messages');if(live.current){setRows(data.messages);setError('')}}catch(e){if(live.current)setError(e.message)}finally{if(live.current)setLoading(false)}}
  useEffect(()=>{if(!form&&!busy)void load()},[support.tick]);

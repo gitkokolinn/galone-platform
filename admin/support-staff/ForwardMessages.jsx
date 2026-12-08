@@ -1,8 +1,10 @@
+import useOverlayBack from './useOverlayBack';
 import {useEffect,useRef,useState} from 'react';
 import {Search,Forward,X,Check} from 'lucide-react';
 import {supportDisplayName} from './viewHelpers';
 export default function ForwardMessages({support,messages,saved,onClose}){
  const dialog=useRef(null),live=useRef(true),key='support:forward:'+support.session.id,[q,setQ]=useState(''),[rows,setRows]=useState([]),[targets,setTargets]=useState([]),[page,setPage]=useState(1),[more,setMore]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[complete,setComplete]=useState(false),[storageWarning,setStorageWarning]=useState(false),[plan,setPlan]=useState(()=>{try{const stored=JSON.parse(sessionStorage.getItem(key));if(Array.isArray(stored)&&stored.length&&stored.length<=500&&stored.every(i=>Number.isSafeInteger(i.target)&&i.target>0&&typeof i.body?.text==='string'&&/^[-\w]{12,80}$/.test(i.body.client_id||'')))return stored}catch{}return null});
+ useOverlayBack(onClose,{busy});
  useEffect(()=>{live.current=true;dialog.current?.showModal();return()=>{live.current=false}},[]);
  useEffect(()=>{if(plan)return;const controller=new AbortController(),timer=setTimeout(async()=>{try{const d=await support.request('/conversations?filter=all&q='+encodeURIComponent(q.trim())+'&page='+page,{signal:controller.signal});if(live.current&&!controller.signal.aborted){setRows(p=>page===1?d.data:[...new Map([...p,...d.data].map(r=>[r.id,r])).values()]);setMore(d.page<d.total_pages)}}catch(e){if(!controller.signal.aborted&&live.current)setError(e.message)}},250);return()=>{clearTimeout(timer);controller.abort()}},[q,page,plan,support.request]);
  function persist(next){setPlan(next);try{if(next)sessionStorage.setItem(key,JSON.stringify(next));else sessionStorage.removeItem(key);setStorageWarning(false)}catch{setStorageWarning(true)}}

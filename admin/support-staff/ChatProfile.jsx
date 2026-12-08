@@ -1,9 +1,12 @@
+import useOverlayBack from './useOverlayBack';
 import {useEffect,useRef,useState} from 'react';
 import {UserRound,BellOff,Bell,Pin,PinOff,Flag,ShieldBan,ShieldCheck,X,RefreshCw} from 'lucide-react';
 import {supportDisplayName,when} from './viewHelpers';
 import './workspace.css';
 export default function ChatProfile({support,conversation:c,onClose}){
  const dialog=useRef(null),live=useRef(true),intent=useRef(null),[preference,setPreference]=useState(c.preference||null),[moderation,setModeration]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(null),[note,setNote]=useState(''),[editingNote,setEditingNote]=useState(false);
+ useOverlayBack(()=>setConfirm(null),{enabled:!!confirm,busy});
+ useOverlayBack(onClose,{busy});
  useEffect(()=>{live.current=true;dialog.current?.showModal();void load();return()=>{live.current=false}},[c.id]);
  useEffect(()=>{if(!busy&&!editingNote)void load()},[support.tick]);
  async function load(){setLoading(true);try{const[p,m]=await Promise.all([support.request(`/conversations/${c.id}/preferences`),support.request(`/conversations/${c.id}/moderation`)]);if(live.current){setPreference(p);setNote(p.note||'');setModeration(m);setError('')}}catch(e){if(live.current)setError(e.message)}finally{if(live.current)setLoading(false)}}

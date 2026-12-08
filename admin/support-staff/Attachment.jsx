@@ -1,9 +1,11 @@
+import useOverlayBack from './useOverlayBack';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Download,FileText,LoaderCircle,RefreshCw,X} from 'lucide-react';
 import {fileSize} from './viewHelpers';
 import {readSupportAttachment} from './attachmentTransport';
 export default function Attachment({file,onLoad}){
  const[url,setUrl]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(false),[expanded,setExpanded]=useState(false),dialog=useRef(null),element=useRef(null),live=useRef(true),stored=useRef(''),request=useRef(null),image=file.mime.startsWith('image/');
+ useOverlayBack(()=>setExpanded(false),{enabled:expanded});
  const load=useCallback(async()=>{if(stored.current)return stored.current;if(request.current)return '';const abort=new AbortController();request.current=abort;setBusy(true);setError(false);try{const blob=await readSupportAttachment(file.id,{signal:abort.signal});if(!live.current||abort.signal.aborted||request.current!==abort)return '';const value=URL.createObjectURL(blob);stored.current=value;setUrl(value);return value}catch{if(live.current&&!abort.signal.aborted&&request.current===abort)setError(true);return ''}finally{if(request.current===abort){request.current=null;if(live.current&&!abort.signal.aborted)setBusy(false)}}},[file.id]);
  useEffect(()=>{if(!expanded)return;const el=dialog.current;el?.showModal();el?.querySelector('[data-support-image-close]')?.focus();return()=>el?.close()},[expanded]);
  useEffect(()=>{live.current=true;setUrl('');setBusy(false);setError(false);let observer;

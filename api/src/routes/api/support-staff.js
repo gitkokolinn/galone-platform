@@ -1,3 +1,4 @@
+import {publishTyping} from '../../services/supportTyping.js';
 import {moderateChat,moderationReasons,moderationView} from '../../services/supportModeration.js';
 import {mutateMessages} from '../../services/supportMessages.js';
 import {listSaved,saveSaved,conversationPreference,saveConversationPreference} from '../../services/supportWorkspace.js';
@@ -11,6 +12,7 @@ export default async function supportStaffRoutes(app){
  app.post('/saved-messages',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,null,req.body)});
  app.post('/saved-messages/:id',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,req.params.id,req.body)});
  app.get('/moderation/config',async()=>({reasons:moderationReasons}));
+ app.post('/conversations/:id/typing',{bodyLimit:1024},async req=>{limit('typing:'+req.supportStaff.id,90);return publishTyping(app,await conversationForStaff(app.mysql,req.params.id),'staff',req.body,req.supportStaff.id)});
  app.get('/conversations/:id/preferences',async req=>{await conversationForStaff(app.mysql,req.params.id);return conversationPreference(app.mysql,req.supportStaff.id,req.params.id)});
  app.post('/conversations/:id/preferences',{bodyLimit:8192},async req=>{limit('preference:'+req.supportStaff.id,90);return saveConversationPreference(app,req.supportStaff.id,req.params.id,req.body)});
  app.get('/conversations/:id/moderation',async req=>moderationView(app.mysql,{conversation:await conversationForStaff(app.mysql,req.params.id)},true));

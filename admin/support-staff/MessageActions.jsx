@@ -1,7 +1,9 @@
+import useOverlayBack from './useOverlayBack';
 import {useEffect,useRef,useState} from 'react';
 import {Reply,Copy,Forward,Bookmark,Pencil,Trash2,CheckSquare,X} from 'lucide-react';
 export default function MessageActions({message,translated,selected,onAction,onClose}){
  const ref=useRef(null),[error,setError]=useState('');
+ useOverlayBack(onClose);
  useEffect(()=>{ref.current?.showModal()},[]);
  async function copy(text){try{await navigator.clipboard.writeText(text);onClose()}catch{setError('စာကူးမရသေးပါ။ စာသားကို ဖိရွေးပြီး ကူးယူနိုင်ပါတယ်။')}}
  const run=action=>{onClose();onAction(action,message)};
