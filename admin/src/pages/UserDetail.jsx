@@ -1,3 +1,5 @@
+import StaffNote from '../../shared/StaffNote';
+import StaffReasonSelect from '../../shared/StaffReasonSelect';
 import AccountAccessControl from '../components/AccountAccessControl';
 import Disclosure from '../components/Disclosure';
 import ActionMenu from '../components/ActionMenu';
@@ -388,7 +390,7 @@ function ActionModal({ type, onClose, onIntentChange, actorId, userId, userName 
         {intent && <p data-manual-intent role="status" className="mb-3 rounded-lg border border-gold/35 bg-gold/5 p-3 text-[12px] leading-relaxed text-gold">မူလတောင်းဆိုချက်၏ ရလဒ်ကို ပြန်စစ်ရန် ဖြစ်ပါသည်။ အချက်အလက်အသစ်ဖြင့် ထပ်ပို့မည် မဟုတ်ပါ။</p>}
         {feedback && <p role="alert" className="mb-3 rounded-lg border border-coral/35 bg-coral/5 p-3 text-[12px] leading-relaxed text-coral">{feedback.text}</p>}
         <div className="flex flex-col gap-3">
-          {config.fields.map(f => (
+          {config.fields.map(f => f.key==='reason'?(type==='adjust'?<StaffReasonSelect key={f.key} kind="adjustment" value={form.reason} disabled={isLoading||!!intent||!!initial.error} onChange={reason=>setForm(prev=>({...prev,reason}))}/>:<StaffNote key={f.key} value={form.reason} disabled={isLoading||!!intent||!!initial.error} onChange={reason=>setForm(prev=>({...prev,reason}))}/>):(
             <div key={f.key}>
               <label htmlFor={`owner-action-${type}-${f.key}`} className="text-[11.5px] text-text-dim block mb-1">{f.label}</label>
               <input

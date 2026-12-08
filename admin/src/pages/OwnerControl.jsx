@@ -1,3 +1,4 @@
+import StaffNote from '../../shared/StaffNote';
 import ChatModeration from '../../shared/ChatModeration';
 import AccountViewAction from '../../shared/AccountViewAction';
 import OwnerOverview from '../owner/Overview';
@@ -113,9 +114,9 @@ export function UserAccountDialog({user,close}){
  <label>အမည်<input name="username" type="text" required disabled={isLoading} value={form.username||''} aria-invalid={!!nameError} aria-describedby="owner-username-hint owner-username-error" onChange={e=>setForm({...form,username:e.target.value})} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)} onBlur={()=>{if(!composing)setForm(f=>({...f,username:normalizeUsername(f.username)}))}}/>
  <small id="owner-username-hint" className="oc-note">မြန်မာ၊ တရုတ်၊ အင်္ဂလိပ်အမည် ရေးနိုင်ပါသည်။ <span data-owner-username-count>{nameLength} / {MAX_USERNAME_LENGTH}</span> စာလုံး</small>
  <small id="owner-username-error" className="oc-field-error" role={nameError?'alert':undefined}>{nameError}</small></label>
- {[["phone","ဖုန်းနံပါတ်","tel"],["password","စကားဝှက်အသစ် (ပြောင်းမှ ဖြည့်ပါ)","password"],["reason","ပြောင်းလဲရသည့် အကြောင်းအရင်း","text"]].map(([k,l,type])=><label key={k}>{l}<input name={k} type={type} required={k!=='password'} disabled={isLoading} minLength={k==='password'?6:undefined} maxLength={k==='password'?undefined:k==='reason'?500:100} value={form[k]||''} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}
+ {[["phone","ဖုန်းနံပါတ်","tel"],["password","စကားဝှက်အသစ် (ပြောင်းမှ ဖြည့်ပါ)","password"]].map(([k,l,type])=><label key={k}>{l}<input name={k} type={type} required={k!=='password'} disabled={isLoading} minLength={k==='password'?6:undefined} maxLength={k==='password'?undefined:k==='reason'?500:100} value={form[k]||''} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}
  <label>ကိုယ်စားလှယ် ခွင့်<select disabled={isLoading} value={String(form.is_agent)} onChange={e=>setForm({...form,is_agent:e.target.value==='true'})}><option value="false">သာမန်ကစားသူ</option><option value="true">ကိုယ်စားလှယ်</option></select></label>
- <p className="oc-note">သိမ်းပြီးလျှင် ကစားသူသည် အကောင့်ပြန်ဝင်ရပါမည်။ စကားဝှက်အသစ်ဖြည့်ပါက ထိုစကားဝှက်ဖြင့် ပြန်ဝင်ရပါမည်။</p>
+ <StaffNote value={form.reason} disabled={isLoading} maxLength={500} onChange={reason=>setForm({...form,reason})}/><p className="oc-note">သိမ်းပြီးလျှင် ကစားသူသည် အကောင့်ပြန်ဝင်ရပါမည်။ စကားဝှက်အသစ်ဖြည့်ပါက ထိုစကားဝှက်ဖြင့် ပြန်ဝင်ရပါမည်။</p>
  <button className="oc-primary" disabled={isLoading||!!nameIssue||composing}>{isLoading?'သိမ်းနေသည်…':'အတည်ပြုပြီး သိမ်းမည်'}</button>
  </form></dialog>
 }

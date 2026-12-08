@@ -1,3 +1,5 @@
+import StaffNote from '../shared/StaffNote';
+import StaffReasonSelect from '../shared/StaffReasonSelect';
 import useScrollLock from '../shared/useScrollLock';
 import RiskReviewDialog from './RiskReviewDialog';
 import PayoutReceipt from './PayoutReceipt';
@@ -156,11 +158,11 @@ export function Inspector({
       { risk: hasRisks },
     );
     if(!invalid&&action.kind==='cancel'&&type!=='deposit'&&!checked)invalid='ငွေမလွှဲရသေးကြောင်း စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
-    if(!invalid&&action.kind==='recover-work'&&(!decision||!reason.trim()))invalid='ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက်နှင့် အကြောင်းရင်း ရွေးပေးပါ။';
+    if(!invalid&&action.kind==='recover-work'&&(!decision))invalid='ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက် ရွေးပေးပါ။';
     if(!invalid&&['release','recover-work'].includes(action.kind)&&!checked)invalid='မူလငွေလွှဲအခြေအနေကို စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
     if(!invalid&&action.kind==='cancel'&&reasonKey==='duplicate'&&!amountOf(relatedRequest))invalid='အတည်ပြုပြီး မူလတောင်းဆိုချက်အမှတ်ကို ထည့်ပေးပါ။';
-    if(!invalid&&action.kind==='review'&&(!reasonKey||!privateNote.trim()||selectedRejection?.actual_amount&&!amountOf(actualAmount)))invalid='အကြောင်းရင်း၊ ဝန်ထမ်းမှတ်စုနှင့် တကယ်လက်ခံရရှိသည့် ပမာဏကို ဖြည့်ပေးပါ။';
-    if(!invalid&&action.kind==='resolve-review'&&(!checked||!reason.trim()||!decision))invalid='ငွေလွှဲမှတ်တမ်းကို စစ်ဆေးပြီး အကြောင်းရင်းနှင့် ဆုံးဖြတ်ချက်ကို အတည်ပြုပေးပါ။';
+    if(!invalid&&action.kind==='review'&&(!reasonKey||selectedRejection?.actual_amount&&!amountOf(actualAmount)))invalid='အကြောင်းရင်း ရွေးပြီး တကယ်လက်ခံရရှိသည့် ပမာဏကို ဖြည့်ပေးပါ။';
+    if(!invalid&&action.kind==='resolve-review'&&(!checked||!decision))invalid='ငွေလွှဲမှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက်ကို အတည်ပြုပေးပါ။';
     if (invalid) {
       setFailure(invalid);
       requestAnimationFrame(() => validationRef.current?.focus());
@@ -718,17 +720,8 @@ export function Inspector({
                 ကစားသူ၏ သတိပေးချက်များကို စစ်ဆေးပြီးပါပြီ။
               </label>
             )}
-            {['hold', 'release-hold','takeover-transfer','resolve-review','recover-work'].includes(action.kind) && (
-              <label className="field">
-                အကြောင်းရင်း
-                <textarea
-                  required
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-            )}
+            {action.kind==='hold'&&<StaffReasonSelect kind="hold" value={reason} onChange={setReason}/>}
+            {['release-hold','takeover-transfer','resolve-review','recover-work'].includes(action.kind)&&<StaffNote value={reason} onChange={setReason}/>}
             {['cancel','review'].includes(action.kind) && (
               <>
                 <label className="field">
@@ -753,7 +746,7 @@ export function Inspector({
                 {selectedRejection?.mode==='review'&&<Callout>တောင်းဆိုချက်ကို ပယ်ဖျက်မည်မဟုတ်ပါ။ ငွေပြန်အမ်းခြင်း သို့မဟုတ် ထပ်လွှဲခြင်း မလုပ်ဘဲ Main admin စစ်ဆေးရန် ဆိုင်းထားပါမည်။</Callout>}
                 {selectedRejection?.actual_amount&&<label className="field">တကယ်လက်ခံရရှိသည့် ငွေပမာဏ<input inputMode="numeric" value={actualAmount} onChange={e=>setActualAmount(e.target.value)}/></label>}
                 {reasonKey==='duplicate'&&<label className="field">အတည်ပြုပြီး မူလတောင်းဆိုချက်အမှတ်<input inputMode="numeric" value={relatedRequest} onChange={e=>setRelatedRequest(e.target.value)}/></label>}
-                <label className="field">ဝန်ထမ်းမှတ်စု (ကစားသူ မမြင်ပါ){action.kind==='review'?' · မဖြစ်မနေ ဖြည့်ရန်':''}<textarea rows={2} maxLength={1000} value={privateNote} onChange={e=>setPrivateNote(e.target.value)}/></label>
+                <StaffNote value={privateNote} onChange={setPrivateNote}/>
                 {reasonKey === 'custom' && (
                   <>
                     <label className="field">

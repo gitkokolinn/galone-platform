@@ -62,7 +62,7 @@ export default async function adminUserRoutes(fastify) {
     }
   })
 
-  fastify.post('/admin/users/:id/account-review',{preHandler:fastify.authenticateAdmin,schema:{body:{type:'object',additionalProperties:false,required:['restricted','reason','expected_version','client_request_id'],properties:{restricted:{type:'boolean'},reason:{type:'string',minLength:1,maxLength:1000},expected_version:{type:'integer',minimum:0},client_request_id:{type:'string',maxLength:64}}}}},changeAccountReview)
+  fastify.post('/admin/users/:id/account-review',{preHandler:fastify.authenticateAdmin,schema:{body:{type:'object',additionalProperties:false,required:['restricted','expected_version','client_request_id'],properties:{restricted:{type:'boolean'},reason:{type:'string',maxLength:1000},expected_version:{type:'integer',minimum:0},client_request_id:{type:'string',maxLength:64}}}}},changeAccountReview)
 
   fastify.route({
     method: 'DELETE',

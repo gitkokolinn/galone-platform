@@ -1,3 +1,4 @@
+import {STAFF_ACTION_REASONS} from '../../../shared/staffActionReasons';
 import AccountViewAction from '../../shared/AccountViewAction';
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -240,7 +241,8 @@ export default function RequestReview() {
           confirmLabel={t('reject')}
           withReason
           reasonRequired
-          reasonLabel="အကြောင်းအရင်း (မဖြစ်မနေဖြည့်ပါ၊ ကစားသူမြင်ရပါမည်)"
+          reasonOptions={STAFF_ACTION_REASONS[kind==='recharge'?'reject_deposit':'reject_withdraw']}
+          reasonLabel="အကြောင်းရင်း ရွေးပေးပါ (ကစားသူမြင်ရပါမည်)"
           onConfirm={reject}
           onClose={() => setRejecting(false)}
         />

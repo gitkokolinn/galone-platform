@@ -1,7 +1,7 @@
 import {publishTyping} from '../../services/supportTyping.js';
 import {moderateChat,moderationReasons,moderationView} from '../../services/supportModeration.js';
 import {mutateMessages,chatMediaArchive} from '../../services/supportMessages.js';
-import {listSaved,saveSaved,downloadSavedAttachment,conversationPreference,saveConversationPreference} from '../../services/supportWorkspace.js';
+import {listSaved,saveSaved,useSavedMessage,downloadSavedAttachment,conversationPreference,saveConversationPreference} from '../../services/supportWorkspace.js';
 import {subscribeSupportPush,unsubscribeSupportPush,startSupportPush} from '../../services/supportPush.js';
 import {translateSupportMessage,supportTranslationResponse} from '../../services/supportTranslation.js';
 import {CHAT_FILE_LIMIT,receiveChatFile,discardUnreferencedFile,downloadChatFile} from '../../services/supportFiles.js';
@@ -9,6 +9,7 @@ import {ensureSupportSchema,initSupportEvents,listChats,searchChat,conversationF
 export default async function supportStaffRoutes(app){
  await ensureSupportSchema(app.mysql);initSupportEvents(app);await registerSupportAuth(app);const limit=chatRateLimiter(app);startSupportPush(app);
  app.get('/saved-messages/:id/attachment',async(req,reply)=>downloadSavedAttachment(app,req,reply));
+ app.post('/saved-messages/:id/use',async req=>{limit('saved-use:'+req.supportStaff.id,90);return useSavedMessage(app,req.supportStaff.id,req.params.id,req.body)});
  app.get('/saved-messages',async req=>listSaved(app,req.supportStaff.id));
  app.post('/saved-messages',{bodyLimit:32768},async req=>{limit('saved:'+req.supportStaff.id,90);return saveSaved(app,req.supportStaff.id,null,req.body)});
  app.post('/saved-messages/attachments',{bodyLimit:CHAT_FILE_LIMIT+32768},async req=>{limit('saved-upload:'+req.supportStaff.id,30);const upload=await receiveChatFile(req,null,{fieldSize:20000});try{let metadata;try{metadata=JSON.parse(upload.body.text)}catch{throw Object.assign(Error('သိမ်းမည့်စာ အချက်အလက် မမှန်ပါ။'),{statusCode:400})}return await saveSaved(app,req.supportStaff.id,null,{...metadata,operation_id:upload.body.client_id,attachment_identity:{name:upload.attachment.original_name,sha256:upload.attachment.sha256,bytes:upload.attachment.size_bytes}},upload.attachment)}finally{await discardUnreferencedFile(app.mysql,upload.attachment)}});
@@ -17,7 +18,7 @@ export default async function supportStaffRoutes(app){
  app.post('/conversations/:id/typing',{bodyLimit:1024},async req=>{limit('typing:'+req.supportStaff.id,90);return publishTyping(app,await conversationForStaff(app.mysql,req.params.id),'staff',req.body,req.supportStaff.id)});
  app.get('/conversations/:id/preferences',async req=>{await conversationForStaff(app.mysql,req.params.id);return conversationPreference(app.mysql,req.supportStaff.id,req.params.id)});
  app.post('/conversations/:id/preferences',{bodyLimit:8192},async req=>{limit('preference:'+req.supportStaff.id,90);return saveConversationPreference(app,req.supportStaff.id,req.params.id,req.body)});
- app.get('/conversations/:id/moderation',async req=>moderationView(app.mysql,{conversation:await conversationForStaff(app.mysql,req.params.id)},true));
+ app.get('/conversations/:id/moderation',async req=>{const conversation=await conversationForStaff(app.mysql,req.params.id);return {...await moderationView(app.mysql,{conversation},true),conversation}});
  app.post('/conversations/:id/moderation',{bodyLimit:8192},async req=>{limit('moderation:'+req.supportStaff.id,30);return moderateChat(app,req.params.id,'support#'+req.supportStaff.id,req.body)});
  app.get('/notifications',async()=>({configured:!!process.env.VAPID_PUBLIC_KEY&&!!process.env.VAPID_PRIVATE_KEY,public_key:process.env.VAPID_PUBLIC_KEY||null}));
  app.post('/notifications/subscribe',{bodyLimit:4096},async req=>{limit('push:'+req.supportStaff.id,20);return subscribeSupportPush(app.mysql,req.supportStaff,req.body)});

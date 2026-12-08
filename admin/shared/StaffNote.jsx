@@ -1,0 +1,2 @@
+import './staffActions.css';
+export default function StaffNote({value,onChange,disabled=false,maxLength=1000,label='မှတ်စုထည့်ရန် (လိုအပ်မှ)'}){return <details className="staff-optional-note"><summary>{label}</summary><label>အတွင်းရေးမှတ်စု · ကစားသူ မမြင်ပါ<textarea aria-label="အတွင်းရေးမှတ်စု (လိုအပ်မှ)" rows={2} value={value||''} disabled={disabled} maxLength={maxLength} onChange={e=>onChange(e.target.value)}/></label></details>}

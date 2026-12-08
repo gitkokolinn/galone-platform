@@ -1,3 +1,4 @@
+import {staffActionText,STAFF_ACTION_DEFAULTS} from './staffActionText.js';
 import sharp from 'sharp';
 import {assertPayoutWork} from './payoutWork.js';
 import {prepareUserNotification,publishPreparedNotification} from './notify.js';
@@ -63,10 +64,11 @@ export async function uploadPayoutReceipt(app,req,type,id){
  try{
   await conn.beginTransaction();const[[row]]=await conn.query(`SELECT * FROM ${table} WHERE id=? FOR UPDATE`,[id]);if(!row)fail('တောင်းဆိုချက် မတွေ့ပါ။',404);
   if(row.status==='pending')await assertPayoutWork(conn,type,id,req.financeStaff.workHolder,row);
+  note=staffActionText(note,row.status==='completed'?STAFF_ACTION_DEFAULTS.receipt:'');
   const state=await payoutState(conn,type,id);if(!state||state.fingerprint!==fingerprint(type,row))fail('ငွေလွှဲပြီးကြောင်း အရင်မှတ်သားပြီး အချက်အလက် ပြန်စစ်ပေးပါ။');
   if(row.status!=='pending'&&row.status!=='completed')fail('ပယ်ဖျက်ထားသော တောင်းဆိုချက်တွင် ပြေစာတင်မရပါ။');
   if(row.status==='pending'&&(state.handled_by||state.reported_by)!==actor)fail('ငွေလွှဲပြီးကြောင်း မှတ်သားထားသော ဝန်ထမ်းကသာ ပြေစာတင်နိုင်ပါသည်။',403);
-  if(row.status==='completed'&&(req.financeStaff.kind!=='owner'||!note||note.length>1000))fail('အတည်ပြုပြီးပြေစာကို Main admin က အကြောင်းရင်းဖြည့်ပြီးမှ ပြင်နိုင်ပါသည်။',403);
+  if(row.status==='completed'&&(req.financeStaff.kind!=='owner'))fail('အတည်ပြုပြီးပြေစာကို Main admin ကသာ ပြင်နိုင်ပါသည်။',403);
   const[[old]]=await conn.query('SELECT id FROM payout_receipt_images WHERE request_type=? AND request_id=? AND sha256=?',[type,id,checked.sha256]);
   if(old&&Number(state.receipt_id)===Number(old.id)){await conn.commit();committed=true;return{ok:true,receipt:await payoutView(app.mysql,type,id),duplicate:true}}
   if(old)fail('ဤပုံသည် ယခင်ပြေစာမှတ်တမ်းတွင် ရှိပြီးသားပါ။ နောက်ဆုံးပြေစာကို ပြန်စစ်ပေးပါ။');

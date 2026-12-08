@@ -1,3 +1,4 @@
+import StaffNote from '../../shared/StaffNote';
 import {useEffect,useRef,useState} from 'react';import {axiosClient} from '../services/axiosClient';
 import DialogSurface from './DialogSurface';import QueryError from './QueryError';import {ledgerTime} from '../lib/format';
 export default function AccountAccessControl({id,onClose,onChanged}){
@@ -24,9 +25,9 @@ export default function AccountAccessControl({id,onClose,onChanged}){
      </details></>}
     {active&&!rule&&<div className="ow-note"><p>{data.access_ban.my}</p><p>ကန့်သတ်ချိန် · {ledgerTime(data.access_ban.at)}</p><p>ဤအကောင့်ကို ပြန်ဖြေခြင်းက စက် / IP စည်းမျဉ်းနှင့် ငွေစာရင်းကန့်သတ်မှုကို အလိုအလျောက် မဖြုတ်ပါ။</p></div>}
     {rule&&<p>ရွေးထားသော {rule.subject_type==='ip'?'IP':'စက်'} အတွက် အကောင့်သစ်ဖွင့်ခွင့် စစ်ဆေးခိုင်းသည့် စည်းမျဉ်းကို ဖြုတ်ပါမည်။</p>}
-    <label>Admin အတွင်းရေး စစ်ဆေးတွေ့ရှိချက် / အကြောင်းရင်း<textarea required maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label>
+    <StaffNote value={note} onChange={setNote}/>
    </fieldset>
-   <footer><button className="oc-button" type="submit" disabled={busy||!note.trim()||(!active&&!rule&&!reason)}>{busy?'ဆောင်ရွက်နေသည်…':pending.current?'မူလလုပ်ဆောင်ချက် ပြန်စစ်ပြီး ဆောင်ရွက်မည်':rule?'စည်းမျဉ်းဖြုတ်ရန် အတည်ပြုမည်':active?'အသုံးပြုခွင့် ပြန်ဖွင့်မည်':'ကန့်သတ်ရန် အတည်ပြုမည်'}</button></footer>
+   <footer><button className="oc-button" type="submit" disabled={busy||(!active&&!rule&&!reason)}>{busy?'ဆောင်ရွက်နေသည်…':pending.current?'မူလလုပ်ဆောင်ချက် ပြန်စစ်ပြီး ဆောင်ရွက်မည်':rule?'စည်းမျဉ်းဖြုတ်ရန် အတည်ပြုမည်':active?'အသုံးပြုခွင့် ပြန်ဖွင့်မည်':'ကန့်သတ်ရန် အတည်ပြုမည်'}</button></footer>
    {!rule&&<details><summary>ဤအကောင့်နှင့်ဆက်စပ်သော စက် / IP စည်းမျဉ်းများ ({data.rules.filter(r=>Number(r.active)).length})</summary>{data.rules.map(r=><div className="access-device" key={r.id}><span>{r.subject_type==='ip'?r.subject_value:'စက်မှတ်တမ်း #'+r.id} · {Number(r.active)?'စစ်ဆေးခွင့် လိုအပ်':'ဖြုတ်ထားပြီး'}</span>{Number(r.active)>0&&<button className="oc-button" type="button" disabled={busy||!!pending.current} onClick={()=>{setRule(r);setNote('')}}>စည်းမျဉ်းဖြုတ်မည်</button>}</div>)}</details>}
   </>}
  </form></DialogSurface>;

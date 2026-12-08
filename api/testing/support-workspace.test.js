@@ -19,6 +19,7 @@ test('Saved replies persist, isolate staff, keep deletion, reject stale edits an
   await call('/saved-messages/'+id,staff,{...edit,operation_id:randomUUID(),title:'Stale edit'},409);
   const[insert]=await db.query("INSERT INTO staff_accounts(name,username,password_hash,role) VALUES(?,?,?,'support_staff')",['Saved fixture','saved_'+nonce.slice(0,12),await bcrypt.hash(nonce,4)]);otherId=insert.insertId;const other=await login('saved_'+nonce.slice(0,12),nonce);
   assert(!(await call('/saved-messages',other)).data.messages.some(r=>r.id===id));await call('/saved-messages/'+id,other,{...edit,operation_id:randomUUID(),expected_version:2},404);
+  const use={operation_id:randomUUID()};await call('/saved-messages/'+id+'/use',staff,use);await call('/saved-messages/'+id+'/use',staff,use);await call('/saved-messages/'+id+'/use',other,{operation_id:randomUUID()},404);const used=(await call('/saved-messages',staff)).data.messages.find(m=>m.id===id);assert(used.last_used_at);assert.equal(used.version,2);
   await call('/saved-messages/'+id,staff,{operation_id:randomUUID(),expected_version:2,action:'delete'});assert(!(await call('/saved-messages',staff)).data.messages.some(r=>r.id===id));
   const[[audit]]=await db.query('SELECT COUNT(*) n FROM support_workspace_audit WHERE target_id=? AND action IN (\'saved-create\',\'saved-edit\',\'saved-delete\')',[id]);assert.equal(Number(audit.n),3);
   await call('/saved-messages',staff,{...value,operation_id:randomUUID(),body_my:'x'.repeat(2001)},400);

@@ -8,7 +8,7 @@ import {transferReferenceInput,validTransferReference} from '../../../shared/tra
 export default function ConfirmDialog({
   title, body, confirmLabel = 'အတည်ပြုမည်', cancelLabel = 'မလုပ်တော့ပါ',
   tone = 'coral', withReason = false, reasonLabel = "အကြောင်းအရင်း (မဖြည့်လည်းရပါသည်)", reasonRequired = false,
-  onConfirm, onClose,reasonValue,reasonReadOnly=false,reasonMaxLength,withTransferReference=false,payoutReviewPath,
+  onConfirm, onClose,reasonOptions,reasonValue,reasonReadOnly=false,reasonMaxLength,withTransferReference=false,payoutReviewPath,
 }) {
   const dialog=useRef(null),inFlight=useRef(false),titleId=useId();
   const [reason, setReason] = useState('')
@@ -17,7 +17,8 @@ export default function ConfirmDialog({
 
   useEffect(()=>{dialog.current?.showModal()},[])
 
-  const missingReason = withReason && reasonRequired && !reason.trim()
+  const effectiveReason=String(reasonValue??reason);
+  const missingReason = withReason && reasonRequired && !effectiveReason.trim()
   const missingTransfer=withTransferReference
 
   async function run() {
@@ -25,7 +26,7 @@ export default function ConfirmDialog({
     inFlight.current=true
     setBusy(true)
     try {
-      await onConfirm(reason.trim() || null,withTransferReference?reference:undefined)
+      await onConfirm(effectiveReason.trim() || null,withTransferReference?reference:undefined)
       onClose()
     } catch {
       inFlight.current=false
@@ -45,7 +46,7 @@ export default function ConfirmDialog({
         {withReason && (
           <div className="mt-4">
             <label htmlFor={titleId+'-reason'} className="text-[11.5px] text-text-dim block mb-1">{reasonLabel}</label>
-            <input
+            {reasonOptions?<select id={titleId+'-reason'} aria-label={reasonLabel} value={effectiveReason} disabled={busy||reasonReadOnly} onChange={e=>setReason(e.target.value)} className="w-full min-h-10 px-3 rounded-lg bg-panel-raised border border-line text-[13px]"><option value="">အကြောင်းရင်း ရွေးပေးပါ</option>{effectiveReason&&!reasonOptions.includes(effectiveReason)&&<option value={effectiveReason}>{effectiveReason}</option>}{reasonOptions.map(value=><option key={value} value={value}>{value}</option>)}</select>:<input
               id={titleId+'-reason'}
               autoFocus
               value={reasonValue??reason}
@@ -54,7 +55,7 @@ export default function ConfirmDialog({
               onChange={e => setReason(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') run() }}
               className="w-full h-9 px-3 rounded-lg bg-panel-raised border border-line text-[13px] focus:outline-none focus:border-gold-dim"
-            />
+            />}
           </div>
         )}
         {withTransferReference&&<p className="mt-4">ငွေလွှဲပြေစာကို တင်ပြီး အတည်ပြုရန် ငွေစာရင်းစာမျက်နှာမှ ဆောင်ရွက်ပေးပါ။ <Link className="oc-button" to={payoutReviewPath||'/money?section=withdraw'} onClick={onClose}>ပြေစာတင်၍ ဆောင်ရွက်မည်</Link></p>}

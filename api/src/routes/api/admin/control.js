@@ -1,3 +1,4 @@
+import {staffActionText,STAFF_ACTION_DEFAULTS} from '../../../services/staffActionText.js';
 import {moderateChat,moderationView,blockedChatSQL} from '../../../services/supportModeration.js';
 import {conversationForStaff} from '../../../services/supportChat.js';
 import {ownerRange,ownerChoice} from '../../../services/ownerAnalytics.js';
@@ -32,7 +33,7 @@ export default async function control(app){
  });
 
  app.patch('/admin/control/users/:id',{preHandler:guards},async req=>{
- const b=req.body||{},fields=[],values=[],id=req.params.id;if(!/^\d+$/.test(id)||typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>500)fail('အကြောင်းအရင်း ဖြည့်ပေးပါ။');
+ const b={...(req.body||{})},fields=[],values=[],id=req.params.id;b.reason=staffActionText(b.reason,STAFF_ACTION_DEFAULTS.user_edit,500);if(!/^\d+$/.test(id))fail('ကစားသူအကောင့်ကို ပြန်စစ်ပေးပါ။');
  if(b.username!==undefined){fields.push('username=?');values.push(normalizeUsername(b.username))}
  if(b.phone!==undefined){if(typeof b.phone!=='string'||!validPhoneInput(b.phone))fail('ဖုန်းနံပါတ် ပြန်စစ်ပါ။');fields.push('phone=?');values.push(normalizePhoneInput(b.phone))}
  if(b.is_agent!==undefined){if(typeof b.is_agent!=='boolean')fail('Agent ခွင့် ပြန်စစ်ပါ။');fields.push('is_agent=?');values.push(b.is_agent?1:0)}
