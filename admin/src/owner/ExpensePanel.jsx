@@ -38,23 +38,23 @@ function ExpenseHistory({ id }) {
           <tbody>
             {r.currentData?.data?.map((row) => (
               <tr key={row.version}>
-                <td>
+                <td data-label="မူ / စစ်ဆေးသူ">
                   မူ {row.version}
                   <small>
                     {row.actor || "ယခင်စီမံသူ"} · {ledgerTime(row.created_at)}
                   </small>
                 </td>
-                <td>
+                <td data-label="စရိတ်">
                   {expenseKinds[row.record.category]} · {row.record.title}
                 </td>
-                <td>
+                <td data-label="ပမာဏ / ကာလ">
                   {reportMoney(row.record.amount)}
                   <small>
                     {String(row.record.period_from).slice(0, 10)} —{" "}
                     {String(row.record.period_to).slice(0, 10)}
                   </small>
                 </td>
-                <td>
+                <td data-label="အခြေအနေ">
                   {row.record.state === "void"
                     ? "ပယ်ဖျက်ထား"
                     : row.record.paid_at
