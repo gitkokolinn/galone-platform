@@ -1,5 +1,8 @@
 import {adminApi} from '../services/adminApi';
 export const insightsApi=adminApi.injectEndpoints({endpoints:b=>({
+ financeReport:b.query({query:params=>({url:'/admin/finance-report/summary',params}),providesTags:['Dashboard']}),
+ financeData:b.query({query:({path,...params})=>({url:'/admin/finance-report/'+path,params}),providesTags:['Dashboard']}),
+ financeWrite:b.mutation({query:({path,body})=>({url:'/admin/finance-report/'+path,method:'POST',body}),invalidatesTags:['Dashboard']}),
  ownerPlayers:b.query({query:params=>({url:'/admin/insights/users',params}),providesTags:['UserList']}),
  ownerInsights:b.query({query:params=>({url:'/admin/insights/overview',params}),providesTags:['Dashboard','UserList']}),
  ownerOperations:b.query({query:()=>({url:'/admin/insights/operations'}),providesTags:['Dashboard','OwnerCampaign','Cashback']}),

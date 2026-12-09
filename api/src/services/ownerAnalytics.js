@@ -60,6 +60,8 @@ export function ownerUserScope(app,q={},range=ownerRange(q)){
  const vip=ownerInteger(q.vip,{min:1,max:50});if(vip!==null){where.push('u.vip_level=?');params.push(vip)}
  const state=ownerChoice(q.win_state,['all','won','lost','even','unsettled'],'all');
  if(state==='won')where.push(net+'>0');if(state==='lost')where.push(net+'<0');if(state==='even')where.push('g.settled_bets>0 AND '+net+'=0');if(state==='unsettled')where.push('COALESCE(g.settled_bets,0)=0');
+ const funding=ownerChoice(q.funding,['all','funded','bonus_only','no_deposit','never_settled'],'all');if(funding==='funded')where.push('COALESCE(dep.lifetime_amount,0)>0');if(funding==='no_deposit'||funding==='bonus_only')where.push('COALESCE(dep.lifetime_amount,0)=0');
+ if(funding==='bonus_only'||funding==='never_settled'){where.push((funding==='never_settled'?'NOT ':'')+`EXISTS(SELECT 1 FROM (${settledBets}) lifetime_play WHERE lifetime_play.user_id=u.user_id AND lifetime_play.ended_at<?)`);params.push(range.until)}
  const activity=ownerChoice(q.activity,['all','played','not_played','never_played','inactive','online','offline','visited','not_visited'],'all');
  if(activity==='played')where.push('COALESCE(a.period_bets,0)>0');if(activity==='not_played')where.push('COALESCE(a.period_bets,0)=0');if(activity==='never_played')where.push('a.first_played_at IS NULL');
  if(activity==='inactive'){const days=ownerInteger(q.inactive_days||7,{min:1,max:3650});where.push('a.last_played_at<?');params.push(dateToDbStr(new Date(range.untilDate.getTime()-days*dayMs)))}
@@ -112,4 +114,13 @@ export async function ownerDaily(app,q={}){
  const buckets=new Map();for(let i=0;i<r.days;i++){const d=new Date(Date.parse(r.start)+i*dayMs).toISOString().slice(0,10);buckets.set(d,{day:d,stake:0,payout:0,bet_count:0,bonus_count:0,deposited_count:0,withdrawn_count:0,commission_withdrawn_count:0,deposited:0,withdrawn:0,commission_withdrawn:0,new_players:0,played:0,visited:0,bonus:0,cashback:0})}
  for(const rows of await Promise.all(queries))for(const row of rows){const key=row.day instanceof Date?row.day.toISOString().slice(0,10):String(row.day).slice(0,10),bucket=buckets.get(key);if(bucket)for(const[k,v]of Object.entries(row))if(k!=='day')bucket[k]=Number(v||0)}
  return {range:r,data:[...buckets.values()].map(d=>({...d,player_net:d.payout-d.stake,game_gross:d.stake-d.payout,cash_flow:d.deposited-d.withdrawn-d.commission_withdrawn}))};
+}
+
+// Materialize the common grouped scope once for overview totals and both ranks.
+// The non-mergeable CTE is reused by MySQL rather than repeating the joins.
+export async function ownerOverviewPlayers(app,q={}){
+ const f=ownerUserScope(app,q),conn=await app.mysql.getConnection();const summaryFields={total:'COUNT(*)',deposited:'SUM(deposited)',withdrawn:'SUM(withdrawn)',commission_withdrawn:'SUM(commission_withdrawn)',stake:'SUM(stake)',payout:'SUM(payout)',net:'SUM(net)',bonus:'SUM(bonus)',cashback:'SUM(cashback)',played:'SUM(period_bets>0)',visited:'SUM(period_visits>0)',new_players:'SUM(created_at>=?)',winners:'SUM(net>0)',losers:'SUM(net<0)',even:'SUM(settled_bets>0 AND net=0)',bettors:'SUM(settled_bets>0)'};
+ try{await conn.beginTransaction();const summary=Object.entries(summaryFields).map(([k,v])=>`'${k}',COALESCE(${v},0)`).join(',');const ranked="JSON_OBJECT('user_id',user_id,'username',username,'stake',stake,'net',net)";
+ const[rows]=await conn.query(`WITH scoped AS (SELECT ${f.select} ${f.sql} LIMIT 18446744073709551615) SELECT 'summary' kind,JSON_OBJECT(${summary}) value FROM scoped UNION ALL SELECT 'winner',${ranked} FROM (SELECT * FROM scoped WHERE net>0 ORDER BY net DESC,user_id DESC LIMIT 10) winners UNION ALL SELECT 'loser',${ranked} FROM (SELECT * FROM scoped WHERE net<0 ORDER BY net ASC,user_id DESC LIMIT 10) losers`,[...f.params,f.range.from]);const values=rows.map(r=>({...r,value:typeof r.value==='string'?JSON.parse(r.value):r.value})),[[meta]]=await conn.query('SELECT activity_started_at FROM owner_analytics_meta WHERE id=1');await conn.commit();return{summary:Object.fromEntries(Object.entries(values.find(r=>r.kind==='summary').value).map(([k,v])=>[k,Number(v||0)])),winners:values.filter(r=>r.kind==='winner').map(r=>shapeOwnerUser(r.value,app)).sort((a,b)=>b.net-a.net||b.user_id-a.user_id),losers:values.filter(r=>r.kind==='loser').map(r=>shapeOwnerUser(r.value,app)).sort((a,b)=>a.net-b.net||b.user_id-a.user_id),activity_started_at:meta?.activity_started_at||null};
+ }catch(e){await conn.rollback();throw e}finally{conn.release()}
 }

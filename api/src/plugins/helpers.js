@@ -1,3 +1,4 @@
+import {recordBetCommission,revokeBetCommission} from '../services/ownerCommission.js';
 import {rejectionText} from '../services/financeRejections.js';
 import {decoratePayouts} from '../services/payoutReceipts.js';
 import {boundedInteger} from '../lib/pagination.js'
@@ -411,7 +412,7 @@ const COMMISSION_RATE = AGENT_PROGRAM.direct_rate / 100
 const SECOND_COMMISSION_RATE = AGENT_PROGRAM.second_rate / 100
 
 // two-level referral commission, awarded on every bet placed
-async function awardCommission(conn, bettorUserId, betAmount) {
+async function awardCommission(conn, bettorUserId, betAmount, bets=[]) {
   await conn.query(
     `UPDATE users SET verified_betting_amount = verified_betting_amount + ? WHERE user_id = ?`,
     [betAmount, bettorUserId]
@@ -420,7 +421,7 @@ async function awardCommission(conn, bettorUserId, betAmount) {
   // NOTE: turnover is no longer counted at bet time. It is counted when the bet is SETTLED (services/turnover.js).
 
   const [[bettor]] = await conn.query(`SELECT inviter_id FROM users WHERE user_id = ?`, [bettorUserId])
-  if (!bettor || !bettor.inviter_id) return { inviterId: null, commission: 0 }
+  if (!bettor || !bettor.inviter_id) {await recordBetCommission(conn,bettorUserId,bets);return { inviterId: null, commission: 0 }}
 
   const inviterId = bettor.inviter_id
   const commission = Math.round(betAmount * COMMISSION_RATE * 100) / 100
@@ -430,21 +431,24 @@ async function awardCommission(conn, bettorUserId, betAmount) {
     [commission, commission, inviterId]
   )
 
+  let secondId=null,secondEarned=0;
   const [[inviterRow]] = await conn.query(`SELECT inviter_id FROM users WHERE user_id = ?`, [inviterId])
   if (inviterRow && inviterRow.inviter_id) {
     const secondInviterId = inviterRow.inviter_id
-    const secondCommission = Math.round(betAmount * SECOND_COMMISSION_RATE * 100) / 100
+    const secondCommission = Math.round(betAmount * SECOND_COMMISSION_RATE * 100) / 100;secondId=secondInviterId;secondEarned=secondCommission
     await conn.query(
       `UPDATE users SET commisionBalance = commisionBalance + ?, commision = commision + ? WHERE user_id = ?`,
       [secondCommission, secondCommission, secondInviterId]
     )
   }
 
+  await recordBetCommission(conn,bettorUserId,bets,{directId:inviterId,secondId,direct:commission,second:secondEarned});
   return { inviterId, commission }
 }
 
 // reverses awardCommission — used when a pending bet is cleared/refunded
-async function revokeCommission(conn, bettorUserId, betAmount) {
+async function revokeCommission(conn, bettorUserId, betAmount, bets=[]) {
+  await revokeBetCommission(conn,bets)
   await conn.query(
     `UPDATE users SET verified_betting_amount = GREATEST(0, verified_betting_amount - ?) WHERE user_id = ?`,
     [betAmount, bettorUserId]

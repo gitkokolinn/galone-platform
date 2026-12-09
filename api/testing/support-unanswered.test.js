@@ -20,7 +20,7 @@ test('unanswered support queue tracks first wait, read/reply distinction, guest 
   const b=(await call('/support/guest/chat/messages',{method:'POST',cookie:guest.cookie,body:guestBody})).data;ids.push(b.conversation_id);
   await db.query('UPDATE support_conversations SET awaiting_reply_since=UTC_TIMESTAMP(3)-INTERVAL 12 MINUTE WHERE id=?',[a.conversation_id]);
   await db.query('UPDATE support_conversations SET awaiting_reply_since=UTC_TIMESTAMP(3)-INTERVAL 20 MINUTE WHERE id=?',[b.conversation_id]);
-  const queue=async()=> (await call('/support-staff/conversations?filter=unanswered',staff)).data;
+  const queue=async()=>{let result;const rows=[];for(let page=1;page<=100;page++){const value=(await call('/support-staff/conversations?filter=unanswered&limit=100&page='+page,staff)).data;result??=value;rows.push(...value.data);if(ids.every(id=>rows.some(r=>r.id===id))||page>=value.total_pages)break}return{...result,data:rows}};
   const initial=await queue(),own=initial.data.filter(c=>ids.includes(c.id));assert.deepEqual(own.map(c=>c.id),[b.conversation_id,a.conversation_id]);assert(own[0].is_guest);assert(own[0].waiting_seconds>=1200);assert(initial.counts.unanswered_count>=2);
   const waitStart=own[1].awaiting_reply_since;
   await call(`/support-staff/conversations/${a.conversation_id}/read`,{...staff,method:'POST',body:{last_id:a.message.id}});

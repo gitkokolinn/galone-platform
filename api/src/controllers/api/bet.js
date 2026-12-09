@@ -74,7 +74,7 @@ async function placeBet(request,reply,kind) {
     }
     const [[wallet]]=await conn.query('SELECT balance FROM users WHERE user_id=?',[user_id]);
     const newBalance=Number(wallet.balance);
-    await awardCommission(conn,user_id,totalAmount);
+    await awardCommission(conn,user_id,totalAmount,ids.map(id=>({id,type:kind==='one'?'one':'two',amount})));
     notice=publicNotificationTexts('pub_bet',{username:bettor.username,animals:animals.map(getAnimalEmoji).join(''),amount:totalAmount.toLocaleString('en-US')});
     publish=await insertPublicNotification(fastify,conn,user_id,notice.message,'bet',notice.myanmar_message,true);
     response={status:'success',...(kind==='three'?{bet_ids:ids,total_amount:totalAmount}:{bet_id:ids[0]}),new_balance:newBalance,message:getTranslation(bettor.lang,'bet_success')};
@@ -202,7 +202,7 @@ export  async function clearBet(request, reply) {
       await settleBetFunding(conn,user_id,type,bet.id,bet.amount,bet.amount,{refund:true})
       await conn.query('UPDATE users SET balance = balance + ? WHERE user_id = ?',[bet.amount,user_id])
     }
-    await revokeCommission(conn, user_id, refund)
+    await revokeCommission(conn, user_id, refund,cleared.map(bet=>({...bet,type})))
 
     const pub = publicNotificationTexts('pub_cancel_bet', {
       username, play_id, desc: betDescBoth, type: tBoth(`pub_type_${type}`), amount: Number(refund).toLocaleString('en-US')
@@ -292,7 +292,7 @@ export async function clearAllBets(request, reply) {
       await settleBetFunding(conn,user_id,kind,bet.id,bet.amount,bet.amount,{refund:true})
       await conn.query('UPDATE users SET balance = balance + ? WHERE user_id = ?',[bet.amount,user_id])
     }
-    await revokeCommission(conn, user_id, totalRefund)
+    await revokeCommission(conn, user_id, totalRefund,['one','two'].flatMap(type=>cleared[type].map(bet=>({...bet,type}))))
 
     const pub = publicNotificationTexts('pub_clear_all', {
       username, play_id, count: clearedCount, amount: totalRefund.toLocaleString('en-US')

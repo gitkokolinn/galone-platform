@@ -1,6 +1,6 @@
 import {ownerRewards} from '../../../services/ownerRewards.js';
 import {ownerOperations,ownerOperationsAttention} from '../../../services/ownerOperations.js';
-import {ownerUsers,ownerDaily,ownerUsersCsv,ownerRange} from '../../../services/ownerAnalytics.js';
+import {ownerOverviewPlayers,ownerUsers,ownerDaily,ownerUsersCsv,ownerRange} from '../../../services/ownerAnalytics.js';
 import {ownerAgents,ownerAgentDetail,ownerAgentsCsv} from '../../../services/ownerAgents.js';
 export default async function insights(app){
  const guards=[app.authenticateAdmin,app.requireSuperAdmin];
@@ -22,7 +22,7 @@ export default async function insights(app){
  app.get('/admin/insights/agents/:id',{preHandler:guards},req=>ownerAgentDetail(app,req.params.id,req.query));
  app.get('/admin/insights/overview',{preHandler:guards},async req=>{
   const range=ownerRange(req.query),params={from:range.start,to:range.end,as_of:range.as_of,limit:10};
-  const[players,daily,winners,losers]=await Promise.all([ownerUsers(app,{...params,limit:1}),ownerDaily(app,params),ownerUsers(app,{...params,win_state:'won',sort:'net_high'}),ownerUsers(app,{...params,win_state:'lost',sort:'net_low'})]);
+  const[players,daily]=await Promise.all([ownerOverviewPlayers(app,params),ownerDaily(app,params)]);
   const[[attention]]=await app.mysql.query(`SELECT (SELECT COUNT(*) FROM recharge_requests WHERE status='pending') deposits,(SELECT COUNT(*) FROM withdraw_requests WHERE status='pending') withdrawals,(SELECT COUNT(*) FROM commission_withdraw_requests WHERE status='pending') commissions,(SELECT COUNT(*) FROM fraud_alerts WHERE review_status='open') alerts,(SELECT COUNT(*) FROM support_conversations WHERE status='open') chats,(SELECT COUNT(*) FROM owner_campaigns WHERE state='partial') operations`);
   attention.operations=ownerOperationsAttention(app,attention.operations);
   let comparison=null;
@@ -30,6 +30,6 @@ export default async function insights(app){
    const offset=range.days*86400000,from=new Date(Date.parse(range.start)-offset).toISOString().slice(0,10),to=new Date(Date.parse(range.end)-offset).toISOString().slice(0,10);
    comparison=(await ownerUsers(app,{from,to,as_of:new Date(range.untilDate.getTime()-offset).toISOString(),limit:1})).summary;
   }
-  return {range,summary:players.summary,activity_started_at:players.activity_started_at,daily:daily.data,winners:winners.data,losers:losers.data,attention,comparison,online:[...app.wsConnections.values()].filter(s=>s.size>0).length};
+  return {range,summary:players.summary,activity_started_at:players.activity_started_at,daily:daily.data,winners:players.winners,losers:players.losers,attention,comparison,online:[...app.wsConnections.values()].filter(s=>s.size>0).length};
  });
 }
