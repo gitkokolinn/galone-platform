@@ -1,3 +1,4 @@
+import { moneyMinor } from "../../shared/ownerFinance.js";
 import "./guard.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -49,6 +50,35 @@ test("one cutoff ties settlement, actual commission, late cost, cashflow and CSV
       from: "2018-01-02",
       to: "2018-01-02",
     });
+    const [waiting] = await c.query(
+      "INSERT INTO requestone(user_id,play_id,resultOne,amount,commision,status) VALUES(?,?,'ကျား',20000,0,'pending')",
+      [user, d.insertId],
+    );
+    await recordBetCommission(
+      c,
+      user,
+      [{ id: waiting.insertId, type: "one", amount: 20000 }],
+      { directId: user, secondId: user, direct: 400, second: 200 },
+    );
+    const afterPending = await buildFinancialReport(c, {
+      from: "2018-01-02",
+      to: "2018-01-02",
+    });
+    assert.equal(
+      moneyMinor(afterPending.liabilities.pending.earned_commission) -
+        moneyMinor(report.liabilities.pending.earned_commission),
+      60000n,
+    );
+    assert.equal(
+      afterPending.totals.net_profit,
+      report.totals.net_profit,
+      "unsettled commission is not a settled profit expense",
+    );
+    assert.equal(
+      afterPending.liabilities.total,
+      report.liabilities.total,
+      "pending earned fees are already in commission balance",
+    );
     assert.equal(report.totals.game_gross, "6000.00");
     assert.equal(report.totals.commission, "200.00");
     assert.equal(report.totals.net_profit, "4800.00");

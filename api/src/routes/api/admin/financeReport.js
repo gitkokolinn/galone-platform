@@ -1,3 +1,4 @@
+import { ownerCampaignOutcomes } from "../../../services/ownerCampaignOutcomes.js";
 import {
   freshReport,
   cachedReport,
@@ -56,6 +57,11 @@ export default async function ownerFinanceRoutes(app) {
   app.addHook("onRequest", async (req, reply) => {
     reply.header("Cache-Control", "no-store");
   });
+  app.get(
+    "/admin/finance-report/campaign-outcomes/:id",
+    { preHandler: guards },
+    (req) => ownerCampaignOutcomes(app, req.params.id),
+  );
   app.get("/admin/finance-report/closes", { preHandler: guards }, (req) =>
     listOwnerCloses(app, req.query),
   );

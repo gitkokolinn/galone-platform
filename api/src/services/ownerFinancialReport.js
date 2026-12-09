@@ -140,6 +140,13 @@ export async function buildFinancialReport(db, q = {}, now = new Date()) {
   const [[pending]] = await db.query(
     "SELECT (SELECT COALESCE(SUM(amount),0) FROM withdraw_requests WHERE status='pending') withdrawals,(SELECT COALESCE(SUM(amount),0) FROM commission_withdraw_requests WHERE status='pending') commissions,(SELECT COALESCE(SUM(amount),0) FROM bonuses WHERE status='pending') bonuses,(SELECT COALESCE(SUM(amount),0) FROM (SELECT amount FROM requestone WHERE status='pending' UNION ALL SELECT amount FROM requesttwo WHERE status='pending') bets) stakes",
   );
+  const [[pendingFees]] = await db.query(
+    `SELECT COALESCE(SUM(${commissionSql}),0) earned_commission,SUM(captured IS NULL) legacy_commission_bets FROM (SELECT b.amount,oc.bet_id captured,oc.direct_amount,oc.second_amount,u.inviter_id,p.inviter_id second_inviter FROM (SELECT 'one' bet_type,id,user_id,amount FROM requestone WHERE status='pending' UNION ALL SELECT 'two',id,user_id,amount FROM requesttwo WHERE status='pending') b JOIN users u ON u.user_id=b.user_id AND u.role='user' LEFT JOIN users p ON p.user_id=u.inviter_id LEFT JOIN owner_bet_commission oc ON oc.bet_type=b.bet_type AND oc.bet_id=b.id AND oc.state='active') pending_bets`,
+  );
+  Object.assign(pending, {
+    earned_commission: pendingFees.earned_commission,
+    legacy_commission_bets: Number(pendingFees.legacy_commission_bets || 0),
+  });
   const rows = [...daily.values()].map((row) => ({
       ...row,
       ...profitStatement(row),
@@ -290,7 +297,9 @@ export function financialCsv(report) {
     [
       ...metadata,
       [],
-      keys.map(key=>key==="day"?"ရက်စွဲ (မြန်မာစံတော်ချိန်)":financialLabels[key]),
+      keys.map((key) =>
+        key === "day" ? "ရက်စွဲ (မြန်မာစံတော်ချိန်)" : financialLabels[key],
+      ),
       ...report.daily.map((r) => keys.map((k) => r[k])),
       keys.map((k) => (k === "day" ? "TOTAL" : report.totals[k])),
     ]

@@ -1,6 +1,25 @@
 // Read-only financial API fixtures shared by the existing owner UI suites.
 exports.ownerFinancialFixture = (pathname, query = new URLSearchParams()) => {
   if (!pathname.startsWith("/api/admin/finance-report/")) return undefined;
+  if (pathname.includes("/campaign-outcomes/"))
+    return {
+      delivered: 3,
+      mature_7: 2,
+      mature_30: 0,
+      returned_7: 2,
+      returned_30: 2,
+      deposited_7: 1,
+      stake_7: "10000.00",
+      payout_7: "14000.00",
+      game_gross_7: "-4000.00",
+      stake_30: "20000.00",
+      payout_30: "10000.00",
+      game_gross_30: "10000.00",
+      claimed_7: "1000.00",
+      claimed_30: "2000.00",
+      observed_at: "2026-12-09T00:00:00Z",
+      definition: "Fixture: observed outcomes, not causal attribution.",
+    };
   const totals = {
     stake: "250000.00",
     payout: "300000.00",

@@ -46,6 +46,7 @@ fs.mkdirSync(out, { recursive: true });
         withdraw_hold: "5000",
         commission_balance: "2000",
         total: "17000",
+          pending:{stakes:"1000",earned_commission:"30",bonuses:"2000",legacy_commission_bets:0},
       },
     };
     server = http.createServer((req, res) => {
@@ -273,6 +274,7 @@ fs.mkdirSync(out, { recursive: true });
           exact: false,
         })
         .waitFor();
+      await p.getByText('ရလဒ် / ရယူမှု စောင့်ဆိုင်းစာရင်း',{exact:true}).click();await p.getByText('မပြီးဆုံးပွဲမှ မိတ်ဆက်ခ (လက်ကျန်ထဲ ပါပြီး)',{exact:true}).waitFor();
       await p
         .getByText("အမြတ်နှင့် ငွေစီးဆင်းမှုအလားအလာ", { exact: true })
         .click();

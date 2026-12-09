@@ -58,6 +58,11 @@ function canonical(value) {
 export const parseJson = (value) =>
   typeof value === "string" ? JSON.parse(value) : value;
 export async function ownerFinancialMutation(app, adminId, body, kind, work) {
+  if (body?.actor_id !== undefined && String(body.actor_id) !== String(adminId))
+    financeFail(
+      "အကောင့်ပြောင်းထားပါသည်။ စာမျက်နှာကို ပြန်ဖွင့်ပြီးမှ ဆက်လုပ်ပေးပါ။",
+      403,
+    );
   const operation = body?.operation_id;
   if (typeof operation !== "string" || !/^[-\w]{16,80}$/.test(operation))
     financeFail("လုပ်ဆောင်မှုအမှတ်ကို ပြန်စစ်ပေးပါ။");

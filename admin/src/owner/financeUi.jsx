@@ -27,6 +27,8 @@ export function useFinanceAction(scope = "general") {
       };
     }
   });
+  const actorRef = useRef(actorId);
+  actorRef.current = actorId;
   const pending = useRef(initial.operation || null),
     inflight = useRef(false),
     [busy, setBusy] = useState(false),
@@ -65,6 +67,10 @@ export function useFinanceAction(scope = "general") {
     setNotice("");
     let operation = pending.current;
     try {
+      if (operation && operation.actor !== actorRef.current)
+        throw Error(
+          "အကောင့်ပြောင်းထားပါသည်။ စာမျက်နှာကို ပြန်ဖွင့်ပြီးမှ ဆက်လုပ်ပေးပါ။",
+        );
       if (operation) {
         const receipt = await axiosClient.get(
           "/admin/finance-report/operations/" + operation.body.operation_id,
@@ -76,7 +82,11 @@ export function useFinanceAction(scope = "general") {
         operation = {
           actor: actorId,
           path,
-          body: { ...body, operation_id: crypto.randomUUID() },
+          body: {
+            ...body,
+            actor_id: actorId,
+            operation_id: crypto.randomUUID(),
+          },
           done,
           receiptRequired: !!body.receiptFile,
         };
@@ -100,6 +110,10 @@ export function useFinanceAction(scope = "general") {
         );
         return;
       }
+      if (operation.actor !== actorRef.current)
+        throw Error(
+          "အကောင့်ပြောင်းထားပါသည်။ စာမျက်နှာကို ပြန်ဖွင့်ပြီးမှ ဆက်လုပ်ပေးပါ။",
+        );
       let payload = operation.body;
       if (payload.receiptFile) {
         const { receiptFile, ...fields } = payload,
@@ -118,7 +132,7 @@ export function useFinanceAction(scope = "general") {
       return await finish(operation, response.data);
     } catch (e) {
       const unknown =
-        !!pending.current && (!e.response || e.response.status >= 500);
+        !!pending.current && (!e.response || e.response.status >= 500 || [401,403].includes(e.response.status));
       setUncertain(unknown);
       if (!unknown) {
         pending.current = null;
@@ -153,19 +167,23 @@ export function useFinanceAction(scope = "general") {
     setNeedsFile(false);
     void submit();
   }
+  const scopeMismatch = !!pending.current && pending.current.actor !== actorId,
+    visibleError = scopeMismatch
+      ? "အကောင့်ပြောင်းထားပါသည်။ စာမျက်နှာကို ပြန်ဖွင့်ပြီးမှ ဆက်လုပ်ပေးပါ။"
+      : error;
   return {
     busy,
-    locked: busy || uncertain || !!initial.error,
-    error,
+    locked: busy || uncertain || !!initial.error || scopeMismatch,
+    error: visibleError,
     notice,
     submit,
     retry: () => pending.current && submit(),
     feedback: (
       <>
-        {error && (
+        {visibleError && (
           <p className="ow-error" role="alert">
-            {error}
-            {uncertain && (
+            {visibleError}
+            {uncertain && !scopeMismatch && (
               <button
                 type="button"
                 className="ow-button"
@@ -175,7 +193,7 @@ export function useFinanceAction(scope = "general") {
                 မူလတောင်းဆိုချက် ပြန်စစ်မည်
               </button>
             )}
-            {needsFile && (
+            {needsFile && !scopeMismatch && (
               <label>
                 မူလပြေစာ
                 <input
@@ -188,7 +206,7 @@ export function useFinanceAction(scope = "general") {
             )}
           </p>
         )}
-        {uncertain && !error && (
+        {uncertain && !visibleError && (
           <p className="ow-error" role="status">
             မူလတောင်းဆိုချက်အဖြေကို ပြန်စစ်ရန် ကျန်ပါသည်။{" "}
             <button

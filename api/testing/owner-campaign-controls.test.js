@@ -1,3 +1,4 @@
+import { ownerCampaignOutcomes } from "../src/services/ownerCampaignOutcomes.js";
 import "./guard.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +22,8 @@ const db = getPool(),
     },
   };
 let owner, user;
-const ids = [];
+const ids = [],
+  draws = [];
 const payload = (p) => ({
   client_request_id: randomUUID(),
   kind: "bonus",
@@ -48,6 +50,9 @@ test.before(async () => {
 });
 test.after(async () => {
   try {
+    await db.query("DELETE FROM requestone WHERE user_id=?", [user]);
+    for (const id of draws)
+      await db.query("DELETE FROM drawing WHERE id=?", [id]);
     const [events] = await db.query(
       "SELECT event_key FROM owner_campaign_recipients WHERE user_id=?",
       [user],
@@ -120,6 +125,25 @@ test("budget rejects overspending before awards, cooldown skips a second deliver
     (await campaignDetail(app, first.campaign.id)).summary.claimed_amount,
     1000,
   );
+  await db.query(
+    "UPDATE owner_campaign_recipients SET completed_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 DAY) WHERE campaign_id=?",
+    [first.campaign.id],
+  );
+  const [draw] = await db.query(
+    "INSERT INTO drawing(status,resultOne,resultTwo,resultThree,ended_at) VALUES('closed','ကျား','ဆင်','လိပ်',DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND))",
+  );
+  draws.push(draw.insertId);
+  await db.query(
+    "INSERT INTO requestone(user_id,play_id,resultOne,amount,commision,status) VALUES(?,?,'ကျား',10000,4000,'true')",
+    [user, draw.insertId],
+  );
+  const outcomes = await ownerCampaignOutcomes(app, first.campaign.id);
+  assert.equal(outcomes.game_gross_7, "6000.00");
+  assert.equal(outcomes.game_gross_30, "6000.00");
+  assert.equal(outcomes.claimed_7, "1000.00");
+  assert.equal(Number(outcomes.mature_7), 0);
+  assert.equal(outcomes.delivered, 1);
+
   assert.equal(
     (
       await db.query("SELECT COUNT(*) n FROM bonuses WHERE user_id=?", [user])

@@ -64,6 +64,7 @@ test.after(async () => {
   }
 });
 test("lost response/concurrent expense retries save once, conflicts and non-owner writes fail", async () => {
+  await assert.rejects(saveExpense(app,owner,null,body({actor_id:staff})),e=>e.statusCode===403);
   const b = body(),
     [one, two] = await Promise.all([
       saveExpense(app, owner, null, b),

@@ -74,6 +74,7 @@ test("every owner financial read/write rejects anonymous and staff callers", asy
     "/saved-views",
     "/scheduled",
     "/exceptions",
+    "/campaign-outcomes/1",
   ])
     for (const [auth, status] of [
       [undefined, 401],

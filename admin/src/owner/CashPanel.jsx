@@ -43,6 +43,34 @@ export default function CashPanel({ liabilities }) {
             </div>
           ))}
         </dl>
+        <details className="ow-extra">
+          <summary>ရလဒ် / ရယူမှု စောင့်ဆိုင်းစာရင်း</summary>
+          <dl className="ow-ledger">
+            {[
+              ["ရလဒ်စောင့်လောင်းကြေး", "stakes"],
+              [
+                "မပြီးဆုံးပွဲမှ မိတ်ဆက်ခ (လက်ကျန်ထဲ ပါပြီး)",
+                "earned_commission",
+              ],
+              ["မရယူရသေးသော ဆုကြေး", "bonuses"],
+            ].map(([label, key]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  {liabilities?.pending?.[key] == null
+                    ? "—"
+                    : reportMoney(liabilities.pending[key])}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {Number(liabilities?.pending?.legacy_commission_bets) > 0 && (
+            <p className="ow-note">
+              အဟောင်းအလောင်းများ၏ စောင့်ဆိုင်းမိတ်ဆက်ခတွင် ခန့်မှန်းချက်
+              ပါဝင်ပါသည်။
+            </p>
+          )}
+        </details>
         <p className="ow-note">
           ငွေထုတ်စောင့်ဆိုင်းငွေသည် ထိန်းထားငွေထဲတွင် ပါပြီး၊
           မိတ်ဆက်ခထုတ်စောင့်ငွေသည် မိတ်ဆက်ခလက်ကျန်ထဲတွင် ပါပြီးဖြစ်၍
