@@ -32,12 +32,14 @@ function checkReview(secret,staff,type,row,token){
 export function financeCommand(staff,operationId,action,type,id,payload){
  if(typeof operationId!=='string'||!/^[-\w]{12,80}$/.test(operationId))financeFail('လုပ်ဆောင်ချက် အမှတ်မမှန်ပါ။ စာမျက်နှာကို ပြန်ဖွင့်ပေးပါ။');
  const table=operationTable(staff),hash=digest(payload);
+ const remember=async(conn,result)=>conn.query(`UPDATE ${table} SET response=? WHERE staff_id=? AND operation_id=?`,[JSON.stringify(result),staff.id,operationId]);
  return{
   async start(conn){
    try{await conn.query(`INSERT INTO ${table}(staff_id,operation_id,action,target_type,target_id,request_hash) VALUES(?,?,?,?,?,?)`,[staff.id,operationId,action,type,id,hash]);return null}
    catch(e){if(e.code!=='ER_DUP_ENTRY')throw e;const[[old]]=await conn.query(`SELECT action,target_type,target_id,request_hash,response FROM ${table} WHERE staff_id=? AND operation_id=? FOR SHARE`,[staff.id,operationId]);if(!old||old.action!==action||old.target_type!==type||Number(old.target_id)!==id||old.request_hash!==hash)financeFail('လုပ်ဆောင်ချက်အမှတ်ကို မတူသောအချက်အလက်ဖြင့် ပြန်သုံးမရပါ။',409);let response=old.response;if(typeof response==='string')response=JSON.parse(response);if(!response)financeFail('မူလလုပ်ဆောင်ချက်၏ အဖြေကို ပြန်စစ်ပေးပါ။',409);return{...response,duplicate:true}}
   },
-  async finish(conn,result){await auditFinance(conn,staff,action,type,id,payload);await conn.query(`UPDATE ${table} SET response=? WHERE staff_id=? AND operation_id=?`,[JSON.stringify(result),staff.id,operationId])}
+  remember,
+  async finish(conn,result,detail=payload){await auditFinance(conn,staff,action,type,id,detail);await remember(conn,result)}
  };
 }
 export async function financeOperation(app,staff,operationId,action,type,id,payload,fn){

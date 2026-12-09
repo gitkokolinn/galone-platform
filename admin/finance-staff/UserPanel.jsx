@@ -3,6 +3,7 @@ import StaffReasonSelect from '../shared/StaffReasonSelect';
 import RiskReviewDialog from './RiskReviewDialog';
 import FinanceAccountBan from './FinanceAccountBan';
 import PlayerOverview from './PlayerOverview';
+import BalanceAdjustment from './BalanceAdjustment';
 import AccountReviewNotice from './AccountReviewNotice';
 import AccountReviewRelease from './AccountReviewRelease';
 import PlayerHistory from '../shared/PlayerHistory';
@@ -15,6 +16,7 @@ export default function UserPanel({id,finance,onClose,onChanged,onRequest,onHist
  const[riskReview,setRiskReview]=useState(null);
  const[accessOpen,setAccessOpen]=useState(false);
  const[reviewOpen,setReviewOpen]=useState(false);
+ const[balanceFor,setBalanceFor]=useState(null);
  const[tick,setTick]=useState(0),[tab,setTab]=useState('overview'),[historyCategory,setHistoryCategory]=useState('all'),[action,setAction]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reason,setReason]=useState(''),[template,setTemplate]=useState('transaction'),[my,setMy]=useState(''),[ch,setCh]=useState('');
  const{data,loading,error:loadError,refresh:refreshDetails}=useResource(finance.request,'/users/'+id,tick),u=data?.user;
  const tabUid=useId(),tabRefs=useRef([]),views=[['overview','အကောင့်',UserRound],['money','ငွေစာရင်း',Wallet],['history','အစအဆုံးမှတ်တမ်း',History],['alerts','သတိပေးချက်',ShieldAlert],['notes','မှတ်စု',NotebookPen]];
@@ -23,6 +25,7 @@ export default function UserPanel({id,finance,onClose,onChanged,onRequest,onHist
  useEffect(()=>{if(action&&!action.uncertain)setDraftPersisted(saveFinanceDraft(finance.session.actor,id,action.type,{reason,template,my,ch}))},[action,reason,template,my,ch,finance.session.actor,id]);
  useEffect(()=>{const t=setInterval(()=>setTick(n=>n+1),10000);return()=>clearInterval(t)},[]);
  function open(type){
+  if(type==='adjust-balance'){if(finance.config?.permissions?.adjust_balance===true)setBalanceFor(String(id));return}
   if(type==='unrestrict'){setReviewOpen(true);return}
   if(type==='access-ban'){setAccessOpen(true);return}
   const saved=loadFinanceIntent(finance.session.actor,id,type),b=saved?.body,draft=loadFinanceDraft(finance.session.actor,id,type);
@@ -57,7 +60,7 @@ export default function UserPanel({id,finance,onClose,onChanged,onRequest,onHist
    <AccountReviewNotice user={u} owner={finance.session?.role==='super_admin'} canAct={canAct} onRelease={()=>open('unrestrict')}/>
    {u.access_banned&&<Callout kind="danger"><strong>အကောင့်အသုံးပြုခွင့် Ban ချမှတ်ထားသည်</strong><p>ကစားသူသည် ဖောက်သည်ဝန်ဆောင်မှုကို ဆက်သွယ်နိုင်ပါသည်။ Ban ချမှတ်ထားသည့်ဘက်အလိုက် ပြန်ဖြေခွင့် သတ်မှတ်ထားပါသည်။</p><button type="button" onClick={()=>setAccessOpen(true)}>Ban အခြေအနေကြည့်မည်</button></Callout>}
    {u.is_frozen&&<Callout kind="danger"><strong>အကောင့် ယာယီပိတ်ထားသည်</strong><p>{u.freeze_reason}</p>{(finance.session?.role==='super_admin'||u.can_unfreeze)?<><p>{finance.session?.role==='super_admin'?'အကောင့်ပိတ်ထားသည့်အကြောင်းအရင်းကို စစ်ဆေးပြီး ပြန်ဖွင့်နိုင်ပါတယ်။':'ငွေစာရင်းဝန်ထမ်းဘက်မှ ယာယီပိတ်ထားသော အကောင့်ဖြစ်ပါသည်။ စစ်ဆေးပြီးလျှင် ပြန်ဖွင့်နိုင်ပါတယ်။'}</p><button type="button" className="primary" disabled={!canAct} onClick={()=>open('unfreeze')}><LockKeyholeOpen size={17}/>အကောင့်ဝင်ခွင့် ပြန်ဖွင့်မည်</button></>:<p>အဓိကစီမံခန့်ခွဲသူထံ တင်ပြပြီး အကောင့်ဝင်ခွင့် ပြန်ဖွင့်ခိုင်းပါ။</p>}</Callout>}
-   {tab==='overview'&&<PlayerOverview user={u} canAct={canAct} onAction={open}/>}
+   {tab==='overview'&&<PlayerOverview user={u} canAct={canAct} canAdjust={finance.config?.permissions?.adjust_balance===true} onAction={open}/>}
    {tab==='money'&&<div className="finance-profile-money">{[['ငွေသွင်းမှတ်တမ်း','deposit',data.deposits],['ငွေထုတ်မှတ်တမ်း','withdraw',data.withdrawals]].map(([title,type,rows])=><section key={type} className="history-section"><h3>{type==='deposit'?<ArrowDownLeft size={17}/>:<ArrowUpRight size={17}/>} {title}</h3><p className="small-help">နောက်ဆုံး {rows.length} ခု · စုစုပေါင်း {Number(data[type==='deposit'?'deposits_total':'withdrawals_total']??rows.length)} ခု</p><button className="text-button" onClick={()=>onHistory?.(type,id)}>ဤကစားသူ၏ {title} အားလုံးကြည့်မည်</button>{rows.length?rows.map(r=><button className="history-item" key={r.id} onClick={()=>onRequest(type,r.id)}><span>#{r.id}<small>{method(r.method)} · {when(r.created_at)}</small></span><span><b>{money(r.amount)}</b><Badge kind={r.status}/></span></button>):<p className="muted">မှတ်တမ်း မရှိသေးပါ။</p>}</section>)}<section className="history-section"><h3>နောက်ဆုံးကစားခဲ့သော ပွဲများ</h3><button type="button" className="text-button" onClick={()=>{setHistoryCategory('bet');setTab('history')}}>လောင်းကြေးမှတ်တမ်း အားလုံးကြည့်မည်<ChevronRight size={16}/></button>{data.bets.length?data.bets.map(b=><div key={b.kind+':'+b.id} className="bet-item"><span>ပွဲ #{b.play_id} <small>{when(b.created_at)}</small></span><b>{money(b.amount)}</b></div>):<p className="muted">ကစားမှတ်တမ်း မရှိသေးပါ။</p>}</section></div>}
    {tab==='history'&&<PlayerHistory key={id+':'+historyCategory} initialCategory={historyCategory} userId={id} load={finance.request} base={'/users/'+id+'/history'} view="finance" refreshKey={String(u.account_review_version||0)+':'+String(u.balance)+':'+String(u.is_frozen)+':'+String(data.notes.length)+':'+String(data.notifications.length)}/>}
    {riskReview&&<RiskReviewDialog review={riskReview} finance={finance} onClose={()=>setRiskReview(null)} onChanged={()=>{setTick(n=>n+1);onChanged?.()}}/>}
@@ -72,6 +75,7 @@ export default function UserPanel({id,finance,onClose,onChanged,onRequest,onHist
    {action.type==='notify'?<><label>ပို့မည့်အကြောင်းအရာ<select disabled={busy||action.uncertain} value={template} onChange={e=>setTemplate(e.target.value)}>{Object.entries(finance.config?.notifications||{}).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}<option value="custom">ကိုယ်တိုင် ရေးမည်</option></select></label>{template==='custom'?<><label>မြန်မာစာ<textarea disabled={busy||action.uncertain} value={my} maxLength={1500} onChange={e=>setMy(e.target.value)}/></label><label>တရုတ်စာ<textarea disabled={busy||action.uncertain} value={ch} maxLength={1500} onChange={e=>setCh(e.target.value)}/></label></>:<div className="message-preview"><p>{finance.config?.notifications[template]?.my}</p><details><summary>တရုတ်စာ ကြည့်မည်</summary><p>{finance.config?.notifications[template]?.ch}</p></details></div>}<p className="small-help">ကစားသူရွေးထားသော ဘာသာစကားအတိုင်း အက်ပ်ထဲတွင် အသိပေးပါမည်။</p></>:<>{['freeze','restrict','escalate'].includes(action.type)?<StaffReasonSelect kind={action.type} value={reason} disabled={busy||action.uncertain} onChange={setReason}/>:action.type==='note'?<label>ဝန်ထမ်းများအတွက် မှတ်စု<textarea disabled={busy||action.uncertain} autoFocus maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>:<p className="small-help">လုပ်ဆောင်သူ၊ အချိန်နှင့် ပြန်ဖွင့်မှုကို အလိုအလျောက် မှတ်တမ်းတင်ပါမည်။</p>}</>}
   </Modal>}
  {reviewOpen&&u&&<AccountReviewRelease user={u} finance={finance} canAct={canAct} onClose={()=>setReviewOpen(false)} onRefresh={refreshDetails} onChanged={()=>{setTick(n=>n+1);onChanged?.()}}/>}
+ {balanceFor===String(id)&&u&&finance.config?.permissions?.adjust_balance===true&&<BalanceAdjustment key={finance.session.actor+':'+id} user={u} finance={finance} canAct={canAct} onClose={()=>setBalanceFor(null)} onRefresh={refreshDetails} onChanged={()=>{setTick(n=>n+1);onChanged?.()}}/>}
  {accessOpen&&<FinanceAccountBan id={id} finance={finance} onClose={()=>setAccessOpen(false)} onChanged={()=>{setTick(n=>n+1);onChanged?.()}}/>}
  </aside>;
 }
