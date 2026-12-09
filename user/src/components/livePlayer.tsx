@@ -67,7 +67,7 @@ export default function LivePlayer({
   const previousRoute=useRef(routeActive),wasUsable=useRef(routeActive&&!covered),phaseRef=useRef(phase),safetyRef=useRef(safety);
   const syncRef=useRef<ReturnType<typeof createLiveEdgeSync>|null>(null),refreshRef=useRef<(gate?:boolean,foreground?:boolean)=>void>(()=>{}),lastMute=useRef(-Infinity),knownMuted=useRef(false),freshnessFailed=useRef(false);
   const recoveryAllowed=useRef(allowLiveRecovery),lastAutoRecovery=useRef(-Infinity);
-  const lastPlayerReply=useRef(-Infinity),foregroundProbeAt=useRef(-Infinity);
+  const lastPlayerReply=useRef(-Infinity),foregroundProbeAt=useRef(-Infinity),lastFrameWallAt=useRef(-Infinity);
   const [warmExpired,setWarmExpired]=useState(false),[warmPause,setWarmPause]=useState(false);
   useLayoutEffect(()=>{
     coveredRef.current=covered||!routeActive;nativeOwnerRef.current=covered&&routeActive||pauseWhileCovered;pauseCoveredRef.current=pauseWhileCovered;
@@ -132,7 +132,7 @@ export default function LivePlayer({
     // Synchronize UI with the replacement external iframe document.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlayerError(null);
-    playedFrame.current=false;lastPlayerReply.current=-Infinity;foregroundProbeAt.current=-Infinity;knownMuted.current=false;lastMute.current=-Infinity;freshnessFailed.current=false;
+    playedFrame.current=false;lastPlayerReply.current=-Infinity;foregroundProbeAt.current=-Infinity;lastFrameWallAt.current=-Infinity;knownMuted.current=false;lastMute.current=-Infinity;freshnessFailed.current=false;
     lastState.current = null;
     lastStart.current = 0;
     // A replacement document must prove its current edge before it is shown,
@@ -146,7 +146,10 @@ export default function LivePlayer({
     syncRef.current=liveEdge;
     const refresh=(gate=true,foreground=false)=>{
       if(freshnessFailed.current||coveredRef.current||navigator.onLine===false||document.visibilityState!=='visible'||safetyRef.current.reason||safetyRef.current.checking||['error','ended'].includes(phaseRef.current))return;
-      const fresh=liveEdge.hasFreshFrame();
+      // Some phones stop the monotonic clock during device sleep. A cached
+      // frame cannot count as current merely because that clock barely moved.
+      const frameAge=Date.now()-lastFrameWallAt.current;
+      const fresh=liveEdge.hasFreshFrame()&&frameAge>=0&&frameAge<=1500;
       if(gate&&!fresh){
         liveEdge.requestFresh();if(foreground&&playedFrame.current)foregroundProbeAt.current=performance.now();setReturning(foreground&&playedFrame.current);setFreshnessPending(true);
       }
@@ -214,6 +217,7 @@ export default function LivePlayer({
       // alreadyInitialized, not another full initialDelivery. This proves the
       // bridge is alive, never that media is current or ready to reveal.
       if(data.event==='alreadyInitialized'||typeof state==='number'||Number.isFinite(info.currentTime))lastPlayerReply.current=performance.now();
+      if(Number.isFinite(info.currentTime))lastFrameWallAt.current=Date.now();
       if(typeof info.muted==='boolean')knownMuted.current=info.muted;
       if((info.muted===false||Number(info.volume)>0&&!knownMuted.current)&&Date.now()-lastMute.current>=250){lastMute.current=Date.now();send('command','mute');}
       const allowSeek=!nativeOwnerRef.current&&document.visibilityState==='visible'&&navigator.onLine!==false&&!safetyRef.current.reason&&!safetyRef.current.checking&&phaseRef.current!=='ended';
