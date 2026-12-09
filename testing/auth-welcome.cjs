@@ -112,7 +112,11 @@ const labels={my:require('../user/src/locales/my.json'),ch:require('../user/src/
    }finally{await s.close()}
   }
   if(!pushOnly){const s=await setup('my',{member:true}),p=s.p;try{
-   s.state.holdClaim=true;await p.goto(base+'/');await reward(p).waitFor();await reward(p).getByRole('button',{name:labels.my.auth_reward_claim,exact:true}).click();await p.waitForFunction(()=>document.querySelector('[data-registration-reward]')?.getAttribute('aria-busy')==='true');assert.equal(s.state.claims,1);await mandatory(p);assert(await reward(p).locator('button').isDisabled());s.state.claimWaiters.splice(0).forEach(r=>r());await reward(p).waitFor({state:'detached'});await p.locator('[data-home-active=true]').waitFor();assert.equal(s.state.credits,1);assert.equal(await p.getByRole('button',{name:labels.my.auth_reward_continue,exact:true}).count(),0);assert.deepEqual(s.state.errors,[]);report.flows.push({mode:'held-claim-response',heldUntilServerReceipt:true,automaticContinuation:true,credits:1})}finally{await s.close()}}
+   s.state.holdClaim=true;await p.goto(base+'/');await reward(p).waitFor();await reward(p).getByRole('button',{name:labels.my.auth_reward_claim,exact:true}).click();await p.waitForFunction(()=>document.querySelector('[data-registration-reward]')?.getAttribute('aria-busy')==='true');
+   // Rendering busy precedes the intercepted POST reaching the fixture. Wait
+   // for its held server response before asserting exactly one submission.
+   for(let n=0;n<100&&!s.state.claimWaiters.length;n++)await p.waitForTimeout(50);
+   assert.equal(s.state.claims,1);assert.equal(s.state.claimWaiters.length,1);await mandatory(p);assert(await reward(p).locator('button').isDisabled());s.state.claimWaiters.splice(0).forEach(r=>r());await reward(p).waitFor({state:'detached'});await p.locator('[data-home-active=true]').waitFor();assert.equal(s.state.credits,1);assert.equal(await p.getByRole('button',{name:labels.my.auth_reward_continue,exact:true}).count(),0);assert.deepEqual(s.state.errors,[]);report.flows.push({mode:'held-claim-response',heldUntilServerReceipt:true,automaticContinuation:true,credits:1})}finally{await s.close()}}
   for(const language of ['my','ch']){
    const s=await setup(language,{push:true}),p=s.p,t=labels[language];try{
     await p.goto(base+'/register');await signup(s);const prompt=p.locator('[data-push-prompt]');await prompt.waitFor();

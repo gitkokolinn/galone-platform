@@ -25,7 +25,7 @@ const copy=x=>JSON.parse(JSON.stringify(x));
     state.savedReads++;if(state.savedFail){state.savedFail=false;return json({detail:'သိမ်းထားသောစာများကို မဖတ်ရသေးပါ။'},503)}
     const needle=(u.searchParams.get('q')||'').trim().replace(/^\//,'').toLowerCase(),category=u.searchParams.get('category'),favorite=u.searchParams.get('favorite'),prefix=u.searchParams.get('shortcut_prefix');
     const filtered=state.saved.filter(row=>(!needle||[row.title,row.shortcut,row.body_my,row.body_ch].some(text=>text.toLowerCase().includes(needle)))&&(!category||category==='all'||row.category===category)&&(favorite!=='1'||row.favorite)&&(prefix===null||row.shortcut&&row.shortcut.startsWith(prefix)));
-    const page=Number(u.searchParams.get('page')||1),size=Number(u.searchParams.get('page_size')||100),snapshot=copy(filtered.slice((page-1)*size,page*size)),metadata={total:filtered.length,page,total_pages:Math.max(1,Math.ceil(filtered.length/size)),has_more:page*size<filtered.length};if(state.holdSaved){state.holdSaved=false;await new Promise(r=>{state.releaseSaved=r;held.push(r)})}return json({messages:snapshot,...metadata});
+    const page=Number(u.searchParams.get('page')||1),size=Number(u.searchParams.get('page_size')||100),snapshot=copy(filtered.slice((page-1)*size,page*size)),metadata={total:filtered.length,page,total_pages:Math.max(1,Math.ceil(filtered.length/size)),has_more:page*size<filtered.length};if(needle&&state.savedSearchDelay)await new Promise(r=>setTimeout(r,state.savedSearchDelay));if(state.holdSaved){state.holdSaved=false;await new Promise(r=>{state.releaseSaved=r;held.push(r)})}return json({messages:snapshot,...metadata});
    }
    if(p==='/api/support-staff/saved-messages'&&req.method()==='POST'){
     const body=req.postDataJSON(),prior=state.saved.find(row=>row.operation_id===body.operation_id);if(prior)return json({ok:true,id:prior.id,version:prior.version});
@@ -97,9 +97,14 @@ const copy=x=>JSON.parse(JSON.stringify(x));
    }finally{await x.close()}
   });
   await check('saved-late-response',async()=>{
-   const x=await setup();try{
+   const x=await setup({savedSearchDelay:1500});try{
     await x.page.getByLabel('ဝန်ထမ်းအကောင့်',{exact:true}).click();await x.page.getByRole('button',{name:'သိမ်းထားသောစာများ',exact:true}).click();await x.page.locator('.cs-saved-card').first().waitFor();await x.page.getByLabel('သိမ်းထားသောစာ ရှာရန်').fill('/welcome');
-    const card=x.page.locator('.cs-saved-card');x.state.holdSaved=true;await x.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    const card=x.page.locator('.cs-saved-card');
+    // Finish the query before holding a background refresh. Otherwise the
+    // hold can capture the initial search (or an already-aborted request), so
+    // there is no filtered card to click and no meaningful late-refresh test.
+    await card.locator('small').filter({hasText:/^\/welcome$/}).waitFor();assert.equal(await card.count(),1);
+    x.state.holdSaved=true;await x.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     for(let n=0;n<50&&!x.state.releaseSaved;n++)await x.page.waitForTimeout(50);assert(x.state.releaseSaved);
     await card.getByLabel('အကြိုက်ဆုံး ထည့်ရန်',{exact:true}).click();await card.getByLabel('အကြိုက်ဆုံးမှ ဖယ်ရန်',{exact:true}).waitFor();x.state.releaseSaved();await x.page.waitForTimeout(150);
     assert.equal(await card.locator('button[aria-pressed]').getAttribute('aria-pressed'),'true');assert.equal(x.state.saved.find(row=>row.shortcut==='welcome').version,2);

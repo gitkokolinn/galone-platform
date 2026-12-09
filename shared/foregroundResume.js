@@ -16,18 +16,22 @@ export function bindForegroundResume(callback, options = {}) {
     if (timer !== null) cancel(timer);
     timer = null;
   };
+  const deliver = () => {
+    timer = null;
+    if (stopped || !visible()) return;
+    const at = now(), away = hiddenAt === null ? 0 : Math.max(0, at - hiddenAt);
+    hiddenAt = null;
+    deliveredAt = at;
+    callback({hiddenFor: away, reason: pending?.type || 'visible', persisted: pending?.persisted === true});
+  };
   const resume = event => {
     if (!visible() || stopped) return;
     pending = event;
     if (timer !== null || hiddenAt === null && now() - deliveredAt < 750) return;
-    timer = schedule(() => {
-      timer = null;
-      if (stopped || !visible()) return;
-      const at = now(), away = hiddenAt === null ? 0 : Math.max(0, at - hiddenAt);
-      hiddenAt = null;
-      deliveredAt = at;
-      callback({hiddenFor: away, reason: pending?.type || 'visible', persisted: pending?.persisted === true});
-    }, 0);
+    // Media should wake in the visibility event, before queued network/data
+    // reconciliation. Ordinary data consumers keep the coalesced timer path.
+    if (options.immediate) deliver();
+    else timer = schedule(deliver, 0);
   };
   const visibility = event => doc.visibilityState === 'hidden' ? markHidden() : resume(event);
   const listeners = [[doc, 'visibilitychange', visibility], [doc, 'freeze', markHidden],
