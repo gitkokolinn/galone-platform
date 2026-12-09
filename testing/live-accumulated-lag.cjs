@@ -81,7 +81,7 @@ fs.mkdirSync(out,{recursive:true});
         if(url.origin!==base)return route.abort();
         if(!p.startsWith('/api/'))return route.continue();
         const json=data=>route.fulfill({json:data});
-        if(request.method()!=='GET'){writes.push(p);return p==='/api/user/change-language'?json({ok:true}):route.fulfill({status:403,json:{detail:'Fixture blocks operations'}})}
+        if(request.method()!=='GET'){writes.push(p);return (p==='/api/user/change-language'||p==='/api/live-staff/live-health')?json({ok:true}):route.fulfill({status:403,json:{detail:'Fixture blocks operations'}})}
         if(p==='/api/live-staff/session')return json({staff:{id:7,name:'Fixture'},csrf:'fixture'});
         if(p==='/api/live-staff/state')return json({drawing:drawing(),live:settings,events:[],cursor:0,server_time:iso()});
         if(p==='/api/auth/me'||p==='/api/user/1')return json(user);
@@ -142,7 +142,7 @@ fs.mkdirSync(out,{recursive:true});
         assert.equal(new URL(await iframe.getAttribute('src')).searchParams.get('mute'),'1');
         assert(commands.every(command=>command.func!=='unMute'));assert.equal(mainNavigations,1,'never refresh the whole page');assert.deepEqual(errors,[]);
         if(profile!=='closed-non-dvr'&&role!=='staff')assert.equal(await page.locator(amount).inputValue(),'1500','retain the bet draft');
-        assert(writes.every(p=>p==='/api/user/change-language'));
+        assert(writes.every(p=>p==='/api/user/change-language'||p==='/api/live-staff/live-health'));
         report.push({role,profile,beforeLatency:before.latency,afterLatency:after.latency,documentLoads:loads.length,mainNavigations,seekTargets:seeks.map(command=>command.args[0]),drawGuard:profile==='closed-non-dvr',cooldownGuard:profile==='non-dvr',muted:true,errors,writes});
         await page.screenshot({path:path.join(out,name+'.png')});console.log('PASS '+name);
       }catch(error){

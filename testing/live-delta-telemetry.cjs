@@ -77,7 +77,7 @@ fs.mkdirSync(out,{recursive:true});
         if(url.origin!==base)return route.abort();
         if(!p.startsWith('/api/'))return route.continue();
         const json=data=>route.fulfill({json:data});
-        if(request.method()!=='GET'){writes.push(p);return p==='/api/user/change-language'?json({ok:true}):route.fulfill({status:403,json:{detail:'Fixture blocks operations'}})}
+        if(request.method()!=='GET'){writes.push(p);return (p==='/api/user/change-language'||p==='/api/live-staff/live-health')?json({ok:true}):route.fulfill({status:403,json:{detail:'Fixture blocks operations'}})}
         if(p==='/api/live-staff/session')return json({staff:{id:7,name:'Fixture'},csrf:'fixture'});
         if(p==='/api/live-staff/state')return json({drawing:drawing(),live:settings,events:[],cursor:0,server_time:iso()});
         if(p==='/api/auth/me'||p==='/api/user/1')return json(user);
@@ -118,7 +118,7 @@ fs.mkdirSync(out,{recursive:true});
         if(seeks.length)assert.equal(seeks[0].args[0],969,'seek inside the available window');
         assert.equal(new URL(await iframe.getAttribute('src')).searchParams.get('mute'),'1');
         assert(commands.every(command=>command.func!=='unMute'));assert.equal(loads.length,1);assert.deepEqual(errors,[]);
-        assert(writes.every(p=>p==='/api/user/change-language'));
+        assert(writes.every(p=>p==='/api/user/change-language'||p==='/api/live-staff/live-health'));
         report.push({role,profile,ready:true,sameIframe:true,documentLoads:loads.length,seekTargets:seeks.map(command=>command.args[0]),muted:true,errors,writes});
         await page.screenshot({path:path.join(out,name+'.png')});console.log('PASS '+name);
       }catch(error){await page.screenshot({path:path.join(out,name+'-failure.png')});fs.writeFileSync(path.join(out,name+'-failure.txt'),await page.locator('body').innerText());throw error}

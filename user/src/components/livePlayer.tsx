@@ -1,3 +1,4 @@
+import {bindForegroundResume} from '../../../shared/foregroundResume.js';
 import {canAutoResumeLive,keepWarmLiveFrame,LIVE_REVEAL_GRACE_MS} from '../utils/livePlaybackCover';
 import useLiveSafety from "../utils/useLiveSafety";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -53,7 +54,7 @@ export default function LivePlayer({
     id = "galone-player-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const embedSrc=liveEmbedUrl(src);
   const [phase, setPhase] = useState<Phase>(embedSrc?"connecting":"error"),
-    [reload, setReload] = useState(0),[freshnessPending,setFreshnessPending]=useState(!!embedSrc),
+    [reload, setReload] = useState(0),[freshnessPending,setFreshnessPending]=useState(!!embedSrc),[returning,setReturning]=useState(false),
     [recoveryAttempt,setRecoveryAttempt]=useState(0),[playerError,setPlayerError]=useState<number|null>(null);
   const safety = useLiveSafety(
     iframeRef,
@@ -64,7 +65,7 @@ export default function LivePlayer({
   // Coverage changes audio/visibility, never the iframe generation or handshake.
   const coveredRef=useRef(covered||!routeActive),nativeOwnerRef=useRef(covered&&routeActive||pauseWhileCovered),pauseCoveredRef=useRef(pauseWhileCovered),playedFrame=useRef(false);
   const previousRoute=useRef(routeActive),wasUsable=useRef(routeActive&&!covered),phaseRef=useRef(phase),safetyRef=useRef(safety);
-  const syncRef=useRef<ReturnType<typeof createLiveEdgeSync>|null>(null),refreshRef=useRef<(gate?:boolean)=>void>(()=>{}),lastMute=useRef(-Infinity),knownMuted=useRef(false),freshnessFailed=useRef(false);
+  const syncRef=useRef<ReturnType<typeof createLiveEdgeSync>|null>(null),refreshRef=useRef<(gate?:boolean,foreground?:boolean)=>void>(()=>{}),lastMute=useRef(-Infinity),knownMuted=useRef(false),freshnessFailed=useRef(false);
   const recoveryAllowed=useRef(allowLiveRecovery),lastAutoRecovery=useRef(-Infinity);
   const [warmExpired,setWarmExpired]=useState(false),[warmPause,setWarmPause]=useState(false);
   useLayoutEffect(()=>{
@@ -135,17 +136,25 @@ export default function LivePlayer({
     lastStart.current = 0;
     // A replacement document must prove its current edge before it is shown,
     // including Retry/reconnect within this component. Covers never change it.
+    setReturning(false);
     setFreshnessPending(!!embedSrc);
     setPhase(embedSrc?"connecting":"error");
     clearReveal();
     if(!embedSrc)return;
     const liveEdge = createLiveEdgeSync();
     syncRef.current=liveEdge;
-    const refresh=(gate=true)=>{
+    const refresh=(gate=true,foreground=false)=>{
       if(freshnessFailed.current||coveredRef.current||navigator.onLine===false||document.visibilityState!=='visible'||safetyRef.current.reason||safetyRef.current.checking||['error','ended'].includes(phaseRef.current))return;
-      if(gate&&!liveEdge.hasFreshFrame()){liveEdge.requestFresh();setFreshnessPending(true);}
-      send('command','mute');send('listening');
-      startAutomatically();
+      if(gate&&!liveEdge.hasFreshFrame()){
+        liveEdge.requestFresh();setReturning(foreground&&playedFrame.current);setFreshnessPending(true);
+      }
+      send('command','mute');
+      // A backgrounded browser can pause the decoder without delivering its
+      // state event. A single foreground play must not trust cached PLAYING.
+      if(foreground&&playedFrame.current&&lastState.current!==3&&Date.now()-lastStart.current>=1000){
+        lastStart.current=Date.now();send('command','playVideo');
+      }else if(lastState.current!==3)startAutomatically();
+      send('listening');
     };
     refreshRef.current=refresh;
     const onMessage = (event: MessageEvent) => {
@@ -213,6 +222,7 @@ export default function LivePlayer({
       // A timeout is a recoverable UI state. Keep checking the same document;
       // a genuine current frame can arrive late or acknowledge a delayed seek.
       if(liveEdge.hasFreshFrame()){
+        setReturning(false);
         if(freshnessFailed.current){freshnessFailed.current=false;phaseRef.current='playing';setPhase('playing');playedFrame.current=true;}
         if(state===1&&!safetyRef.current.checking&&!safetyRef.current.reason)setRecoveryAttempt(0);
         setFreshnessPending(false);
@@ -268,11 +278,7 @@ export default function LivePlayer({
     if(!usable)return;
     if(returning||revealing)refreshRef.current(returning);
   },[routeActive,covered,pauseWhileCovered,phase,send]);
-  useEffect(()=>{
-    const resume=()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false)refreshRef.current(true)};
-    document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume);window.addEventListener('online',resume);
-    return()=>{document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume);window.removeEventListener('online',resume)};
-  },[]);
+  useEffect(()=>bindForegroundResume(()=>refreshRef.current(true,true)),[]);
   useEffect(()=>{
     if(!freshnessPending||!routeActive||covered)return;
     const timer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false)send('listening')},1000);
@@ -282,7 +288,7 @@ export default function LivePlayer({
     if(!freshnessPending||!routeActive||covered)return;
     // Spend this budget only while the viewer can actually watch Live. A
     // missing/limited edge must reach Retry instead of checking forever.
-    let remaining=15000,started:number|null=null,timer:ReturnType<typeof setTimeout>|undefined;
+    let remaining=returning?6000:15000,started:number|null=null,timer:ReturnType<typeof setTimeout>|undefined;
     const time=()=>performance.now();
     const fail=()=>{
       freshnessFailed.current=true;clearReveal();
@@ -299,7 +305,7 @@ export default function LivePlayer({
     window.addEventListener('online',schedule);window.addEventListener('offline',schedule);
     schedule();
     return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);window.removeEventListener('online',schedule);window.removeEventListener('offline',schedule)};
-  },[freshnessPending,routeActive,covered,clearReveal,embedSrc,reload]);
+  },[freshnessPending,returning,routeActive,covered,clearReveal,embedSrc,reload]);
   const warmFrame=keepWarmLiveFrame({covered:covered||!routeActive,eligible:warmPause,phase,expired:warmExpired,online:navigator.onLine!==false,blocked:!!safety.reason||safety.checking});
   useEffect(()=>{
     if(!warmFrame)return;
@@ -353,7 +359,7 @@ export default function LivePlayer({
     // An ended/recorded iframe remains blocked. Retry with a fresh document;
     // only the authoritative server pause may claim the broadcast was stopped.
     // A timed-out handshake gets time for a late acknowledgement before retry.
-    let remaining=freshnessFailed.current?8000:recoveryAttempt===0?1500:5000;
+    let remaining=returning?1500:freshnessFailed.current?8000:recoveryAttempt===0?1500:5000;
     let started:number|null=null,timer:ReturnType<typeof setTimeout>|undefined;
     const schedule=()=>{
       clearTimeout(timer);
@@ -366,7 +372,7 @@ export default function LivePlayer({
     window.addEventListener('online',schedule);window.addEventListener('offline',schedule);
     schedule();
     return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);window.removeEventListener('online',schedule);window.removeEventListener('offline',schedule)};
-  },[recovering,routeActive,covered,safety.reason,phase,recoveryAttempt,reload,restart]);
+  },[recovering,returning,routeActive,covered,safety.reason,phase,recoveryAttempt,reload,restart]);
   const load = () => {
     if (!livePlayerOrigin(iframeRef.current?.src || "")) return;
     // YouTube can report playback before the iframe load event. Keep that
@@ -390,7 +396,7 @@ export default function LivePlayer({
   const cover = freshnessPending || (phase !== 'playing'&&!warmFrame) || safety.checking ? (
     phase === 'error' && !safety.checking ? (
         <LiveRecoveryNotice t={t} automatic={recovering} onRetry={retry} watchUrl={watchId?watchUrl:undefined}/>
-    ) : <LiveLoadingNotice t={t} state={freshnessPending || safety.checking || phase === 'ended' ? 'checking' : phase === 'buffering' ? 'buffering' : 'connecting'}/>
+    ) : <LiveLoadingNotice t={t} state={returning&&freshnessPending?'resuming':freshnessPending || safety.checking || phase === 'ended' ? 'checking' : phase === 'buffering' ? 'buffering' : 'connecting'}/>
   ) : null;
   return (
     <div data-live-player-container data-live-freshness-pending={freshnessPending||undefined} className="relative flex h-full w-full items-center justify-center">
