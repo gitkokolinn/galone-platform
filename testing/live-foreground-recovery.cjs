@@ -105,7 +105,7 @@ fs.mkdirSync(out,{recursive:true});
     const assertIdentity=async(frame,label)=>{assert.equal(await currentFrame().count(),1,label+': one iframe');assert(await frame.evaluate(element=>element.isConnected&&element===document.querySelector('iframe[data-live-player]')),label+': original iframe');assert.equal(ytLoads.length,1,label+': no additional YouTube document');};
     const navigate=async url=>page.evaluate(url=>{history.pushState({},'',url);dispatchEvent(new PopStateEvent('popstate'))},url);
     const home=member?'/':'/preview',away=member?'/how-to-play':'/preview/how-to-play-preview';
-    const park=async()=>{await navigate(away);await page.locator('[data-persistent-home][data-home-active="false"]').waitFor({state:'attached'});await page.locator('[data-play-guide]').waitFor();};
+    const park=async()=>{await navigate(away);await page.locator('[data-persistent-home][data-home-active="false"]').waitFor({state:'attached'});};
     const unpark=async()=>{await navigate(home);await page.locator('[data-persistent-home][data-home-active="true"]').waitFor();};
     const freshFlags={includePosition:true,includeDuration:true,includeState:true,includeLive:true,replyFresh:true};
     try{
@@ -113,6 +113,34 @@ fs.mkdirSync(out,{recursive:true});
      const leave=async milliseconds=>{await page.evaluate(()=>{window.__latencyHidden=true;Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.__latencyHidden?'hidden':'visible'});Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.__latencyHidden});document.dispatchEvent(new Event('visibilitychange'))});await page.clock.fastForward(milliseconds)};
      const back=()=>page.evaluate(()=>{window.__latencyHidden=false;document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pageshow'));dispatchEvent(new Event('focus'));dispatchEvent(new Event('online'))});
      await leave(5000);await healthy();let plays=(await commands()).filter(x=>x.command==='playVideo').length;await back();await page.clock.runFor(500);await assertIdentity(frame,'already-current return');assert.equal((await commands()).filter(x=>x.command==='playVideo').length,plays,'healthy foreground telemetry avoids an unnecessary play command');assert.equal(await page.locator('[data-player-cover]').count(),0,'healthy Live return has no loading layer');
+     // Pause time only for notice boundaries. Media commands/messages still
+     // run, so this also proves the notice delay does not postpone playback.
+     await page.clock.pauseAt((await page.evaluate(()=>Date.now()))+25);
+     const notice=page.locator('[data-live-resuming]');
+     const pending=()=>page.locator('[data-live-freshness-pending="true"]').waitFor();
+     await control({...canonical,ackOnly:true,allowPlay:false},false);await leave(60000);
+     await page.evaluate(()=>{window.__watchReturn=true;window.__loadingFlashes=[]});
+     plays=(await commands()).filter(x=>x.command==='playVideo').length;await back();await pending();await stable();
+     assert.equal((await commands()).filter(x=>x.command==='playVideo').length-plays,1,'foreground play is sent immediately, before the notice grace');
+     await page.clock.runFor(300);assert.equal(await notice.count(),0,'a fast return has no waiting notice');
+     await healthy();await page.locator('[data-live-freshness-pending="true"]').waitFor({state:'detached'});await page.clock.runFor(1000);
+     assert.equal(await notice.count(),0,'the cancelled timer cannot show a late notice');
+     assert.deepEqual(await page.evaluate(()=>window.__loadingFlashes.filter(x=>x.state==='resuming')),[],'no transient notice during a sub-half-second refill');
+     await assertIdentity(frame,'fast recovery without a notice');
+     await control({...canonical,ackOnly:true,allowPlay:false},false);await leave(60000);await back();await pending();await stable();
+     await page.clock.runFor(499);assert.equal(await notice.count(),0,'notice remains absent for the full 499ms grace');
+     await page.clock.runFor(1);await notice.waitFor();
+     assert.equal((await notice.innerText()).trim(),labels[language].player_resuming);
+     // Pending recovery can span another app switch or an in-app page. Neither
+     // a hidden timer nor the previous visible notice may bypass a new grace.
+     await leave(60000);assert.equal(await notice.count(),0,'backgrounding removes the pending notice');
+     await back();await stable();await page.clock.runFor(499);assert.equal(await notice.count(),0,'background return gets its own grace');await page.clock.runFor(1);await notice.waitFor();
+     await park();await page.clock.runFor(1000);assert.equal(await notice.count(),0,'a covered route keeps no notice timer');
+     await unpark();await pending();assert.equal(await notice.count(),0,'route recovery does not reuse the covered notice');
+     await page.locator('[data-live-loading-state="checking"]').waitFor();
+     await leave(1000);await back();await pending();await stable();await page.clock.runFor(499);assert.equal(await notice.count(),0,'a new foreground return after route coverage starts a fresh grace');await page.clock.runFor(1);await notice.waitFor();
+     await healthy();await page.locator('[data-live-freshness-pending="true"]').waitFor({state:'detached'});assert.equal(await notice.count(),0,'fresh playback removes the notice immediately');
+     await page.evaluate(()=>{window.__watchReturn=false});await page.clock.resume();
      // Device sleep can advance wall time without advancing performance.now.
      // Old cached PLAYING/position must still receive a foreground wake.
      await healthy();await control({...canonical,ackOnly:true,allowPlay:false},false);await leave(0);plays=(await commands()).filter(x=>x.command==='playVideo').length;await page.clock.setSystemTime((await page.evaluate(()=>Date.now()))+60000);await back();await page.clock.runFor(500);assert.equal((await commands()).filter(x=>x.command==='playVideo').length-plays,1,'sleep does not mistake cached monotonic timestamps for current playback');await assertIdentity(frame,'sleep with a stopped monotonic clock');await healthy();await page.clock.runFor(500);
@@ -125,7 +153,7 @@ fs.mkdirSync(out,{recursive:true});
      // The reported Android case: three seconds of decoder refill. We must
      // wake and catch up the existing iframe, not start a new YouTube load.
      await control({...canonical,ackOnly:true,allowPlay:false},false);await leave(60000);await control({state:2},false);await back();await page.clock.runFor(2500);
-     const notice=page.locator('[data-live-resuming]');await notice.waitFor();
+     await notice.waitFor();
      const alpha=await notice.evaluate(e=>getComputedStyle(e).backgroundColor);
      assert(['rgba(0, 0, 0, 0)','transparent'].includes(alpha),'retained Live is not blacked out by a full-area loading layer: '+alpha);
      assert.equal(await notice.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
@@ -154,7 +182,7 @@ fs.mkdirSync(out,{recursive:true});
 
      const recoveredFrame=await currentFrame().elementHandle();await healthy();await control({...canonical,silent:true,allowPlay:false},false);await leave(60000);await back();await page.clock.runFor(8500);
      await page.waitForFunction(old=>!old.isConnected,recoveredFrame);await page.clock.runFor(500);await page.locator('[data-live-freshness-pending="true"]').waitFor({state:'detached'});assert.equal(ytLoads.length,3,'silent player falls back promptly rather than waiting thirty seconds');await waitMuted(true);
-     assert.deepEqual(errors,[]);const result={language,role:member?'member':'guest',healthyReturnWithoutRestart:true,sleepClockRecovery:true,bufferedReturnPlay:true,threeSecondRefillInPlace:true,acknowledgedRecoveryInPlace:true,chromeFreezeResume:true,boundedStuckRecovery:true,silentFastRecovery:true,noBlackout:true,nonLiveSafetyCover:true,documents:ytLoads.length};report.cases.push(result);console.log('PASS foreground recovery '+JSON.stringify(result));
+     assert.deepEqual(errors,[]);const result={language,role:member?'member':'guest',fastReturnWithoutNotice:true,halfSecondNoticeBoundary:true,immediateResumeBeforeNotice:true,noticeTimerResetOnBackground:true,noticeTimerResetOnRouteCover:true,noLateNoticeAfterRecovery:true,healthyReturnWithoutRestart:true,sleepClockRecovery:true,bufferedReturnPlay:true,threeSecondRefillInPlace:true,acknowledgedRecoveryInPlace:true,chromeFreezeResume:true,boundedStuckRecovery:true,silentFastRecovery:true,noBlackout:true,nonLiveSafetyCover:true,documents:ytLoads.length};report.cases.push(result);console.log('PASS foreground recovery '+JSON.stringify(result));
     }catch(error){fs.writeFileSync(path.join(out,language+'-'+(member?'member':'guest')+'-failure.json'),JSON.stringify({error:error.stack,ytLoads,requests,errors,state:await ytState().catch(()=>null),commands:await page.evaluate(()=>window.__ytCommands).catch(()=>[])},null,2));await page.screenshot({path:path.join(out,language+'-'+(member?'member':'guest')+'-failure.png')}).catch(()=>{});throw error}
     finally{await context.unrouteAll({behavior:'ignoreErrors'});await context.close()}
    }

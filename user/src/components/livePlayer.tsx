@@ -412,7 +412,7 @@ export default function LivePlayer({
   const cover = freshnessPending || (phase !== 'playing'&&!warmFrame) || safety.checking ? (
     phase === 'error' && !safety.checking ? (
         <LiveRecoveryNotice t={t} automatic={recovering} onRetry={retry} watchUrl={watchId?watchUrl:undefined}/>
-    ) : <LiveLoadingNotice t={t} state={returning&&freshnessPending&&!safety.checking&&phase!=='ended'?'resuming':freshnessPending || safety.checking || phase === 'ended' ? 'checking' : phase === 'buffering' ? 'buffering' : 'connecting'}/>
+    ) : <LiveLoadingNotice t={t} active={routeActive&&!covered} state={returning&&freshnessPending&&!safety.checking&&phase!=='ended'?'resuming':freshnessPending || safety.checking || phase === 'ended' ? 'checking' : phase === 'buffering' ? 'buffering' : 'connecting'}/>
   ) : null;
   return (
     <div data-live-player-container data-live-freshness-pending={freshnessPending||undefined} className="relative flex h-full w-full items-center justify-center">
