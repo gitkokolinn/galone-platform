@@ -31,3 +31,13 @@ test('a changed receiving account invalidates an old bank review without crediti
  await call(path+'/approve',staff,{operation_id:randomUUID(),amount:5000,bank_checked:true,risk_checked:true,review_token:detail.review_token},409);
  const[[row]]=await db.query('SELECT balance FROM users WHERE user_id=?',[u.uid]);assert.equal(Number(row.balance),10000);
 });
+
+test('new risk evidence invalidates a pending approval check but cannot invalidate a committed receipt',async()=>{
+ const u=await user(),r=await call('/recharge',u,body(u)),path='/finance-staff/requests/deposit/'+r.recharge_id,old=await call(path,staff);
+ await db.query("INSERT INTO fraud_alerts(user_id,event_type,flag,event_key,risk_type,reason,review_status) VALUES(?,'other','LOCAL TEST',?,'shared_ip','LOCAL new evidence','open')",[u.uid,randomUUID()]);
+ const b={operation_id:randomUUID(),amount:5000,bank_checked:true,risk_checked:true,review_token:old.review_token,risk_review_key:old.risk_review_key};
+ await call(path+'/approve',staff,b,409);const[[wallet]]=await db.query('SELECT balance FROM users WHERE user_id=?',[u.uid]);assert.equal(Number(wallet.balance),10000);
+ const current=await call(path,staff);assert.notEqual(current.risk_review_key,old.risk_review_key);const fresh={...b,operation_id:randomUUID(),review_token:current.review_token,risk_review_key:current.risk_review_key};await call(path+'/approve',staff,{...fresh,risk_checked:false},400);
+ assert.equal((await call(path+'/approve',staff,fresh)).result,'completed');
+ await db.query("UPDATE fraud_alerts SET evidence='LOCAL changed after commit' WHERE user_id=?",[u.uid]);assert.equal((await call(path+'/approve',staff,{...fresh,review_token:'expired'})).duplicate,true);
+});

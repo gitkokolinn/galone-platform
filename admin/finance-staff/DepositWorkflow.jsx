@@ -13,7 +13,7 @@ export default function DepositWorkflow({data,finance,id,canAct,onRefresh,onChan
  const blocked=r.access_banned?'အကောင့်အသုံးပြုခွင့် ပိတ်ထားပါသည်။ Main admin စစ်ဆေးရန် လွှဲပေးပါ။':r.is_frozen?'အကောင့် ယာယီပိတ်ထားပါသည်။ အကောင့်အချက်အလက်မှ ပြန်ဖွင့်ခွင့်ကို စစ်ပေးပါ။':r.review_class||r.pending_edit_amount!=null?'ငွေလက်ခံမှုနှင့် ပမာဏကို စစ်ဆေးနေပါသည်။ Main admin အတည်ပြုပြီးမှ ငွေထည့်နိုင်ပါမည်။':r.on_hold?'ဤတောင်းဆိုချက်ကို ဆိုင်းထားပါသည်။ ဘဏ်မှတ်တမ်းစစ်ပြီး “ဆိုင်းထားမှု ဖြုတ်မည်” ကို ရွေးပေးပါ။':!canAct?'စာရင်းကို ပြန်ဖတ်ပြီး ချိတ်ဆက်မှု ပြန်ကောင်းမှ ဆောင်ရွက်ပေးပါ။':'';
  const cancelBlocked=cancellationBlock(data,actor),cancelReview=canCancelUnreceivedDeposit(r),ready=!blocked&&!busy&&checked&&(!risks||riskChecked)&&(!large||amountOf(amount)===Number(r.amount));
  useEffect(()=>{alive.current=true;setFooter(root.current?.closest('.shared-inspector')?.querySelector('[data-deposit-footer]'));return()=>{alive.current=false}},[]);
- useEffect(()=>{setChecked(false);setRiskChecked(false);setAmount('')},[data.review_fingerprint,JSON.stringify(data.risks?.filter(x=>x.review_status==='open').map(x=>[x.id,x.review_version,x.evidence_fingerprint])),JSON.stringify(matches.map(x=>[x.id,x.status,x.amount]))]);
+ useEffect(()=>{setChecked(false);setRiskChecked(false);setAmount('')},[data.review_fingerprint,data.risk_review_key,JSON.stringify(data.risks?.filter(x=>x.review_status==='open').map(x=>[x.id,x.review_version,x.evidence_fingerprint])),JSON.stringify(matches.map(x=>[x.id,x.status,x.amount]))]);
  useEffect(()=>{const reset=()=>{if(document.visibilityState==='hidden'){setChecked(false);setRiskChecked(false)}};document.addEventListener('visibilitychange',reset);return()=>document.removeEventListener('visibilitychange',reset)},[]);
  function clear(){clearFinanceIntent(actor,id,type);if(alive.current)setIntent(null)}
  async function check(saved=intent){
@@ -27,7 +27,7 @@ export default function DepositWorkflow({data,finance,id,canAct,onRefresh,onChan
  async function approve(retry=false){
   if(flight.current||!canAct||!retry&&!ready)return;flight.current=true;setBusy('approve');setFailure('');let saved=intent;
   try{
-   if(!saved){saved=saveFinanceIntent(actor,id,type,{operation_id:crypto.randomUUID(),review_token:data.review_token,amount:Number(r.amount),bank_checked:true,risk_checked:!!riskChecked});setIntent(saved)}
+   if(!saved){saved=saveFinanceIntent(actor,id,type,{operation_id:crypto.randomUUID(),review_token:data.review_token,amount:Number(r.amount),bank_checked:true,risk_checked:!!riskChecked,risk_review_key:data.risk_review_key});setIntent(saved)}
    const result=await finance.request('/requests/deposit/'+id+'/approve',{method:'POST',body:saved.body});
    if(result.result!=='completed'&&!(result.result==='already_processed'&&result.status==='completed')){clear();await onRefresh();throw Error(result.staff_message||'ငွေထည့်ပြီးကြောင်း အတည်မပြုရသေးပါ။ လက်ရှိအခြေအနေကို ပြန်စစ်ပေးပါ။')}
    clear();if(alive.current)setConfirmed(true);onChanged();finance.tell('ငွေသွင်း #'+id+' · '+money(r.amount)+' အတည်ပြုပြီးပါပြီ။');
