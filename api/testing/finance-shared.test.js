@@ -13,7 +13,7 @@ const db=getPool(),savedPayment=await snapshotPaymentOverrides(db),staff=await l
 try{
 await setAllPaymentOverrides(db);
 assert.equal((await get('/config',staff)).real_money,false);assert.equal((await get('/summary',staff)).environment,'testing');await api('/finance-staff/summary',{status:401});
-const u=(await api('/auth/register',{method:'POST',body:{username:'fshared_'+String(suffix).slice(-4),phone:'09'+suffix,password,language:'my'}})).data;uid=u.user_id;const token=u.token;
+const u=(await api('/auth/register',{method:'POST',body:{username:'f'+randomUUID().replaceAll('-','').slice(0,11),phone:'09'+suffix,password,language:'my'}})).data;uid=u.user_id;const token=u.token;
 const balance=async()=>Number((await db.query('SELECT balance FROM users WHERE user_id=?',[uid]))[0][0].balance);
 const account={user_id:uid,method:'kpay',acc_name:'TEST ONLY NO CASH',acc_number:'09000000000'};
 const deposit=(await api('/recharge',{method:'POST',token,body:{...account,amount:10000,transaction_number:'TEST-FINANCE-'+suffix}})).data.recharge_id;

@@ -1,4 +1,4 @@
-import {queueIpLocation,locationView} from './playerLocations.js';
+import {queueIpLocation,locationView,copyFirstLocationFromCache} from './playerLocations.js';
 import crypto from 'node:crypto';
 import {recordOwnerActivity} from './ownerAnalytics.js';
 import {idOf} from './financeData.js';
@@ -51,7 +51,7 @@ export async function observePlayerDevice(request,reply,userId,action='seen'){
   if(action==='seen'&&pendingSeen.has(key)){const id=await pendingSeen.get(key);request.playerDeviceId=id;return id}
   const info=deviceDescription(request.headers?.['user-agent']),ip=String(request.ip||'unknown').slice(0,64),db=request.server.mysql;
   const operation=(async()=>{const[result]=await db.query(`INSERT INTO player_devices(user_id,device_hash,os,browser,kind,user_agent,first_ip,last_ip) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),os=VALUES(os),browser=VALUES(browser),kind=VALUES(kind),user_agent=VALUES(user_agent),last_ip=VALUES(last_ip),last_seen_at=UTC_TIMESTAMP(3)`,[userId,hash,info.os,info.browser,info.kind,info.user_agent,ip,ip]);
-  const id=Number(result.insertId);await recordOwnerActivity(db,userId,new Date(now));seen.set(key,{id,at:now,ip});queueIpLocation(request.server,ip);request.playerDeviceId=id;
+  const id=Number(result.insertId);if(result.affectedRows===1)await copyFirstLocationFromCache(db,id);await recordOwnerActivity(db,userId,new Date(now));seen.set(key,{id,at:now,ip});queueIpLocation(request.server,ip);request.playerDeviceId=id;
   if(action!=='seen')await db.query('INSERT INTO player_security_events(user_id,device_id,action,ip_address) VALUES(?,?,?,?)',[userId,id,action,ip]);
   while(seen.size>10000)seen.delete(seen.keys().next().value);return id;})();
   if(action==='seen')pendingSeen.set(key,operation);try{return await operation}finally{if(action==='seen')pendingSeen.delete(key)}

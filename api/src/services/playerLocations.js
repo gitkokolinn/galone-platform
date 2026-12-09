@@ -30,11 +30,18 @@ export async function resolveIpLocation(db,value,{fetcher=fetch,key=process.env.
  await db.query(`INSERT INTO player_ip_locations(ip,state,city,country,country_code,expires_at) VALUES(?,?,?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR)) ON DUPLICATE KEY UPDATE state=VALUES(state),city=VALUES(city),country=VALUES(country),country_code=VALUES(country_code),checked_at=UTC_TIMESTAMP(3),expires_at=VALUES(expires_at)`,[ip,state,city,country,code,state==='ready'?720:6]);
  return {state,city,country,country_code:code};
 }
+export async function copyFirstLocationFromCache(db,deviceId){
+ await db.query(`UPDATE player_devices d JOIN player_ip_locations l ON l.ip=d.first_ip SET d.first_location=JSON_OBJECT('state','ready','city',l.city,'country',l.country,'country_code',l.country_code,'source','ip','checked_at',DATE_FORMAT(l.checked_at,'%Y-%m-%dT%H:%i:%s.%fZ')) WHERE d.id=? AND d.first_location IS NULL AND d.first_seen_at>=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 DAY) AND l.state='ready' AND l.expires_at>UTC_TIMESTAMP(3)`,[deviceId]);
+}
+export async function rememberFirstLocation(db,ip,result){
+ if(result.state!=='ready')return;
+ await db.query('UPDATE player_devices SET first_location=? WHERE first_ip=? AND first_location IS NULL AND first_seen_at>=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 DAY)',[JSON.stringify({...locationView(result),checked_at:result.checked_at||new Date().toISOString()}),ip]);
+}
 export function queueIpLocation(app,value){
  const ip=publicLocationIp(value);if(!ip||process.env.GEOLOCATION==='off'||process.env.GALONE_TESTING==='true')return;
  let s=states.get(app);if(!s){s={queued:new Set(),known:new Map(),running:false,closed:false};states.set(app,s)}
  const now=Date.now();if(s.closed||s.queued.has(ip)||(s.known.get(ip)||0)>now||s.queued.size>=200)return;
  s.queued.add(ip);if(s.running)return;s.running=true;
- void(async()=>{while(!s.closed&&s.queued.size){const ip=s.queued.values().next().value;s.queued.delete(ip);try{const result=await resolveIpLocation(app.mysql,ip);if(result.state==='ready')await app.mysql.query('UPDATE player_devices SET first_location=? WHERE first_ip=? AND first_location IS NULL AND first_seen_at>=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 DAY)',[JSON.stringify({...locationView(result),checked_at:result.checked_at||new Date().toISOString()}),ip]);s.known.set(ip,Date.now()+(result.state==='ready'?86400000:3600000))}catch{app.log?.warn('Approximate player location unavailable');s.known.set(ip,Date.now()+3600000)}while(s.known.size>2000)s.known.delete(s.known.keys().next().value)}s.running=false})().catch(()=>{s.running=false});
+ void(async()=>{while(!s.closed&&s.queued.size){const ip=s.queued.values().next().value;s.queued.delete(ip);try{const result=await resolveIpLocation(app.mysql,ip);await rememberFirstLocation(app.mysql,ip,result);s.known.set(ip,Date.now()+(result.state==='ready'?86400000:3600000))}catch{app.log?.warn('Approximate player location unavailable');s.known.set(ip,Date.now()+3600000)}while(s.known.size>2000)s.known.delete(s.known.keys().next().value)}s.running=false})().catch(()=>{s.running=false});
 }
 export const locationView=row=>row?.state==='ready'?{state:'ready',city:row.city||null,country:row.country||null,country_code:row.country_code||null,source:'ip',checked_at:row.checked_at||null}:{state:'unavailable',source:'ip'};
