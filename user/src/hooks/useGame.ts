@@ -1,3 +1,4 @@
+import {bindPlayerPresence} from '../../../shared/playerPresence.js';
 import {bindForegroundResume} from '../../../shared/foregroundResume.js';
 import {mergeAccess,type AccessState} from '../../../shared/accountAccess.js';
 import {PLAYER_ACCESS_CHANGED} from '../utils/sessionClient';
@@ -1073,6 +1074,9 @@ const useGameInternal = () => {
         setOnlineUsersCount(message.count)
         // alert("online users count:" + message.count)
         break;
+      case 'presence_ready':
+        window.dispatchEvent(new Event('galone:presence-ready'));
+        break;
       case 'pong':
       case 'ping':
         break;
@@ -1911,6 +1915,11 @@ const useGameInternal = () => {
       connectWebSocket(user.user_id);
     }
   }, [user, isAuthenticated]);
+
+  useEffect(()=>{
+    if(!isConnected||!isAuthenticated||!user?.user_id)return;
+    return bindPlayerPresence(sendWebSocketMessage);
+  },[isConnected,isAuthenticated,user?.user_id,sendWebSocketMessage]);
 
   // Heartbeat + watchdog: a socket the OS silently killed still says OPEN, so
   // if nothing has arrived for 90s we drop it and reconnect.

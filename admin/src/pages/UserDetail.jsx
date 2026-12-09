@@ -1,3 +1,4 @@
+import PlayerPresence from '../../shared/PlayerPresence';
 import StaffNote from '../../shared/StaffNote';
 import StaffReasonSelect from '../../shared/StaffReasonSelect';
 import AccountAccessControl from '../components/AccountAccessControl';
@@ -146,6 +147,8 @@ export default function UserDetail() {
 
         <UserWalletSummary user={user}/>
       </div>
+
+      <PlayerPresence key={id} userId={id} load={loadHistory} base={'/admin/users/'+id+'/presence'}/>
 
       {/* pending requests — always on top */}
       {hasPending && (

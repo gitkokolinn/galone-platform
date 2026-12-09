@@ -1,3 +1,5 @@
+import {playerPresence} from '../../../services/playerPresence.js';
+import {idOf} from '../../../services/financeData.js';
 import {playerDevices} from '../../../services/playerDevices.js';
 import {changeAccessBan,accessState,ACCESS_REASONS} from '../../../services/accountAccess.js';
 'use strict'
@@ -28,6 +30,7 @@ export default async function adminUserRoutes(fastify) {
       client_request_id:{type:'string',maxLength:64}
     }}
   }
+  fastify.get('/admin/users/:id/presence',{preHandler:fastify.authenticateAdmin},async(req,reply)=>{const id=idOf(req.params.id);const[[u]]=await fastify.mysql.query("SELECT user_id FROM users WHERE user_id=? AND role='user'",[id]);if(!u)return reply.code(404).send({detail:'ကစားသူအကောင့် မတွေ့ပါ။'});return playerPresence(fastify,id,{sensitive:req.currentAdmin.role==='super_admin'})});
   fastify.get('/admin/users/:id/history/export',{preHandler:fastify.authenticateAdmin},async(req,reply)=>{const result=await exportPlayerHistory(fastify.mysql,req.params.id,req.query);await logAdminAction(fastify,req.currentAdmin.admin_id,'export_user_history','user',req.params.id,{count:result.count,view:req.query.view||'events',from:req.query.from||null,to:req.query.to||null});reply.header('Content-Type','text/csv; charset=utf-8');return result.csv});
   fastify.get('/admin/users/:id/history/devices',{preHandler:fastify.authenticateAdmin},req=>playerDevices(fastify.mysql,req.params.id,req.query,req.currentAdmin.role==='super_admin'));
   fastify.get('/admin/users/:id/history',{preHandler:fastify.authenticateAdmin},req=>playerHistory(fastify.mysql,req.params.id,req.query));
