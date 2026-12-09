@@ -1,3 +1,4 @@
+const {ownerFinancialFixture}=require('./fixtures/owner-financial.cjs');
 // Actual built pages, isolated API/WS fixtures. Never touches the production ledger.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.OWNER_FINANCE_BASE||'http://127.0.0.1:4364',local=['localhost','127.0.0.1'].includes(new URL(base).hostname),out=process.env.OWNER_FINANCE_OUT||'/workspace/audits/finance-dashboard-20261124/owner-final';
@@ -10,7 +11,8 @@ const stamp=()=>new Date().toISOString(),row=(id,name,amount=10000,status='pendi
  await c.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));
  await c.route('**/*',async route=>{const req=route.request(),u=new URL(req.url()),p=u.pathname;if(u.origin!==base)return route.abort();if(!p.startsWith('/api/'))return route.continue();const json=(data,status=200)=>route.fulfill({json:data,status});reads.push(p+u.search);
   if(req.method()!=='GET'){writes.push({path:p});assert.equal(p,'/api/admin/recharge/71/approve');pending=[];return json({success:true})}
-  if(p==='/api/admin/auth/me')return json({admin:{admin_id:7,name:'Fixture Owner',role:'super_admin'}});
+  if(p.startsWith('/api/admin/finance-report/'))return json(ownerFinancialFixture(p,u.searchParams));
+   if(p==='/api/admin/auth/me')return json({admin:{admin_id:7,name:'Fixture Owner',role:'super_admin'}});
   if(p==='/api/admin/dashboard')return json({pending_recharge:{amount:10000,count:1},pending_withdraw:{amount:5000,count:1}});
   if(p==='/api/admin/payment')return json({revision:1,server_time:stamp(),open:true,mode:'AUTO',services:{deposit:{open:true,mode:'AUTO'},withdraw:{open:true,mode:'AUTO'}}});
   if(p==='/api/admin/recharge')return json({data:pending,total:pending.length,total_pages:1,page:1});

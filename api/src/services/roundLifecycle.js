@@ -201,7 +201,7 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
     await settleBetFunding(conn,bet.user_id,table==='requestone'?'one':'two',bet.id,Number(bet.amount),payout,{refund:!!reason});
     if(payout)await conn.query('UPDATE users SET balance=balance+? WHERE user_id=?',[payout,bet.user_id]);
     if(!reason)await recordSettledTurnover(conn,bet.user_id,table==='requestone'?'one':'two',bet.id,Number(bet.amount));
-    if(reason)await revokeCommission(conn,bet.user_id,Number(bet.amount));affected.push(String(bet.user_id));
+    if(reason)await revokeCommission(conn,bet.user_id,Number(bet.amount),[{type:table==='requestone'?'one':'two',id:bet.id}]);affected.push(String(bet.user_id));
    }
   }
   await conn.query("UPDATE drawing SET status='closed',resultOne=?,resultTwo=?,resultThree=?,cancel_reason=?,refund_type=?,operation=?,ended_at=? WHERE id=?",[...values,reason,reason==='manual'?'cancelled':reason,reason==='timeout'?'long_refund':'continue',now,id]);

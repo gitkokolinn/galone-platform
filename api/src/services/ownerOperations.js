@@ -9,7 +9,7 @@ export function trackOwnerJob(app,name){
 export function ownerOperationsAttention(app,partialCampaigns=0){
  return Math.max(0,Number(partialCampaigns)||0)
   +Number(!!app.ownerJobRuns?.get('cashback')?.failed)
-  +Number(!!app.ownerJobRuns?.get('automation')?.failed)
+  +Number(!!app.ownerJobRuns?.get('automation')?.failed)+Number(!!app.ownerJobRuns?.get('owner_reports')?.failed)
   +Number(!!app.supportTranslationSettings?.status()?.read_error);
 }
 export function nextCashbackCheck(now,lastRun){
@@ -28,6 +28,7 @@ export async function ownerOperations(app,now=new Date()){
  return {server_time:now.toISOString(),maintenance:!!app.operationsMaintenance,
   cashback:{enabled:String(process.env.CASHBACK_SCHEDULER||'on').toLowerCase()!=='off',...runtime('cashback'),last_run:latest?{...latest,users_count:Number(latest.users_count),created_at:isoOrNull(latest.created_at)}:null,...nextCashbackCheck(now,latest?.run_date)},
   automation:{enabled:process.env.USER_AUTOMATION!=='off',...runtime('automation'),campaigns:counts(campaigns[0][0]),recipients:counts(recipients[0][0])},
+  owner_reports:{enabled:process.env.USER_AUTOMATION!=='off',...runtime('owner_reports')},
   push:{configured:!!process.env.VAPID_PUBLIC_KEY&&!!process.env.VAPID_PRIVATE_KEY&&process.env.GALONE_TESTING!=='true',...counts(push[0][0])},
   translation:{enabled:!!translation.enabled,checking:!!translation.checking,read_error:!!translation.read_error,tested_at:translation.tested_at||null}
  };

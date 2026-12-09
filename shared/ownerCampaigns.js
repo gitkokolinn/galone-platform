@@ -10,4 +10,4 @@ export const campaignActions={
  '/customer-service':{my:'ဖောက်သည်ဝန်ဆောင်မှုသို့',ch:'联系客服'},
 };
 export const campaignStates={all:'အားလုံး',draft:'မူကြမ်း',scheduled:'အချိန်စောင့်ဆိုင်း',running:'ဆောင်ရွက်နေဆဲ',completed:'ဆောင်ရွက်ပြီး',partial:'အချို့ ပြန်စစ်ရန်လို',cancelled:'ကျန်ရှိမှုရပ်ထား',expired:'မူကြမ်းအချိန်ကုန်'};
-export const campaignRecipientStates={pending:'စောင့်ဆိုင်းဆဲ',processed:'ဆောင်ရွက်ပြီး',failed:'မအောင်မြင်',skipped:'အကောင့်မရှိသဖြင့် ကျော်ထား',cancelled:'မပို့မီ ရပ်ထား'};
+export const campaignRecipientStates={pending:'စောင့်ဆိုင်းဆဲ',processed:'ဆောင်ရွက်ပြီး',failed:'မအောင်မြင်',skipped:'ပို့ရန်သတ်မှတ်ချက်မကိုက်၍ ကျော်ထား',cancelled:'မပို့မီ ရပ်ထား'};

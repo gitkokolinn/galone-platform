@@ -1,3 +1,6 @@
+import ownerReporting from './plugins/owner-reporting.js';
+import ownerFinanceRoutes from './routes/api/admin/financeReport.js';
+import {ensureOwnerFinance} from './services/ownerFinanceSchema.js';
 import {ensurePlayerDevices} from './services/playerDevices.js';
 import {ensureRegistrationDevices} from './services/registrationDevices.js';
 import {ensureWelcomeProtection,cleanupWelcomeProtection} from './services/welcomeProtection.js';
@@ -167,6 +170,7 @@ await fastify.register(paymentServicePlugin)   // deposit/withdraw service hours
 await fastify.register(cashbackJobPlugin)      // daily loss cashback at 12:00 Myanmar time
 await fastify.register(remindersPlugin)        // deposit/withdraw staff reminders (3/5/10 min)
 await fastify.register(userAutomation)
+await fastify.register(ownerReporting)
 await fastify.register(announcementsPlugin)    // ticker + live-area scheduler
 // ── Register Public API Routes ──────────────────────────────────────────
 await fastify.register(async function apiGroup(fastify) {
@@ -195,6 +199,7 @@ await fastify.register(async function adminGroup(fastify) {
   fastify.register(adminAuthRoutes, { prefix: '/api' })
   fastify.register(mainControlRoutes, {prefix:'/api'})
   fastify.register(ownerInsightsRoutes, {prefix:'/api'})
+  fastify.register(ownerFinanceRoutes, {prefix:'/api'})
   fastify.register(ownerCampaignRoutes, {prefix:'/api'})
   fastify.register(financeStaffRoutes, {prefix:'/api/admin/finance',owner:true})
   fastify.register(operationsRoutes, {prefix:'/api'})
@@ -231,6 +236,7 @@ await ensureWelcomeProtection(fastify.mysql)
 const welcomeCleanup=setInterval(()=>{void cleanupWelcomeProtection(fastify.mysql).catch(error=>fastify.log.error(error,'Welcome protection cleanup delayed'))},3600000);welcomeCleanup.unref();
 fastify.addHook('onClose',async()=>clearInterval(welcomeCleanup));
 await ensureOwnerAnalytics(fastify.mysql)
+await ensureOwnerFinance(fastify.mysql)
 initSupportEvents(fastify)
 await fastify.register(supportRoutes, {prefix:'/api/support'})
 await fastify.register(guestSupportRoutes, {prefix:'/api/support/guest'})

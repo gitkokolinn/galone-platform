@@ -1,3 +1,4 @@
+import FinancialExceptions from './FinancialExceptions';
 import {useEffect,useRef,useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useLocation,useSearchParams,useNavigate,Link,Navigate} from 'react-router-dom';
@@ -32,5 +33,5 @@ export default function Money(){
  },[setSearch,navigate,search,location.pathname,alertView]);
  if(actor?.role!=='super_admin')return <p>အဓိကစီမံခန့်ခွဲသူ ဝင်ခွင့်လိုအပ်ပါသည်။</p>;
  if(legacy)return <Navigate replace to={legacy}/>;
- return <div className="ow-page" data-owner-money data-owner-finance-view={alertView?'alerts':'money'}><div className="ow-embed-tools"><ActionMenu label="စာမျက်နှာရွေးချယ်မှုများ">{!alertView&&<Link to="/settings#deposit-receivers">ငွေလက်ခံအကောင့် သတ်မှတ်ရန်</Link>}<button type="button" onClick={()=>{setLoaded(false);setInitial(makeInitial());setAttempt(n=>n+1)}}>စာမျက်နှာ ပြန်ဖွင့်မည်</button></ActionMenu></div>{!loaded&&<p role="status">စာမျက်နှာ ဖွင့်နေသည်…</p>}<iframe key={attempt} ref={frame} title={alertView?'Main admin သတိပေးချက်များ':'Main admin ငွေစာရင်းလုပ်ငန်းစဉ်'} src={'/finance-staff/?'+initial} onLoad={()=>setLoaded(true)} className="ow-finance-frame"/></div>
+ return <div className="ow-page" data-owner-money data-owner-finance-view={alertView?'alerts':'money'}>{alertView&&<FinancialExceptions/>}<div className="ow-embed-tools"><ActionMenu label="စာမျက်နှာရွေးချယ်မှုများ">{!alertView&&<Link to="/settings#deposit-receivers">ငွေလက်ခံအကောင့် သတ်မှတ်ရန်</Link>}<button type="button" onClick={()=>{setLoaded(false);setInitial(makeInitial());setAttempt(n=>n+1)}}>စာမျက်နှာ ပြန်ဖွင့်မည်</button></ActionMenu></div>{!loaded&&<p role="status">စာမျက်နှာ ဖွင့်နေသည်…</p>}<iframe key={attempt} ref={frame} title={alertView?'Main admin သတိပေးချက်များ':'Main admin ငွေစာရင်းလုပ်ငန်းစဉ်'} src={'/finance-staff/?'+initial} onLoad={()=>setLoaded(true)} className="ow-finance-frame"/></div>
 }

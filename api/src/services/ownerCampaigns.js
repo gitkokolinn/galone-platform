@@ -23,7 +23,7 @@ export function campaignPayload(body,now=new Date()){
   const ids=[...new Set(selection.ids.map(idOf))].sort((a,b)=>a-b);audience={mode:'ids',ids};
  }else{
   if(!selection.filters||typeof selection.filters!=='object'||Array.isArray(selection.filters))fail('စစ်ထုတ်မှုကို ပြန်ရွေးပေးပါ။');
-  const allowed=new Set(['from','to','as_of','q','account_state','pending_type','alert_state','risk_type','agent','language','vip','activity','inactive_days','win_state','balance_min','balance_max','deposit_min','deposit_max','net_min','net_max','registered_from','registered_to','referrer_id','referral_level']);
+  const allowed=new Set(['from','to','as_of','q','account_state','pending_type','alert_state','risk_type','agent','language','vip','activity','inactive_days','win_state','balance_min','balance_max','deposit_min','deposit_max','net_min','net_max','registered_from','registered_to','referrer_id','referral_level','funding']);
   const filters={};for(const[k,v]of Object.entries(selection.filters))if(allowed.has(k)){if(typeof v!=='string'&&typeof v!=='number')fail('စစ်ထုတ်မှုကို ပြန်ရွေးပေးပါ။');filters[k]=String(v)}audience={mode:'filters',filters:canonical(filters)};
  }
  const amount=kind==='bonus'?ownerInteger(body.amount,{min:1,max:Number.MAX_SAFE_INTEGER}):null;if(kind==='bonus'&&amount===null)fail('ပေးမည့်ဆုကြေးပမာဏကို ကိန်းပြည့်ဖြင့် ဖြည့်ပေးပါ။');
@@ -33,6 +33,8 @@ export function campaignPayload(body,now=new Date()){
  if(scheduled&&(!Number.isFinite(scheduled.getTime())||scheduled.getTime()<now.getTime()-60000||scheduled.getTime()>now.getTime()+366*86400000))fail('ပို့မည့်အချိန်ကို ယခုမှ 366 ရက်အတွင်း ရွေးပေးပါ။');
  const url=body.url||'';if(!campaignDestinations.includes(url))fail('အသိပေးစာမှ သွားမည့်နေရာကို ပြန်ရွေးပေးပါ။');
  const payload={kind,title_my:text(body.title_my,200),title_ch:text(body.title_ch,200),body_my:text(body.body_my,2000),body_ch:text(body.body_ch,2000),reason:staffActionText(body.reason,STAFF_ACTION_DEFAULTS['campaign_'+kind]),amount,url,scheduled_at:scheduled?.toISOString()||null};
+ if(body.budget!==undefined&&body.budget!==''){if(kind!=='bonus')fail('ဆုကြေးပေးပို့မှုအတွက်သာ Budget သတ်မှတ်နိုင်ပါသည်။');payload.budget=ownerInteger(body.budget,{min:1,max:Number.MAX_SAFE_INTEGER})}
+ if(body.cooldown_hours!==undefined&&body.cooldown_hours!=='')payload.cooldown_hours=ownerInteger(body.cooldown_hours,{min:0,max:8760});
  return {key,payload,selection:audience,fingerprint:createHash('sha256').update(JSON.stringify(canonical({payload,selection:audience}))).digest('hex')};
 }
 export async function ensureOwnerCampaigns(db){
@@ -55,6 +57,7 @@ export async function campaignPreview(app,actor,body){
    if(users.length!==n.selection.ids.length)fail('ရွေးထားသောကစားသူအချို့ မရှိတော့ပါ။ စာရင်းကို ပြန်ရွေးပေးပါ။',409);
   }else{const scope=ownerUserScope(app,n.selection.filters);[users]=await conn.query(`SELECT u.user_id,u.username ${scope.sql} ORDER BY u.user_id LIMIT 10001`,scope.params)}
   if(!users.length)fail('ရွေးထားသောအုပ်စုတွင် ကစားသူမရှိပါ။ စစ်ထုတ်မှုကို ပြန်ရွေးပေးပါ။');if(users.length>10000)fail('တစ်ကြိမ်လျှင် ကစားသူ 10,000 အထိသာ ရွေးနိုင်ပါတယ်။ စစ်ထုတ်မှုကို ထပ်ရွေးပေးပါ။');
+  if(n.payload.budget!=null&&BigInt(n.payload.amount)*BigInt(users.length)>BigInt(n.payload.budget))fail('ရွေးထားသောသူအားလုံးအတွက် ဆုကြေးသည် Budget ထက်ကျော်နေပါသည်။ ပမာဏ သို့မဟုတ် လက်ခံသူကို လျှော့ပေးပါ။');
   if(n.payload.amount!==null&&!Number.isSafeInteger(n.payload.amount*users.length))fail('စုစုပေါင်းဆုကြေးပမာဏ အလွန်များနေပါသည်။ ပမာဏ သို့မဟုတ် ကစားသူအရေအတွက် လျှော့ပေးပါ။');
   for(let start=0;start<users.length;start+=500){const batch=users.slice(start,start+500);await conn.query('INSERT INTO owner_campaign_recipients(campaign_id,user_id,username) VALUES '+batch.map(()=>'(?,?,?)').join(','),batch.flatMap(u=>[campaignId,u.user_id,u.username]))}
   await conn.query('UPDATE owner_campaigns SET target_count=? WHERE id=?',[users.length,campaignId]);await audit(conn,actor,'campaign_preview',campaignId,{kind:n.payload.kind,count:users.length,total_amount:n.payload.amount===null?null:n.payload.amount*users.length});await conn.commit();return campaignDetail(app,campaignId);
@@ -64,8 +67,10 @@ function campaignShape(row){const payload=readJson(row.payload),selection=readJs
 export async function campaignDetail(app,id,q={}){
  id=idOf(id);const[[row]]=await app.mysql.query('SELECT c.*,a.name creator_name FROM owner_campaigns c LEFT JOIN admin_users a ON a.id=c.creator_id WHERE c.id=?',[id]);if(!row)fail('ပို့ထားသောတောင်းဆိုချက် မတွေ့ပါ။',404);
  const{page,limit,offset}=pageOf(q),[[summary]]=await app.mysql.query(`SELECT COUNT(*) total,COALESCE(SUM(r.state='processed'),0) processed,COALESCE(SUM(r.state='pending'),0) pending,COALESCE(SUM(r.state='failed'),0) failed,COALESCE(SUM(r.state='skipped'),0) skipped,COALESCE(SUM(r.state='cancelled'),0) cancelled,COALESCE(SUM(n.is_seen=1),0) seen FROM owner_campaign_recipients r LEFT JOIN notifications n ON n.id=r.notification_id AND n.user_id=r.user_id WHERE r.campaign_id=?`,[id]);
+ const[[claims]]=await app.mysql.query("SELECT COALESCE(SUM(b.amount),0) issued_amount,COALESCE(SUM(IF(b.status IN ('claimed','credited'),b.amount,0)),0) claimed_amount,COALESCE(SUM(b.status IN ('claimed','credited')),0) claimed_count,COALESCE(SUM(IF(b.status='pending',b.amount,0)),0) unclaimed_amount FROM owner_campaign_recipients r JOIN bonuses b ON b.id=r.bonus_id WHERE r.campaign_id=?",[id]);Object.assign(summary,claims);
+ const[[outcomes]]=await app.mysql.query(`SELECT COUNT(*) delivered,SUM(r.completed_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY)) mature_7,SUM(r.completed_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)) mature_30,SUM(EXISTS(SELECT 1 FROM owner_activity_daily a WHERE a.user_id=r.user_id AND a.first_seen_at>r.completed_at AND a.first_seen_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY))) returned_7,SUM(EXISTS(SELECT 1 FROM owner_activity_daily a WHERE a.user_id=r.user_id AND a.first_seen_at>r.completed_at AND a.first_seen_at<DATE_ADD(r.completed_at,INTERVAL 30 DAY))) returned_30,SUM(EXISTS(SELECT 1 FROM recharge_requests d WHERE d.user_id=r.user_id AND d.status='completed' AND d.updated_at>=r.completed_at AND d.updated_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY))) deposited_7 FROM owner_campaign_recipients r WHERE r.campaign_id=? AND r.state='processed'`,[id]);
  const[recipients]=await app.mysql.query(`SELECT r.*,n.is_seen,(SELECT COUNT(*) FROM push_delivery p WHERE p.event_key=r.event_key AND p.user_id=r.user_id) push_devices,(SELECT COUNT(*) FROM push_delivery p WHERE p.event_key=r.event_key AND p.user_id=r.user_id AND p.state='sent') push_accepted,(SELECT COUNT(*) FROM push_delivery p WHERE p.event_key=r.event_key AND p.user_id=r.user_id AND p.state IN ('failed','expired')) push_failed FROM owner_campaign_recipients r LEFT JOIN notifications n ON n.id=r.notification_id AND n.user_id=r.user_id WHERE r.campaign_id=? ORDER BY r.user_id LIMIT ? OFFSET ?`,[id,limit,offset]);
- return {campaign:campaignShape(row),summary:Object.fromEntries(Object.entries(summary).map(([k,v])=>[k,Number(v||0)])),recipients:pageResult(recipients,summary.total,page,limit),automation_enabled:process.env.USER_AUTOMATION!=='off'};
+ return {outcomes, campaign:campaignShape(row),summary:Object.fromEntries(Object.entries(summary).map(([k,v])=>[k,Number(v||0)])),recipients:pageResult(recipients,summary.total,page,limit),automation_enabled:process.env.USER_AUTOMATION!=='off'};
 }
 export async function campaignList(app,q={}){
  const{page,limit,offset}=pageOf(q),where=['1=1'],params=[];
@@ -106,6 +111,7 @@ export async function campaignAction(app,actor,id,action,body={}){
 async function deliverRecipient(app,conn,campaign,recipient){
  const payload=readJson(campaign.payload),[[user]]=await conn.query('SELECT user_id,language FROM users WHERE user_id=? AND role=\'user\' FOR UPDATE',[recipient.user_id]);
  if(!user){await conn.query("UPDATE owner_campaign_recipients SET state='skipped',last_error='account_missing',completed_at=UTC_TIMESTAMP(3) WHERE campaign_id=? AND user_id=?",[campaign.id,recipient.user_id]);return null}
+ if(payload.cooldown_hours>0){const[[recent]]=await conn.query("SELECT r.campaign_id FROM owner_campaign_recipients r JOIN owner_campaigns c ON c.id=r.campaign_id WHERE r.user_id=? AND r.campaign_id<>? AND c.kind=? AND r.state='processed' AND r.completed_at>=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL ? HOUR) LIMIT 1",[user.user_id,campaign.id,campaign.kind,payload.cooldown_hours]);if(recent){await conn.query("UPDATE owner_campaign_recipients SET state='skipped',last_error='cooldown',completed_at=UTC_TIMESTAMP(3) WHERE campaign_id=? AND user_id=?",[campaign.id,user.user_id]);return null}}
  const chinese=user.language==='ch';let bonusId=null;
  if(payload.kind==='bonus'){
   const[bonus]=await conn.query("INSERT INTO bonuses(user_id,amount,description,status,bonus_type,created_at) VALUES(?,?,?,'pending','admin',UTC_TIMESTAMP())",[user.user_id,payload.amount,chinese?payload.body_ch:payload.body_my]);bonusId=bonus.insertId;

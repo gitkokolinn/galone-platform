@@ -1,3 +1,4 @@
+const {ownerFinancialFixture}=require('./fixtures/owner-financial.cjs');
 // Built owner + Finance interfaces through the real production gateway.
 // Every API/WS call is an isolated fixture; no hosted messages or money writes.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{once}=require('node:events');
@@ -23,6 +24,7 @@ const person={id:12,name:'မြန်မာအမည်',phone:'09123456789',la
     }return json({detail:'No other fixture mutations allowed'},403);
    }
    reads.push(p+u.search);
+   if(p.startsWith('/api/admin/finance-report/'))return json(ownerFinancialFixture(p,u.searchParams));
    if(p==='/api/admin/auth/me')return json({admin:{id:7,admin_id:7,name:'Fixture Owner',role:'super_admin'}});
    if(p==='/api/admin/support-translation')return json(translation);
    if(p==='/api/admin/deposit-receivers')return json({accounts:[],schedules:[],current:{}});

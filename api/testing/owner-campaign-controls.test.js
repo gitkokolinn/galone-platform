@@ -1,0 +1,129 @@
+import "./guard.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { getPool } from "../src/lib/db.js";
+import {
+  campaignPreview,
+  campaignAction,
+  processOwnerCampaigns,
+  campaignDetail,
+} from "../src/services/ownerCampaigns.js";
+const db = getPool(),
+  app = {
+    mysql: db,
+    wsConnections: new Map(),
+    log: {
+      error(e) {
+        throw e.err;
+      },
+      warn() {},
+    },
+  };
+let owner, user;
+const ids = [];
+const payload = (p) => ({
+  client_request_id: randomUUID(),
+  kind: "bonus",
+  selection: { mode: "ids", ids: [user] },
+  amount: 1000,
+  title_my: "စမ်းသပ်",
+  title_ch: "测试",
+  body_my: "စမ်းသပ်စာ",
+  body_ch: "测试消息",
+  url: "",
+  ...p,
+});
+test.before(async () => {
+  const [a] = await db.query(
+    "INSERT INTO admin_users(name,email,password,role) VALUES('Control fixture',?,'not-a-login-hash','super_admin')",
+    [randomUUID() + "@example.test"],
+  );
+  owner = a.insertId;
+  const [u] = await db.query(
+    "INSERT INTO users(username,phone,password) VALUES(?,?,'not-a-login-hash')",
+    ["cc" + randomUUID().slice(0, 5), randomUUID()],
+  );
+  user = u.insertId;
+});
+test.after(async () => {
+  try {
+    const [events] = await db.query(
+      "SELECT event_key FROM owner_campaign_recipients WHERE user_id=?",
+      [user],
+    );
+    for (const e of events)
+      if (e.event_key)
+        await db.query("DELETE FROM reward_push_events WHERE event_key=?", [
+          e.event_key,
+        ]);
+    await db.query(
+      "DELETE FROM owner_notification_meta WHERE campaign_id IN (SELECT id FROM owner_campaigns WHERE creator_id=?)",
+      [owner],
+    );
+    await db.query(
+      "DELETE FROM owner_campaign_recipients WHERE campaign_id IN (SELECT id FROM owner_campaigns WHERE creator_id=?)",
+      [owner],
+    );
+    await db.query("DELETE FROM owner_campaigns WHERE creator_id=?", [owner]);
+    for (const t of [
+      "notifications",
+      "bonuses",
+      "push_delivery",
+      "push_notifications",
+    ])
+      await db.query("DELETE FROM " + t + " WHERE user_id=?", [user]);
+    await db.query("DELETE FROM users WHERE user_id=?", [user]);
+    await db.query("DELETE FROM admin_audit_log WHERE admin_id=?", [owner]);
+    await db.query("DELETE FROM admin_users WHERE id=?", [owner]);
+  } finally {
+    await db.end();
+  }
+});
+test("budget rejects overspending before awards, cooldown skips a second delivery and claimed cost is tracked separately", async () => {
+  await assert.rejects(
+    campaignPreview(app, owner, payload({ budget: 500 })),
+    (e) => e.statusCode === 400,
+  );
+  const first = await campaignPreview(
+    app,
+    owner,
+    payload({ budget: 1000, cooldown_hours: 24 }),
+  );
+  await campaignAction(app, owner, first.campaign.id, "start", {
+    expected_version: first.campaign.version,
+    client_request_id: first.campaign.client_request_id,
+  });
+  await processOwnerCampaigns(app);
+  const second = await campaignPreview(
+    app,
+    owner,
+    payload({ budget: 1000, cooldown_hours: 24 }),
+  );
+  await campaignAction(app, owner, second.campaign.id, "start", {
+    expected_version: second.campaign.version,
+    client_request_id: second.campaign.client_request_id,
+  });
+  await processOwnerCampaigns(app);
+  assert.equal(
+    (await campaignDetail(app, second.campaign.id)).summary.skipped,
+    1,
+  );
+  const d = await campaignDetail(app, first.campaign.id);
+  assert.equal(d.summary.issued_amount, 1000);
+  assert.equal(d.summary.claimed_amount, 0);
+  await db.query(
+    "UPDATE bonuses SET status='claimed',claimed_at=UTC_TIMESTAMP() WHERE user_id=?",
+    [user],
+  );
+  assert.equal(
+    (await campaignDetail(app, first.campaign.id)).summary.claimed_amount,
+    1000,
+  );
+  assert.equal(
+    (
+      await db.query("SELECT COUNT(*) n FROM bonuses WHERE user_id=?", [user])
+    )[0][0].n,
+    1,
+  );
+});
