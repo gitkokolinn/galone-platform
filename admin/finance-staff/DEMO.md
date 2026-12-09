@@ -9,7 +9,7 @@ The deployed portal at **https://player-preview-testing.up.railway.app/finance-s
 - Staff log in through `/api/finance-staff/login`; authenticated queries read the same pending requests, users, fraud alerts and audit records.
 - All mutations reuse the existing testing ledger services, row locks, duplicate guards, user notifications and websocket updates. No duplicate request mirror or second balance database is used.
 - Backend guard requires `GALONE_TESTING=true` and local `galone_test` MySQL. Responses identify `environment: testing` and `real_money: false`; UI fails closed for another environment. This is non-redeemable testing points, not bank transfer automation.
-- Staff role allows request review/approval/cancellation, review holds, notices, internal notes and temporary freezes. Passwords, bonuses, manual balance adjustments remain Main Admin-only; Finance can unfreeze only Finance-origin freezes with a reason and current version. No forced withdrawal claim takeover.
+- Staff role allows request review/approval/cancellation, review holds, notices, internal notes, temporary freezes and audited whole-kyat balance adjustments. Adjustments require the observed balance, a reason and a durable operation ID; the same request cannot write twice and a stale balance must be reviewed again. Passwords and bonuses remain Main Admin-only; Finance can unfreeze only Finance-origin freezes with a reason and current version. No forced withdrawal claim takeover.
 - Login cookies are HttpOnly and Secure in hosting; CSRF, database role/session-version checks and expiring request-bound review proofs protect actions.
 - Secrets and staff login details are kept outside this repository.
 

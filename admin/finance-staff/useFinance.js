@@ -35,7 +35,7 @@ export function useFinance(){
    if(!response.ok){
     // An uncertain logout is checked against the canonical session endpoint.
     if(response.status===401&&path!=='/logout')clearSession();
-    throw Object.assign(Error(data.detail||'လောလောဆယ် ဆောင်ရွက်မရပါ။'),{status:response.status});
+    throw Object.assign(Error(data.detail||'လောလောဆယ် ဆောင်ရွက်မရပါ။'),{status:response.status,data});
    }
    return data;
   }catch(error){
