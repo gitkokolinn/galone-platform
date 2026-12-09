@@ -1,3 +1,4 @@
+import { cohortPlayerFilters } from "../../../shared/ownerCohortLinks";
 import Pagination from "../components/Pagination";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -174,7 +175,8 @@ export function PlayerCohorts({ filters }) {
       from: filters.from,
       to: filters.to,
     }),
-    d = r.currentData;
+    d = r.currentData,
+    playerFilters = d ? cohortPlayerFilters(filters, d.observed_at) : null;
   return (
     <>
       {r.error && <QueryError error={r.error} retry={r.refetch} />}{" "}
@@ -200,9 +202,8 @@ export function PlayerCohorts({ filters }) {
               <Link
                 key={v}
                 className="ow-button"
-                to={ownerLink("/users", filters, {
-                  registered_from: filters.from,
-                  registered_to: filters.to,
+                to={ownerLink("/users", playerFilters, {
+                  ...playerFilters,
                   funding: v,
                 })}
               >
@@ -211,15 +212,19 @@ export function PlayerCohorts({ filters }) {
             ))}
             <Link
               className="ow-button"
-              to={ownerLink("/users", filters, {
-                registered_from: filters.from,
-                registered_to: filters.to,
-                activity: "never_played",
+              to={ownerLink("/users", playerFilters, {
+                ...playerFilters,
+                funding: "never_settled",
               })}
             >
-              တစ်ခါမှမကစားသူ
+              ပြီးဆုံးကစားမှုမရှိသူ
             </Link>
           </div>
+          <p className="ow-note">
+            လူစာရင်းတွင် အကောင့်ဖွင့်ရက်အလိုက် ရွေးပြီး စစ်ဆေးချိန်အထိ
+            ငွေသွင်း/ပြီးဆုံးကစားမှုရှိမရှိ စစ်ထားသည်။ ငွေစာရင်းကော်လံများကို
+            အများဆုံး နောက်ဆုံး 366 ရက်အတွင်း ပြပါမည်။
+          </p>
           <div className="ow-table-wrap">
             <table className="ow-table">
               <thead>

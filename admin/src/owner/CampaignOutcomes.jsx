@@ -38,7 +38,7 @@ function OutcomeData({ id, open }) {
                   <th>လောင်းကြေး / ပြန်ပေးငွေ</th>
                   <th>ပွဲအမြတ်</th>
                   <th>ရယူပြီးဆုကြေး</th>
-                  <th>App ပြန်သုံးသူ</th>
+                  <th>App အသုံးပြုခဲ့သူ</th>
                 </tr>
               </thead>
               <tbody>

@@ -72,6 +72,7 @@ test.after(async () => {
     );
     await db.query("DELETE FROM owner_campaigns WHERE creator_id=?", [owner]);
     for (const t of [
+      "owner_activity_daily",
       "notifications",
       "bonuses",
       "push_delivery",
@@ -125,6 +126,22 @@ test("budget rejects overspending before awards, cooldown skips a second deliver
     (await campaignDetail(app, first.campaign.id)).summary.claimed_amount,
     1000,
   );
+  // Claim timestamps have second precision, while issuance timestamps have milliseconds.
+  await db.query(
+    "UPDATE owner_campaign_recipients SET completed_at=DATE_ADD(TIMESTAMP(DATE_FORMAT(DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 2 SECOND),'%Y-%m-%d %H:%i:%s')),INTERVAL 500000 MICROSECOND) WHERE campaign_id=?",
+    [first.campaign.id],
+  );
+  await db.query(
+    "UPDATE bonuses b JOIN owner_campaign_recipients r ON r.bonus_id=b.id SET b.claimed_at=TIMESTAMP(DATE_FORMAT(r.completed_at,'%Y-%m-%d %H:%i:%s')) WHERE r.campaign_id=?",
+    [first.campaign.id],
+  );
+  await db.query(
+    "INSERT INTO owner_activity_daily(user_id,day,first_seen_at,last_seen_at) SELECT user_id,DATE(DATE_ADD(completed_at,INTERVAL 390 MINUTE)),DATE_SUB(completed_at,INTERVAL 1 SECOND),UTC_TIMESTAMP(3) FROM owner_campaign_recipients WHERE campaign_id=?",
+    [first.campaign.id],
+  );
+  const immediate = await ownerCampaignOutcomes(app, first.campaign.id);
+  assert.equal(immediate.claimed_7, "1000.00");
+  assert.equal(Number(immediate.returned_7), 1);
   await db.query(
     "UPDATE owner_campaign_recipients SET completed_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 DAY) WHERE campaign_id=?",
     [first.campaign.id],

@@ -12,7 +12,7 @@ export async function ownerCampaignOutcomes(app, id) {
     );
     if (!campaign) financeFail("ပေးပို့မှု မတွေ့ပါ။", 404);
     const [[activity]] = await conn.query(
-      `SELECT COUNT(*) delivered,COALESCE(SUM(r.completed_at<=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 7 DAY)),0) mature_7,COALESCE(SUM(r.completed_at<=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 30 DAY)),0) mature_30,COALESCE(SUM(EXISTS(SELECT 1 FROM owner_activity_daily a WHERE a.user_id=r.user_id AND a.first_seen_at>r.completed_at AND a.first_seen_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY))),0) returned_7,COALESCE(SUM(EXISTS(SELECT 1 FROM owner_activity_daily a WHERE a.user_id=r.user_id AND a.first_seen_at>r.completed_at AND a.first_seen_at<DATE_ADD(r.completed_at,INTERVAL 30 DAY))),0) returned_30,COALESCE(SUM(EXISTS(SELECT 1 FROM recharge_requests d WHERE d.user_id=r.user_id AND d.status='completed' AND d.updated_at>=r.completed_at AND d.updated_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY))),0) deposited_7 FROM owner_campaign_recipients r WHERE r.campaign_id=? AND r.state='processed'`,
+      `SELECT COUNT(*) delivered,COALESCE(SUM(r.completed_at<=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 7 DAY)),0) mature_7,COALESCE(SUM(r.completed_at<=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 30 DAY)),0) mature_30,COALESCE(SUM(EXISTS(SELECT 1 FROM owner_activity_daily a WHERE a.user_id=r.user_id AND a.last_seen_at>r.completed_at AND a.first_seen_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY))),0) returned_7,COALESCE(SUM(EXISTS(SELECT 1 FROM owner_activity_daily a WHERE a.user_id=r.user_id AND a.last_seen_at>r.completed_at AND a.first_seen_at<DATE_ADD(r.completed_at,INTERVAL 30 DAY))),0) returned_30,COALESCE(SUM(EXISTS(SELECT 1 FROM recharge_requests d WHERE d.user_id=r.user_id AND d.status='completed' AND d.updated_at>=r.completed_at AND d.updated_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY))),0) deposited_7 FROM owner_campaign_recipients r WHERE r.campaign_id=? AND r.state='processed'`,
       [id],
     );
     const [[games]] = await conn.query(
@@ -20,7 +20,7 @@ export async function ownerCampaignOutcomes(app, id) {
       [id],
     );
     const [[claims]] = await conn.query(
-      `SELECT COALESCE(SUM(IF(b.claimed_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY),b.amount,0)),0) claimed_7,COALESCE(SUM(b.amount),0) claimed_30 FROM owner_campaign_recipients r JOIN bonuses b ON b.id=r.bonus_id WHERE r.campaign_id=? AND r.state='processed' AND b.status IN ('claimed','credited') AND b.claimed_at>=r.completed_at AND b.claimed_at<DATE_ADD(r.completed_at,INTERVAL 30 DAY) AND b.claimed_at<UTC_TIMESTAMP(3)`,
+      `SELECT COALESCE(SUM(IF(b.claimed_at<DATE_ADD(r.completed_at,INTERVAL 7 DAY),b.amount,0)),0) claimed_7,COALESCE(SUM(b.amount),0) claimed_30 FROM owner_campaign_recipients r JOIN bonuses b ON b.id=r.bonus_id WHERE r.campaign_id=? AND r.state='processed' AND b.status IN ('claimed','credited') AND b.claimed_at<DATE_ADD(r.completed_at,INTERVAL 30 DAY) AND b.claimed_at<UTC_TIMESTAMP(3)`,
       [id],
     );
     await conn.commit();

@@ -60,7 +60,8 @@ export function ownerUserScope(app,q={},range=ownerRange(q)){
  const vip=ownerInteger(q.vip,{min:1,max:50});if(vip!==null){where.push('u.vip_level=?');params.push(vip)}
  const state=ownerChoice(q.win_state,['all','won','lost','even','unsettled'],'all');
  if(state==='won')where.push(net+'>0');if(state==='lost')where.push(net+'<0');if(state==='even')where.push('g.settled_bets>0 AND '+net+'=0');if(state==='unsettled')where.push('COALESCE(g.settled_bets,0)=0');
- const funding=ownerChoice(q.funding,['all','funded','bonus_only','no_deposit'],'all');if(funding==='funded')where.push('COALESCE(dep.lifetime_amount,0)>0');if(funding==='no_deposit')where.push('COALESCE(dep.lifetime_amount,0)=0');if(funding==='bonus_only')where.push('COALESCE(dep.lifetime_amount,0)=0 AND a.first_played_at IS NOT NULL');
+ const funding=ownerChoice(q.funding,['all','funded','bonus_only','no_deposit','never_settled'],'all');if(funding==='funded')where.push('COALESCE(dep.lifetime_amount,0)>0');if(funding==='no_deposit'||funding==='bonus_only')where.push('COALESCE(dep.lifetime_amount,0)=0');
+ if(funding==='bonus_only'||funding==='never_settled'){where.push((funding==='never_settled'?'NOT ':'')+`EXISTS(SELECT 1 FROM (${settledBets}) lifetime_play WHERE lifetime_play.user_id=u.user_id AND lifetime_play.ended_at<?)`);params.push(range.until)}
  const activity=ownerChoice(q.activity,['all','played','not_played','never_played','inactive','online','offline','visited','not_visited'],'all');
  if(activity==='played')where.push('COALESCE(a.period_bets,0)>0');if(activity==='not_played')where.push('COALESCE(a.period_bets,0)=0');if(activity==='never_played')where.push('a.first_played_at IS NULL');
  if(activity==='inactive'){const days=ownerInteger(q.inactive_days||7,{min:1,max:3650});where.push('a.last_played_at<?');params.push(dateToDbStr(new Date(range.untilDate.getTime()-days*dayMs)))}

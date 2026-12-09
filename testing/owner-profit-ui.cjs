@@ -204,6 +204,8 @@ fs.mkdirSync(out, { recursive: true });
             summary: {},
             range: report.range,
           });
+        if (p.endsWith("/finance-report/cohorts"))
+          return json({ data:[], summary:{registered:4,first_deposit:2,first_settled_play:2}, observed_at:"2026-12-10T01:00:00Z", definition:"Fixture" });
         if (p.endsWith("/finance-report/entries"))
           return json({ data: [], total_pages: 1 });
         return json({ data: [], total: 0, total_pages: 1 });
@@ -297,6 +299,20 @@ fs.mkdirSync(out, { recursive: true });
         await p.pdf({ path: out + "/profit-summary.pdf", format: "A4" });
         await p.emulateMedia({ media: "screen" });
       }
+      await p.getByText("အကောင့်သစ်မှ ပြန်လည်အသုံးပြုမှုအထိ",{exact:true}).click();
+      const fundedLink = p.getByRole("link",{name:"ငွေသွင်းထားသူ",exact:true});
+      await fundedLink.waitFor();
+      const cohortUrl = new URL(await fundedLink.getAttribute("href"),base);
+      assert.equal(cohortUrl.searchParams.get("to"),"2026-12-10");
+      assert.equal(cohortUrl.searchParams.get("registered_to"),"2026-12-09");
+      await fundedLink.click();
+      await p.getByRole("button",{name:"ငွေသွင်း/ကစားမှု စစ်ထုတ်မှုဖယ်ရန်",exact:true}).waitFor();
+      await p.getByRole("button",{name:"စစ်ထုတ်ရန်",exact:true}).click();
+      await p.getByText("အသေးစိတ် စစ်ထုတ်ရန်",{exact:true}).click();
+      assert.equal(await p.getByLabel("ငွေသွင်း/ကစားမှု",{exact:true}).inputValue(),"funded");
+      await p.getByLabel("ငွေသွင်း/ကစားမှု",{exact:true}).selectOption("never_settled");
+      await p.getByRole("button",{name:"စစ်ထုတ်မည်",exact:true}).click();
+      await p.waitForURL(/funding=never_settled/);
       await p.goto(base + "/owner-testing/users?from=2026-12-01&to=2026-12-09");
       await p.getByRole("button", { name: "စစ်ထုတ်ရန်", exact: true }).click();
       const before = requests.filter((x) =>
