@@ -1,3 +1,4 @@
+import {queueIpLocation,locationView,copyFirstLocationFromCache} from './playerLocations.js';
 import crypto from 'node:crypto';
 import {recordOwnerActivity} from './ownerAnalytics.js';
 import {idOf} from './financeData.js';
@@ -46,11 +47,11 @@ export const browserDeviceHash=(request,reply)=>deviceToken(request,reply,null,'
 export async function observePlayerDevice(request,reply,userId,action='seen'){
  try{
   if(!userId)return null;const hash=deviceToken(request,reply,userId,action);if(!hash)return null;
-  const key=userId+':'+hash,old=seen.get(key),now=Date.now();if(action==='seen'&&old&&now-old.at<300000&&Math.floor((now+390*60000)/86400000)===Math.floor((old.at+390*60000)/86400000)){request.playerDeviceId=old.id;return old.id}
+  const key=userId+':'+hash,old=seen.get(key),now=Date.now();if(action==='seen'&&old&&now-old.at<300000&&old.ip===String(request.ip||'unknown').slice(0,64)&&Math.floor((now+390*60000)/86400000)===Math.floor((old.at+390*60000)/86400000)){request.playerDeviceId=old.id;return old.id}
   if(action==='seen'&&pendingSeen.has(key)){const id=await pendingSeen.get(key);request.playerDeviceId=id;return id}
   const info=deviceDescription(request.headers?.['user-agent']),ip=String(request.ip||'unknown').slice(0,64),db=request.server.mysql;
   const operation=(async()=>{const[result]=await db.query(`INSERT INTO player_devices(user_id,device_hash,os,browser,kind,user_agent,first_ip,last_ip) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),os=VALUES(os),browser=VALUES(browser),kind=VALUES(kind),user_agent=VALUES(user_agent),last_ip=VALUES(last_ip),last_seen_at=UTC_TIMESTAMP(3)`,[userId,hash,info.os,info.browser,info.kind,info.user_agent,ip,ip]);
-  const id=Number(result.insertId);await recordOwnerActivity(db,userId,new Date(now));seen.set(key,{id,at:now});request.playerDeviceId=id;
+  const id=Number(result.insertId);if(result.affectedRows===1)await copyFirstLocationFromCache(db,id);await recordOwnerActivity(db,userId,new Date(now));seen.set(key,{id,at:now,ip});queueIpLocation(request.server,ip);request.playerDeviceId=id;
   if(action!=='seen')await db.query('INSERT INTO player_security_events(user_id,device_id,action,ip_address) VALUES(?,?,?,?)',[userId,id,action,ip]);
   while(seen.size>10000)seen.delete(seen.keys().next().value);return id;})();
   if(action==='seen')pendingSeen.set(key,operation);try{return await operation}finally{if(action==='seen')pendingSeen.delete(key)}
@@ -60,9 +61,9 @@ export async function playerDevices(db,userId,q={},sensitive=false){
  const id=idOf(userId),[[user]]=await db.query("SELECT user_id FROM users WHERE user_id=? AND role='user'",[id]);if(!user)financeFail('ကစားသူအကောင့် မတွေ့ပါ။',404);
  const page=Number(q.page||1),limit=Number(q.limit||25);if(!Number.isSafeInteger(page)||page<1||![10,25,50].includes(limit))financeFail('စာမျက်နှာကို ပြန်စစ်ပေးပါ။');
  const[[{total}]]=await db.query('SELECT COUNT(*) total FROM player_devices WHERE user_id=?',[id]);
- const[rows]=await db.query(`SELECT id,os,browser,kind,first_seen_at,last_seen_at,${sensitive?'first_ip,last_ip,':''}(SELECT MAX(occurred_at) FROM player_security_events e WHERE e.user_id=d.user_id AND e.device_id=d.id AND e.action IN ('login','registered')) last_login_at FROM player_devices d WHERE user_id=? ORDER BY last_seen_at DESC,id DESC LIMIT ? OFFSET ?`,[id,limit,(page-1)*limit]);
+ const[rows]=await db.query(`SELECT d.id,d.os,d.browser,d.kind,d.first_seen_at,d.last_seen_at,p.last_active_at,l.state AS location_state,l.city,l.country,l.country_code,l.checked_at,d.first_location,${sensitive?'d.first_ip,d.last_ip,':''}(SELECT MAX(occurred_at) FROM player_security_events e WHERE e.user_id=d.user_id AND e.device_id=d.id AND e.action IN ('login','registered')) last_login_at FROM player_devices d LEFT JOIN player_device_presence p ON p.device_id=d.id LEFT JOIN player_ip_locations l ON l.ip=d.last_ip WHERE d.user_id=? ORDER BY d.last_seen_at DESC,d.id DESC LIMIT ? OFFSET ?`,[id,limit,(page-1)*limit]);
  const[[meta]]=await db.query('SELECT started_at FROM player_history_meta WHERE id=1');
- return {user_id:id,data:rows,total:Number(total),page,limit,total_pages:Math.max(1,Math.ceil(Number(total)/limit)),range:{as_of:new Date().toISOString()},tracking_started_at:meta.started_at,device_identity:'browser_cookie',physical_device_verified:false};
+ return {user_id:id,data:rows.map(r=>{const{location_state,city,country,country_code,checked_at,first_location,...device}=r;return {...device,location:locationView({state:location_state,city,country,country_code,checked_at}),first_location:typeof first_location==='string'?JSON.parse(first_location):first_location||{state:'unavailable',source:'ip'}}}),total:Number(total),page,limit,total_pages:Math.max(1,Math.ceil(Number(total)/limit)),range:{as_of:new Date().toISOString()},tracking_started_at:meta.started_at,device_identity:'browser_cookie',physical_device_verified:false};
 }
 
 export async function linkPlayerDevice(conn,request,type,entityId){

@@ -1,6 +1,6 @@
 import {canCancelUnreceivedDeposit} from '../../../shared/financeReview.js';
 import {staffActionText,STAFF_ACTION_DEFAULTS} from './staffActionText.js';
-import {riskMaterialKey} from './riskEvidence.js';
+import {riskMaterialKey,riskReviewKey} from './riskEvidence.js';
 import {assertPayoutWork,startPayoutWork,releasePayoutWork,workState} from './payoutWork.js';
 import {prepareUserNotification,publishPreparedNotification} from './notify.js';
 import {setAccountFreeze,financeCanUnfreeze} from './accountFreeze.js';
@@ -186,7 +186,11 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
  }
  if(type==='deposit'&&action==='approve'){
   const amount=Number(body.amount);if(!Number.isSafeInteger(amount)||amount<5000||body.bank_checked!==true)financeFail('လက်ခံငွေစစ်ပြီးကြောင်း အမှန်ခြစ်ပြီး ပမာဏကို ထည့်ပေးပါ။');
-  result=await approveDeposit(app,{id,actor,replyAmount:amount,before:reviewGuard(app,staff,secret,type,body,{risk:true})});
+  const before=async(conn,r)=>{
+   if(body.risk_review_key!==undefined){const[risks]=await conn.query("SELECT * FROM fraud_alerts WHERE user_id=? AND review_status='open' FOR SHARE",[r.user_id]);if(riskReviewKey(risks)!==body.risk_review_key)financeFail('သတိပေးချက် ပြောင်းသွားပါပြီ။ နောက်ဆုံးအချက်အလက်ကို ပြန်ဖတ်ပြီး စစ်ဆေးပေးပါ။',409)}
+   await reviewGuard(app,staff,secret,type,body,{risk:true})(conn,r);
+  };
+  result=await approveDeposit(app,{id,actor,replyAmount:amount,before,operation:body.operation_id?financeCommand(staff,body.operation_id,'approve',type,id,{amount,bank_checked:true,risk_checked:body.risk_checked===true,risk_review_key:body.risk_review_key||null}):undefined});
  }else if(type!=='deposit'&&action==='claim')result=await (type==='commission'?claimCommission:claimWithdraw)(app,{id,actor,workHolder:staff.workHolder,before:async(conn,r)=>{await reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false})(conn,r);await startPayoutWork(conn,type,r,staff,fingerprint(type,r));}});
  else if(type!=='deposit'&&action==='complete')result=await (type==='commission'?completeCommission:completeWithdraw)(app,{id,actor,workHolder:staff.workHolder,requireVerified:true,transferReference:body.transfer_reference,before:reviewGuard(app,staff,secret,type,body,{risk:true,claim:true,verification:true,receipt:true})});
  else if(action==='cancel'){

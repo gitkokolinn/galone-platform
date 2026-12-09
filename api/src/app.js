@@ -1,3 +1,5 @@
+import {ensurePlayerPresence} from './services/playerPresence.js';
+import {ensurePlayerLocations,installPlayerLocations} from './services/playerLocations.js';
 import ownerReporting from './plugins/owner-reporting.js';
 import ownerFinanceRoutes from './routes/api/admin/financeReport.js';
 import {ensureOwnerFinance} from './services/ownerFinanceSchema.js';
@@ -231,6 +233,9 @@ await fastify.register(liveStaffRoutes, {prefix: '/api/live-staff'})
 await fastify.register(financeStaffRoutes, {prefix: '/api/finance-staff'})
 // History indexes depend on the finance audit tables, including on a fresh install.
 await ensurePlayerDevices(fastify.mysql)
+await ensurePlayerLocations(fastify.mysql)
+installPlayerLocations(fastify)
+await ensurePlayerPresence(fastify.mysql)
 await ensureRegistrationDevices(fastify.mysql)
 await ensureWelcomeProtection(fastify.mysql)
 const welcomeCleanup=setInterval(()=>{void cleanupWelcomeProtection(fastify.mysql).catch(error=>fastify.log.error(error,'Welcome protection cleanup delayed'))},3600000);welcomeCleanup.unref();

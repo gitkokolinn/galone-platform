@@ -64,16 +64,17 @@ async function pushBalance(fastify, userId) {
 // ════════════════════════ DEPOSIT ════════════════════════
 
 // +amount reply (or admin-panel approve). replyAmount === null → admin panel (no reply to compare).
-export async function approveDeposit(fastify, { id, replyAmount = null, actor, before }) {
+export async function approveDeposit(fastify, { id, replyAmount = null, actor, before, operation }) {
   const conn = await fastify.mysql.getConnection()
   let r
   try {
     await conn.beginTransaction()
+    if(operation){const prior=await operation.start(conn);if(prior){await conn.commit();return prior}}
     const [[req]] = await conn.query('SELECT * FROM recharge_requests WHERE id = ? FOR UPDATE', [id])
     if (!req) { await conn.rollback(); return { ok: false, result: 'not_found' } }
     if (req.status !== 'pending') {
-      await conn.rollback()
-      return { ok: true, result: 'already_processed', status: req.status, staff_message: STAFF.depositAlreadyDone }
+      const result={ ok: true, result: 'already_processed', status: req.status, staff_message: STAFF.depositAlreadyDone };
+      if(operation)await operation.finish(conn,result);await conn.commit();return result
     }
 
     const hold = await financeHold(conn, 'deposit', id)
@@ -84,15 +85,15 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
     const current = Number(req.amount)
 
     if (req.pending_edit_amount != null) {
-      await conn.commit()
-      return { ok: true, result: 'supervisor_required', request_amount: current,
-        pending_edit_amount: Number(req.pending_edit_amount), staff_message: STAFF.supervisorPendingBlocksCredit }
+      const result={ ok: true, result: 'supervisor_required', request_amount: current,
+        pending_edit_amount: Number(req.pending_edit_amount), staff_message: STAFF.supervisorPendingBlocksCredit };
+      if(operation)await operation.finish(conn,result);await conn.commit();return result
     }
     if (replyAmount !== null && Number(replyAmount) !== current) {
       await audit(conn, 'deposit', id, 'amount_mismatch', actor, { request_amount: current, reply_amount: Number(replyAmount) })
-      await conn.commit()
-      return { ok: true, result: 'amount_mismatch', request_amount: current, reply_amount: Number(replyAmount),
-        staff_message: STAFF.amountMismatch(current, replyAmount) }
+      const result={ ok: true, result: 'amount_mismatch', request_amount: current, reply_amount: Number(replyAmount),
+        staff_message: STAFF.amountMismatch(current, replyAmount) };
+      if(operation)await operation.finish(conn,result);await conn.commit();return result
     }
 
     const [[user]] = await conn.query(
@@ -176,12 +177,12 @@ export async function approveDeposit(fastify, { id, replyAmount = null, actor, b
     await enqueueUserPush(conn,req.user_id,`deposit:${id}`,{title:getTranslation(user.language||'my','push_title'),body:pickText(texts,user.language||'my'),language:user.language||'my',...USER_PUSH_BRANDING,data:{type:'recharge',request_id:id,url:'/recharge'}});
     await withdrawalWallet(conn,req.user_id)
     await audit(conn, 'deposit', id, 'completed', actor, { amount, bonus: bonus.amount, vip: newLevel })
-    await conn.commit()
-
     r = { ok: true, result: 'completed', id: Number(id), amount, user_id: req.user_id, username: user.username,
       bonus, vip: { level: newLevel, previous_level: oldLevel, upgraded, lifetime_deposit: newLifetime },
       turnover: { required: turnover.required, done: turnover.done, remaining: Math.max(0, turnover.required - turnover.done) },
       staff_message: STAFF.depositCredited(id, amount), _acc: req.acc_number, _bonusDate: bonusDate, _method: req.method, _actor: actorName(actor) }
+    if(operation){const{_acc,_bonusDate,_method,_actor,...response}=r;await operation.finish(conn,response)}
+    await conn.commit()
   } catch (err) {
     await conn.rollback().catch(() => {})
     throw err

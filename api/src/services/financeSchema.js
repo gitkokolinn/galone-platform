@@ -38,6 +38,7 @@ export async function ensureFinanceSchema(db) {
   await ensureRejectionSchema(db);await ensureRiskEvidence(db);
   for (const [table,name,cols] of [
     ['commission_withdraw_requests','finance_status_created','status,created_at,id'],['commission_withdraw_requests','finance_status_updated','status,updated_at,id'],
+    ['recharge_requests','finance_reference_suffix',"method,(RIGHT(transaction_number,5)),created_at,id"],
     ['recharge_requests','finance_status_created','status,created_at,id'],['withdraw_requests','finance_status_created','status,created_at,id'],
     ['recharge_requests','finance_status_updated','status,updated_at,id'],['withdraw_requests','finance_status_updated','status,updated_at,id'],
     ['users','finance_user_created','role,created_at,user_id'],['users','finance_user_balance','role,balance,user_id'],

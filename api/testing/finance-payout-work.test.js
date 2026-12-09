@@ -1,7 +1,8 @@
 import './guard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {fingerprint} from '../src/services/financeData.js';
+import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import jwt from 'jsonwebtoken';
 import {getPool} from '../src/lib/db.js';
@@ -64,4 +65,13 @@ test('previously claimed payouts without phone ownership never reopen for paymen
   const after=(await call(p,{auth:owner,phone:phoneB})).data;
   if(decision==='sent'){assert(after.payout_work.mine);assert(after.payout_receipt.reported);assert.equal(after.payout_receipt.reported_by,login.staff.actor);await act(f,'prepare',phoneA,{},409)}else{assert.equal(after.payout_work,null);assert.equal(after.request.claimed_by,null);await act(f,'prepare',phoneA)}
  }
+});
+
+test('receiver verification strengthens deposits without invalidating existing payout work fingerprints',()=>{
+ const row={id:123,user_id:456,amount:'5000.00',method:'kpay',acc_name:'LOCAL TEST',acc_number:'09000000000',transaction_number:null,pending_edit_amount:null};
+ for(const type of ['withdraw','commission']){
+  const legacy=createHash('sha256').update(JSON.stringify([type,String(row.id),String(row.user_id),String(row.amount),row.method,row.acc_name,row.acc_number,null,null])).digest('hex');
+  assert.equal(fingerprint(type,row),legacy,'an existing paying phone or transfer receipt must remain valid after deployment');
+ }
+ assert.notEqual(fingerprint('deposit',{...row,recipient_phone:'09111111111'}),fingerprint('deposit',{...row,recipient_phone:'09222222222'}));
 });

@@ -1,3 +1,5 @@
+import {bindPlayerPresence} from '../../../shared/playerPresence.js';
+import {bindForegroundResume} from '../../../shared/foregroundResume.js';
 import {mergeAccess,type AccessState} from '../../../shared/accountAccess.js';
 import {PLAYER_ACCESS_CHANGED} from '../utils/sessionClient';
 import {startPublicRecovery} from '../../../shared/publicRecovery.js';
@@ -629,7 +631,6 @@ const useGameInternal = () => {
   const connectTimeoutRef = useRef<number | null>(null);
   const lastMessageAtRef = useRef<number>(Date.now());
   const lastResyncAtRef = useRef<number>(0);
-  const hiddenAtRef = useRef<number>(0);
   const liveEpoch = useRef(0), settingsRead = useRef(0), displayRead = useRef(0);
   const liveSnapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconcileLiveSnapshot = () => {
@@ -1072,6 +1073,9 @@ const useGameInternal = () => {
       case 'online_count':
         setOnlineUsersCount(message.count)
         // alert("online users count:" + message.count)
+        break;
+      case 'presence_ready':
+        window.dispatchEvent(new Event('galone:presence-ready'));
         break;
       case 'pong':
       case 'ping':
@@ -1912,6 +1916,11 @@ const useGameInternal = () => {
     }
   }, [user, isAuthenticated]);
 
+  useEffect(()=>{
+    if(!isConnected||!isAuthenticated||!user?.user_id)return;
+    return bindPlayerPresence(sendWebSocketMessage);
+  },[isConnected,isAuthenticated,user?.user_id,sendWebSocketMessage]);
+
   // Heartbeat + watchdog: a socket the OS silently killed still says OPEN, so
   // if nothing has arrived for 90s we drop it and reconnect.
   useEffect(() => {
@@ -1929,34 +1938,32 @@ const useGameInternal = () => {
   }, [isConnected, sendWebSocketMessage]);
 
 
-  // Coming back from another app / lock screen / airplane mode: reconnect and re-sync.
+  // A foreground return refreshes data without replacing a healthy socket or
+  // the video. Probe an OPEN socket before deciding that the OS killed it.
   useEffect(() => {
-    const resume = () => {
-      if (document.visibilityState !== 'visible') return;
-      const uid = userRef.current?.user_id;
-      if (!uid || !isAuthenticatedRef.current) return;
-      const hiddenFor = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
-      hiddenAtRef.current = 0;
-      const ws = wsRef.current;
-      if (!ws || ws.readyState !== WebSocket.OPEN || hiddenFor > 15000) {
-        connectionAttemptRef.current = 0;
-        connectWebSocket(uid);
+    let probe:ReturnType<typeof setTimeout>|undefined;
+    const clearProbe=()=>{clearTimeout(probe);probe=undefined};
+    const hide=()=>{if(document.visibilityState==='hidden')clearProbe()};
+    document.addEventListener('visibilitychange',hide);
+    const stop=bindForegroundResume(()=>{
+      clearProbe();
+      const uid=userRef.current?.user_id;
+      if(!uid||!isAuthenticatedRef.current){
+        void refreshDrawing();void refreshSettings();void refreshLiveDisplay();void refreshPublicActivity();return;
+      }
+      const ws=wsRef.current;
+      if(!ws||ws.readyState!==WebSocket.OPEN){connectionAttemptRef.current=0;connectWebSocket(uid)}
+      else{
+        const before=lastMessageAtRef.current;
+        sendWebSocketMessage({type:'ping'});
+        probe=setTimeout(()=>{
+          if(document.visibilityState!=='visible'||navigator.onLine===false||wsRef.current!==ws||userRef.current?.user_id!==uid||!isAuthenticatedRef.current)return;
+          if(lastMessageAtRef.current<=before){connectionAttemptRef.current=0;connectWebSocket(uid)}
+        },3500);
       }
       resync();
-      refreshSettings();
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') hiddenAtRef.current = Date.now();
-      else resume();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pageshow', resume);
-    window.addEventListener('online', resume);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pageshow', resume);
-      window.removeEventListener('online', resume);
-    };
+    });
+    return()=>{stop();clearProbe();document.removeEventListener('visibilitychange',hide)};
   }, []);
 
   return {

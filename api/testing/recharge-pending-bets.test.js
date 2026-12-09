@@ -31,7 +31,7 @@ test('deposit requests during pending results preserve payment guards and exact 
    assert.equal(credited.required,5000);assert.equal(credited.done,0);assert(credited.balance>=before.balance+5000);
    const split=await api('/withdraw/eligibility/'+u.id,u);assert.equal(split.clearedAmount,before.balance);assert.equal(split.turnover.remaining,5000);assert.equal(split.restrictedAmount,credited.balance-before.balance);
    assert.equal((await approveDeposit(app,{id:responses[0].recharge_id,actor:'local receipt retry'})).result,'already_processed');assert.deepEqual(await wallet(u),credited);
-   const duplicate=await api('/recharge',u,{...request,client_request_id:randomUUID()},409);assert.equal(duplicate.code,'duplicate_transaction_id');assert.deepEqual(await wallet(u),credited);
+   const duplicate=await api('/recharge',u,{...request,client_request_id:randomUUID()});assert.equal(duplicate.request_status,'pending');assert.deepEqual(await wallet(u),credited);
    await settleRound(app,id,{reason:'manual'});const refunded=await api('/withdraw/eligibility/'+u.id,u);assert.equal(refunded.clearedAmount,20000);assert.equal(refunded.turnover.remaining,5000);assert.equal(refunded.turnover.done,0);
   });
   await t.test('closed service, minimum amount, recipient binding and ownership remain enforced',async()=>{

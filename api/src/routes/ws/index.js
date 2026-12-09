@@ -1,3 +1,4 @@
+import {trackPlayerPresence} from '../../services/playerPresence.js';
 import {publicPaymentState} from '../../plugins/payment-service.js'
 import {sessionMatches} from '../../services/authSessions.js'
 import {verifyUserSession} from '../../services/userSessions.js'
@@ -43,6 +44,8 @@ export default async function wsRoutes(fastify, opts) {
       return
     }
 
+    await trackPlayerPresence(fastify,socket,request,user_id)
+    if(socket.readyState!==1)return
     console.log(user_id, 'is user_id')
 
     if (!user_id) {
