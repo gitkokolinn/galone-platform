@@ -240,12 +240,14 @@ export async function saveExpenseTemplate(app, adminId, id, body) {
         end,
         body.enabled === false ? 0 : 1,
       ];
+      let auditBefore = null;
       if (id) {
         id = financeId(id);
         const [[prior]] = await conn.query(
           "SELECT * FROM owner_expense_templates WHERE id=? FOR UPDATE",
           [id],
         );
+        auditBefore = prior;
         if (!prior || Number(prior.version) !== body.expected_version)
           financeFail("ပုံမှန်စရိတ် ပြောင်းထားပါပြီ။ ပြန်ဖတ်ပေးပါ။", 409);
         await conn.query(
@@ -264,7 +266,11 @@ export async function saveExpenseTemplate(app, adminId, id, body) {
         );
         id = Number(result.insertId);
       }
-      return { ok: true, id };
+      const [[after]] = await conn.query(
+        "SELECT * FROM owner_expense_templates WHERE id=?",
+        [id],
+      );
+      return { ok: true, id, audit: { before: auditBefore, after } };
     },
   );
 }
@@ -324,5 +330,29 @@ export async function generateRecurringExpenses(app, adminId, body) {
       }
       return { ok: true, created, day };
     },
+  );
+}
+
+export async function expenseHistory(app, id, q = {}) {
+  id = financeId(id);
+  const { page, limit, offset } = pageOf(q),
+    [[found]] = await app.mysql.query(
+      "SELECT id FROM owner_expenses WHERE id=?",
+      [id],
+    );
+  if (!found) financeFail("စရိတ်စာရင်း မတွေ့ပါ။", 404);
+  const [[count]] = await app.mysql.query(
+      "SELECT COUNT(*) n FROM owner_expense_revisions WHERE expense_id=?",
+      [id],
+    ),
+    [rows] = await app.mysql.query(
+      "SELECT r.version,r.record,r.created_at,a.name actor FROM owner_expense_revisions r LEFT JOIN admin_users a ON a.id=r.admin_id WHERE r.expense_id=? ORDER BY r.version DESC LIMIT ? OFFSET ?",
+      [id, limit, offset],
+    );
+  return pageResult(
+    rows.map((r) => ({ ...r, record: parseJson(r.record) })),
+    count.n,
+    page,
+    limit,
   );
 }

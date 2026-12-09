@@ -38,6 +38,7 @@ import {
   cashReconciliation,
 } from "../../../services/ownerCash.js";
 import {
+  expenseHistory,
   listExpenses,
   saveExpense,
   listExpenseTemplates,
@@ -206,6 +207,11 @@ export default async function ownerFinanceRoutes(app) {
     { preHandler: guards },
     (req) =>
       ownerOperationReceipt(app, req.currentAdmin.admin_id, req.params.key),
+  );
+  app.get(
+    "/admin/finance-report/expenses/:id/history",
+    { preHandler: guards },
+    (req) => expenseHistory(app, req.params.id, req.query),
   );
   app.get("/admin/finance-report/expenses", { preHandler: guards }, (req) =>
     listExpenses(app, req.query),

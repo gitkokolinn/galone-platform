@@ -1,3 +1,4 @@
+import {expenseKinds} from '../../../shared/ownerFinance.js';
 const fail=(detail,statusCode=400)=>{throw Object.assign(Error(detail),{statusCode})};
 const labels={reason:'ဆောင်ရွက်ရသည့်အကြောင်း',amount:'ဆောင်ရွက်သည့်ပမာဏ',old_balance:'မူလလက်ကျန်ငွေ',new_balance:'ပြင်ပြီးလက်ကျန်ငွေ',mode:'သတ်မှတ်အခြေအနေ',service:'ဝန်ဆောင်မှု',status:'အခြေအနေ',final_status:'ပြီးဆုံးအခြေအနေ',outcome:'ဆောင်ရွက်မှုအဖြေ',count:'အရေအတွက်',total_amount:'စုစုပေါင်းပမာဏ',scheduled_at:'ပို့ရန်သတ်မှတ်ချိန်',start_at:'စတင်ချိန်',end_at:'ဆုံးချိန်'};
 const money=new Set(['amount','old_balance','new_balance','total_amount']);
@@ -11,6 +12,8 @@ export function auditDetails(raw){
  const fieldNames={username:'အမည်',phone:'ဖုန်းနံပါတ်',password:'စကားဝှက်',is_agent:'အေးဂျင့်ခွင့်',role:'တာဝန်',is_active:'ဝင်ခွင့်',name:'အမည်',email:'အီးမေးလ်'};
  if(Array.isArray(value.fields)){const fields=value.fields.filter(k=>Object.hasOwn(fieldNames,k)).map(k=>fieldNames[k]);if(fields.length)details.push({key:'fields',label:'ပြင်ဆင်ထားသည့်အချက်များ',kind:'text',value:fields.join('၊ ')})}
  const results=value.results||value.body?.results;if(Array.isArray(results)&&results.length===3&&results.every(v=>['ကျား','ဆင်','ငါး','လိပ်','ကြက်','ပုဇွန်'].includes(v)))details.push({key:'results',label:'ရလဒ်',kind:'text',value:results.join('၊ ')});
+ const financialFields={category:'စရိတ်အမျိုးအစား',title:'စရိတ်အမည်',name:'အကောင့်အမည်',provider:'အကောင့်အမျိုးအစား',amount:'ပမာဏ',period_from:'စရိတ်စရက်',period_to:'စရိတ်ဆုံးရက်',paid_at:'ငွေပေးချေချိန်',state:'အခြေအနေ',version:'မှတ်တမ်းမူ',cadence:'ပုံမှန်စရိတ်ကာလ',start_day:'စတင်ရက်',end_day:'ဆုံးရက်',enabled:'အသုံးပြုမှု',active:'အသုံးပြုမှု'};
+ for(const[side,prefix]of [['before','မူလ'],['after','ပြင်ပြီး']]){const record=value[side];if(!record||typeof record!=='object'||Array.isArray(record))continue;for(const[key,label]of Object.entries(financialFields)){let v=record[key];if(v==null||!['string','number','boolean'].includes(typeof v))continue;if(key==='category')v=expenseKinds[v]||v;if(key==='state')v={active:'အသုံးပြုနေ',void:'ပယ်ဖျက်ထား'}[v]||v;if(['enabled','active'].includes(key))v=Number(v)?'ဖွင့်ထား':'ရပ်ထား';if(key==='cadence')v={daily:'နေ့စဉ်',monthly:'လစဉ်'}[v]||v;if(['period_from','period_to','start_day','end_day'].includes(key))v=String(v).slice(0,10);if(key==='amount'&&!/^-?\d+(?:\.\d{1,2})?$/.test(String(v)))continue;details.push({key:side+'_'+key,label:prefix+' '+label,kind:key==='amount'?'money':key==='paid_at'?'time':'text',value:String(v).slice(0,2000)})}}
  return details;
 }
 export async function ownerAuditDetail(app,key){

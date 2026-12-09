@@ -41,12 +41,14 @@ export async function saveCashAccount(app, actor, id, b) {
         !["kbz", "wave", "bank", "cash", "other"].includes(b.provider)
       )
         financeFail("အကောင့်အမည်နှင့် ငွေသိမ်းရာအမျိုးအစားကို ရွေးပေးပါ။");
+      let auditBefore = null;
       if (id) {
         id = financeId(id);
         const [[row]] = await conn.query(
-          "SELECT version FROM owner_cash_accounts WHERE id=? FOR UPDATE",
+          "SELECT * FROM owner_cash_accounts WHERE id=? FOR UPDATE",
           [id],
         );
+        auditBefore = row;
         if (!row || Number(row.version) !== b.expected_version)
           financeFail("အကောင့်ပြောင်းထားပါပြီ။ ပြန်ဖတ်ပေးပါ။", 409);
         await conn.query(
@@ -60,7 +62,11 @@ export async function saveCashAccount(app, actor, id, b) {
         );
         id = Number(r.insertId);
       }
-      return { ok: true, id };
+      const [[after]] = await conn.query(
+        "SELECT * FROM owner_cash_accounts WHERE id=?",
+        [id],
+      );
+      return { ok: true, id, audit: { before: auditBefore, after } };
     },
   );
 }

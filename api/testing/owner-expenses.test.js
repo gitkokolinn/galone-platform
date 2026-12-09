@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { getPool } from "../src/lib/db.js";
 import { ensureOwnerFinance } from "../src/services/ownerFinanceSchema.js";
 import {
+  expenseHistory,
   saveExpense,
   expenseVersions,
   allocatedExpense,
@@ -129,6 +130,7 @@ test("expense allocations preserve every cent, corrections are versioned and voi
     expected_version: 2,
   });
   assert.equal(changed.record.state, "void");
+ const revisions=await expenseHistory(app,id,{});assert.equal(revisions.data.length,3);assert.equal(revisions.data[0].record.state,"void");assert.equal(revisions.data.at(-1).record.amount,"1001.00");
   assert.equal(
     (
       await db.query(

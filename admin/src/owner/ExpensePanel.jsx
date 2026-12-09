@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { insightsApi } from "./api";
 import { useFinanceAction, downloadOwnerFile } from "./financeUi";
 import { expenseKinds, reportMoney } from "../../../shared/ownerFinance";
 import { today } from "./model";
 import QueryError from "../components/QueryError";
 import Disclosure from "../components/Disclosure";
+import { ledgerTime } from "../lib/format";
 import Pagination from "../components/Pagination";
 const initial = () => ({
   category: "hosting",
@@ -14,9 +15,69 @@ const initial = () => ({
   period_to: today(),
   paid_at: "",
 });
+function ExpenseHistory({ id }) {
+  const [page, setPage] = useState(1),
+    r = insightsApi.useFinanceDataQuery({
+      path: "expenses/" + id + "/history",
+      page,
+    });
+  return (
+    <section className="ow-card">
+      <h3>စရိတ် #{id} ပြင်ဆင်မှတ်တမ်း</h3>
+      {r.error && <QueryError error={r.error} retry={r.refetch} />}
+      <div className="ow-table-wrap">
+        <table className="ow-table">
+          <thead>
+            <tr>
+              <th>မူ / စစ်ဆေးသူ</th>
+              <th>စရိတ်</th>
+              <th>ပမာဏ / ကာလ</th>
+              <th>အခြေအနေ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.currentData?.data?.map((row) => (
+              <tr key={row.version}>
+                <td>
+                  မူ {row.version}
+                  <small>
+                    {row.actor || "ယခင်စီမံသူ"} · {ledgerTime(row.created_at)}
+                  </small>
+                </td>
+                <td>
+                  {expenseKinds[row.record.category]} · {row.record.title}
+                </td>
+                <td>
+                  {reportMoney(row.record.amount)}
+                  <small>
+                    {String(row.record.period_from).slice(0, 10)} —{" "}
+                    {String(row.record.period_to).slice(0, 10)}
+                  </small>
+                </td>
+                <td>
+                  {row.record.state === "void"
+                    ? "ပယ်ဖျက်ထား"
+                    : row.record.paid_at
+                      ? "ငွေပေးပြီး"
+                      : "ငွေမပေးရသေး"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pagination
+        page={page}
+        totalPages={r.currentData?.total_pages || 1}
+        onChange={setPage}
+      />
+    </section>
+  );
+}
 export default function ExpensePanel({ filters }) {
   const [page, setPage] = useState(1),
     [editor, setEditor] = useState(null),
+    [historyId, setHistoryId] = useState(null),
     [form, setForm] = useState(initial),
     [localError, setLocalError] = useState(""),
     [receipt, setReceipt] = useState(null),
@@ -206,100 +267,119 @@ export default function ExpensePanel({ filters }) {
           </thead>
           <tbody>
             {r.currentData?.data?.map((row) => (
-              <tr key={row.id}>
-                <td data-label="စရိတ်">
-                  {expenseKinds[row.category]} · {row.title}
-                  <small>
-                    {row.period_from} — {row.period_to} · မူ {row.version}
-                  </small>
-                </td>
-                <td data-label="ပမာဏ">
-                  {reportMoney(row.allocated_amount ?? row.amount)}
-                  <small>ပြေစာအပြည့် {reportMoney(row.amount)}</small>
-                </td>
-                <td data-label="ငွေပေးချေမှု">
-                  {row.state === "void"
-                    ? "ပယ်ဖျက်ထား"
-                    : row.paid_at
-                      ? "ပေးပြီး"
-                      : "မပေးရသေး"}
-                </td>
-                <td>
-                  <div className="ow-toolbar">
-                    {row.state === "active" && (
-                      <>
+              <Fragment key={row.id}>
+                <tr>
+                  <td data-label="စရိတ်">
+                    {expenseKinds[row.category]} · {row.title}
+                    <small>
+                      {row.period_from} — {row.period_to} · မူ {row.version}
+                    </small>
+                  </td>
+                  <td data-label="ပမာဏ">
+                    {reportMoney(row.allocated_amount ?? row.amount)}
+                    <small>ပြေစာအပြည့် {reportMoney(row.amount)}</small>
+                  </td>
+                  <td data-label="ငွေပေးချေမှု">
+                    {row.state === "void"
+                      ? "ပယ်ဖျက်ထား"
+                      : row.paid_at
+                        ? "ပေးပြီး"
+                        : "မပေးရသေး"}
+                  </td>
+                  <td>
+                    <div className="ow-toolbar">
+                      {row.state === "active" && (
+                        <>
+                          <button
+                            className="ow-button"
+                            disabled={action.locked}
+                            onClick={() => {
+                              setEditor(row);
+                              setForm({
+                                ...row,
+                                amount: String(Number(row.amount)),
+                                paid_at: row.paid_at
+                                  ? new Date(
+                                      Date.parse(row.paid_at) + 390 * 60000,
+                                    )
+                                      .toISOString()
+                                      .slice(0, 16)
+                                  : "",
+                              });
+                            }}
+                          >
+                            ပြင်မည်
+                          </button>
+                          <button
+                            className="ow-button ow-negative"
+                            disabled={action.locked}
+                            onClick={() => setEditor({ ...row, voiding: true })}
+                          >
+                            ပယ်ဖျက်ရန်
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="ow-button"
+                        aria-expanded={historyId === row.id}
+                        onClick={() =>
+                          setHistoryId((v) => (v === row.id ? null : row.id))
+                        }
+                      >
+                        ပြင်ဆင်မှတ်တမ်း
+                      </button>
+                      {row.receipt_name && (
+                        <button
+                          className="ow-button"
+                          onClick={() =>
+                            downloadOwnerFile(
+                              "expenses/" + row.id + "/receipt",
+                              {},
+                              row.receipt_name,
+                            ).catch((e) => setLocalError(e.message))
+                          }
+                        >
+                          ပြေစာယူမည်
+                        </button>
+                      )}
+                    </div>
+                    {editor?.id === row.id && editor.voiding && (
+                      <div role="group" className="ow-error">
+                        ဤစရိတ်ကို အမြတ်စာရင်းမှ ပယ်ဖျက်မည်။ မူလမှတ်တမ်းကို
+                        ဆက်ထိန်းထားမည်။
                         <button
                           className="ow-button"
                           disabled={action.locked}
-                          onClick={() => {
-                            setEditor(row);
-                            setForm({
-                              ...row,
-                              amount: String(Number(row.amount)),
-                              paid_at: row.paid_at
-                                ? new Date(
-                                    Date.parse(row.paid_at) + 390 * 60000,
-                                  )
-                                    .toISOString()
-                                    .slice(0, 16)
-                                : "",
-                            });
-                          }}
+                          onClick={() =>
+                            action.submit(
+                              "expenses/" + row.id,
+                              { action: "void", expected_version: row.version },
+                              () => setEditor(null),
+                            )
+                          }
                         >
-                          ပြင်မည်
+                          အတည်ပြု ပယ်ဖျက်မည်
                         </button>
                         <button
-                          className="ow-button ow-negative"
+                          className="ow-button"
+                          onClick={() => setEditor(null)}
                           disabled={action.locked}
-                          onClick={() => setEditor({ ...row, voiding: true })}
                         >
-                          ပယ်ဖျက်ရန်
+                          မပယ်တော့ပါ
                         </button>
-                      </>
+                      </div>
                     )}
-                    {row.receipt_name && (
-                      <button
-                        className="ow-button"
-                        onClick={() =>
-                          downloadOwnerFile(
-                            "expenses/" + row.id + "/receipt",
-                            {},
-                            row.receipt_name,
-                          ).catch((e) => setLocalError(e.message))
-                        }
-                      >
-                        ပြေစာယူမည်
-                      </button>
-                    )}
-                  </div>
-                  {editor?.id === row.id && editor.voiding && (
-                    <div role="group" className="ow-error">
-                      ဤစရိတ်ကို အမြတ်စာရင်းမှ ပယ်ဖျက်မည်။ မူလမှတ်တမ်းကို
-                      ဆက်ထိန်းထားမည်။
-                      <button
-                        className="ow-button"
-                        disabled={action.locked}
-                        onClick={() =>
-                          action.submit(
-                            "expenses/" + row.id,
-                            { action: "void", expected_version: row.version },
-                            () => setEditor(null),
-                          )
-                        }
-                      >
-                        အတည်ပြု ပယ်ဖျက်မည်
-                      </button>
-                      <button
-                        className="ow-button"
-                        onClick={() => setEditor(null)}
-                        disabled={action.locked}
-                      >
-                        မပယ်တော့ပါ
-                      </button>
-                    </div>
-                  )}
-                </td>
-              </tr>
+                  </td>
+                </tr>
+                {historyId === row.id && (
+                  <tr>
+                    <td colSpan={4}>
+                      <ExpenseHistory id={row.id} key={row.id} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
             {r.isFetching && !r.currentData && (
               <tr>
