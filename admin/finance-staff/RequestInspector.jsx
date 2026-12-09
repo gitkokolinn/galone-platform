@@ -164,7 +164,7 @@ export function Inspector({
     if(!invalid&&action.kind==='cancel'&&type!=='deposit'&&!checked)invalid='ငွေမလွှဲရသေးကြောင်း စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
     if(!invalid&&action.kind==='recover-work'&&(!decision))invalid='ဘဏ်မှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက် ရွေးပေးပါ။';
     if(!invalid&&['release','recover-work'].includes(action.kind)&&!checked)invalid='မူလငွေလွှဲအခြေအနေကို စစ်ဆေးပြီး အတည်ပြုပေးပါ။';
-    if(!invalid&&action.kind==='cancel'&&reasonKey==='duplicate'&&!amountOf(relatedRequest))invalid='အတည်ပြုပြီး မူလတောင်းဆိုချက်အမှတ်ကို ထည့်ပေးပါ။';
+    if(!invalid&&action.kind==='cancel'&&reasonKey==='duplicate'&&!amountOf(relatedRequest))invalid='အတည်ပြုပြီး မူလငွေသွင်းတောင်းဆိုချက်ကို စာရင်းမှ ရွေးပေးပါ။';
     if(!invalid&&action.kind==='review'&&(!reasonKey||selectedRejection?.actual_amount&&!amountOf(actualAmount)))invalid='အကြောင်းရင်း ရွေးပြီး တကယ်လက်ခံရရှိသည့် ပမာဏကို ဖြည့်ပေးပါ။';
     if(!invalid&&action.kind==='resolve-review'&&(!checked||!decision))invalid='ငွေလွှဲမှတ်တမ်းကို စစ်ဆေးပြီး ဆုံးဖြတ်ချက်ကို အတည်ပြုပေးပါ။';
     if (invalid) {
@@ -646,7 +646,7 @@ export function Inspector({
                   !canAct ||
                   action.fingerprint !== data.review_fingerprint ||
                   r.status !== 'pending' ||
-                  (action.kind==='cancel'&&!!cancelBlocked)||(action.kind==='cancel-unreceived'&&(!checked||!canCancelReview||action.review_version!==Number(r.review_version)))||
+                  (action.kind==='cancel'&&(!!cancelBlocked||reasonKey==='duplicate'&&!amountOf(relatedRequest)))||(action.kind==='cancel-unreceived'&&(!checked||!canCancelReview||action.review_version!==Number(r.review_version)))||
                   (action.kind === 'complete' && (!data.payout_receipt?.id || !checked)) || (action.kind==='report-transfer'&&!checked) ||
                   (amountAction && amountOf(amount) !== action.amount) ||
                   (['cancel','review'].includes(action.kind) && !reasonKey) || (action.kind==='cancel'&&type!=='deposit'&&!checked) || (action.kind==='resolve-review'&&!checked)
