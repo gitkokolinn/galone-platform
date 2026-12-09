@@ -186,7 +186,7 @@ export async function financeWalletAction(app,staff,secret,type,id,action,body={
  }
  if(type==='deposit'&&action==='approve'){
   const amount=Number(body.amount);if(!Number.isSafeInteger(amount)||amount<5000||body.bank_checked!==true)financeFail('လက်ခံငွေစစ်ပြီးကြောင်း အမှန်ခြစ်ပြီး ပမာဏကို ထည့်ပေးပါ။');
-  result=await approveDeposit(app,{id,actor,replyAmount:amount,before:reviewGuard(app,staff,secret,type,body,{risk:true})});
+  result=await approveDeposit(app,{id,actor,replyAmount:amount,before:reviewGuard(app,staff,secret,type,body,{risk:true}),operation:body.operation_id?financeCommand(staff,body.operation_id,'approve',type,id,{amount,bank_checked:true,risk_checked:body.risk_checked===true}):undefined});
  }else if(type!=='deposit'&&action==='claim')result=await (type==='commission'?claimCommission:claimWithdraw)(app,{id,actor,workHolder:staff.workHolder,before:async(conn,r)=>{await reviewGuard(app,staff,secret,type,body,{frozen:false,hold:false})(conn,r);await startPayoutWork(conn,type,r,staff,fingerprint(type,r));}});
  else if(type!=='deposit'&&action==='complete')result=await (type==='commission'?completeCommission:completeWithdraw)(app,{id,actor,workHolder:staff.workHolder,requireVerified:true,transferReference:body.transfer_reference,before:reviewGuard(app,staff,secret,type,body,{risk:true,claim:true,verification:true,receipt:true})});
  else if(action==='cancel'){

@@ -29,8 +29,8 @@ test('withdrawal confirmation retries reuse a committed request even after staff
   const submitted=await Promise.all([deposit(depositBody),deposit(depositBody)]);assert(submitted.every(r=>r.status===200),JSON.stringify(submitted));assert.equal(submitted[0].body.recharge_id,submitted[1].body.recharge_id);
   await db.query("UPDATE recharge_requests SET status='completed' WHERE id=?",[submitted[0].body.recharge_id]);
   const acknowledged=await deposit({...depositBody,recipient_token:'expired-assignment'});assert.equal(acknowledged.status,200);assert.equal(acknowledged.body.recharge_id,submitted[0].body.recharge_id,'receipt survives recipient expiry');
-  const duplicate={...depositBody,client_request_id:randomUUID()};const cancelled=await deposit(duplicate);assert.equal(cancelled.status,409);const repeated=await deposit(duplicate);assert.equal(repeated.status,409);assert.equal(repeated.body.recharge_id,cancelled.body.recharge_id,'cancelled replay must never become an accepted receipt');
-  const[[deposits]]=await db.query('SELECT COUNT(*) n FROM recharge_requests WHERE user_id=? AND transaction_number=?',[user.user_id,depositBody.transaction_number]);assert.equal(Number(deposits.n),2,'one valid request and one explicitly rejected duplicate only');
+  const duplicate={...depositBody,client_request_id:randomUUID()};const pending=await deposit(duplicate);assert.equal(pending.status,200);const repeated=await deposit(duplicate);assert.equal(repeated.status,200);assert.equal(repeated.body.recharge_id,pending.body.recharge_id,'same new submission receipt is reused without interpreting a suffix as unique');
+  const[[deposits]]=await db.query('SELECT COUNT(*) n FROM recharge_requests WHERE user_id=? AND transaction_number=?',[user.user_id,depositBody.transaction_number]);assert.equal(Number(deposits.n),2,'one resolved request and one pending bank verification request only');
   const bad=await fetch(base+'/api/withdraw',{method:'POST',headers,body:JSON.stringify({user_id:user.user_id,amount:10000,method:'kpay',acc_name:'local',acc_number:'09123456789',client_request_id:'invalid'})});assert.equal(bad.status,400);
  }finally{await db.end()}
 });

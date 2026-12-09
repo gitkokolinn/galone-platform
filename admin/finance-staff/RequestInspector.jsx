@@ -1,3 +1,5 @@
+import DepositWorkflow from './DepositWorkflow';
+import DepositOriginalPicker from './DepositOriginalPicker';
 import {canCancelUnreceivedDeposit} from '../../shared/financeReview';
 import StaffNote from '../shared/StaffNote';
 import StaffReasonSelect from '../shared/StaffReasonSelect';
@@ -128,7 +130,7 @@ export function Inspector({
       finance.session.role === 'super_admin' ? 'owner' : 'finance',
     ),
     canPay = type !== 'commission' || data?.eligibility?.ok !== false;
-  const fastPayout=type!=='deposit'&&r?.status==='pending';
+  const fastPayout=type!=='deposit'&&r?.status==='pending',fastDeposit=type==='deposit'&&r?.status==='pending';
   const cancelBlocked=cancellationBlock(data,finance.session.actor),canCancelReview=canCancelUnreceivedDeposit(r),reviewLocked=!!r?.review_class;
   function open(kind) {
     setAmount('');
@@ -282,7 +284,7 @@ export function Inspector({
     ['history', 'မှတ်တမ်း'],
   ];
   return (
-    <section className={'panel detail shared-inspector'+(fastPayout?' payout-flow-inspector':'')}>
+    <section className={'panel detail shared-inspector'+(fastPayout?' payout-flow-inspector':fastDeposit?' deposit-flow-inspector':'')}>
       <div className="detail-head">
         <div>
           <small>
@@ -433,7 +435,7 @@ export function Inspector({
           <>
             {view === 'request' && (
               <>
-                {fastPayout?<PayoutWorkflow key={type+':'+id} data={data} finance={finance} type={type} id={id} canAct={canAct} onChanged={onChanged} onOther={open} onRisk={()=>setView('risks')}/>:<RequestFields
+                {fastDeposit?<DepositWorkflow key={type+':'+id} data={data} finance={finance} id={id} canAct={canAct} onRefresh={refreshDetails} onChanged={onChanged} onOther={open} onRisk={()=>setView('risks')} onNext={loadNext?next:undefined}/>:fastPayout?<PayoutWorkflow key={type+':'+id} data={data} finance={finance} type={type} id={id} canAct={canAct} onChanged={onChanged} onOther={open} onRisk={()=>setView('risks')}/>:<RequestFields
                   request={r}
                   type={type}
                   verified={verified}
@@ -536,6 +538,7 @@ export function Inspector({
         )}
       </div>
       {fastPayout&&<div className="payout-footer" data-payout-footer/>}
+      {fastDeposit&&<div className="deposit-footer" data-deposit-footer/>}
       {r && r.status !== 'pending' && loadNext && (
         <div className="request-next">
           {nextError && <Callout kind="error">{nextError}</Callout>}
@@ -552,7 +555,7 @@ export function Inspector({
           </button>
         </div>
       )}
-      {r?.status === 'pending' && !fastPayout && (
+      {r?.status === 'pending' && !fastPayout && !fastDeposit && (
         <div className="actions">
           {type === 'deposit' ? (!reviewLocked&&
             <button
@@ -731,15 +734,15 @@ export function Inspector({
             {['cancel','review'].includes(action.kind) && (
               <>
                 <label className="field">
-                  ပယ်ဖျက်အကြောင်းရင်း
+                  {action.kind==='review'?'စစ်ဆေးရန်အကြောင်းရင်း':'ပယ်ဖျက်အကြောင်းရင်း'}
                   <select required value={reasonKey} onChange={(e) => {const key=e.target.value;setReasonKey(key);setAction(a=>({...a,kind:rejectionOptions[key]?.mode==='review'?'review':'cancel',operation_id:uid()}))}}>
                     <option value="">အကြောင်းရင်း ရွေးပေးပါ</option>
-                    {Object.entries(rejectionOptions).map(([key, value]) => (
+                    {Object.entries(rejectionOptions).filter(([,value])=>type!=='deposit'||(value.mode==='review')===(action.kind==='review')).map(([key, value]) => (
                       <option key={key} value={key}>
                         {value.label}
                       </option>
                     ))}
-                    <option value="custom">မိမိရေးမည် (မြန်မာ / တရုတ်)</option>
+                    {action.kind!=='review'&&<option value="custom">မိမိရေးမည် (မြန်မာ / တရုတ်)</option>}
                   </select>
                 </label>
                 {selectedRejection && (
@@ -751,7 +754,7 @@ export function Inspector({
                 )}
                 {selectedRejection?.mode==='review'&&<Callout>တောင်းဆိုချက်ကို ပယ်ဖျက်မည်မဟုတ်ပါ။ ငွေပြန်အမ်းခြင်း သို့မဟုတ် ထပ်လွှဲခြင်း မလုပ်ဘဲ Main admin စစ်ဆေးရန် ဆိုင်းထားပါမည်။</Callout>}
                 {selectedRejection?.actual_amount&&<label className="field">တကယ်လက်ခံရရှိသည့် ငွေပမာဏ<input inputMode="numeric" value={actualAmount} onChange={e=>setActualAmount(e.target.value)}/></label>}
-                {reasonKey==='duplicate'&&<label className="field">အတည်ပြုပြီး မူလတောင်းဆိုချက်အမှတ်<input inputMode="numeric" value={relatedRequest} onChange={e=>setRelatedRequest(e.target.value)}/></label>}
+                {reasonKey==='duplicate'&&type==='deposit'&&<DepositOriginalPicker finance={finance} id={id} value={relatedRequest} onChange={setRelatedRequest}/>}
                 <StaffNote value={privateNote} onChange={setPrivateNote}/>
                 {reasonKey === 'custom' && (
                   <>

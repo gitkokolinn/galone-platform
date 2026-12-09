@@ -1,3 +1,4 @@
+import {transferReferenceInput} from '../../../../shared/transferReference.js';
 import {lockedAccountAccess} from '../../services/accountAccess.js';
 import {linkPlayerDevice} from '../../services/playerDevices.js';
 import {previousSubmission,rememberSubmission} from '../../services/paymentSubmissions.js';
@@ -5,11 +6,8 @@ import {boundedInteger} from '../../lib/pagination.js'
 import {mmtDayBounds} from '../../lib/time.js'
 'use strict'
 import { getTranslation } from '../../plugins/translations.js'
-import crypto from 'node:crypto'
 import { checkAndReportFraud, fetchPendingRecharges, fetchRechargeHistory } from '../../plugins/helpers.js'
-import { tBoth } from '../../plugins/translations.js'
 import { notifyUser } from '../../services/notify.js'
-import { raiseRisk } from '../../services/risk.js'
 import { esc } from '../../services/telegram.js'
 import { postRequestMessage } from '../../services/requestMessages.js'
 import {resolveDepositReceiver,verifyRecipient} from '../../services/depositReceivers.js';
@@ -30,7 +28,7 @@ export async function createRechargeRequest(request, reply) {
   const fastify = request.server
   const { user_id, method, acc_name, acc_number } = request.body
   const amount = Math.trunc(Number(request.body.amount))
-  const transaction_number = String(request.body.transaction_number ?? '').trim()
+  const transaction_number = transferReferenceInput(request.body.transaction_number ?? '').trim()
   if (String(user_id) !== String(request.currentUser.user_id)) {
     return reply.code(403).send({ detail: '不能替他人发起充值' })
   }
@@ -78,13 +76,11 @@ export async function createRechargeRequest(request, reply) {
     WHERE user_id = ? AND type = 'recharge' AND created_at >= ? AND created_at < ?
   `, [user_id, day.start, day.end])
 
-  // ── one transaction: user lock → "no other pending deposit" → duplicate Transaction ID → insert ──
-  // A named lock on the transaction number makes two simultaneous submissions of the same ID safe.
+  // The supplied last five digits are a search hint, not a globally unique bank ID.
+  // Account locking and the client submission receipt serialize an actual retry.
   const conn = await fastify.mysql.getConnection()
-  const lockName = 'rtx:' + crypto.createHash('md5').update(transaction_number).digest('hex')
-  let rechargeId, duplicate = false
+  let rechargeId
   try {
-    await conn.query('SELECT GET_LOCK(?, 10) AS got', [lockName])
     await conn.beginTransaction()
     await lockedAccountAccess(conn, user_id)
     const prior=await previousSubmission(conn,request,'recharge');if(prior){await conn.commit();return prior.status==='cancelled'?reply.code(409).send(prior):prior}
@@ -96,29 +92,20 @@ export async function createRechargeRequest(request, reply) {
       return reply.code(400).send({ detail: getTranslation(lang, 'recharge_pending_exists'), code: 'recharge_pending_exists' })
     }
 
-    // Task 03: a Transaction ID that is already used (pending or completed), by ANYONE → auto cancel this request.
-    // The KPay/WavePay ACCOUNT number is deliberately not compared here.
-    const [[dup]] = await conn.query(
-      `SELECT id FROM recharge_requests WHERE transaction_number = ? AND status IN ('pending','completed') LIMIT 1`,
-      [transaction_number])
-    duplicate = Boolean(dup)
-
     const [result] = await conn.query(`
       INSERT INTO recharge_requests
         (user_id, amount, original_amount, method, acc_name, acc_number, transaction_number, status, cancel_reason,recipient_id,recipient_phone,recipient_name, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ${duplicate ? 'NOW()' : 'NULL'})
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NULL)
     `, [user_id, amount, amount, method, acc_name, acc_number, transaction_number,
-        duplicate ? 'cancelled' : 'pending',
-        duplicate ? getTranslation('my', 'dup_txn_reason') : null,recipient?.id??null,recipient?.phone??null,recipient?.name??null])
+        'pending', null,recipient?.id??null,recipient?.phone??null,recipient?.name??null])
     rechargeId = result.insertId
     await linkPlayerDevice(conn,request,'deposit',rechargeId)
-    await rememberSubmission(conn,request,'recharge',{status:duplicate?'cancelled':'success',request_status:duplicate?'cancelled':'pending',recharge_id:rechargeId,message:getTranslation(lang,duplicate?'dup_txn_reason':'recharge_success'),...(duplicate?{detail:getTranslation(lang,'dup_txn_reason'),code:'duplicate_transaction_id'}:{})});
+    await rememberSubmission(conn,request,'recharge',{status:'success',request_status:'pending',recharge_id:rechargeId,message:getTranslation(lang,'recharge_success')});
     await conn.commit()
   } catch (err) {
     await conn.rollback().catch(() => {})
     throw err
   } finally {
-    await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {})
     conn.release()
   }
 
@@ -126,25 +113,6 @@ export async function createRechargeRequest(request, reply) {
     userId: user_id, username: user.username, ipAddress: user.ip_address,
     eventType: 'recharge', phoneNumber: acc_number, method, requestId: rechargeId
   })
-
-  if (duplicate) {
-    // Auto reject: nothing is credited; VIP total, bonus and turnover are untouched. The user sees the reason in History.
-    const reasonTexts = tBoth('dup_txn_reason')
-    await notifyUser(fastify, user_id, 'notif_deposit_cancelled', { reason: reasonTexts }, { type: 'recharge', push: true, data: { request_id: rechargeId } })
-    fastify.broadcastToAdmins('recharge_resolved', { id: rechargeId, userId: user_id, userName: user.username, amount, status: 'cancelled' })
-    raiseRisk(fastify, null, {
-      userId: user_id, username: user.username, eventType: 'recharge', riskType: 'duplicate_transaction_id',
-      reason: 'Transaction ID was already used — deposit auto-cancelled (no credit, no bonus, no VIP, no turnover)',
-      refs: `Deposit #${rechargeId}; Transaction ID ${transaction_number}`,
-      evidence: `Same Transaction ID exists on another deposit request. Account number was NOT used for this check.`,
-      eventKey: `dup_txn:deposit#${rechargeId}`
-    }).catch(() => {})
-    return reply.code(409).send({
-      detail: getTranslation(lang, 'dup_txn_reason'), code: 'duplicate_transaction_id',
-      status: 'cancelled', recharge_id: rechargeId,
-      status_message: getTranslation(lang, 'status_deposit_cancelled', { reason: getTranslation(lang, 'dup_txn_reason') })
-    })
-  }
 
   fastify.broadcastToAdmins('recharge_created', {
     id: rechargeId, userId: user_id, userName: user.username, amount: Number(amount), method
