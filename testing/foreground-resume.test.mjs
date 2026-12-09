@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindForegroundResume} from '../shared/foregroundResume.js';
 
-function fixture() {
+function fixture(options={}) {
   const doc = new EventTarget(), win = new EventTarget(), calls = [], timers = new Map();
   let at = 1000, sequence = 0;
   doc.visibilityState = 'visible'; win.navigator = {onLine: true};
   const stop = bindForegroundResume(x => calls.push(x), {document: doc, window: win,
     now: () => at, setTimer: fn => {timers.set(++sequence, fn); return sequence},
-    clearTimer: id => timers.delete(id)});
+    clearTimer: id => timers.delete(id),...options});
   const event = (target, name, extra = {}) => target.dispatchEvent(Object.assign(new Event(name), extra));
   const flush = (elapsed = 0) => {at += elapsed; for (const [id, fn] of [...timers]) {timers.delete(id); fn()}};
   return {doc, win, calls, timers, stop, event, flush};
@@ -41,4 +41,17 @@ test('BFCache page restoration carries its persisted marker and cancels hidden q
 test('cleanup discards queued callbacks and removes event listeners', () => {
   const f=fixture(); f.event(f.win,'focus'); f.stop(); f.flush(); f.event(f.win,'online'); f.flush();
   assert.equal(f.calls.length,0); assert.equal(f.timers.size,0);
+});
+test('media resumes synchronously before data timers and duplicate visible events do not replay it', () => {
+  const f=fixture({immediate:true});
+  f.doc.visibilityState='hidden';f.event(f.doc,'visibilitychange');f.flush(60000);
+  f.doc.visibilityState='visible';f.event(f.doc,'visibilitychange');
+  assert.deepEqual(f.calls,[{hiddenFor:60000,reason:'visibilitychange',persisted:false}]);
+  assert.equal(f.timers.size,0,'media does not wait for the data reconciliation queue');
+  for(const name of ['focus','pageshow','online'])f.event(f.win,name);
+  assert.equal(f.calls.length,1);
+  f.doc.visibilityState='hidden';f.event(f.doc,'freeze');f.flush(600000);
+  f.doc.visibilityState='visible';f.event(f.doc,'resume');
+  assert.equal(f.calls.length,2);assert.equal(f.calls[1].hiddenFor,600000);
+  f.stop();f.event(f.win,'focus');assert.equal(f.calls.length,2);
 });

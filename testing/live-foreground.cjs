@@ -24,7 +24,7 @@ fs.mkdirSync(out,{recursive:true});
   host=http.createServer((req,res)=>{let f=path.resolve(dist,'.'+new URL(req.url,base).pathname);if(!f.startsWith(dist+'/')||!fs.existsSync(f)||!fs.statSync(f).isFile())f=dist+'/index.html';res.setHeader('content-type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'})[path.extname(f)]||'application/octet-stream');fs.createReadStream(f).pipe(res)});
   await new Promise(r=>host.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+host.address().port;origin=base;
  }
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
+ const browser=await chromium.launch({...(process.env.USE_BUNDLED_CHROMIUM==='1'?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox'],...(!local&&process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
  const report={mode:'All API/WS/YouTube/native media mocked; no real account or game actions',cases:[]};
  try{
   for(const language of ['my','ch'].filter(x=>!process.env.LATENCY_LANGUAGE||x===process.env.LATENCY_LANGUAGE)){
