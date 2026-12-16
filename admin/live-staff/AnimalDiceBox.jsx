@@ -1,0 +1,93 @@
+import {useEffect, useRef} from "react";
+import {DICE_HOLD_AT, diceClock} from "./diceTiming";
+
+const ANIMALS = ["ကျား", "ဆင်", "ငါး", "လိပ်", "ပုဇွန်", "ကြက်"];
+const DRIFT_SECONDS = 0.3;
+
+/**
+ * The same supplied Animal Dice Box stage the player sees, driven by the
+ * live-staff state's server clock and published result. It is only a preview;
+ * staff actions still go through the existing round APIs.
+ */
+export default function AnimalDiceBox({drawing}) {
+  const frame = useRef(null);
+  const latest = useRef({drawing});
+  const sync = useRef({round: null, applied: "", seenAt: undefined, offset: 0});
+
+  const tick = () => {
+    const api = frame.current?.contentWindow?.AnimalDice;
+    const current = latest.current.drawing;
+    if (!api || !current) return;
+    const state = sync.current;
+
+    if (state.round !== current.id) {
+      state.round = current.id;
+      state.applied = "";
+      state.seenAt = undefined;
+      api.newRound();
+    }
+
+    const published = current.betting_state?.results || [];
+    const indices = published.map(animal => ANIMALS.indexOf(animal));
+    const known = indices.length === 3 && indices.every(index => index >= 0);
+    const serverNow = Date.now() + state.offset;
+
+    if (known) {
+      if (state.seenAt === undefined) state.seenAt = serverNow;
+      const key = indices.join(",");
+      if (state.applied !== key) {
+        api.setResults(indices);
+        state.applied = key;
+      }
+      api.hold(null);
+    } else {
+      state.applied = "";
+      state.seenAt = undefined;
+      api.hold(DICE_HOLD_AT);
+    }
+
+    const seconds = diceClock(current, known, serverNow, state.seenAt);
+    if (seconds !== null && Math.abs(api.getTime() - seconds) > DRIFT_SECONDS) api.setTime(seconds);
+  };
+
+  useEffect(() => {
+    const serverTime = drawing?.server_time ? Date.parse(drawing.server_time) : NaN;
+    if (Number.isFinite(serverTime)) sync.current.offset = serverTime - Date.now();
+  }, [drawing?.server_time]);
+
+  useEffect(() => {
+    latest.current = {drawing};
+    tick();
+  });
+
+  useEffect(() => {
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return <iframe
+    ref={frame}
+    src="/animal-dice-stage.html"
+    title="Animal dice preview"
+    onLoad={() => {
+      const doc = frame.current?.contentDocument;
+      if (doc) {
+        const style = doc.createElement("style");
+        style.textContent = [
+          ".controls,.note{display:none!important}",
+          "html,body{height:100%!important;padding:0!important;gap:0!important;overflow:hidden!important}",
+          "body{display:flex!important;flex-direction:column!important}",
+          "main{display:flex!important;flex-direction:column!important;height:100%!important;min-height:0!important}",
+          ".feedbar{flex:0 0 auto}",
+          ".stage{width:100%!important;height:auto!important;min-height:0!important;flex:1 1 auto!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important}",
+        ].join("");
+        doc.head.appendChild(style);
+      }
+      sync.current.round = null;
+      tick();
+    }}
+    allow="autoplay; fullscreen"
+    className="pointer-events-none h-full w-full border-0"
+    data-animal-dice-staff-preview
+  />;
+}

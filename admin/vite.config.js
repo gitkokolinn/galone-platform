@@ -40,6 +40,9 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         "/api": { target: "http://127.0.0.1:4000", ws: support },
+        "/animal-dice-stage.html": { target: "http://127.0.0.1:5173" },
+        "/fonts": { target: "http://127.0.0.1:5173" },
+        "/vendor": { target: "http://127.0.0.1:5173" },
         ...((support || staff || financeShared) ? {} : {
           // The owner portal embeds the finance portal in an iframe. In local
           // development it lives on its own port; proxy it so the embed works.

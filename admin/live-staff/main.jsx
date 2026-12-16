@@ -4,6 +4,7 @@ import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
 import {DEFAULT_ALERT_VOLUME} from '../shared/alertSound';
 import {validateStaffVideo} from './videoFile';
+import AnimalDiceBox from './AnimalDiceBox.jsx';
 import StaffHistory from './StaffHistory';
 import useStreamDraft from './useStreamDraft';
 import useClipboardLink from './useClipboardLink';
@@ -876,7 +877,7 @@ function App() {
               </section>
             )}
             <div className="dashboard-grid">
-              <section className="panel"><h2>Automated Round</h2><p className="operation-hint">Round automation is running without live video.</p></section>
+              <section className="panel dice-panel"><h2>Animal Dice</h2><div className="dice-preview"><AnimalDiceBox drawing={drawing}/></div></section>
               <section className="panel operations">
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">
