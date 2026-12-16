@@ -54,6 +54,9 @@ const server = http.createServer(async (req,res) => {
   // Only the explicit owner workspace can embed Finance, on this same origin.
   // Standalone staff portals and the owner shell retain their framing ban.
   if(adminEnabled&&(path==='/finance-staff'||path.startsWith('/finance-staff/'))&&new URL(req.url,'http://localhost').searchParams.get('owner')==='1')res.setHeader('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"));
+  // The player and live-staff views run the supplied Three.js stage in a
+  // same-origin iframe. Its document stays framable by this site only.
+  if(path==='/animal-dice-stage.html')res.setHeader('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"));
   if (path === '/health' || path.startsWith('/api/')) {
     const origin = req.headers.origin;
     if (origin && ![`https://${req.headers.host}`,`http://${req.headers.host}`].includes(origin)) return json(res,403,{detail:'Origin not allowed'});
