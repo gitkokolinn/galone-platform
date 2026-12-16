@@ -276,7 +276,13 @@ export async function lifecycleTick(fastify,{now=new Date(),timeoutPolicy=proces
  const[due]=await fastify.mysql.query('SELECT drawing_id FROM pending_round_results WHERE publish_at<=? ORDER BY publish_at LIMIT 10',[now]);
  for(const pending of due)await completeOrQueueRound(fastify,pending.drawing_id,{now,releaseQueued:true});
  let[[d]]=await fastify.mysql.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');
- if(!d){try{await createRound(fastify,{restart:true,actor:'auto-round-timer'})}catch(error){if(error.statusCode!==409)throw error}return}
+ const[[controlState]]=await fastify.mysql.query('SELECT mode,close_requested FROM game_control WHERE id=1');
+ // A staff day-close is an explicit stop, unlike the normal 24/7 auto loop.
+ if(controlState?.mode==='closed')return;
+ if(!d){
+  if(controlState?.mode==='closing')return;
+  try{await createRound(fastify,{restart:true,actor:'auto-round-timer'})}catch(error){if(error.statusCode!==409)throw error}return
+ }
  if(d.status==='active'&&d.resultOne==='none'){
   if(d.betting_deadline_at&&now>=new Date(d.betting_deadline_at)){
    try{await closeRound(fastify,d.id)}catch(error){if(error.statusCode!==409)throw error}
@@ -296,7 +302,21 @@ export async function lifecycleTick(fastify,{now=new Date(),timeoutPolicy=proces
  }
  // A completed manual or automatic result advances to the next round after the
  // 10-second result animation and the 10-second curtain. No staff timer is needed.
- const[[ready]]=await fastify.mysql.query("SELECT d.id FROM drawing d WHERE d.id=(SELECT MAX(id) FROM drawing) AND d.resultOne NOT IN ('none','refund') AND d.ended_at<=?",[new Date(now.getTime()-AUTO_RESTART_SECONDS*1000)]);
+ const[[closeControl]]=await fastify.mysql.query('SELECT mode,close_requested FROM game_control WHERE id=1');
+ const[[latest]]=await fastify.mysql.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');
+ if(closeControl?.close_requested&&latest&&latest.resultOne!=='none'&&latest.ended_at&&now-new Date(latest.ended_at)>=RESULT_SECONDS*1000){
+  const closed=await transaction(fastify,async conn=>{
+   await control(conn);
+   const[[last]]=await conn.query('SELECT * FROM drawing WHERE id=? FOR UPDATE',[latest.id]);
+   if(!last||last.resultOne==='none'||!last.ended_at||now-new Date(last.ended_at)<RESULT_SECONDS*1000)return false;
+   await conn.query("UPDATE game_control SET mode='closed',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");
+   await conn.query("UPDATE drawing SET operation='break' WHERE id=?",[last.id]);
+   await event(conn,'closed',last.id);
+   return true;
+  });
+  if(closed){clearWaitState();await broadcastRound(fastify,'closed_for_today');sendDrawingDayEnded({});return;}
+ }
+ const[[ready]]=await fastify.mysql.query("SELECT d.id FROM drawing d JOIN game_control c ON c.id=1 WHERE d.id=(SELECT MAX(id) FROM drawing) AND c.mode='running' AND c.close_requested=0 AND d.resultOne NOT IN ('none','refund') AND d.ended_at<=?",[new Date(now.getTime()-AUTO_RESTART_SECONDS*1000)]);
  if(ready){try{await createRound(fastify,{restart:true,expectedDrawingId:ready.id,actor:'auto-round-timer'})}catch(error){if(error.statusCode!==409)throw error}}
 }
 
