@@ -261,11 +261,14 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,os,re,socket,time,urllib.request,urllib.error
+          from urllib.parse import urljoin
           origin='https://galonegalone.com'
+          page=origin+'/finance-staff/'
           def read(path):
+              target=urljoin(page,path)
               for attempt in range(5):
                   try:
-                      request=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache'})
+                      request=urllib.request.Request(target,headers={'Cache-Control':'no-cache'})
                       with urllib.request.urlopen(request,timeout=20) as response:return response.read().decode()
                   except (urllib.error.URLError,socket.gaierror):
                       if attempt==4:raise
