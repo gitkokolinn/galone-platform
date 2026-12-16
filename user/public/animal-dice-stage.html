@@ -1190,17 +1190,22 @@
     window.addEventListener('pointerup', function () { dragging = false; });
 
     newRound(); resize();
+    // Respect the OS accessibility preference and keep the page usable on slow devices.
+    var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var last = performance.now();
-    function frame(now) {
-      var dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (playing && holdAt === null) { t += dt * speed; if (t >= T.END) { t = T.END; setPlaying(false); } }
+    function drawNow() {
       update(t);
       if (!dragging) scrub.value = t;
       renderer.render(scene, camera);
-      requestAnimationFrame(frame);
     }
-    requestAnimationFrame(frame);
-    window.AnimalDice = { config: CONFIG, newRound: function (r) { newRound(r); t = 0; setPlaying(true); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); }, getTime: function () { return t; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; }, animals: ANIMALS };
+    function frame(now) {
+      var dt = Math.min(0.1, (now - last) / 1000); last = now;
+      if (playing && holdAt === null) { t += dt * speed; if (t >= T.END) { t = T.END; setPlaying(false); } }
+      drawNow();
+      if (!REDUCED) requestAnimationFrame(frame);
+    }
+    if (REDUCED) drawNow(); else requestAnimationFrame(frame);
+    window.AnimalDice = { config: CONFIG, newRound: function (r) { newRound(r); t = 0; setPlaying(true); if (REDUCED) drawNow(); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); if (REDUCED) drawNow(); }, getTime: function () { return t; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); if (REDUCED) drawNow(); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; if (REDUCED) drawNow(); }, animals: ANIMALS };
   }
 })();
 </script>

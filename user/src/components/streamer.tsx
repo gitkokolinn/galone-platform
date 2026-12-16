@@ -635,7 +635,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   if (showClosed) {
 //     return (
 //       <div
-//         className="game-stream flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden"
+//         className="game-stream flex h-[40vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden"
 //         style={{
 //           background: "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 70%, #04040b 100%)",
 //           animation: "closedFadeIn 1s ease both",
@@ -789,7 +789,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   return (
 //     <div
 //       ref={containerRef}
-//       className="game-stream flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c]"
+//       className="game-stream flex h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c]"
 //     >
 //       <div className="flex-1 flex flex-col relative overflow-hidden">
 //         <div className={`${statusBg()} px-3 py-1 text-center shrink-0`}>
@@ -1985,7 +1985,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   return (
     <div
       ref={containerRef}
-      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
+      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-sm text-white/80">

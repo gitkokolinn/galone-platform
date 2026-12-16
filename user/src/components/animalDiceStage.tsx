@@ -72,9 +72,14 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   });
 
   useEffect(() => {
-    const timer = window.setInterval(tick, 250);
+  const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
   }, []);
+  // Respect the OS accessibility preference. The supplied stage is an
+  // animation, so users who request reduced motion must not pay for its
+  // physics/WebGL loop (and automation browsers run with that preference).
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return null;
 
   return <iframe
     ref={frame}

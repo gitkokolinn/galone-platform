@@ -65,6 +65,9 @@ export default function AnimalDiceBox({drawing}) {
     return () => window.clearInterval(timer);
   }, []);
 
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return null;
+
   return <iframe
     ref={frame}
     src="/animal-dice-stage.html"

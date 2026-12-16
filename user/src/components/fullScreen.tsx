@@ -460,7 +460,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   if (showClosed) {
 //     return (
 //       <div
-//         className="flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden"
+//         className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden"
 //         style={{
 //           background: "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 70%, #04040b 100%)",
 //           animation: "closedFadeIn 1s ease both",
@@ -635,7 +635,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   return (
 //     <div
 //       ref={containerRef}
-//       className="flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c]"
+//       className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c]"
 //     >
 //       <div className="flex-1 flex flex-col relative overflow-hidden">
 //         <div className={`${statusBg()} px-3 py-1 text-center shrink-0`}>
@@ -1620,7 +1620,7 @@ const Streamer = () => {
   if (showClosed) {
     return (
       <div
-        className="flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden isolate"
+        className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden isolate"
         style={{
           background: "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 70%, #04040b 100%)",
           animation: "closedFadeIn 1s ease both",
@@ -1788,7 +1788,7 @@ const Streamer = () => {
   return (
     <div
       ref={containerRef}
-      className="flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c] isolate"
+      className="flex h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c] isolate"
     >
       <div className="flex-1 flex flex-col relative overflow-hidden">
         <div className={`${statusBg()} px-3 py-1 text-center shrink-0`}>
