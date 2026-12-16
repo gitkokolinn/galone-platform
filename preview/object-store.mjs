@@ -7,6 +7,7 @@ export function objectUrl(config,name){
  const url=new URL(config.endpoint);if(url.protocol!=='https:'||url.username||url.password)throw Error('Object storage requires a private HTTPS configuration');
  url.pathname=(config.urlStyle==='path'?'/'+encode(config.bucket):'')+'/'+name.split('/').map(encode).join('/');if(config.urlStyle!=='path')url.hostname=config.bucket+'.'+url.hostname;return url;
 }
+// command added
 export function signObjectRequest(config,{method='GET',name,hash=sha(''),now=new Date()}){
  const url=objectUrl(config,name),date=now.toISOString().replace(/[:-]|\.\d{3}/g,''),day=date.slice(0,8),scope=day+'/'+config.region+'/s3/aws4_request';
  const values={'host':url.host,'x-amz-content-sha256':hash,'x-amz-date':date},names=Object.keys(values).sort(),headers=names.map(k=>k+':'+values[k]+'\n').join('');
