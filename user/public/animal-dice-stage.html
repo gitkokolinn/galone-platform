@@ -213,15 +213,16 @@
 
   /* ---------- Renderer ---------- */
   var stageEl = document.getElementById('stage'), canvas = document.getElementById('gl'), renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
+  var LOW_POWER = !!(window.matchMedia && (window.matchMedia('(max-width: 700px)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches)) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+  try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !LOW_POWER, powerPreference: 'high-performance' }); }
   catch (e) { document.getElementById('nogl').style.display = 'flex'; return; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(LOW_POWER ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x14040a, 1);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.66;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !LOW_POWER;
+  renderer.shadowMap.type = LOW_POWER ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   var MAX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(40, 1.1, 0.1, 250);
@@ -873,11 +874,11 @@
   var keys = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(function (o) {
     var L = new THREE.SpotLight(0xfff0d8, 1.5 / 4, 0, 0.62, 1.0, 1);
     L.position.copy(KEY_POS).addScaledVector(keyRight, o[0] * KEY_R).addScaledVector(keyUp, o[1] * KEY_R); L.target = keyTarget;
-    L.castShadow = true; L.shadow.mapSize.set(2048, 2048); L.shadow.camera.near = 10; L.shadow.camera.far = 70; L.shadow.bias = -0.0005; L.shadow.normalBias = 0.03;
+    L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.camera.near = 10; L.shadow.camera.far = 70; L.shadow.bias = -0.0005; L.shadow.normalBias = 0.03;
     scene.add(L); return L;
   });
   var key2 = new THREE.SpotLight(0xdfe6f0, 0.3, 0, 0.9, 1.0, 1); key2.position.set(14, 18, 10); key2.target.position.set(0, 2, 4); scene.add(key2.target);
-  key2.castShadow = true; key2.shadow.mapSize.set(1024, 1024); key2.shadow.camera.near = 8; key2.shadow.camera.far = 60; key2.shadow.bias = -0.0006; key2.shadow.normalBias = 0.03; scene.add(key2);
+  key2.castShadow = true; key2.shadow.mapSize.set(512, 512); key2.shadow.camera.near = 8; key2.shadow.camera.far = 60; key2.shadow.bias = -0.0006; key2.shadow.normalBias = 0.03; scene.add(key2);
     var fill = new THREE.PointLight(0xfff0dc, 0.2, 30); fill.position.set(0, 6, 8); scene.add(fill);
   var cloth_l = new THREE.PointLight(0xffe0c0, 0.18, 14); cloth_l.position.copy(L2W(0, LL * 0.55, 4)); scene.add(cloth_l);
 
@@ -1089,7 +1090,7 @@
     }
     window.__okView = okView;
     function rollDie(d, want) {
-      var deadline = performance.now() + 350, ST = (function () {   // upright die: its bottom face rests ON the gold bar, its back-bottom edge touches the cloth
+      var deadline = performance.now() + 200, ST = (function () {   // upright die: its bottom face rests ON the gold bar, its back-bottom edge touches the cloth
         var B = L2W(0, YB - DROPTOT * RP.cum[d.i], 0.28), by = B.y + BAR_R + 0.005;
         return new THREE.Vector3(0, by + HALF, (COSA * FL + CLOTH_OFF - COSA * by) / SINA + HALF); })(), maxRest = (T.REVEAL - d.tD) + 0.4, best = null, bestScore = -1, tries = 0;
       while (true) {
@@ -1102,7 +1103,7 @@
         sc = (okSee ? 10 : 0) + (okFace ? 8 : 0) + (okFlat ? 4 : 0) + (okClear ? 4 : 0) + (okYaw ? 2 : 0) + (okRest ? 1 : 0) + (sim.slept ? 1 : 0);
         if (sc > bestScore) { bestScore = sc; best = { sim: sim, j: j, sq: sq.clone() }; }
         if (okRest && okFlat && okYaw && okFace && okClear && okSee) break;
-        if (tries >= 160 || (tries >= 8 && performance.now() > deadline)) break;
+        if (tries >= 100 || (tries >= 8 && performance.now() > deadline)) break;
       }
       var sim2 = best.sim, j2 = best.j, pos = sim2.pos, quat = sim2.quat, n = sim2.n, face = j2.face;
       var tgtFace = want !== null ? want : j2.face;
@@ -1192,20 +1193,28 @@
     newRound(); resize();
     // Respect the OS accessibility preference and keep the page usable on slow devices.
     var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    var last = performance.now();
+    var active = true, FRAME_MS = LOW_POWER ? 33 : 16;
+    var last = performance.now(), lastFrame = 0;
     function drawNow() {
       update(t);
       if (!dragging) scrub.value = t;
       renderer.render(scene, camera);
     }
     function frame(now) {
-      var dt = Math.min(0.1, (now - last) / 1000); last = now;
+      requestAnimationFrame(frame);
+      if (REDUCED) return;
+      if (!active || document.hidden) { last = now; return; }
+      // The stage is a broadcast animation, not a 60fps game: cap the render
+      // cost while keeping motion fluid, especially on phones and software GL.
+      if (now - lastFrame < FRAME_MS) return;
+      lastFrame = now;
+      var dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (playing && holdAt === null) { t += dt * speed; if (t >= T.END) { t = T.END; setPlaying(false); } }
       drawNow();
-      if (!REDUCED) requestAnimationFrame(frame);
     }
     if (REDUCED) drawNow(); else requestAnimationFrame(frame);
-    window.AnimalDice = { config: CONFIG, newRound: function (r) { newRound(r); t = 0; setPlaying(true); if (REDUCED) drawNow(); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); if (REDUCED) drawNow(); }, getTime: function () { return t; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); if (REDUCED) drawNow(); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; if (REDUCED) drawNow(); }, animals: ANIMALS };
+    window.AnimalDice = { config: CONFIG, newRound: function (r) { newRound(r); t = 0; setPlaying(true); if (REDUCED) drawNow(); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); if (REDUCED) drawNow(); }, getTime: function () { return t; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); if (REDUCED) drawNow(); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; if (REDUCED) drawNow(); },
+      setActive: function (v) { active = v !== false; if (active) last = performance.now(); }, animals: ANIMALS };
   }
 })();
 </script>

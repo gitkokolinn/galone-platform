@@ -9,6 +9,7 @@ type DiceApi = {
   getTime: () => number;
   setResults: (results: number[]) => void;
   hold: (seconds: number | null) => void;
+  setActive?: (active: boolean) => void;
 };
 
 type DiceDrawing = DiceTiming & {id: number; server_time?: string | null};
@@ -26,11 +27,16 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   const frame = useRef<HTMLIFrameElement>(null);
   const latest = useRef({drawing, results});
   const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0});
+  const activeRef = useRef(true), onScreenRef = useRef(true), appliedActive = useRef<boolean | null>(null);
 
   const tick = () => {
     const api = (frame.current?.contentWindow as (Window & {AnimalDice?: DiceApi}) | null)?.AnimalDice;
     const {drawing: current, results: published} = latest.current;
     if (!api || !current) return;
+    if (appliedActive.current !== activeRef.current) {
+      api.setActive?.(activeRef.current);
+      appliedActive.current = activeRef.current;
+    }
     const state = sync.current;
 
     // A new round starts a fresh idle spin; nothing from the previous round's dice carries over.
@@ -75,6 +81,18 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    const node = frame.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      onScreenRef.current = Boolean(entries[0]?.isIntersecting);
+      activeRef.current = onScreenRef.current && !document.hidden;
+    }, {threshold: 0.01});
+    observer.observe(node);
+    const onVisibility = () => { activeRef.current = onScreenRef.current && !document.hidden; };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', onVisibility); };
+  }, []);
   // Respect the OS accessibility preference. The supplied stage is an
   // animation, so users who request reduced motion must not pay for its
   // physics/WebGL loop (and automation browsers run with that preference).
@@ -101,6 +119,7 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
       }
       // A freshly loaded scene knows nothing about the round yet.
       sync.current.round = null;
+      appliedActive.current = null;
       tick();
     }}
     allow="autoplay; fullscreen"
