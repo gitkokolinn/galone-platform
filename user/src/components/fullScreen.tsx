@@ -1805,9 +1805,9 @@ const Streamer = () => {
         </div>
 
         <div className="flex-1 relative bg-[#080a08]">
-          <div className="absolute inset-0" data-dice-stage>
+          {currentDrawing && <div className="absolute inset-0" data-dice-stage>
             <AnimalDiceStage drawing={currentDrawing} results={drawingResults} />
-          </div>
+          </div>}
 
           <div
             className="absolute inset-0 z-10"

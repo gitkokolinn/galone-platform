@@ -1807,7 +1807,7 @@ const hasTiltedPresentation=!!currentDrawing?.tilted_video&&currentDrawing.tilte
           </div>
 
           {/* The dice stage runs all the time, driven by the server round clock; the result curtain below covers it last. */}
-          {!liveCovered && <div className="absolute inset-0 bg-[#09090b]" data-dice-stage><AnimalDiceStage drawing={currentDrawing} results={drawingResults} /></div>}
+          {!liveCovered && currentDrawing && <div className="absolute inset-0 bg-[#09090b]" data-dice-stage><AnimalDiceStage drawing={currentDrawing} results={drawingResults} /></div>}
 
           {!liveCovered && showResults && currentDrawing?.resultOne !== "none" && <ResultStage results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={null} reason={currentDrawing?.cancel_reason} />}
 
