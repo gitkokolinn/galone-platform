@@ -260,11 +260,16 @@ jobs:
           RELEASE_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
-          import json,os,re,time,urllib.request,urllib.error
+          import json,os,re,socket,time,urllib.request,urllib.error
           origin='https://galonegalone.com'
           def read(path):
-              request=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache'})
-              with urllib.request.urlopen(request,timeout=20) as response:return response.read().decode()
+              for attempt in range(5):
+                  try:
+                      request=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(request,timeout=20) as response:return response.read().decode()
+                  except (urllib.error.URLError,socket.gaierror):
+                      if attempt==4:raise
+                      time.sleep(3)
           for attempt in range(4):
               html=read('/finance-staff/?release='+os.environ['RELEASE_SHA'])
               assets=re.findall(r'src="([^"]+\.js)"',html)
