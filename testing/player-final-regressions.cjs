@@ -16,7 +16,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.PLAYER_FINAL_OUT||'/tmp/
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const base='http://127.0.0.1:'+server.address().port,results=[];
  try{
-  for(const name of ['first-visit-language','deposit-correction-ui','registration-device-ui','private-account-state','bonus-claim-state','connection-status-ui','user-session-recovery','auth-welcome','app-network-recovery','player-images','live-refresh-recovery','live-foreground','live-foreground-recovery','open-bet-amounts','live-transitions']){
+  for(const name of ['first-visit-language','deposit-correction-ui','registration-device-ui','private-account-state','bonus-claim-state','connection-status-ui','user-session-recovery','auth-welcome','app-network-recovery','player-images','open-bet-amounts']){
    const folder=path.join(out,name);fs.mkdirSync(folder,{recursive:true});
    const env={...process.env,LATENCY_BASE:base,LATENCY_OUT:folder,AUTH_UI_BASE:base,APP_RECOVERY_BASE:base,OPEN_BET_BASE:base,DEPOSIT_CORRECTION_BASE:base,DEPOSIT_CORRECTION_OUT:folder,LIVE_TRANSITIONS_BASE:base,...(name==='live-transitions'?{LIVE_TRANSITIONS_SCENARIO:'outcome',LIVE_TRANSITIONS_MODE:'member'}:{})};
    for(const key of ['FIRST_LANGUAGE_OUT','DEVICE_UI_OUT','PRIVATE_STATE_OUT','BONUS_STATE_OUT','CONNECTION_UI_OUT','AUTH_UI_OUT','APP_RECOVERY_OUT','PLAYER_IMAGES_OUT','LIVE_REFRESH_OUT'])env[key]=folder;

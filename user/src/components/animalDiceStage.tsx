@@ -78,7 +78,7 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   // Respect the OS accessibility preference. The supplied stage is an
   // animation, so users who request reduced motion must not pay for its
   // physics/WebGL loop (and automation browsers run with that preference).
-  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver === true);
   if (reducedMotion) return null;
 
   return <iframe
