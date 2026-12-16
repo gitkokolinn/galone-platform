@@ -20,7 +20,7 @@ export async function registerFinanceAuth(app) {
  const attempts=new Map(),cleanup=setInterval(()=>{for(const[k,v]of attempts)if(v.until<Date.now())attempts.delete(k)},60000);cleanup.unref();app.addHook('onClose',async()=>clearInterval(cleanup));
  app.addHook('onRequest',async(req,reply)=>{
   reply.header('Cache-Control','no-store');
-  if(req.headers.origin&&!/^http:\/\/(127\.0\.0\.1|localhost):517[3456]$/.test(req.headers.origin))return reply.code(403).send({detail:'ဒီနေရာကနေ ဆောင်ရွက်ခွင့်မရှိပါ။'});
+  if(req.headers.origin&&!/^http:\/\/(127\.0\.0\.1|localhost):517[345679]$/.test(req.headers.origin))return reply.code(403).send({detail:'ဒီနေရာကနေ ဆောင်ရွက်ခွင့်မရှိပါ။'});
   if(req.url.split('?')[0]==='/api/finance-staff/login')return;
   let token;try{token=jwt.verify(req.cookies.galone_finance_staff||'',secret,{algorithms:['HS256'],issuer:'galone-testing',audience:'finance-staff'})}catch{return reply.code(401).send({detail:'ဝန်ထမ်းအကောင့် ပြန်ဝင်ပေးပါ။'})}
   const[[a]]=await app.mysql.query("SELECT id,name,username,role,session_version FROM staff_accounts WHERE id=? AND role='finance_staff' AND is_active=1",[token.sub]);

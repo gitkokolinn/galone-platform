@@ -1,10 +1,7 @@
 import {usePresentationAudio} from '../hooks/usePresentationAudio';
-import {createRoundNoticeClock} from "../utils/roundNoticeClock";
-import TiltedReplayPanel from "./tiltedReplayPanel";
-import LivePlayer from "./livePlayer";
-import LiveLoadingNotice from "./liveLoadingNotice";
-import LiveToolbar from "./liveToolbar";
-import RoundResultOverlay from "./roundResultOverlay";
+import {createRoundNoticeClock, RESULT_WINDOW_MS, RESULT_WINDOW_KEY} from "../utils/roundNoticeClock";
+import ResultStage from "./resultStage";
+import AnimalDiceStage from "./animalDiceStage";
 import { PausedScreen } from './endedScreen';
 import { translate } from '../i18n';
 import { TEST_SERVER_ORIGIN } from "../config";
@@ -272,8 +269,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   const personalResultRef     = useRef(personalResult);
 //   const bettingIntervalRef    = useRef<ReturnType<typeof setInterval> | null>(null);
 //   const lastNotificationCountRef = useRef<number>(0);
-// //   const prevPausedRef         = useRef(isStreamPaused);
-//   const BASE_URL = TEST_SERVER_ORIGIN;
+// // //   const BASE_URL = TEST_SERVER_ORIGIN;
 
 //   const displayCount = onlineUsersCount;
 
@@ -639,7 +635,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   if (showClosed) {
 //     return (
 //       <div
-//         className="game-stream flex h-[40vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden"
+//         className="game-stream flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] relative overflow-hidden"
 //         style={{
 //           background: "linear-gradient(160deg, #0d0518 0%, #080612 40%, #060510 70%, #04040b 100%)",
 //           animation: "closedFadeIn 1s ease both",
@@ -793,7 +789,7 @@ import { TEST_SERVER_ORIGIN } from "../config";
 //   return (
 //     <div
 //       ref={containerRef}
-//       className="game-stream flex h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c]"
+//       className="game-stream flex h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative bg-[#0a0a0c]"
 //     >
 //       <div className="flex-1 flex flex-col relative overflow-hidden">
 //         <div className={`${statusBg()} px-3 py-1 text-center shrink-0`}>
@@ -1673,13 +1669,11 @@ import { TEST_SERVER_ORIGIN } from "../config";
 
 // export default Streamer;
 import {useActivityPanel} from "../hooks/useActivityPanel";
-import LiveChrome, {LiveFullscreenExit} from "./liveChrome";
 import ActivityFeed from "./activityFeed";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useGame } from "../hooks/useGame";
 import { DrawWaitFlag, RefundNotice } from "./drawWait";
-import PlayerNotice from "./livePlayerNotice";
 import { EndedScreen } from "./endedScreen";
 import { injectKeyframes } from "./streamerShared";
 import type { Transaction } from "./streamerShared";
@@ -1745,7 +1739,6 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
     canBet, drawingStatus, clearPersonalResult,
     notifications, personalResult,
     settings,
-    onlineUsersCount,
     drawWait,
   } = game;
 
@@ -1767,7 +1760,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   const [showCancelled, setShowCancelled]   = useState(false);
   const [showClosed, setShowClosed]         = useState(false);
   const activityLocked = showResults || showCancelled || showClosed || isStreamPaused || !!currentDrawing?.game_paused || drawingStatus === "cancelled_refund" || drawingStatus === "closed_for_today";
-  const [isCollapsed, setIsCollapsed] = useActivityPanel(activityLocked);
+  const [isCollapsed] = useActivityPanel(activityLocked);
   const [results, setResults]               = useState<string[]>([]);
   const [drawingId, setDrawingId]           = useState<number | null>(null);
   const [countdown, setCountdown]           = useState(10);
@@ -1777,19 +1770,14 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
     bets: { one_number: BetDetails[]; two_number: BetDetails[] };
   } | null>(null);
   const [bettingCountdown, setBettingCountdown] = useState<number | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [videoReady, setVideoReady] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const[playerPlaying,setPlayerPlaying]=useState(false);
-
   const playerAreaRef         = useRef<HTMLDivElement>(null);
-  const iframeRef             = useRef<HTMLIFrameElement>(null);
-  const [playerReloadToken,setPlayerReloadToken]=useState(0);
   const containerRef          = useRef<HTMLDivElement>(null);
   const resultsTimerRef       = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [noticeDeadline] = useState(createRoundNoticeClock);
+  // A published result stays up for the ten-second dice animation plus the ten-second curtain.
+  const [resultDeadline] = useState(() => createRoundNoticeClock(undefined, undefined, RESULT_WINDOW_MS, RESULT_WINDOW_KEY));
   const processedDrawingIdRef = useRef<number | null>(null);
   const clearResultRef        = useRef(clearPersonalResult);
   const personalResultRef     = useRef(personalResult);
@@ -1797,38 +1785,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   useEffect(() => {
     if (routeActive&&(showResults || showCancelled)) containerRef.current?.scrollIntoView({block: "start", behavior: "auto"});
   }, [showResults, showCancelled,routeActive]);
-  const prevPausedRef         = useRef(isStreamPaused);
   const BASE_URL = TEST_SERVER_ORIGIN;
-
-  const displayCount = onlineUsersCount;
-
-  const toggleFullscreen = useCallback(() => {
-    setIsCollapsed(true)
-    if (!containerRef.current) return;
-    
-    if (!isFullscreen) {
-      if (containerRef.current.requestFullscreen) {
-        containerRef.current.requestFullscreen();
-      }
-    } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
-      }
-    }
-  }, [isFullscreen]);
-
-  const reloadVideo = useCallback(() => {
-    if(streamUrl&&!isStreamPaused){setPlayerPlaying(false);setVideoReady(false);setIsLoading(true);setPlayerReloadToken(value=>value+1)}
-  },[streamUrl,isStreamPaused]);
-
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-    };
-    
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
 
   const fetchRemainingTime = useCallback(async () => {
     try {
@@ -1881,54 +1838,6 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   useEffect(() => { personalResultRef.current = personalResult; }, [personalResult]);
 
   useEffect(() => {
-    if (streamUrl && !showResults && !showCancelled && !showClosed && !videoReady) {
-      
-      setIsLoading(true);
-    }
-  }, [streamUrl, showResults, showCancelled, showClosed, videoReady]);
-
-  useEffect(() => {
-    const handleBonusModalClose = () => {
-      if (streamUrl && !isStreamPaused && !showResults && !showCancelled && !showClosed) {
-        
-        setIsLoading(true);
-        setTimeout(() => {
-          
-          setIsLoading(false);
-        }, 6000);
-      }
-    };
-
-    window.addEventListener('bonusModalClosed', handleBonusModalClose);
-    
-    return () => {
-      window.removeEventListener('bonusModalClosed', handleBonusModalClose);
-    };
-  }, [streamUrl, isStreamPaused, showResults, showCancelled, showClosed]);
-
-  const handleIframeLoad = useCallback(() => {
-    if (streamUrl) {
-      setVideoReady(true);
-      setIsLoading(false);
-      
-      
-    }
-  }, [streamUrl]);
-
-  // On resume the iframe remounts, so show the loading overlay until it loads.
-  useEffect(() => {
-    if (prevPausedRef.current && !isStreamPaused) {
-      setIsLoading(true);
-      
-    }
-    prevPausedRef.current = isStreamPaused;
-  }, [isStreamPaused]);
-
-
-   
-
-
-  useEffect(() => {
     setTransactions(previous => [...previous.filter(item => item.type !== "notification"),
       ...notifications.map((notification, index) => ({
         id: 'notification_' + index, type: "notification" as const,
@@ -1968,7 +1877,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
     if (!valid || !isNew) return;
 
     processedDrawingIdRef.current = currentDrawing!.id;
-    const deadline = noticeDeadline(currentDrawing!.id,currentDrawing!.ended_at,currentDrawing!.server_time);
+    const deadline = resultDeadline(currentDrawing!.id,currentDrawing!.ended_at,currentDrawing!.server_time);
     const remaining = deadline - Date.now();
     if (remaining <= 0) return;
 
@@ -2007,7 +1916,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
       }
 
     }, remaining);
-  }, [personalResult, drawingResults, currentDrawing?.id, drawingStatus, noticeDeadline]);
+  }, [personalResult, drawingResults, currentDrawing?.id, drawingStatus, noticeDeadline, resultDeadline]);
 
   // Keep the same playing iframe through the result overlay. Remounting on
   // every round adds connection delay and can move the viewer behind Live.
@@ -2034,16 +1943,6 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
 
   const formatId = (id?: number) => (id ? id.toString() : "—");
 
-  const statusBg = useCallback(() => {
-    if (canBet) return "bg-green-700";
-    if (drawingStatus === "results_announced") return "bg-amber-700";
-    if (drawingStatus === "cancelled_refund") return "bg-gray-600";
-    if (drawingStatus === "closed_for_today") return "bg-purple-900";
-    return "bg-red-800";
-  }, [canBet, drawingStatus]);
-
-
-
   const getStatusDisplay = () => {
     if (canBet) {
       if (bettingCountdown !== null && bettingCountdown > 0) {
@@ -2060,9 +1959,6 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
 
     return statusMessage == "Betting Closed" || statusMessage == translate("betting_closed") ? t("betting_closed") : (statusMessage || t("betting_closed"));
   };
-
-  const videoId = streamUrl.split("/embed/")[1]?.split("?")[0] ?? "";
-  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
   const hasTiltedPresentation=!!currentDrawing?.tilted_video&&currentDrawing.tilted_video.status!=="complete";
 
@@ -2089,27 +1985,25 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   return (
     <div
       ref={containerRef}
-      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
+      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[65vh] sm:h-[55vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
-      <LiveToolbar round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`} status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()} tone={statusBg()} url={watchUrl} label={t('youtubeLive')} activityLabel={t("real_time_updates")} activityExpanded={!isCollapsed} onActivityToggle={!activityLocked?()=>setIsCollapsed(value=>!value):undefined} />
-      <div ref={playerAreaRef} data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-sm text-white/80">
+        <span>{`${t('round_prefix')} ${formatId(currentDrawing?.id)}`}</span>
+        <span>{waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()}</span>
+      </header>
+      <div ref={playerAreaRef} data-live-body className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
-
         <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
-          <div className="user-live-video-surface relative w-full h-full flex items-center justify-center bg-[#09090b]">
-  {!isStreamPaused && streamUrl && (
+          <div data-automated-stage className="relative flex h-full w-full flex-col items-center justify-center gap-3 bg-[#09090b] px-6 text-center text-white">
+            <strong className="text-lg">{t('round_prefix')} {formatId(currentDrawing?.id)}</strong>
+            <p className="text-sm text-white/60">{showResults ? t('drawing_results_title') : canBet ? t('betting_open') : t('results_coming')}</p>
+          </div>
 
-              <LivePlayer allowLiveRecovery={canBet&&currentDrawing?.status==='active'&&!showResults&&!showCancelled&&!currentDrawing?.game_paused} routeActive={routeActive} covered={liveCovered} pauseWhileCovered={showClosed&&!hasTiltedPresentation&&!pausedPresentation} key={`${streamUrl}:${playerReloadToken}`} coverHostRef={playerAreaRef} reloadToken={playerReloadToken} iframeRef={iframeRef} src={streamUrl} title={t("live_player_title")} onFrameLoad={handleIframeLoad} onPlayingChange={setPlayerPlaying}/>
-  )}
-  {!isStreamPaused && !streamUrl && <LiveLoadingNotice t={t} />}
-  {isStreamPaused && <PlayerNotice liveDisplay={liveDisplay} t={t} />}
-</div>
+          {/* The dice stage runs all the time, driven by the server round clock; the result curtain below covers it last. */}
+          {!liveCovered && <div className="absolute inset-0 bg-[#09090b]" data-dice-stage><AnimalDiceStage drawing={currentDrawing} results={drawingResults} /></div>}
 
-
-          {!liveCovered&&<LiveChrome playing={!isStreamPaused&&playerPlaying} viewers={displayCount} liveLabel={t("live")} viewersLabel={t("online")} canReload={!isStreamPaused&&!!streamUrl&&(!isLoading||playerPlaying)} reloadLabel={t("refresh_video")} fullscreenLabel={t(isFullscreen?"exit_fullscreen":"fullscreen")} fullscreen={isFullscreen} exitLabel={t("exit_fullscreen_short")} onReload={reloadVideo} onFullscreen={toggleFullscreen}/>}
-
-          {!liveCovered && showResults && <RoundResultOverlay results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
+          {!liveCovered && showResults && currentDrawing?.resultOne !== "none" && <ResultStage results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={snapshot} pendingPersonal reason={currentDrawing?.cancel_reason} />}
 
           {!liveCovered && showCancelled && !showResults && (
             <div
@@ -2148,8 +2042,8 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
       </div>
       </div>
       {liveCovered&&<div data-live-cover className="absolute inset-0 z-[80] flex flex-col bg-[#09090b]">
-        <div className="relative min-h-0 flex-1">{hasTiltedPresentation&&currentDrawing?.tilted_video?<TiltedReplayPanel active={routeActive} embedded key={currentDrawing.id} round={currentDrawing.id} evidence={currentDrawing.tilted_video}/>:pausedPresentation?<PausedScreen embedded/>:showClosed?<EndedScreen embedded t={t}/>:null}</div>
-        {isFullscreen&&<div className="flex shrink-0 justify-end border-t border-white/10 bg-[#09090b] px-3 py-2"><LiveFullscreenExit inline label={t('exit_fullscreen')} text={t('exit_fullscreen_short')} onExit={toggleFullscreen}/></div>}
+        <div className="relative min-h-0 flex-1">{pausedPresentation?<PausedScreen embedded/>:showClosed?<EndedScreen embedded t={t}/>:null}</div>
+        
       </div>}
     </div>
   );

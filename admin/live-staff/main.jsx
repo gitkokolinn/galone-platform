@@ -3,14 +3,11 @@ import {createLiveRecoveryPublisher} from '../../shared/liveRecovery.js';
 import AlertToggle from '../shared/AlertToggle';
 import {useAlerts} from '../shared/useAlerts';
 import {DEFAULT_ALERT_VOLUME} from '../shared/alertSound';
-import {youtubeWatchLink} from './youtubeLink';
 import {validateStaffVideo} from './videoFile';
-import LiveMonitor from './LiveMonitor';
 import StaffHistory from './StaffHistory';
 import useStreamDraft from './useStreamDraft';
 import useClipboardLink from './useClipboardLink';
 import {clipboardFeedback,clearClipboardFeedback} from './clipboardLink';
-import LiveSettings from './LiveSettings';
 import {confirmationVerb,confirmationHelp,actionSuccess,actionConfirmed,uncertainAction} from './staffActions';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
@@ -40,9 +37,7 @@ import CameraRecorder from "./CameraRecorder.jsx";
 import ResultPicker, { animals } from "./ResultPicker.jsx";
 import {createLiveEdgeSync} from '../../shared/livePlayback.js';
 import {liveEmbedUrl} from '../../shared/liveEmbed.js';
-const API = import.meta.env.DEV
-  ? "http://127.0.0.1:4000/api/live-staff"
-  : "/api/live-staff";
+const API = "/api/live-staff";
 function App() {
   const lang = "my";
   const t = words[lang];
@@ -489,6 +484,12 @@ function App() {
           1000,
       ),
     ) || 0;
+  const manualSeconds = Math.max(
+    0,
+    Math.ceil(
+      (Date.parse(drawing?.auto_result_at || "") - (now + offset.current)) / 1000,
+    ),
+  ) || 0;
   const videoURL = liveEmbedUrl(data?.live?.video, location.origin);
   const liveAlert = videoURL
     ? liveWarning({
@@ -837,12 +838,7 @@ function App() {
           </span>
           {notice && !aux ? (
             noticeBox
-          ) : (
-            youtubeWatchLink(data?.live?.video) ? <a href={youtubeWatchLink(data?.live?.video)} target="_blank" rel="noopener noreferrer" data-staff-youtube-link>
-              {t.player}
-              <ExternalLink size={13} />
-            </a> : null
-          )}
+          ) : null}
         </div>
         {!connected && data && (
           <div className="connection-error" role="alert">
@@ -869,8 +865,18 @@ function App() {
                 </time>
               )}
             </section>
+            {drawing.total_bet >= 30000 && drawing.status === "closed" && drawing.resultOne === "none" && (
+              <section className="round-banner high-bet" data-high-bet role="status">
+                <div>
+                  <span>လောင်းကြေး</span>
+                  <strong>{Number(drawing.total_bet).toLocaleString("en-US")} Ks</strong>
+                </div>
+                <h2>30,000 ကျော်သွားပါပြီ — Manual result ပေးနိုင်ပါသည်</h2>
+                <time>{manualSeconds}s</time>
+              </section>
+            )}
             <div className="dashboard-grid">
-              <LiveMonitor {...{t,frame,videoURL,reload,livePaused,monitorAlert,monitorWarningText,freshnessNotice,freshnessState,videoState,listenPlayer,startPlayer}} revision={data.live?.revision} autoPauseReason={data.live?.auto_pause_reason} onRefresh={()=>setReload(v=>v+1)} onSettings={()=>setAux("settings")}/>
+              <section className="panel"><h2>Automated Round</h2><p className="operation-hint">Round automation is running without live video.</p></section>
               <section className="panel operations">
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">
@@ -938,7 +944,7 @@ function App() {
                     </button>
                   )}
                 </div>
-                {unfinished && !pendingResult && drawing.draw_started_at ? (
+                {unfinished && !pendingResult && (drawing.draw_started_at || (drawing.status === "closed" && drawing.auto_result_at)) ? (
                   <ResultPicker
                     {...{
                       t:
@@ -1018,7 +1024,7 @@ function App() {
           </>
         ) : data ? (
           <div className="dashboard-grid" data-live-first-round>
-            <LiveMonitor {...{t,frame,videoURL,reload,livePaused,monitorAlert,monitorWarningText,freshnessNotice,freshnessState,videoState,listenPlayer,startPlayer}} revision={data.live?.revision} autoPauseReason={data.live?.auto_pause_reason} onRefresh={()=>setReload(v=>v+1)} onSettings={()=>setAux("settings")}/>
+            <section className="panel"><h2>Automated Round</h2><p className="operation-hint">Round automation is running without live video.</p></section>
             <section className="panel operations">
               <h2>ပွဲစဉ်အသစ် စတင်ရန်</h2>
               <p className="operation-hint">ပထမဆုံးပွဲ မစတင်ရသေးပါ။ တိုက်ရိုက်လင့်ခ်ကို စစ်ဆေးပြီး အဆင်သင့်ဖြစ်ပါက ပွဲစတင်ပေးပါ။</p>
@@ -1068,7 +1074,6 @@ function App() {
           <div className="aux-feedback">{noticeBox}</div>
         )}
         <div className="aux-content">
-          {aux === "settings" && <LiveSettings {...{t,clipboard,canUse,connected,busy,operation,operate,volume}} draft={streamDraft} onEdit={clearClipboardNotice} onVolume={value=>{setVolume(value);volumeRef.current=value;if(audio.current)audio.current.volume=value}}/>}
           {aux === "history" && data && <StaffHistory request={request} filters={historyFilters} onFiltersChange={setHistoryFilters}/>}
           {aux === "evidence" && pendingEvidence ? (
             <section className="panel evidence">

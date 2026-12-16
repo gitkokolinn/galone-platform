@@ -205,8 +205,13 @@ export default async function liveStaffRoutes(app) {
     const [[live]] = await app.mysql.query(
       "SELECT video,video_status FROM settings WHERE id=1",
     );
+    const drawing = await fetchDrawing(app.mysql,{staff:true});
+    if(drawing){
+      const [[total]]=await app.mysql.query("SELECT COALESCE(SUM(amount),0) total FROM (SELECT amount FROM requestone WHERE play_id=? AND status='pending' UNION ALL SELECT amount FROM requesttwo WHERE play_id=? AND status='pending') bets",[drawing.id,drawing.id]);
+      drawing.total_bet=Number(total?.total||0);
+    }
     return {
-      drawing: await fetchDrawing(app.mysql,{staff:true}),
+      drawing,
       live: { ...live, ...(await liveGuardView(app.mysql, live?.video || "")) },
       events: ordered,
       cursor: ordered.at(-1)?.id ?? (incremental?after:0),
@@ -271,7 +276,7 @@ export default async function liveStaffRoutes(app) {
       else if (action === "result")
         return {ok:true,...await settleRound(app, id, { results: body.results, actor })};
       else if (action === "cancel") {
-        if (!["an_sao", "manual"].includes(body.reason))
+        if (body.reason !== "manual")
           fail("ပယ်ဖျက်ရသည့်အကြောင်းကို ရွေးပေးပါ။");
         return {ok:true,...await settleRound(app, id, { reason: body.reason, actor })};
       } else fail("Unknown action.");

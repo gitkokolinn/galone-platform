@@ -1,0 +1,104 @@
+import {useEffect, useRef} from 'react';
+import {DICE_HOLD_AT, diceClock, type DiceTiming} from '../utils/diceClock';
+
+const ANIMAL_ORDER = ['ကျား', 'ဆင်', 'ငါး', 'လိပ်', 'ပုဇွန်', 'ကြက်'];
+
+type DiceApi = {
+  newRound: (results?: number[]) => void;
+  setTime: (seconds: number) => void;
+  getTime: () => number;
+  setResults: (results: number[]) => void;
+  hold: (seconds: number | null) => void;
+};
+
+type DiceDrawing = DiceTiming & {id: number; server_time?: string | null};
+
+// The scene is nudged back onto the server clock only when it has drifted further than this.
+const DRIFT_SECONDS = 0.3;
+
+/**
+ * The supplied Animal Dice Stage, running all the time like a video. The scene clock is a pure function of the
+ * server's round timing (see utils/diceClock.ts): it counts up while betting is open, waits just before the fast
+ * spin until the server publishes the result, then plays the drop and reveal from the server's `ended_at`.
+ * The server stays the only source of the result; the scene never decides one.
+ */
+export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawing | null | undefined; results: string[]}) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const latest = useRef({drawing, results});
+  const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0});
+
+  const tick = () => {
+    const api = (frame.current?.contentWindow as (Window & {AnimalDice?: DiceApi}) | null)?.AnimalDice;
+    const {drawing: current, results: published} = latest.current;
+    if (!api || !current) return;
+    const state = sync.current;
+
+    // A new round starts a fresh idle spin; nothing from the previous round's dice carries over.
+    if (state.round !== current.id) {
+      state.round = current.id;
+      state.applied = '';
+      state.seenAt = undefined;
+      api.newRound();
+    }
+
+    const indices = published.map(animal => ANIMAL_ORDER.indexOf(animal));
+    const known = indices.length === 3 && indices.every(index => index >= 0);
+    const serverNow = Date.now() + state.offset;
+
+    if (known) {
+      if (state.seenAt === undefined) state.seenAt = serverNow;
+      const key = indices.join(',');
+      if (state.applied !== key) { api.setResults(indices); state.applied = key; }
+      api.hold(null);
+    } else {
+      state.applied = '';
+      state.seenAt = undefined;
+      api.hold(DICE_HOLD_AT);
+    }
+
+    const seconds = diceClock(current, known, serverNow, state.seenAt);
+    if (seconds !== null && Math.abs(api.getTime() - seconds) > DRIFT_SECONDS) api.setTime(seconds);
+  };
+
+  // Anchor the server clock the moment a payload arrives, not on the next poll.
+  useEffect(() => {
+    const serverTime = drawing?.server_time ? Date.parse(drawing.server_time) : NaN;
+    if (Number.isFinite(serverTime)) sync.current.offset = serverTime - Date.now();
+  }, [drawing?.server_time]);
+
+  useEffect(() => {
+    latest.current = {drawing, results};
+    tick();
+  });
+
+  useEffect(() => {
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return <iframe
+    ref={frame}
+    src="/animal-dice-stage.html"
+    title="Animal dice"
+    onLoad={() => {
+      const doc = frame.current?.contentDocument;
+      if (doc) {
+        const style = doc.createElement('style');
+        style.textContent = [
+          '.controls,.note{display:none!important}',
+          'html,body{height:100%!important;padding:0!important;gap:0!important;overflow:hidden!important}',
+          'body{display:flex!important;flex-direction:column!important}',
+          'main{display:flex!important;flex-direction:column!important;height:100%!important;min-height:0!important}',
+          '.feedbar{flex:0 0 auto}',
+          '.stage{width:100%!important;height:auto!important;min-height:0!important;flex:1 1 auto!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important}',
+        ].join('');
+        doc.head.appendChild(style);
+      }
+      // A freshly loaded scene knows nothing about the round yet.
+      sync.current.round = null;
+      tick();
+    }}
+    allow="autoplay; fullscreen"
+    className="pointer-events-none h-full w-full border-0"
+    data-animal-dice-stage
+  />;}

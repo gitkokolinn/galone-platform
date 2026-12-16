@@ -9,9 +9,9 @@
     "preview": "vite preview",
     "dev:live-staff": "vite --mode live-staff",
     "build:live-staff": "vite build --mode live-staff",
-    "dev:finance-staff": "VITE_FINANCE_SHARED_TEST=true vite --mode finance-staff",
-    "build:finance-staff": "VITE_FINANCE_SHARED_TEST=true vite build --mode finance-staff",
-    "build:finance-staff-shared": "VITE_FINANCE_SHARED_TEST=true vite build --mode finance-staff",
+    "dev:finance-staff": "vite --mode finance-staff",
+    "build:finance-staff": "vite build --mode finance-staff",
+    "build:finance-staff-shared": "vite build --mode finance-staff",
     "dev:support-staff": "vite --mode support-staff",
     "build:support-staff": "vite build --mode support-staff"
   },

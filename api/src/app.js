@@ -116,14 +116,19 @@ fastify.addHook('onRequest', async (request, reply) => {
   }
 })
 
-const allowedOrigins = ['http://127.0.0.1:5173','http://127.0.0.1:5174','http://localhost:5173','http://localhost:5174','http://127.0.0.1:5175','http://localhost:5175','http://127.0.0.1:5176','http://localhost:5176','http://127.0.0.1:5177','http://localhost:5177']
+const configuredOrigins=(process.env.CORS_ORIGINS||'').split(',').map(value=>value.trim().replace(/\/$/,'')).filter(Boolean)
+const allowedOrigins = ['http://127.0.0.1:5173','http://127.0.0.1:5174','http://localhost:5173','http://localhost:5174','http://127.0.0.1:5175','http://localhost:5175','http://127.0.0.1:5176','http://localhost:5176','http://127.0.0.1:5177','http://localhost:5177','http://127.0.0.1:5179','http://localhost:5179',...configuredOrigins]
+function isLocalTestingOrigin(origin){
+  if(process.env.GALONE_TESTING!=='true')return false
+  try{const url=new URL(origin);if(url.protocol!=='http:')return false;if(!['5173','5174','5175','5176','5177','5179'].includes(url.port))return false;return ['localhost','127.0.0.1'].includes(url.hostname)||/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(url.hostname)}catch{return false}
+}
 
 // ── Fastify CORS Registration ──────────────────────────────────────────
 await fastify.register(cors, {
   origin: (origin, cb) => {
     if (!origin) return cb(null, true)
     const cleanOrigin = origin.replace(/\/$/, '')
-    if (allowedOrigins.includes(cleanOrigin)) {
+    if (allowedOrigins.includes(cleanOrigin)||isLocalTestingOrigin(cleanOrigin)) {
       return cb(null, true)
     }
     return cb(null, false) // Exception မတက်ဘဲ ဘေးကင်းစွာ reject လုပ်ခြင်း

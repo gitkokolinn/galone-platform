@@ -861,6 +861,10 @@ export const PreviewGameProvider = ({ children }: { children: ReactNode }) => {
   return createElement(PreviewGameContext.Provider, { value: game }, children);
 };
 
+// Non-throwing variant: returns null outside <PreviewGameProvider>. Lets a component call the hook
+// unconditionally (Rules of Hooks) and still work when real game context is available instead.
+export const usePreviewGameOptional = (): PreviewGameValue | null => useContext(PreviewGameContext);
+
 export const usePreviewGame = (): PreviewGameValue => {
   const ctx = useContext(PreviewGameContext);
   if (!ctx) throw new Error('usePreviewGame must be used inside <PreviewGameProvider>');

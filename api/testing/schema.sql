@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS drawing (
  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, status VARCHAR(30) NOT NULL DEFAULT 'open',
  resultOne VARCHAR(30) NOT NULL DEFAULT 'none', resultTwo VARCHAR(30) NOT NULL DEFAULT 'none', resultThree VARCHAR(30) NOT NULL DEFAULT 'none',
  operation VARCHAR(50) DEFAULT 'none', refund_type VARCHAR(30) NULL, web_link TEXT NULL,
+ auto_result_json JSON NULL, auto_result_at DATETIME(3) NULL, manual_requested_at DATETIME(3) NULL, high_bet_notified_at DATETIME(3) NULL,
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ended_at DATETIME(3) NULL
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS requestone (

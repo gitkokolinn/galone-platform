@@ -1,3 +1,4 @@
+import {randomInt} from 'node:crypto';
 import {ensureLiveAutoPauseSchema} from './liveAutoPause.js';
 import {markLiveRecoveryOutage,clearLiveRecovery} from './liveRecovery.js';
 import {ensureTiltedVideoSchema,assertTestingReplay,REPLAY_START_BUFFER_MS} from './tiltedVideo.js';
@@ -8,8 +9,12 @@ import {liveResultDelaySeconds} from './liveResultTiming.js';
 import {prepareUserTurnover,recordSettledTurnover} from './turnover.js';
 import {settleBetFunding,withdrawalWallet} from './withdrawalWallet.js';
 import {sendDrawingStarted,sendDrawingClosed,sendDrawingResult,sendDrawingCancelled,sendDrawingDayEnded,editTelegramMessage,withBetStatus,betMessage} from './activityFeed.js';
+import {CHATS,tgSend} from './telegram.js';
 
 export const RESULT_SECONDS=10;
+export const AUTO_MANUAL_WINDOW_SECONDS=5;
+export const AUTO_RESTART_SECONDS=20;
+export const AUTO_HIGH_BET_THRESHOLD=30000;
 export const DRAW_TIMEOUT_SECONDS=180;
 export const BETTING_SECONDS=Number(process.env.ROUND_BETTING_SECONDS)||89;
 const animalEmoji={'ကျား':'🐯','ဆင်':'🐘','ငါး':'🐟','လိပ်':'🐢','ကြက်':'🐓','ပုဇွန်':'🦐'};
@@ -38,7 +43,7 @@ export async function ensureRoundLifecycleSchema(db){
  if(!pendingColumns.length)await db.query('ALTER TABLE pending_round_results ADD COLUMN reason VARCHAR(30) NULL');
  const [columns]=await db.query('SHOW COLUMNS FROM drawing');const names=new Set(columns.map(c=>c.Field));
  if(columns.find(column=>column.Field==='ended_at')?.Type !== 'datetime(3)')await db.query('ALTER TABLE drawing MODIFY ended_at DATETIME(3) NULL');
- for(const[name,type]of [['betting_deadline_at','DATETIME(3) NULL'],['closed_at','DATETIME(3) NULL'],['draw_started_at','DATETIME(3) NULL'],['cancel_reason','VARCHAR(30) NULL']])if(!names.has(name))await db.query(`ALTER TABLE drawing ADD COLUMN ${name} ${type}`);
+ for(const[name,type]of [['betting_deadline_at','DATETIME(3) NULL'],['closed_at','DATETIME(3) NULL'],['draw_started_at','DATETIME(3) NULL'],['cancel_reason','VARCHAR(30) NULL'],['auto_result_json','JSON NULL'],['auto_result_at','DATETIME(3) NULL'],['manual_requested_at','DATETIME(3) NULL'],['high_bet_notified_at','DATETIME(3) NULL']])if(!names.has(name))await db.query(`ALTER TABLE drawing ADD COLUMN ${name} ${type}`);
  // Continue any in-progress pre-upgrade round on the same original betting window.
  await db.query("UPDATE drawing SET betting_deadline_at=DATE_ADD(created_at,INTERVAL ? SECOND) WHERE betting_deadline_at IS NULL AND status='active' AND resultOne='none' AND operation='continue'",[BETTING_SECONDS]);
  // Persist an anchor for pre-migration unfinished closed rounds instead of restarting their timer per client.
@@ -136,19 +141,46 @@ async function updateDrawingBetActivities(fastify,id){
   for(const [messageId,text] of edits)await editTelegramMessage(messageId,text)
  }catch(error){fastify.log.warn(error,'Drawing bet activity update failed')}
 }
+const AUTO_ANIMALS=['ကျား','ဆင်','ငါး','လိပ်','ကြက်','ပုဇွန်'];
+function randomAutoResults(){return [0,1,2].map(()=>AUTO_ANIMALS[randomInt(0,AUTO_ANIMALS.length)])}
+async function notifyHighBet(fastify,id,total){
+ const text=[`💰 <b>ပွဲစဉ် #${id}</b>`,`လောင်းကြေးစုစုပေါင်း <b>${Number(total).toLocaleString('en-US')} Ks</b>`,`${AUTO_HIGH_BET_THRESHOLD.toLocaleString('en-US')} ကျော်သွားပါပြီ။`,`Manual result ပေးလိုပါက ခလုတ်ကို နှိပ်ပါ။`].join('\n');
+ await fastify.mysql.query("INSERT INTO staff_round_events(kind,drawing_id,message,action_label) VALUES('high_bet',?,?, 'Manual result')",[id,`ပွဲစဉ် #${id}: ${Number(total).toLocaleString('en-US')} Ks — manual result ပေးနိုင်ပါသည်။`]);
+ const chat=CHATS.STAFF_ROUND||CHATS.ADMIN;if(chat)await tgSend(chat,text).catch(error=>fastify.log.warn(error,'High-bet alert delivery failed'));
+ fastify.broadcastToAdmins?.('round_high_bet',{drawing_id:Number(id),total:Number(total),threshold:AUTO_HIGH_BET_THRESHOLD,manual_available:true});
+}
+async function markAutoResult(fastify,id){
+ const results=randomAutoResults();
+ await fastify.mysql.query("UPDATE drawing SET auto_result_json=?,auto_result_at=DATE_ADD(COALESCE(closed_at,UTC_TIMESTAMP(3)),INTERVAL ? SECOND) WHERE id=? AND resultOne='none'",[JSON.stringify(results),AUTO_MANUAL_WINDOW_SECONDS,id]);
+ await broadcastRound(fastify,'auto_result_countdown',{drawing_id:Number(id),result_at:new Date(Date.now()+AUTO_MANUAL_WINDOW_SECONDS*1000).toISOString()});
+ return results;
+}
+async function ensureHighBetAlert(fastify,drawing){
+ if(!drawing||drawing.high_bet_notified_at||drawing.status!=='active')return;
+ const[[total]]=await fastify.mysql.query('SELECT COALESCE(SUM(amount),0) total FROM (SELECT amount FROM requestone WHERE play_id=? AND status=\'pending\' UNION ALL SELECT amount FROM requesttwo WHERE play_id=? AND status=\'pending\') bets',[drawing.id,drawing.id]);
+ const amount=Number(total?.total||0);if(amount<AUTO_HIGH_BET_THRESHOLD)return;
+ const[update]=await fastify.mysql.query('UPDATE drawing SET high_bet_notified_at=UTC_TIMESTAMP(3) WHERE id=? AND high_bet_notified_at IS NULL',[drawing.id]);
+ if(update.affectedRows)await notifyHighBet(fastify,drawing.id,amount);
+}
 export async function closeRound(fastify,id){
  await transaction(fastify,async conn=>{await control(conn);const[result]=await conn.query("UPDATE drawing SET status='closed',closed_at=UTC_TIMESTAMP(3) WHERE id=? AND status='active' AND resultOne='none'",[id]);if(!result.affectedRows)fail('ဒီပွဲမှာ လောင်းကြေးပိတ်ထားပြီးပါပြီ။');await event(conn,'betting_closed',id);});
+ const[[total]]=await fastify.mysql.query(`SELECT COALESCE(SUM(amount),0) total FROM (SELECT amount FROM requestone WHERE play_id=? AND status='pending' UNION ALL SELECT amount FROM requesttwo WHERE play_id=? AND status='pending') bets`,[id,id]);
+ await markAutoResult(fastify,id);
+ if(Number(total?.total||0)>=AUTO_HIGH_BET_THRESHOLD){
+  const[notified]=await fastify.mysql.query('UPDATE drawing SET high_bet_notified_at=UTC_TIMESTAMP(3) WHERE id=? AND high_bet_notified_at IS NULL',[id]);
+  if(notified.affectedRows)await notifyHighBet(fastify,id,total.total);
+ }
  setDrawWait({drawing_id:Number(id),closed_at:Date.now()/1000,draw_started:false});await broadcastRound(fastify,'betting_closed',{closed_at:Date.now()/1000,elapsed_sec:0});sendDrawingClosed({drawingId:id,bets:await closedBets(fastify,id).catch(()=>[])});
 }
 export async function startDraw(fastify,id){
  await transaction(fastify,async conn=>{const state=await control(conn);if(state.mode==='paused'||state.mode==='closed')fail('ပွဲကို ခဏရပ်ထားပါတယ်။ “ပွဲစတင်မည်” ကို အရင် နှိပ်ပေးပါ။');const[[d]]=await conn.query('SELECT * FROM drawing WHERE id=? FOR UPDATE',[id]);if(!d||d.status!=='closed'||d.resultOne!=='none')fail('လောင်းကြေးပိတ်ပြီး ရလဒ်မထည့်ရသေးတဲ့ ပွဲမှာသာ အလုံးစဆွဲနိုင်ပါတယ်။');if(!d.draw_started_at && d.closed_at && Date.now()-new Date(d.closed_at).getTime()>=DRAW_TIMEOUT_SECONDS*1000)fail('3 မိနစ် ပြည့်သွားပါပြီ။ အလိုအလျောက်ပယ်ဖျက်ပြီးမှ “ပွဲစတင်မည်” နှိပ်ပေးပါ။');await conn.query('UPDATE drawing SET draw_started_at=COALESCE(draw_started_at,UTC_TIMESTAMP(3)) WHERE id=?',[id]);if(!d.draw_started_at)await event(conn,'drawing_started',id);});
  const data=await fetchDrawing(fastify.mysql);setDrawWait({drawing_id:Number(id),closed_at:new Date(data.closed_at).getTime()/1000,draw_started:true});await broadcastRound(fastify,'draw_started',{closed_at:new Date(data.closed_at).getTime()/1000});
 }
-export async function settleRound(fastify,id,{results,reason=null,actor=null,now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started'}={}){
- return completeOrQueueRound(fastify,id,{results,reason,actor,now,timeoutPolicy});
+export async function settleRound(fastify,id,{results,reason=null,actor=null,now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started',auto=false}={}){
+ return completeOrQueueRound(fastify,id,{results,reason,actor,now,timeoutPolicy,auto});
 }
-async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started',releaseQueued=false}={}){
- if(reason&&!['manual','an_sao','timeout'].includes(reason))fail('Unknown cancel reason.',400);
+async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started',releaseQueued=false,auto=false}={}){
+ if(reason&&!['manual','timeout'].includes(reason))fail('Unknown cancel reason.',400);
  if(!reason&&!releaseQueued&&(!Array.isArray(results)||results.length!==3||results.some(a=>!['ကျား','ဆင်','ငါး','လိပ်','ကြက်','ပုဇွန်'].includes(a))))fail('Select three valid animals.',400);
  const affected=[];
  const outcome=await transaction(fastify,async conn=>{
@@ -167,7 +199,7 @@ async function completeOrQueueRound(fastify,id,{results,reason=null,actor=null,n
    const eligible=d.status==='closed'&&d.closed_at&&now.getTime()-new Date(d.closed_at).getTime()>=DRAW_TIMEOUT_SECONDS*1000;
    if(!eligible||!['missing_result','not_started'].includes(timeoutPolicy)||(timeoutPolicy==='not_started'&&d.draw_started_at))return {skipped:true};
   }
-  if((!reason||reason==='an_sao')&&!releaseQueued){
+  if(!reason&&!releaseQueued&&!auto){
    const seconds=liveResultDelaySeconds();
    const[[settings]]=await conn.query('SELECT video,video_status FROM settings WHERE id=1');
    if(seconds>0&&(reason==='an_sao'||(settings?.video&&settings.video_status==='resume'))){
@@ -243,27 +275,28 @@ export async function requestDayClose(fastify,{expectedDrawingId}={}){
 export async function lifecycleTick(fastify,{now=new Date(),timeoutPolicy=process.env.DRAW_TIMEOUT_POLICY || 'not_started'}={}){
  const[due]=await fastify.mysql.query('SELECT drawing_id FROM pending_round_results WHERE publish_at<=? ORDER BY publish_at LIMIT 10',[now]);
  for(const pending of due)await completeOrQueueRound(fastify,pending.drawing_id,{now,releaseQueued:true});
- const[[d]]=await fastify.mysql.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');if(!d)return;
- if(d.resultOne==='none'&&d.status==='active'&&d.betting_deadline_at&&now>=new Date(d.betting_deadline_at)){
-  try{await closeRound(fastify,d.id);}catch(error){if(error.statusCode!==409)throw error;}
+ let[[d]]=await fastify.mysql.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1');
+ if(!d){try{await createRound(fastify,{restart:true,actor:'auto-round-timer'})}catch(error){if(error.statusCode!==409)throw error}return}
+ if(d.status==='active'&&d.resultOne==='none'){
+  if(d.betting_deadline_at&&now>=new Date(d.betting_deadline_at)){
+   try{await closeRound(fastify,d.id)}catch(error){if(error.statusCode!==409)throw error}
+   ;[[d]]=await fastify.mysql.query('SELECT * FROM drawing WHERE id=?',[d.id])
+  }
  }
- if(d.resultOne==='none'&&d.status==='closed'&&d.closed_at&&now-new Date(d.closed_at)>=DRAW_TIMEOUT_SECONDS*1000&&['missing_result','not_started'].includes(timeoutPolicy)){
-  try{await settleRound(fastify,d.id,{reason:'timeout',now,timeoutPolicy});}catch(error){if(error.statusCode!==409)throw error;}
+ if(d.status==='closed'&&d.resultOne==='none'){
+  if(!d.auto_result_at)await markAutoResult(fastify,d.id);
+  else if(now>=new Date(d.auto_result_at)){
+   const payload=typeof d.auto_result_json==='string'?JSON.parse(d.auto_result_json):d.auto_result_json;
+   const results=Array.isArray(payload)?payload:payload?.results;
+   if(Array.isArray(results)&&results.length===3){
+    try{await settleRound(fastify,d.id,{results,actor:'auto-result',auto:true})}
+    catch(error){if(error.statusCode!==409)throw error}
+   }else await markAutoResult(fastify,d.id);
+  }
  }
- const videoChanged=await transaction(fastify,async conn=>{
-  await control(conn);const[[last]]=await conn.query('SELECT id FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');
-  if(!last)return false;
-  const[result]=await conn.query("UPDATE tilted_video_evidence SET status='complete' WHERE drawing_id=? AND status='showing' AND show_until_at<=?",[last.id,now]);return result.affectedRows===1;
- });
- if(videoChanged)await broadcastRound(fastify,'tilted_video_finished');
- const changed=await transaction(fastify,async conn=>{const state=await control(conn);const[[last]]=await conn.query('SELECT * FROM drawing ORDER BY id DESC LIMIT 1 FOR UPDATE');
-  if(last){const[[evidence]]=await conn.query('SELECT status FROM tilted_video_evidence WHERE drawing_id=?',[last.id]);if(evidence&&evidence.status!=='complete')return false;}
-  if(!state.close_requested||!last||last.resultOne==='none'||!last.ended_at||now-new Date(last.ended_at)<RESULT_SECONDS*1000)return false;
-  await conn.query("UPDATE game_control SET mode='closed',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");await clearLiveRecovery(conn);await conn.query("UPDATE drawing SET operation='break' WHERE id=?",[last.id]);await event(conn,'closed',last.id);return true;
- });if(changed){clearWaitState();await broadcastRound(fastify,'closed_for_today');sendDrawingDayEnded({});return;}
- // Persisted deadlines advance normal results after their full display window,
- // and tilted rounds only after their evidence clip. No browser/bot timer is required.
- const[[ready]]=await fastify.mysql.query("SELECT d.id FROM drawing d LEFT JOIN tilted_video_evidence e ON e.drawing_id=d.id JOIN game_control c ON c.id=1 WHERE d.id=(SELECT MAX(id) FROM drawing) AND c.mode='running' AND c.close_requested=0 AND ((d.cancel_reason IS NULL AND d.resultOne NOT IN ('none','refund') AND d.ended_at<=?) OR (d.cancel_reason='an_sao' AND e.status='complete'))",[new Date(now.getTime()-RESULT_SECONDS*1000)]);
- if(ready){assertTestingReplay();try{await createRound(fastify,{expectedDrawingId:ready.id,actor:'test-round-timer'})}catch(error){if(error.statusCode!==409)throw error;}}
+ // A completed manual or automatic result advances to the next round after the
+ // 10-second result animation and the 10-second curtain. No staff timer is needed.
+ const[[ready]]=await fastify.mysql.query("SELECT d.id FROM drawing d WHERE d.id=(SELECT MAX(id) FROM drawing) AND d.resultOne NOT IN ('none','refund') AND d.ended_at<=?",[new Date(now.getTime()-AUTO_RESTART_SECONDS*1000)]);
+ if(ready){try{await createRound(fastify,{restart:true,expectedDrawingId:ready.id,actor:'auto-round-timer'})}catch(error){if(error.statusCode!==409)throw error}}
 }
 

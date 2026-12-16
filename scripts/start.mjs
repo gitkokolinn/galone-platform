@@ -9,7 +9,7 @@ const children = [
   ['admin', ['run', 'dev:finance-staff']],
   ['admin', ['run', 'dev:support-staff']],
   ['admin', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', '5174', '--strictPort']],
-].map(([dir,args]) => spawn('npm', args, {cwd:path.join(root,dir),stdio:'inherit'}));
+].map(([dir,args]) => spawn('npm', args, {cwd:path.join(root,dir),stdio:'inherit',shell:process.platform==='win32',env:{...process.env,...(args.includes('dev:finance-staff')?{VITE_FINANCE_SHARED_TEST:'true'}:{})}}));
 let stopping = false;
 function stop(code=0) { if(stopping)return; stopping=true; for(const c of children)c.kill('SIGTERM'); setTimeout(()=>process.exit(code),500).unref(); }
 for(const c of children)c.on('exit', code=>{if(!stopping)stop(code || 1);});

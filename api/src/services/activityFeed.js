@@ -1,7 +1,4 @@
 'use strict'
-// Dedicated Telegram activity feed for player bets, wallet approval/denial
-// results and drawing lifecycle messages. The bot token and chat id live here
-// on purpose: this deployment cannot add them to .env. Do not print the token.
 import { esc } from './telegram.js'
 import { fmtKs, mmtDateStr } from '../lib/time.js'
 import { openAsBlob } from 'node:fs'

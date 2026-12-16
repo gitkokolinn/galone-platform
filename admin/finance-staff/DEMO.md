@@ -1,9 +1,9 @@
-# Finance Staff portal and isolated UI demo
+﻿# Finance Staff portal and isolated UI demo
 
 The deployed portal at **https://player-preview-testing.up.railway.app/finance-staff/** uses the original User App's testing API/database. It is not the separate sample-player simulator.
 
 - Shared build: `npm --prefix admin run build:finance-staff-shared`
-- Shared dev server: `npm --prefix admin run dev:finance-staff` (5176; proxies to local testing API 4000).
+- Shared dev server: `npm --prefix admin run dev:finance-staff` (5179; proxies to local testing API 4000).
 - The public preview Dockerfile explicitly enables the shared build.
 - Original user forms submit `/api/recharge` and `/api/withdraw`.
 - Staff log in through `/api/finance-staff/login`; authenticated queries read the same pending requests, users, fraud alerts and audit records.
@@ -35,3 +35,4 @@ The older standalone mock remains available via `npm --prefix admin run build:fi
 Requests open in a centered native dialog with four tabs (request, account, risk warnings, audit). Summary and action controls stay visible while longer warning/audit lists scroll inside their tab. Background scrolling is locked and restored on close. Escape closes only the active confirmation, not its parent request. Small-screen queues use stacked request cards.
 
 `node testing/finance-popup.cjs` checks eight viewport sizes, main fields without scrolling at normal heights, keyboard tabs, nested Escape and backdrop close. It also mocks an owned withdrawal for visual-only checks; all wallet writes are blocked. For hosted read-only verification through a TLS-verified loopback bridge, set FINANCE_UI_BASE.
+

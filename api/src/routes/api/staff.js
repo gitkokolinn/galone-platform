@@ -37,7 +37,7 @@ export default async function staffRoutes(app){
   else if(action==='draw')await startDraw(app,id);
   else if(action==='finish')await requestDayClose(app,{expectedDrawingId:body.drawing_id});
   else if(action==='result')await settleRound(app,id,{results:body.results,actor:body.actor});
-  else if(action==='cancel')await settleRound(app,id,{reason:body.reason==='an_sao'?'an_sao':'manual',actor:body.actor});
+  else if(action==='cancel')await settleRound(app,id,{reason:'manual',actor:body.actor});
   else return reply.code(400).send({detail:'Unknown staff action'});
   return{ok:true,id,drawing:await fetchDrawing(app.mysql)};
  }));

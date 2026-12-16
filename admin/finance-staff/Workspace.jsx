@@ -3,7 +3,7 @@ import {ownerMoneySections,ownerSectionDestination,ownerUserDestination} from '.
 import AccountViewAction from '../shared/AccountViewAction';
 import FinanceAudit from './FinanceAudit';
 import DirectoryFilters,{DirectoryStatus} from './DirectoryFilters';
-import FinanceAttention,{NavAttention} from './FinanceAttention';
+import FinanceAttention,{NavAttention} from './FinanceAttention.jsx';
 import {ATTENTION_TYPES,attentionCount,canAcknowledgeQueue} from './financeAttention';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowDownLeft,ArrowUpRight,ShieldAlert,History,Users,Search,RefreshCw,LogOut,Lock,Menu,X,ChevronRight,Filter,Download,Clock3,ArrowRight,Wifi,WifiOff,MoreHorizontal,Coins} from 'lucide-react';

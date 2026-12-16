@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const support = mode === "support-staff";
   const portal = staff || finance || support;
   const folder = support ? "support-staff" : finance ? "finance-staff" : "live-staff";
+  const financeShared = finance || process.env.VITE_FINANCE_SHARED_TEST === 'true';
   return {
     ...(portal
       ? {
@@ -29,13 +30,23 @@ export default defineConfig(({ mode }) => {
       : process.env.VITE_PUBLIC_PREVIEW === "true"
         ? "/owner-testing/"
         : "/",
-    plugins: [react(), ...(finance && process.env.VITE_FINANCE_SHARED_TEST === 'true' ? [{name:'shared-test-csp',transformIndexHtml(html){return html.replace("connect-src 'none'", "connect-src 'self'").replace("GALONE — Staff Demo", "ဂလုံးဂလုံး — ငွေစာရင်း စီမံခန့်ခွဲရေး")}}] : [])],
+    // Each portal runs its own dev server; sharing one optimize cache makes
+    // their React dependency URLs diverge and causes invalid-hook-call errors.
+    cacheDir: fileURLToPath(new URL("./node_modules/.vite-" + mode, import.meta.url)),
+    plugins: [react(), ...(financeShared ? [{name:'shared-test-csp',transformIndexHtml(html){return html.replace("connect-src 'none'", "connect-src 'self'").replace("style-src 'self'", "style-src 'self' 'unsafe-inline'").replace("GALONE — Staff Demo", "ဂလုံးဂလုံး — ငွေစာရင်း စီမံခန့်ခွဲရေး")}}] : [])],
     server: {
       host: "127.0.0.1",
-      port: support ? 5177 : finance ? 5176 : staff ? 5175 : 5174,
+      port: support ? 5177 : finance ? 5179 : staff ? 5175 : 5174,
       strictPort: true,
-      ...((support || staff || (finance && process.env.VITE_FINANCE_SHARED_TEST === 'true')) ? { proxy: { "/api": {target:"http://127.0.0.1:4000",ws:support} } } : {}),
+      proxy: {
+        "/api": { target: "http://127.0.0.1:4000", ws: support },
+        ...((support || staff || financeShared) ? {} : {
+          // The owner portal embeds the finance portal in an iframe. In local
+          // development it lives on its own port; proxy it so the embed works.
+          "/finance-staff": { target: "http://127.0.0.1:5179", ws: true },
+        }),
+      },
     },
-    preview: { host: "127.0.0.1", port: support ? 5177 : finance ? 5176 : staff ? 5175 : 5174, strictPort: true },
+    preview: { host: "127.0.0.1", port: support ? 5177 : finance ? 5179 : staff ? 5175 : 5174, strictPort: true },
   };
 });

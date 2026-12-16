@@ -100,6 +100,7 @@ async function fetchDrawing(conn, {staff=false} = {}) {
     server_time: new Date().toISOString(),
     ended_at: r.ended_at ? r.ended_at.toISOString() : null,
     result_publish_at: r.result_publish_at ? r.result_publish_at.toISOString() : null,
+    auto_result_at: r.auto_result_at ? r.auto_result_at.toISOString() : null,
     ...(staff?{result_pending_reason:r.result_pending_reason??null,result_received_at:r.result_received_at?new Date(r.result_received_at).toISOString():null}:{}),
     tilted_video: r.evidence_status&&(staff||!r.result_publish_at)?evidenceView({status:r.evidence_status,file_name:r.evidence_file_name,duration_ms:r.evidence_duration_ms,published_at:r.evidence_published_at,show_until_at:r.evidence_show_until_at}):null,
     game_paused: r.game_mode === 'paused',
