@@ -1470,6 +1470,8 @@ import { TEST_SERVER_ORIGIN } from "../config";
 // export default Streamer;
 import {useActivityPanel} from "../hooks/useActivityPanel";
 import ActivityFeed from "./activityFeed";
+import LiveToolbar from "./liveToolbar";
+import { FaEye } from "react-icons/fa";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useGame } from "../hooks/useGame";
@@ -1795,25 +1797,15 @@ const hasTiltedPresentation=!!currentDrawing?.tilted_video&&currentDrawing.tilte
       data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-sm text-white/80">
-        <span>{`${t('round_prefix')} ${formatId(currentDrawing?.id)}`}</span>
-        <span className="flex items-center gap-3">
-          <span className="flex items-center gap-1 text-xs font-bold text-green-400">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-400" />
-            {Number(onlineUsersCount) || 0} {t('online')}
-          </span>
-          <button
-            type="button"
-            className="rounded border border-white/15 px-2 py-1 text-xs text-white/80 disabled:opacity-40"
-            disabled={activityLocked}
-            aria-controls="live-activity"
-            aria-expanded={!isCollapsed}
-            onClick={() => setIsCollapsed(value => !value)}
-          >{isCollapsed ? `+ ${t('real_time_updates')}` : `- ${t('real_time_updates')}`}</button>
-          <span>{waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()}</span>
-        </span>
-      </header>
-      <div ref={playerAreaRef} data-live-body className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <LiveToolbar
+        round={`${t('round_prefix')} ${formatId(currentDrawing?.id)}`}
+        status={waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()}
+        tone={canBet ? "green" : drawingStatus === "results_announced" ? "amber" : drawingStatus === "cancelled_refund" ? "gray" : drawingStatus === "closed_for_today" ? "purple" : "red"}
+        activityLabel={t("real_time_updates")}
+        activityExpanded={!isCollapsed}
+        onActivityToggle={activityLocked ? undefined : () => setIsCollapsed(value => !value)}
+      />
+      <div ref={playerAreaRef} data-live-body data-activity-open={!isCollapsed} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">
         <div className="min-h-0 flex-1 relative bg-[#09090b] overflow-hidden">
           <div data-automated-stage className="relative flex h-full w-full flex-col items-center justify-center gap-3 bg-[#09090b] px-6 text-center text-white">
@@ -1823,6 +1815,15 @@ const hasTiltedPresentation=!!currentDrawing?.tilted_video&&currentDrawing.tilte
 
           {/* The dice stage runs all the time, driven by the server round clock; the result curtain below covers it last. */}
           {!liveCovered && currentDrawing?.id && <div className="absolute inset-0 bg-[#09090b]" data-dice-stage><AnimalDiceStage drawing={currentDrawing} results={drawingResults} /></div>}
+          {!liveCovered && !showResults && !showCancelled && <div data-live-rail className="pointer-events-none absolute inset-y-0 left-0 z-50 flex w-16 flex-col items-center text-white">
+            <div data-live-badges className="mt-2 flex w-full flex-col items-center gap-1 text-[10px] leading-4">
+              <span data-live-indicator className="flex items-center gap-1 whitespace-nowrap rounded-full bg-red-500/15 px-1 py-0.5 font-bold"><span aria-hidden="true" className="h-1 w-1 rounded-full bg-red-400" />{t("live")}</span>
+              <span data-live-viewers className="flex items-center gap-1 rounded bg-white/5 px-1" aria-label={`${Number(onlineUsersCount) || 0} ${t("online")}`}>
+                <FaEye aria-hidden="true" className="h-3 w-3 text-white/70" />
+                <span className="tabular-nums">{Number(onlineUsersCount) || 0}</span>
+              </span>
+            </div>
+          </div>}
 
           {!liveCovered && showResults && currentDrawing?.resultOne !== "none" && <ResultStage results={results} roundNumber={drawingId} countdown={countdown} t={t} images={animalImages} personal={null} reason={currentDrawing?.cancel_reason} />}
 
