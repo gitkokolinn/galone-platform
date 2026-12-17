@@ -1,0 +1,481 @@
+{
+  "mode": "All API/WS/account/bonus/push operations mocked; no production writes",
+  "layouts": [
+    {
+      "language": "my",
+      "entry": "page",
+      "mode": "login",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "my",
+      "entry": "page",
+      "mode": "register",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "my",
+      "entry": "modal",
+      "mode": "login",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "my",
+      "entry": "modal",
+      "mode": "register",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "ch",
+      "entry": "page",
+      "mode": "login",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "ch",
+      "entry": "page",
+      "mode": "register",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "ch",
+      "entry": "modal",
+      "mode": "login",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    },
+    {
+      "language": "ch",
+      "entry": "modal",
+      "mode": "register",
+      "geometry": [
+        {
+          "width": 320,
+          "height": 568,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 360,
+          "height": 640,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 390,
+          "height": 700,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 430,
+          "height": 844,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 768,
+          "height": 1024,
+          "submitWithoutScroll": true
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "submitWithoutScroll": true
+        }
+      ],
+      "keyboardViewport": true,
+      "passwordHitTargets": true,
+      "validationFocus": true,
+      "languagePreservesDraft": true,
+      "errors": []
+    }
+  ],
+  "flows": [
+    {
+      "language": "my",
+      "entry": "page",
+      "mandatoryClaim": true,
+      "reloadCannotSkip": true,
+      "noAutoClaim": true,
+      "oneDoubleTapClaim": true,
+      "credits": 1,
+      "preservedDestination": true,
+      "automaticContinuation": true,
+      "noRepeatAfterReload": true
+    },
+    {
+      "language": "my",
+      "entry": "modal",
+      "mandatoryClaim": true,
+      "reloadCannotSkip": true,
+      "noAutoClaim": true,
+      "oneDoubleTapClaim": true,
+      "credits": 1,
+      "preservedDestination": true,
+      "automaticContinuation": true,
+      "noRepeatAfterReload": true
+    },
+    {
+      "language": "ch",
+      "entry": "page",
+      "mandatoryClaim": true,
+      "reloadCannotSkip": true,
+      "noAutoClaim": true,
+      "oneDoubleTapClaim": true,
+      "credits": 1,
+      "preservedDestination": true,
+      "automaticContinuation": true,
+      "noRepeatAfterReload": true
+    },
+    {
+      "language": "ch",
+      "entry": "modal",
+      "mandatoryClaim": true,
+      "reloadCannotSkip": true,
+      "noAutoClaim": true,
+      "oneDoubleTapClaim": true,
+      "credits": 1,
+      "preservedDestination": true,
+      "automaticContinuation": true,
+      "noRepeatAfterReload": true
+    },
+    {
+      "mode": "drop",
+      "pass": true,
+      "claimCalls": 1,
+      "credits": 1
+    },
+    {
+      "mode": "reject",
+      "pass": true,
+      "claimCalls": 2,
+      "credits": 1
+    },
+    {
+      "mode": "pending-login",
+      "pass": true,
+      "claimCalls": 0,
+      "credits": 0
+    },
+    {
+      "mode": "already-claimed",
+      "pass": true,
+      "claimCalls": 0,
+      "credits": 0
+    },
+    {
+      "mode": "server-amount",
+      "pass": true,
+      "claimCalls": 0,
+      "credits": 0
+    },
+    {
+      "mode": "new-tab",
+      "pass": true,
+      "claimCalls": 0,
+      "credits": 0
+    },
+    {
+      "mode": "failed-recheck",
+      "pass": true,
+      "claimCalls": 2,
+      "credits": 1
+    },
+    {
+      "mode": "held-claim-response",
+      "heldUntilServerReceipt": true,
+      "automaticContinuation": true,
+      "credits": 1
+    },
+    {
+      "mode": "push-single-action",
+      "language": "my",
+      "approvedCopy": true,
+      "oneButtonOnly": true,
+      "noEscapeOrBackdropDismissal": true,
+      "fourSizes": true,
+      "onePermissionRequestOnDoubleTap": true,
+      "browserDecisionRespected": true,
+      "mandatoryRewardAfter": true
+    },
+    {
+      "mode": "push-single-action",
+      "language": "ch",
+      "approvedCopy": true,
+      "oneButtonOnly": true,
+      "noEscapeOrBackdropDismissal": true,
+      "fourSizes": true,
+      "onePermissionRequestOnDoubleTap": true,
+      "browserDecisionRespected": true,
+      "mandatoryRewardAfter": true
+    },
+    {
+      "mode": "login-deadline",
+      "pass": true,
+      "onePost": true,
+      "draftRetained": true
+    }
+  ],
+  "preview": [
+    {
+      "language": "my",
+      "normalFlowNoOverlay": true,
+      "sixWidths": true,
+      "opensSignup": true
+    },
+    {
+      "language": "ch",
+      "normalFlowNoOverlay": true,
+      "sixWidths": true,
+      "opensSignup": true
+    }
+  ]
+}
