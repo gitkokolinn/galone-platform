@@ -128,8 +128,10 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
           'html,body{height:100%!important;padding:0!important;gap:0!important;overflow:hidden!important}',
           'body{display:flex!important;flex-direction:column!important}',
           'main{display:flex!important;flex-direction:column!important;height:100%!important;min-height:0!important}',
-          '.feedbar{flex:0 0 auto}',
-          '.stage{width:100%!important;height:auto!important;min-height:0!important;flex:1 1 auto!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important}',
+          '.feedbar{position:absolute!important;right:14px!important;left:auto!important;top:12px!important;z-index:7!important;display:flex!important;padding:0!important;margin:0!important;pointer-events:none}',
+          '.feedbar .hud{display:flex!important;align-items:center!important;gap:0!important}',
+          '.feedbar .slots,.feedbar .livebug{display:none!important}',
+          '.stage{width:100%!important;height:100%!important;min-height:0!important;flex:1 1 auto!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important}',
         ].join('');
         doc.head.appendChild(style);
       }

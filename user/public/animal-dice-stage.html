@@ -925,8 +925,12 @@
     var w = Math.max(1, stageEl.clientWidth), h = Math.max(1, stageEl.clientHeight);
     aspect = w / h; renderer.setSize(w, h, false); camera.aspect = aspect; camera.updateProjectionMatrix();
     var k = 1.12 / 1.1;
+    /* Keep the table framing, but let the dice grow with wider broadcast containers. */
+    var zoom = aspect > 1.25 ? 1.22 : aspect > 0.9 ? 1.18 : 1.1;
+    camera.zoom = zoom;
     /* camera framing stays as it was: the narrower stage now simply crops the empty sides */
      camera.position.set(0, 10 * k * 1.1, 22 * k * 1.1); camera.lookAt(camLook);
+    camera.updateProjectionMatrix();
   }
   if (window.ResizeObserver) new ResizeObserver(resize).observe(stageEl);
   window.addEventListener('resize', resize);
