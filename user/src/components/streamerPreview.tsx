@@ -1575,6 +1575,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
     canBet,
     drawingStatus,
     settings,
+    onlineUsersCount,
     drawWait,
     notifications,
   } = effectiveGame || {};
@@ -1597,7 +1598,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   const [showCancelled, setShowCancelled] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const activityLocked = showResults || showCancelled || showClosed || isStreamPaused || !!currentDrawing?.game_paused || drawingStatus === "cancelled_refund" || drawingStatus === "closed_for_today";
-  const [isCollapsed] = useActivityPanel(activityLocked);
+  const [isCollapsed, setIsCollapsed] = useActivityPanel(activityLocked);
   const [results, setResults] = useState<string[]>([]);
   const [drawingId, setDrawingId] = useState<number | null>(null);
   const [countdown, setCountdown] = useState(10);
@@ -1794,9 +1795,23 @@ const hasTiltedPresentation=!!currentDrawing?.tilted_video&&currentDrawing.tilte
       data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
-      <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-sm text-white/80">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-sm text-white/80">
         <span>{`${t('round_prefix')} ${formatId(currentDrawing?.id)}`}</span>
-        <span>{waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()}</span>
+        <span className="flex items-center gap-3">
+          <span className="flex items-center gap-1 text-xs font-bold text-green-400">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-400" />
+            {Number(onlineUsersCount) || 0} {t('online')}
+          </span>
+          <button
+            type="button"
+            className="rounded border border-white/15 px-2 py-1 text-xs text-white/80 disabled:opacity-40"
+            disabled={activityLocked}
+            aria-controls="live-activity"
+            aria-expanded={!isCollapsed}
+            onClick={() => setIsCollapsed(value => !value)}
+          >{isCollapsed ? `+ ${t('real_time_updates')}` : `- ${t('real_time_updates')}`}</button>
+          <span>{waitView ? <DrawWaitFlag state={waitView} t={t} /> : getStatusDisplay()}</span>
+        </span>
       </header>
       <div ref={playerAreaRef} data-live-body className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div data-live-video-column className="min-h-0 min-w-0 flex-1 flex flex-col relative overflow-hidden">

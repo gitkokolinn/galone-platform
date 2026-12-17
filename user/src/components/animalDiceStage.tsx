@@ -1,5 +1,6 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {DICE_HOLD_AT, diceClock, type DiceTiming} from '../utils/diceClock';
+import {translate} from '../i18n';
 
 const ANIMAL_ORDER = ['ကျား', 'ဆင်', 'ငါး', 'လိပ်', 'ပုဇွန်', 'ကြက်'];
 
@@ -29,6 +30,8 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   const latest = useRef({drawing, results});
   const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0});
   const activeRef = useRef(true), onScreenRef = useRef(true), appliedActive = useRef<boolean | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [minimum, setMinimum] = useState(false);
 
   const tick = () => {
     const api = (frame.current?.contentWindow as (Window & {AnimalDice?: DiceApi}) | null)?.AnimalDice;
@@ -85,6 +88,10 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
+    const timer = window.setTimeout(() => setMinimum(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
     const node = frame.current;
     if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
@@ -101,8 +108,14 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   // physics/WebGL loop (and automation browsers run with that preference).
   const reducedMotion = typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver === true);
   if (reducedMotion) return null;
+  const loading = !loaded || !minimum;
 
-  return <iframe
+  return <div className="relative h-full w-full" data-animal-dice-frame>
+    {loading && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#09090b] text-white" role="status">
+      <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" aria-hidden="true" />
+      <span className="text-xs text-white/70">{translate('loading')}</span>
+    </div>}
+    <iframe
     ref={frame}
     src="/animal-dice-stage.html"
     title="Animal dice"
@@ -111,7 +124,7 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
       if (doc) {
         const style = doc.createElement('style');
         style.textContent = [
-          '.controls,.note{display:none!important}',
+          '.controls,.note,.livebug{display:none!important}',
           'html,body{height:100%!important;padding:0!important;gap:0!important;overflow:hidden!important}',
           'body{display:flex!important;flex-direction:column!important}',
           'main{display:flex!important;flex-direction:column!important;height:100%!important;min-height:0!important}',
@@ -123,9 +136,11 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
       // A freshly loaded scene knows nothing about the round yet.
       sync.current.round = null;
       appliedActive.current = null;
+      setLoaded(true);
       tick();
     }}
     allow="autoplay; fullscreen"
     className="pointer-events-none h-full w-full border-0"
     data-animal-dice-stage
-  />;}
+  />
+  </div>;}
