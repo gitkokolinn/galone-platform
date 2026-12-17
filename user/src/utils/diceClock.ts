@@ -16,6 +16,8 @@ export const DICE_END_AT = 195;
 export const AUTO_RESULT_MS = 5000;
 
 export interface DiceTiming {
+  created_at?: string | null;
+  session_started_at?: string | null;
   betting_deadline_at?: string | null;
   closed_at?: string | null;
   auto_result_at?: string | null;

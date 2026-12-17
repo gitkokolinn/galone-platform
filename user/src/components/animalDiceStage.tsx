@@ -10,6 +10,7 @@ type DiceApi = {
   setResults: (results: number[]) => void;
   hold: (seconds: number | null) => void;
   setActive?: (active: boolean) => void;
+  setSessionClock?: (seconds: number | null) => void;
 };
 
 type DiceDrawing = DiceTiming & {id: number; server_time?: string | null};
@@ -50,6 +51,8 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
     const indices = published.map(animal => ANIMAL_ORDER.indexOf(animal));
     const known = indices.length === 3 && indices.every(index => index >= 0);
     const serverNow = Date.now() + state.offset;
+    const sessionStart = Date.parse(current.session_started_at || current.created_at || '');
+    api.setSessionClock?.(Number.isFinite(sessionStart) ? Math.max(0, (serverNow - sessionStart) / 1000) : null);
 
     if (known) {
       if (state.seenAt === undefined) state.seenAt = serverNow;

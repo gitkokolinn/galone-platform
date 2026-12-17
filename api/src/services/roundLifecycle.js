@@ -32,8 +32,11 @@ export const STAFF_ROUND_TEXTS={
 };
 export async function ensureRoundLifecycleSchema(db){
  await ensureLiveAutoPauseSchema(db);
- await db.query(`CREATE TABLE IF NOT EXISTS game_control (id INT PRIMARY KEY,mode VARCHAR(20) NOT NULL DEFAULT 'running',close_requested TINYINT NOT NULL DEFAULT 0,previous_video_status VARCHAR(20) NULL,updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB`);
+ await db.query(`CREATE TABLE IF NOT EXISTS game_control (id INT PRIMARY KEY,mode VARCHAR(20) NOT NULL DEFAULT 'running',close_requested TINYINT NOT NULL DEFAULT 0,previous_video_status VARCHAR(20) NULL,session_started_at DATETIME(3) NULL,updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB`);
  await db.query(`INSERT IGNORE INTO game_control(id) VALUES (1)`);
+ const [sessionColumns]=await db.query("SHOW COLUMNS FROM game_control LIKE 'session_started_at'");
+ if(!sessionColumns.length)await db.query('ALTER TABLE game_control ADD COLUMN session_started_at DATETIME(3) NULL AFTER previous_video_status');
+ await db.query('UPDATE game_control SET session_started_at=UTC_TIMESTAMP(3) WHERE session_started_at IS NULL');
  await ensureTiltedVideoSchema(db);
  await db.query(`CREATE TABLE IF NOT EXISTS staff_round_events(id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,kind VARCHAR(30) NOT NULL,drawing_id BIGINT UNSIGNED NULL,message TEXT NOT NULL,action_label VARCHAR(100) NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB`);
  // Results remain private and unsettled until their persisted publication time.
@@ -81,7 +84,8 @@ export async function createRound(fastify,{restart=false,actor='system',expected
     fail('Live လင့်ခ် သို့မဟုတ် အခြေအနေ ပြောင်းသွားပါပြီ။ လက်ရှိ Live ကို ပြန်စစ်ပြီးမှ ပွဲစတင်ပေးပါ။');
   }
   const[result]=await conn.query("INSERT INTO drawing(status,operation,betting_deadline_at) VALUES ('active','continue',DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND))",[BETTING_SECONDS]);
-  await conn.query("UPDATE game_control SET mode='running',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");
+  if(!state.session_started_at||state.mode==='closed')await conn.query("UPDATE game_control SET mode='running',close_requested=0,session_started_at=UTC_TIMESTAMP(3),updated_at=UTC_TIMESTAMP(3) WHERE id=1");
+  else await conn.query("UPDATE game_control SET mode='running',close_requested=0,updated_at=UTC_TIMESTAMP(3) WHERE id=1");
   if(restart){
    await conn.query("UPDATE settings s LEFT JOIN live_pause_guard g ON g.id=1 AND g.video=s.video SET s.betting_status='open',s.video_status=IF(COALESCE(s.video,'')<>'' AND g.reason IS NULL,'resume','pause') WHERE s.id=1");
    await conn.query("UPDATE live_pause_guard g JOIN settings s ON s.id=1 AND s.video=g.video SET g.revision=g.revision+1 WHERE g.reason IS NULL AND s.video_status='resume'");

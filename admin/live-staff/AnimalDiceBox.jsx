@@ -31,6 +31,8 @@ export default function AnimalDiceBox({drawing}) {
     const indices = published.map(animal => ANIMALS.indexOf(animal));
     const known = indices.length === 3 && indices.every(index => index >= 0);
     const serverNow = Date.now() + state.offset;
+    const sessionStart = Date.parse(current.session_started_at || current.created_at || "");
+    api.setSessionClock?.(Number.isFinite(sessionStart) ? Math.max(0, (serverNow - sessionStart) / 1000) : null);
 
     if (known) {
       if (state.seenAt === undefined) state.seenAt = serverNow;
