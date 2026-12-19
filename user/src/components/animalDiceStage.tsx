@@ -132,6 +132,7 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
           '.feedbar .hud{display:flex!important;align-items:center!important;gap:0!important}',
           '.feedbar .slots,.feedbar .livebug{display:none!important}',
           '.stage{width:100%!important;height:100%!important;min-height:0!important;flex:1 1 auto!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important}',
+          '.feedbar{display:none!important}',
         ].join('');
         doc.head.appendChild(style);
       }

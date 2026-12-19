@@ -2,6 +2,8 @@ import {usePresentationAudio} from '../hooks/usePresentationAudio';
 import {createRoundNoticeClock, RESULT_WINDOW_MS, RESULT_WINDOW_KEY} from "../utils/roundNoticeClock";
 import ResultStage from "./resultStage";
 import AnimalDiceStage from "./animalDiceStage";
+import DiceVideoFrame from "./diceVideoFrame";
+import useLiveFullscreen from "../hooks/useLiveFullscreen";
 import { PausedScreen } from './endedScreen';
 import { translate } from '../i18n';
 import { TEST_SERVER_ORIGIN } from "../config";
@@ -1740,7 +1742,6 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
     currentDrawing, drawingResults, statusMessage,
     canBet, drawingStatus, clearPersonalResult,
     notifications, personalResult,
-    settings,
     onlineUsersCount,
     drawWait,
   } = game;
@@ -1748,21 +1749,12 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   // waiting-for-the-draw flag (shown in the stream flag stack, not in the top bar)
   const waitView = useDrawWaitView(drawWait, drawingStatus, currentDrawing?.id);
 
-  const streamUrl = settings?.video ?? "";
-  const videoStatus = settings?.video_status ?? "pause";
-  // Live area is server-controlled (GET /live-display + `live_display_changed`):
-  //  custom announcement -> card in the player area; live ended -> "live stopped" text in the player area.
-  // Both are independent from Game Status and never change game/payment open-close.
-  const liveDisplay = (game as any).liveDisplay as import("../utils/api").LiveDisplay | null | undefined;
-  const customMode = liveDisplay?.mode === "custom";
-  const liveEnded = !customMode && !!liveDisplay?.live_ended;
-  const isStreamPaused = streamUrl === "paused" || videoStatus === "pause" || customMode || liveEnded;
 
   const [transactions, setTransactions]     = useState<Transaction[]>([]);
   const [showResults, setShowResults]       = useState(false);
   const [showCancelled, setShowCancelled]   = useState(false);
   const [showClosed, setShowClosed]         = useState(false);
-  const activityLocked = showResults || showCancelled || showClosed || isStreamPaused || !!currentDrawing?.game_paused || drawingStatus === "cancelled_refund" || drawingStatus === "closed_for_today";
+  const activityLocked = showResults || showCancelled || showClosed || !!currentDrawing?.game_paused || drawingStatus === "cancelled_refund" || drawingStatus === "closed_for_today";
   const [isCollapsed, setIsCollapsed] = useActivityPanel(activityLocked);
   const [results, setResults]               = useState<string[]>([]);
   const [drawingId, setDrawingId]           = useState<number | null>(null);
@@ -1775,6 +1767,12 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   const [bettingCountdown, setBettingCountdown] = useState<number | null>(null);
   const playerAreaRef         = useRef<HTMLDivElement>(null);
   const containerRef          = useRef<HTMLDivElement>(null);
+  const collapsedBeforeFullscreen = useRef(true);
+  // Fullscreen takes the activity feed along with the video; leaving puts the activity panel back how it was.
+  const fullscreen = useLiveFullscreen(containerRef, {
+    onEnter: () => { collapsedBeforeFullscreen.current = isCollapsed; setIsCollapsed(false); },
+    onExit: () => setIsCollapsed(collapsedBeforeFullscreen.current),
+  });
   const resultsTimerRef       = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntervalRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1988,7 +1986,8 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
   return (
     <div
       ref={containerRef}
-      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : isStreamPaused ? "notice" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
+      style={fullscreen.pageFillStyle}
+      data-live-region data-live-presentation={hasTiltedPresentation?"replay":pausedPresentation?"paused":showClosed?"ended":showResults ? "result" : showCancelled ? "refund" : undefined} className="game-live-region flex flex-col shrink-0 h-[40vh] lg:h-full w-full lg:w-[45vw] overflow-hidden relative isolate bg-[#09090b]"
     >
       <div data-live-background aria-hidden={liveCovered} inert={liveCovered} className="flex h-full min-h-0 w-full flex-1 flex-col">
       <LiveToolbar
@@ -2008,7 +2007,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
           </div>
 
           {/* The dice stage runs all the time, driven by the server round clock; the result curtain below covers it last. */}
-          {!liveCovered && currentDrawing?.id && <div className="absolute inset-0 bg-[#09090b]" data-dice-stage><AnimalDiceStage drawing={currentDrawing} results={drawingResults} /></div>}
+          {!liveCovered && currentDrawing?.id && <DiceVideoFrame fullscreen={fullscreen.active} onToggleFullscreen={fullscreen.toggle}><AnimalDiceStage drawing={currentDrawing} results={drawingResults} /></DiceVideoFrame>}
           {!liveCovered && !showResults && !showCancelled && <div data-live-rail className="pointer-events-none absolute inset-y-0 left-0 z-50 flex w-16 flex-col items-center text-white">
             <div data-live-badges className="mt-2 flex w-full flex-col items-center gap-1 text-[10px] leading-4">
               <span data-live-indicator className="flex items-center gap-1 whitespace-nowrap rounded-full bg-red-500/15 px-1 py-0.5 font-bold"><span aria-hidden="true" className="h-1 w-1 rounded-full bg-red-400" />{t("live")}</span>
