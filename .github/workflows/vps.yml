@@ -116,6 +116,7 @@ jobs:
           ACCESS_UI_OUT=/tmp/account-access-browser node testing/account-access-ui.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: player-and-staff-browser
           path: |
@@ -130,7 +131,7 @@ jobs:
             /tmp/payout-receipt-browser
             /tmp/support-moderation-browser
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Check finance player filters in desktop and phone browsers
         env:
           USE_BUNDLED_CHROMIUM: '1'
@@ -138,11 +139,12 @@ jobs:
         run: node testing/finance-directory.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: finance-directory-browser
           path: /tmp/finance-directory-results
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Check main admin navigation, reporting and campaign recovery in browser
         env:
           USE_BUNDLED_CHROMIUM: '1'
@@ -163,6 +165,7 @@ jobs:
           node testing/owner-readiness.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: main-admin-browser
           path: |
@@ -174,7 +177,7 @@ jobs:
             /tmp/owner-target-ui-results
             /tmp/owner-readiness-results
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Initialize disposable database and start API
         run: |
           npm --prefix api run db:init
@@ -192,11 +195,12 @@ jobs:
         run: node testing/support-telegram.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: support-telegram-browser
           path: /tmp/support-telegram-results
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Check real owner browser, API and reward receipts
         env:
           USE_BUNDLED_CHROMIUM: '1'
@@ -204,11 +208,12 @@ jobs:
         run: node testing/owner-integrated.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: main-admin-integrated
           path: /tmp/owner-integrated-results
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Check welcome protection with private Chromium and Firefox contexts
         env:
           USE_BUNDLED_CHROMIUM: '1'
@@ -216,11 +221,12 @@ jobs:
         run: node testing/welcome-protection-live.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: welcome-protection-browser
           path: /tmp/welcome-protection-browser
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Run isolated API checks
         run: npm test
 
