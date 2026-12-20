@@ -1,8 +1,8 @@
 export const ROUND_NOTICE_MS = 10_000;
-// A published result is on screen for the ten-second dice animation plus the ten-second win/lose curtain;
-// the server starts the next round 20 seconds after the result (AUTO_RESTART_SECONDS).
-export const RESULT_WINDOW_MS = 20_000;
-export const RESULT_WINDOW_KEY = 'galone:round-result-deadlines:v1';
+// A published result is on screen for the ten-second dice animation, a six-second settled-dice hold,
+// then the ten-second win/lose curtain; the next round starts 26 seconds after the result.
+export const RESULT_WINDOW_MS = 26_000;
+export const RESULT_WINDOW_KEY = 'galone:round-result-deadlines:v2';
 type NoticeStorage=Pick<Storage,'getItem'|'setItem'>;
 const KEY='galone:round-notice-deadlines:v1';
 function defaultStorage():NoticeStorage|null{try{return globalThis.sessionStorage||null}catch{return null}}

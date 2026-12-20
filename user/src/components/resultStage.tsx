@@ -3,8 +3,8 @@ import RoundResultOverlay from './roundResultOverlay';
 
 type OverlayProps = ComponentProps<typeof RoundResultOverlay>;
 
-// A result is on screen for 20 seconds: the dice stage (always mounted behind this) plays the drop and reveal for
-// the first ten, then the win/lose curtain covers it for the last ten. `countdown` counts down to the next round.
+// A result is on screen for 26 seconds: the dice stage (always mounted behind this) plays the drop and reveal for
+// the first ten, holds the settled dice for six, then the win/lose curtain covers it for the last ten. `countdown` counts down to the next round.
 export const CURTAIN_SECONDS = 10;
 
 export default function ResultStage(props: OverlayProps) {

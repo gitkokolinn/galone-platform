@@ -13,7 +13,7 @@ import {CHATS,tgSend} from './telegram.js';
 
 export const RESULT_SECONDS=10;
 export const AUTO_MANUAL_WINDOW_SECONDS=5;
-export const AUTO_RESTART_SECONDS=20;
+export const AUTO_RESTART_SECONDS=26;
 export const AUTO_HIGH_BET_THRESHOLD=30000;
 export const DRAW_TIMEOUT_SECONDS=180;
 export const BETTING_SECONDS=Number(process.env.ROUND_BETTING_SECONDS)||89;
