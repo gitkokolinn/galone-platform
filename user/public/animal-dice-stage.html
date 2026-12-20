@@ -1301,8 +1301,9 @@
     }
     window.__okView = okView;
     function rollDie(d, want) {
+      d.want = want;
       var deadline = performance.now() + 200, ST = (function () {   // upright die: its bottom face rests ON the gold bar, its back-bottom edge touches the cloth
-        var p0 = dieAt(DT(DROPTOT * RP.cum[d.i])); return new THREE.Vector3(0, p0.y, p0.z); })(), maxRest = (T.REVEAL - d.tD) + 0.4, best = null, bestScore = -1, tries = 0;
+        var p0 = dieAt(DT(DROPTOT * RP.cum[d.i])); return new THREE.Vector3(0, p0.y, p0.z); })(), maxRest = (T.REVEAL - d.tD) + 0.4, best = null, bestScore = -1, anyBest = null, anyScore = -1, tries = 0, batch = 0, clearSeen = 0, maxTries = want !== null ? 600 : 100;
       while (true) {
         tries++;
         var sq0 = frontFor(Math.floor(Math.random() * 6)).premultiply(leanQ.clone().invert()).premultiply(DIEQ), sq = sq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, DT(DROPTOT * RP.cum[d.i])));
@@ -1311,24 +1312,23 @@
            // stopped too far back: launch the next try harder, so every die ends up in the front of the tray, still at random x / spin / face
         var okRest = sim.slept && (sim.n - 1) / SIM_HZ <= maxRest, okFlat = j.flat > 0.995, okYaw = Math.abs(j.yaw) < 0.6, okFace = want === null || j.face === want, okClear = clearOfEarlier(d, sim), okSee = okView(sim.pos, sim.quat, sim.n);
         sc = (okSee ? 10 : 0) + (okFace ? 8 : 0) + (okFlat ? 4 : 0) + (okClear ? 4 : 0) + (okYaw ? 2 : 0) + (okRest ? 1 : 0) + (sim.slept ? 1 : 0);
-        if (sc > bestScore) { bestScore = sc; best = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone() }; }
-        if (okRest && okFlat && okYaw && okFace && okClear && okSee) break;
-        if (tries >= 100 || (tries >= 8 && performance.now() > deadline)) break;
-      }
-      var sim2 = best.sim, j2 = best.j, pos = sim2.pos, quat = sim2.quat, n = sim2.n, face = j2.face;
-      var tgtFace = want !== null ? want : j2.face;
-      if (j2.face !== tgtFace || Math.abs(j2.yaw) > 0.6) {          // last resort only: ease the final tumble onto the requested face / reading direction
-        var TQ = targetFor(tgtFace), F = new THREE.Quaternion(j2.q.x, j2.q.y, j2.q.z, j2.q.w), dq = TQ.clone().multiply(F.clone().invert()), M = 60, k0 = Math.max(0, n - 1 - M);
-        var id = new THREE.Quaternion(), tmp = new THREE.Quaternion(), cur = new THREE.Quaternion();
-        for (var k = k0; k < n; k++) {
-          var w = smooth((k - k0) / (n - 1 - k0 || 1));
-          cur.set(quat[k * 4], quat[k * 4 + 1], quat[k * 4 + 2], quat[k * 4 + 3]);
-          tmp.copy(id).slerp(dq, w); cur.premultiply(tmp);
-          quat[k * 4] = cur.x; quat[k * 4 + 1] = cur.y; quat[k * 4 + 2] = cur.z; quat[k * 4 + 3] = cur.w;
-          pos[k * 3 + 1] = lerp(pos[k * 3 + 1], REST_Y, w);
+        if (sc > anyScore) { anyScore = sc; anyBest = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone() }; }
+        if (okClear) clearSeen++;
+        if (okFace && sc > bestScore) { bestScore = sc; best = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone(), clear: okClear }; }
+        if (okRest && okFlat && okFace && okClear && okSee) break;
+        var blocked = want !== null && d.i > 0 && tries >= 40 && clearSeen * 6 < tries;   // the earlier dice leave no free spot for this one
+        if (blocked || tries >= maxTries || (want === null && tries >= 8 && performance.now() > deadline)) {
+          if (want === null || (best !== null && best.clear && !blocked)) break;
+          if (++batch >= 5) { console.warn('rollDie: no accepted die with the requested face after ' + batch * maxTries + ' tries'); break; }
+          if (want !== null && d.i > 0) {   // fresh batch: roll the earlier dice again (same requested faces) so this one has room
+            for (var e = 0; e < d.i; e++) dice[e].path = null;
+            for (e = 0; e < d.i; e++) rollDie(dice[e], dice[e].want);
+          }
+          tries = 0; clearSeen = 0; best = null; bestScore = -1;
         }
-        face = tgtFace;
       }
+      if (best === null) best = anyBest;
+      var sim2 = best.sim, j2 = best.j, pos = sim2.pos, quat = sim2.quat, n = sim2.n, face = j2.face;
       d.path = new Float32Array(pos); d.quat = new Float32Array(quat); d.n = n;
       d.tFloor = sim2.tFloor === null ? 0.9 : sim2.tFloor; d.tRest = (n - 1) / SIM_HZ; d.startQ = best.sq; d.baseQ = best.sq0;
       return face;
