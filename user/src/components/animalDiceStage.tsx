@@ -110,12 +110,14 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   if (reducedMotion) return null;
   const loading = !loaded || !minimum;
 
-  return <div className="relative h-full w-full" data-animal-dice-frame>
-    {loading && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#09090b] text-white" role="status">
-      <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" aria-hidden="true" />
-      <span className="text-xs text-white/70">{translate('loading')}</span>
-    </div>}
-    <iframe
+  return <div className="relative h-full w-full" data-animal-dice-frame style={{containerType: 'size'}}>
+    <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+      <div data-animal-dice-ratio className="relative max-h-full max-w-full" style={{height: 'min(100cqh, calc(100cqw * 717 / 512))', width: 'auto', aspectRatio: '512 / 717'}}>
+        {loading && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#09090b] text-white" role="status">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" aria-hidden="true" />
+          <span className="text-xs text-white/70">{translate('loading')}</span>
+        </div>}
+        <iframe
     ref={frame}
     src="/animal-dice-stage.html"
     title="Animal dice"
@@ -146,4 +148,6 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
     className="pointer-events-none h-full w-full border-0"
     data-animal-dice-stage
   />
+      </div>
+    </div>
   </div>;}

@@ -717,19 +717,6 @@
   var counter = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6.2 * 400 / 1024), new THREE.MeshStandardMaterial({ map: ctTex, emissiveMap: ctTex, emissive: new THREE.Color(1, 1, 1), color: 0x555555, emissiveIntensity: 0.85, roughness: 0.4, envMapIntensity: 0.2, transparent: true }));
   var mount = new THREE.Group(); mount.position.set(0, LL + 0.8, 0.12); mount.scale.set(0.72, 0.72, 1); lid.add(mount);   // the whole timer is one unit, sized to sit inside the header
   counter.position.set(0, 0, 0.84); mount.add(counter);
-  // supply lead, as in the reference photo: it lies in loose curls on the velvet and runs off to the LEFT of the picture, tucks in behind the lid at the
-  // base (hidden), climbs the BACK of the lid out of sight, and only shows again where it loops over the cornice and drops into the top of the clock.
-  (function () {
-    var x = -1.25, R = 0.042;
-    function V(a, b, c) { return new THREE.Vector3(a, b, c); }
-    var floor = [V(-19, 0.05, 6.2), V(-15, 0.05, 4.9), V(-12.4, 0.05, 3.2), V(-10.6, 0.05, 2.5), V(-9.4, 0.05, 1.3), V(-8.3, 0.05, 1.0), V(-7.4, 0.05, -0.1), V(-6.5, 0.05, -1.0),
-                 V(-5.2, 0.05, -1.9), V(-3.2, 0.05, -2.1), V(-1.8, 0.15, -1.7), V(-1.3, 0.62, -1.0)];
-    var lp = [[x + 0.02, 0.2, -0.34], [x + 0.03, 3, -0.33], [x - 0.02, 8, -0.33], [x + 0.01, LL + 1.0, -0.32], [x + 0.03, LL + 2.0, -0.3], [x + 0.04, LL + 2.27, -0.1], [x + 0.07, LL + 2.3, 0.35], [x + 0.1, LL + 2.22, 0.7], [x + 0.1, LL + 2.08, 0.93], [x + 0.07, LL + 1.95, 0.97], [x + 0.03, LL + 1.86, 0.93], [x, LL + 1.8, 0.88]];
-    var pts = floor.concat(lp.map(function (q) { return L2W(q[0], q[1], q[2]); }));
-    var cordT = new THREE.MeshStandardMaterial({ color: C(0xe4e0d3), roughness: 0.55, metalness: 0.0, envMapIntensity: 0.5 });
-    var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 400, R, 8), cordT);
-    m.castShadow = true; m.receiveShadow = true; scene.add(m);
-  })();
   // machine housing: raised gunmetal bezel, brass trim, corner screws and a glass window
   (function () {
     var CW = 6.2, CH = 6.2 * 400 / 1024, Y = 0;
@@ -1144,9 +1131,8 @@
   function resize() {
     var w = Math.max(1, stageEl.clientWidth), h = Math.max(1, stageEl.clientHeight);
     aspect = w / h; renderer.setSize(w, h, false); camera.aspect = aspect; camera.updateProjectionMatrix();
-    var k = Math.max(1, 0.74 / aspect);   /* narrower than the photo frame: back off so the box still fits */
+    var k = Math.max(1.12 / 1.1, 0.74 / aspect);   /* never crop the clock or the box on wide or narrow frames */
     camera.zoom = 1;
-    /* fixed camera matched to the reference photo: high, in front, ~31 deg pitch, moved forward: the view now ends inside the red tray, the front edge is out of frame; header: lid/header top at the top edge, the end of the red tray (front of the box) at the bottom edge */
     camera.position.set(0, camLook.y + 21.8 * k, camLook.z + 36.3 * k); camera.lookAt(camLook);
     camera.updateProjectionMatrix();
   }
