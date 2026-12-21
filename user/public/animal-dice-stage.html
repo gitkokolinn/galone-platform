@@ -122,6 +122,8 @@
 
 
 
+  html.lite .grain { display: none; }
+  html.lite canvas#gl { touch-action: pan-y; }
   @media (prefers-reduced-motion: reduce) { .grain, .livebug .dot { animation: none; } }
   #flash {
     position: absolute; inset: 0; opacity: 0; pointer-events: none;
@@ -219,12 +221,16 @@
   /* ---------- Renderer ---------- */
   var stageEl = document.getElementById('stage'), canvas = document.getElementById('gl'), renderer;
   var LOW_POWER = !!(window.matchMedia && (window.matchMedia('(max-width: 700px)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches)) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+  /* Phones and tablets get a lighter picture: same scene, far less GPU work. */
+  var LITE = LOW_POWER || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  if (LITE) document.documentElement.className += ' lite';
   /* Try full quality first; step down only if this browser/GPU refuses the context. */
   var GL_TIERS = [
     { antialias: true,  powerPreference: 'high-performance', dpr: 2,   shadows: true,  soft: true  },
     { antialias: false, powerPreference: 'default',          dpr: 1.5, shadows: true,  soft: false },
     { antialias: false, powerPreference: 'low-power',        dpr: 1,   shadows: false, soft: false }
   ], GL_TIER = null, GL_ERR = null;
+  if (LITE) GL_TIERS = [{ antialias: true, powerPreference: 'default', dpr: 1.5, shadows: true, soft: false }, GL_TIERS[2]];
   for (var gi = 0; gi < GL_TIERS.length && !renderer; gi++) {
     try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: GL_TIERS[gi].antialias, powerPreference: GL_TIERS[gi].powerPreference }); GL_TIER = GL_TIERS[gi]; }
     catch (e) { renderer = null; GL_ERR = e; }
@@ -323,6 +329,7 @@
 
   var FM = feltMaps();
   function roundedBoxGeo(w, h, d, r, seg, cluster) {
+    if (LITE) seg = Math.max(6, Math.round(seg / 2.5));
     var g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
     if (!(r > 0)) return g;
     var pos = g.attributes.position, nor = g.attributes.normal;
@@ -444,7 +451,7 @@
      The box. x right, y up, z toward the camera. A die is 1.5 units.
      The lid leans back from the hinge; a velvet cloth covers it and is the slide.
      ===================================================================== */
-  var DIE = 1.8, HALF = DIE / 2, G = CONFIG.physics.gravity, MU = CONFIG.physics.slopeFriction;
+  var DIE = 2.4, HALF = DIE / 2, G = CONFIG.physics.gravity, MU = CONFIG.physics.slopeFriction;
   var IW = 11.0, HW = IW / 2, RAIL = 0.5, TD = 15.5, FL = 0.6;        // inner width, rail thickness, tray depth, tray floor height
   var ALPHA = CONFIG.lidAngleDeg * Math.PI / 180, SINA = Math.sin(ALPHA), COSA = Math.cos(ALPHA);
   var LL = 12.4;                                                    // lid length
@@ -452,7 +459,7 @@
   var YB = LL - 2.75;                                             // where the bar sits along the lid
   var BAR_R = 0.1, YD = YB + BAR_R + HALF + 0.02;                                // where a resting die's centre sits along the lid
   var CLOTH_OFF = 0.05, ON_CLOTH = CLOTH_OFF + HALF;               // die centre height above the lid plane when resting on the cloth
-  var REST_Y = FL + HALF, LANES = [-3, 0, 3];
+  var REST_Y = FL + HALF, LANES = [-3.4, 0, 3.4];
   var NORM = new THREE.Vector3(0, COSA, SINA), UPS = new THREE.Vector3(0, SINA, -COSA);
   function L2W(x, y, z) { return new THREE.Vector3(x, FL + SINA * y + COSA * z, -COSA * y + SINA * z); }   // lid-local -> world
   // two bars, level with each other: the FIXED rear bar sits where the single bar used to be; the MOVING front bar is 0.85 closer to the viewer at exactly the same height
@@ -512,7 +519,7 @@
 
   // table under the box
   function ssm(a, b, x) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
-  var floorGeo = new THREE.PlaneGeometry(200, 200, 200, 200);   // the mesh is turned flat below; local z becomes world height
+  var floorGeo = new THREE.PlaneGeometry(200, 200, LITE ? 64 : 200, LITE ? 64 : 200);   // the mesh is turned flat below; local z becomes world height
   (function () {   // red velvet laid over the table: soft creases that only ever dip below the cord and the box, fading out under the box itself
     var p = floorGeo.attributes.position, i, x, z, d, w;
     for (i = 0; i < p.count; i++) {
@@ -523,7 +530,7 @@
     }
     floorGeo.computeVertexNormals();
   })();
-  var wallGeo = new THREE.PlaneGeometry(200, 90, 700, 90);
+  var wallGeo = new THREE.PlaneGeometry(200, 90, LITE ? 240 : 700, LITE ? 30 : 90);
   (function () {   // the backdrop: a heavy red velvet drape hanging in long soft vertical folds
     var p = wallGeo.attributes.position, i, x;
     for (i = 0; i < p.count; i++) {
@@ -1032,7 +1039,7 @@
     var ur = t - (D[2] + RP.snap), rel = (ur > 0 && ur < 1.6) ? Math.exp(-ur * 3.0) * Math.sin(ur * RP.relF * 2.4) : 0;
     var sag = RP.restSag * (1 - 0.65 * held) * (1 - win);               // always under tension; tighter while held; dead straight on each pull
     var trem = win * RP.tremAmp * Math.sin(t * RP.tremF) + rel * RP.relAmp;
-    var sway = (1 - held) * 0.03 * Math.sin(t * RP.swayF + RP.swayP);
+    var sway = LITE ? 0 : (1 - held) * 0.03 * Math.sin(t * RP.swayF + RP.swayP);
     var bp = barProg(t), key = sag.toFixed(3) + '|' + trem.toFixed(3) + '|' + sway.toFixed(3) + '|' + bp.toFixed(3); if (key === cordKey) return; cordKey = key;
     var P0 = L2W(HW - 0.3, YBF - DROPTOT * bp, ZBF + 0.17), P1 = new THREE.Vector3(SLOT.x, FL + 0.04, SLOT.z), pts = [];
     for (var k = 0; k <= 90; k++) {
@@ -1042,7 +1049,7 @@
       pts.push(P);
     }
     var cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.2);
-    var g = new THREE.TubeGeometry(cv, 240, 0.078, 14);
+    var g = new THREE.TubeGeometry(cv, LITE ? 90 : 240, 0.078, LITE ? 8 : 14);
     if (!cord) { cord = new THREE.Mesh(g, cordMat); cord.castShadow = true; scene.add(cord);
       ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.22, 18), brass); ferrule.castShadow = true; scene.add(ferrule); }
     else { cord.geometry.dispose(); cord.geometry = g; }
@@ -1058,10 +1065,10 @@
   var KEY_POS = new THREE.Vector3(-7, 25, 15), KEY_TGT = new THREE.Vector3(0, 2.5, 0.5), KEY_R = 2.0;
   var keyDir = KEY_TGT.clone().sub(KEY_POS).normalize(), keyRight = new THREE.Vector3().crossVectors(keyDir, UP).normalize(), keyUp = new THREE.Vector3().crossVectors(keyRight, keyDir).normalize();
   var keyTarget = new THREE.Object3D(); keyTarget.position.copy(KEY_TGT); scene.add(keyTarget);
-  var keys = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(function (o) {
-    var L = new THREE.SpotLight(0xfff0d8, 1.5 / 4, 0, 0.62, 1.0, 1);
+  var keys = (LITE ? [[0, 0]] : [[1, 1], [-1, 1], [-1, -1], [1, -1]]).map(function (o) {
+    var L = new THREE.SpotLight(0xfff0d8, LITE ? 1.5 : 1.5 / 4, 0, 0.62, 1.0, 1);
     L.position.copy(KEY_POS).addScaledVector(keyRight, o[0] * KEY_R).addScaledVector(keyUp, o[1] * KEY_R); L.target = keyTarget;
-    L.castShadow = true; L.shadow.mapSize.set(2048, 2048); L.shadow.camera.near = 10; L.shadow.camera.far = 70; L.shadow.bias = -0.0012; L.shadow.normalBias = 0.09; L.shadow.radius = 3;
+    L.castShadow = true; L.shadow.mapSize.set(LITE ? 1024 : 2048, LITE ? 1024 : 2048); L.shadow.camera.near = 10; L.shadow.camera.far = 70; L.shadow.bias = -0.0012; L.shadow.normalBias = 0.09; L.shadow.radius = 3;
     scene.add(L); return L;
   });
   // visible, soft cast shadows: transparent "catcher" sheets that only show where the lamps are blocked (box on the table and the wall, dice and bar on the velvet)
@@ -1402,11 +1409,18 @@
     newRound(); resize();
     // Respect the OS accessibility preference and keep the page usable on slow devices.
     var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    var active = true, FRAME_MS = LOW_POWER ? 33 : 16;
+    var active = true, FRAME_MS = LITE ? 31 : 16;
+    var shown = '', onScreen = true;
     var last = performance.now(), lastFrame = 0;
     function drawNow() {
       update(t);
       if (!dragging) scrub.value = t;
+      if (LITE) {   // skip the GPU work while nothing on the stage has moved
+        var sig = lastKey + '|' + cordKey + '|' + bar.position.y.toFixed(4);
+        dice.forEach(function (d) { var p = d.mesh.position, q = d.mesh.quaternion; sig += '|' + [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map(function (v) { return v.toFixed(3); }).join(); });
+        if (sig === shown) return;
+        shown = sig;
+      }
       renderer.render(scene, camera);
     }
     function frame(now) {
@@ -1419,8 +1433,15 @@
       lastFrame = now;
       var dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (playing && holdAt === null) { t += dt * speed; if (t >= T.END) { t = T.END; setPlaying(false); } }
-      drawNow();
+      if (onScreen) drawNow();
     }
+    // a resized or restored canvas is blank, so it must be drawn again even if nothing moved
+    function redraw() { shown = ''; resize(); drawNow(); }
+    window.addEventListener('resize', redraw);
+    if (window.ResizeObserver) new ResizeObserver(redraw).observe(stageEl);
+    canvas.addEventListener('webglcontextrestored', redraw);
+    // scrolled out of view: keep the round clock running but do not render
+    if (LITE && window.IntersectionObserver) new IntersectionObserver(function (e) { onScreen = e[e.length - 1].isIntersecting; }).observe(stageEl);
     if (REDUCED) drawNow(); else requestAnimationFrame(frame);
     if (REDUCED) setInterval(function () { if (!document.hidden) drawNow(); }, 15000);
     window.AnimalDice = { config: CONFIG, newRound: function (r) { newRound(r); t = 0; setPlaying(true); if (REDUCED) drawNow(); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); if (REDUCED) drawNow(); }, getTime: function () { return t; }, setSessionClock: function (s) { sessionSeconds = typeof s === 'number' && Number.isFinite(s) ? s : null; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); if (REDUCED) drawNow(); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; if (REDUCED) drawNow(); },
