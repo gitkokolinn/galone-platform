@@ -196,7 +196,7 @@
       { key: 'chicken',  en: 'Chicken',  my: 'ကြက်' }
     ],
     face: { coinRadius: 190, frameInset: 48, selfLight: 0.06, coinMetalness: 0.0, coinRoughness: 0.85, frameMetalness: 0.12, clearcoat: 0.65, envIntensity: 0.72, bumpScale: 0.3, pictureCrop: 0.68, pictureSaturation: 0.97, pictureContrast: 1.02 },
-    physics: { gravity: 55, slopeFriction: 0.25, floorFriction: 0.55, floorRestitution: 0.36, clothRestitution: 0.08, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 2.0 },
+    physics: { gravity: 120, slopeFriction: 0.25, floorFriction: 0.55, floorRestitution: 0.36, clothRestitution: 0.08, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 2.0 },
     lidAngleDeg: 66
   };
   var COINS = {"tiger": "/animals/tiger.webp", "elephant": "/animals/elephant.webp", "fish": "/animals/fish.webp", "tortoise": "/animals/tortoise.webp", "shrimp": "/animals/shrimp.webp", "chicken": "/animals/chicken.webp"};
@@ -1314,7 +1314,7 @@
       while (true) {
         tries++;
         var sq0 = frontFor(Math.floor(Math.random() * 6)).premultiply(leanQ.clone().invert()).premultiply(DIEQ), sq = sq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, DT(DROPTOT * RP.cum[d.i])));
-        var sim = rbSim({ p: { x: d.x, y: ST.y, z: ST.z }, v: { x: rnd(-0.7, 0.7), y: 0, z: 0 }, w: { x: rnd(-0.3, 0.3), y: rnd(-0.3, 0.3), z: rnd(-0.3, 0.3) }, q: sq });
+        var sim = rbSim({ p: { x: d.x, y: ST.y, z: ST.z }, v: { x: rnd(-0.7, 0.7), y: 0, z: rnd(3.5, 5.5) }, w: { x: rnd(3, 6), y: rnd(-0.3, 0.3), z: rnd(-0.3, 0.3) }, q: sq });
         var j = judge(sim), sc = 0;
            // stopped too far back: launch the next try harder, so every die ends up in the front of the tray, still at random x / spin / face
         var okRest = sim.slept && (sim.n - 1) / SIM_HZ <= maxRest, okFlat = j.flat > 0.995, okYaw = Math.abs(j.yaw) < 0.6, okFace = want === null || j.face === want, okClear = clearOfEarlier(d, sim), okSee = okView(sim.pos, sim.quat, sim.n);
@@ -1406,10 +1406,10 @@
     scrub.addEventListener('pointerdown', function () { dragging = true; });
     window.addEventListener('pointerup', function () { dragging = false; });
 
-    newRound(); resize();
+    newRound(); resize(); renderer.compile(scene, camera);
     // Respect the OS accessibility preference and keep the page usable on slow devices.
     var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    var active = true, FRAME_MS = LITE ? 31 : 16;
+    var active = true, FRAME_MS = 14;
     var shown = '', onScreen = true;
     var last = performance.now(), lastFrame = 0;
     function drawNow() {
