@@ -1342,13 +1342,29 @@
        The round is "rolled" by simulating until the outcome is valid: it settles flat, the artwork reads from the camera,
        it settles before the result reveal, and it never touches another die. A forced result is just a rejected-until-matching roll. */
     var yawQ = new THREE.Quaternion(), NEAR_Z = 10.5;   // dice should stop at least this far down the tray, toward the camera
+    // where the resting die appears in the picture: [left, bottom, right, top]
+    var boxCam = null;
+    function screenBox(pos, quat, n) {
+      if (!boxCam) { boxCam = new THREE.PerspectiveCamera(camera.fov, 1, 0.1, 250); boxCam.position.set(0, camLook.y + CAM_UP * CAMK, camLook.z + CAM_BACK * CAMK); boxCam.lookAt(camLook); boxCam.updateMatrixWorld(true); }
+      var e = n - 1, q = new THREE.Quaternion(quat[e * 4], quat[e * 4 + 1], quat[e * 4 + 2], quat[e * 4 + 3]), v = new THREE.Vector3(), b = [9, 9, -9, -9];
+      for (var c = 0; c < 8; c++) {
+        v.set(c & 1 ? 1 : -1, c & 2 ? 1 : -1, c & 4 ? 1 : -1).multiplyScalar(HALF - 0.08).applyQuaternion(q); v.x += pos[e * 3]; v.y += pos[e * 3 + 1]; v.z += pos[e * 3 + 2]; v.project(boxCam);
+        b = [Math.min(b[0], v.x), Math.min(b[1], v.y), Math.max(b[2], v.x), Math.max(b[3], v.y)];
+      }
+      return b;
+    }
+    // true only if this die never touches an earlier one on the way down and does not cover it on screen at rest
     function clearOfEarlier(d, sim) {
+      var A = screenBox(sim.pos, sim.quat, sim.n), gap = DIE * 1.3;
       for (var e = 0; e < d.i; e++) {
         var o = dice[e]; if (!o.path) continue;
-        for (var k = 0; k < sim.n; k += 2) {
-          var ke = Math.min(o.n - 1, Math.max(0, Math.round((d.tD + k / SIM_HZ - o.tD) * SIM_HZ)));
-          var dx = sim.pos[k * 3] - o.path[ke * 3], dy = sim.pos[k * 3 + 1] - o.path[ke * 3 + 1], dz = sim.pos[k * 3 + 2] - o.path[ke * 3 + 2];
-          if (dx * dx + dy * dy + dz * dz < (DIE * 1.3) * (DIE * 1.3)) return false;
+        var B = screenBox(o.path, o.quat, o.n);
+        if (A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3]) return false;
+        var end = Math.max(sim.n, o.n + Math.ceil((o.tD - d.tD) * SIM_HZ));
+        for (var k = 0; k < end; k++) {
+          var kn = Math.min(sim.n - 1, k), ke = Math.min(o.n - 1, Math.max(0, Math.round((d.tD + k / SIM_HZ - o.tD) * SIM_HZ)));
+          var dx = sim.pos[kn * 3] - o.path[ke * 3], dy = sim.pos[kn * 3 + 1] - o.path[ke * 3 + 1], dz = sim.pos[kn * 3 + 2] - o.path[ke * 3 + 2];
+          if (dx * dx + dy * dy + dz * dz < gap * gap) return false;
         }
       }
       return true;
@@ -1381,7 +1397,7 @@
     function rollDie(d, want) {
       d.want = want;
       var deadline = performance.now() + (LITE ? 120 : 200), ST = (function () {   // upright die: its bottom face rests ON the gold bar, its back-bottom edge touches the cloth
-        var p0 = dieAt(DT(DROPTOT * RP.cum[d.i])); return new THREE.Vector3(0, p0.y, p0.z); })(), best = null, bestScore = -1, anyBest = null, anyScore = -1, tries = 0, batch = 0, clearSeen = 0, maxTries = 100, kick = 3;
+        var p0 = dieAt(DT(DROPTOT * RP.cum[d.i])); return new THREE.Vector3(0, p0.y, p0.z); })(), best = null, bestScore = -1, anyBest = null, anyScore = -1, tries = 0, maxTries = 100, kick = 3;
       while (true) {
         tries++;
         var fr = Math.floor(Math.random() * 6), sq0 = frontFor(fr).premultiply(leanQ.clone().invert()).premultiply(DIEQ), sq = sq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, DT(DROPTOT * RP.cum[d.i])));
@@ -1390,27 +1406,19 @@
            // stopped too far back: launch the next try harder, so every die ends up in the front of the tray, still at random x / spin / face
         var okRest = sim.slept, okMove = okFlow(sim), okFlat = j.flat > 0.995, okYaw = Math.abs(j.yaw) < 0.6, okFace = d.prev === null || j.face !== fr, okClear = clearOfEarlier(d, sim), okSee = okView(sim.pos, sim.quat, sim.n), endZ = sim.pos[sim.pos.length - 1], okNear = endZ > NEAR_Z;
         kick = okNear && !okSee ? Math.max(2, kick - 0.7) : (!okNear ? Math.min(6, kick + 0.7) : kick);
-        sc = (okSee ? 20 : 0) + (okMove ? 10 : 0) + (okNear ? 6 : 0) + (okFace ? 8 : 0) + (okFlat ? 4 : 0) + (okClear ? 4 : 0) + (okYaw ? 2 : 0) + (okRest ? 1 : 0) + (sim.slept ? 1 : 0);
-        if (sc > anyScore) { anyScore = sc; anyBest = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone(), fr: fr }; }
-        if (okClear) clearSeen++;
+        sc = (okSee ? 20 : 0) + (okMove ? 10 : 0) + (okNear ? 6 : 0) + (okFace ? 8 : 0) + (okFlat ? 4 : 0) + (okClear ? 100 : 0) + (okYaw ? 2 : 0) + (okRest ? 1 : 0) + (sim.slept ? 1 : 0);
+        if (sc > anyScore) { anyScore = sc; anyBest = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone(), fr: fr, clear: okClear }; }
         if (okFace && sc > bestScore) { bestScore = sc; best = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone(), fr: fr, clear: okClear }; }
         if (okRest && okMove && okFlat && okFace && okClear && okSee && okNear) break;
-        var blocked = false;   // the earlier dice leave no free spot for this one
-        if (blocked || tries >= maxTries || (tries >= 8 && performance.now() > deadline)) {
-          break;
-          if (++batch >= 5) { console.warn('rollDie: no accepted die with the requested face after ' + batch * maxTries + ' tries'); break; }
-          if (want !== null && d.i > 0) {   // fresh batch: roll the earlier dice again (same requested faces) so this one has room
-            for (var e = 0; e < d.i; e++) dice[e].path = null;
-            for (e = 0; e < d.i; e++) rollDie(dice[e], dice[e].want);
-          }
-          tries = 0; clearSeen = 0; best = null; bestScore = -1;
-        }
+        var found = best !== null && best.clear;
+        if ((found && (tries >= maxTries || (tries >= 8 && performance.now() > deadline))) || tries >= 300) break;
       }
       if (best === null) best = anyBest;
       var sim2 = best.sim, j2 = best.j, pos = sim2.pos, quat = sim2.quat, n = sim2.n, face = j2.face;
       var showF = (want === null ? face : want), arr = d.mats.slice();
       if (showF !== face) { arr[face] = d.mats[showF]; arr[showF] = d.mats[face]; }   // the face that landed up shows the requested animal
       if (d.prev !== null && best.fr !== j2.face) arr[best.fr] = d.mats[d.prev];   // front face of the waiting die = last result
+      d.clear = best.clear;
       d.mesh.material = arr; face = showF;
       d.path = new Float32Array(pos); d.quat = new Float32Array(quat); d.n = n;
       d.tFloor = sim2.tFloor === null ? 0.9 : sim2.tFloor; d.tRest = (n - 1) / SIM_HZ; d.startQ = best.sq; d.baseQ = best.sq0;
@@ -1422,8 +1430,11 @@
       dice.forEach(function (d) { d.prev = d.path ? results[d.i] : null; });
       var want = forced && forced.length === 3 ? forced.slice() : null;
       slotState = [-1, -1, -1]; results = [0, 0, 0];
-      dice.forEach(function (d) { d.path = null; d.tD = T.DROPS[d.i]; });
-      dice.forEach(function (d) { results[d.i] = rollDie(d, want ? want[d.i] : null); });
+      // if the earlier dice leave no free spot for a later one, roll all three again
+      for (var attempt = 0; attempt < 10; attempt++) {
+        dice.forEach(function (d) { d.path = null; d.tD = T.DROPS[d.i]; });
+        if (dice.every(function (d) { results[d.i] = rollDie(d, want ? want[d.i] : null); return d.clear; })) break;
+      }
       // the result is given when the last die has physically come to rest
       T.REVEAL = Math.max.apply(null, dice.map(function (d) { return d.tD + d.tRest; }));
     }
