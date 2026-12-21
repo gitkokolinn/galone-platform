@@ -195,8 +195,10 @@
       { key: 'shrimp',   en: 'Shrimp',   my: 'ပုစွန်' },
       { key: 'chicken',  en: 'Chicken',  my: 'ကြက်' }
     ],
-    face: { coinRadius: 190, frameInset: 48, selfLight: 0.06, coinMetalness: 0.0, coinRoughness: 0.85, frameMetalness: 0.12, clearcoat: 0.65, envIntensity: 0.72, bumpScale: 0.3, pictureCrop: 0.68, pictureSaturation: 0.97, pictureContrast: 1.02 },
+    face: { coinRadius: 232, frameInset: 10, selfLight: 0.08, coinMetalness: 0.0, coinRoughness: 0.85, frameMetalness: 0.12, clearcoat: 0.25, envIntensity: 0.55, bumpScale: 0.3, pictureSaturation: 1.12, pictureContrast: 1.1 },
     physics: { gravity: 120, slopeFriction: 0.25, floorFriction: 0.55, floorRestitution: 0.36, clothRestitution: 0.08, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 2.0 },
+    // which part of each coin goes on the dice: centre x, centre y, width (all as a share of the image)
+    crops: { tiger: [0.50, 0.53, 0.77], elephant: [0.50, 0.52, 0.80], fish: [0.50, 0.51, 0.70], tortoise: [0.545, 0.53, 0.81], shrimp: [0.48, 0.48, 0.79], chicken: [0.47, 0.51, 0.80] },
     lidAngleDeg: 66
   };
   var COINS = {"tiger": "/animals/tiger.webp", "elephant": "/animals/elephant.webp", "fish": "/animals/fish.webp", "tortoise": "/animals/tortoise.webp", "shrimp": "/animals/shrimp.webp", "chicken": "/animals/chicken.webp"};
@@ -358,7 +360,8 @@
 
   // Each face is a red lacquer tile with a gold inlay frame and a large coin. Three maps are drawn:
   // colour, roughness/metalness (G/B channels) and a bump map for the frame and coin rim only.
-  function faceMaps(img) {
+  function faceMaps(img, idx) {
+    var cr = CONFIG.crops[CONFIG.animals[idx].key];
     var S = 512, cx = S / 2, cy = S / 2, R = FC.coinRadius, F = FC.frameInset;
     function mk() { var c = document.createElement('canvas'); c.width = c.height = S; return c; }
     var cc = mk(), oc = mk(), bc = mk();
@@ -369,15 +372,15 @@
     // lifted and the edges are darkened a little: the animal stays readable when the dice are small on screen.
     function coinPicture(im, Rr) {
       var D = Math.round(Rr * 2), t = document.createElement('canvas'); t.width = t.height = D; var tg = t.getContext('2d', {willReadFrequently: true});
-      var iw = im.naturalWidth || im.width || 320, ih = im.naturalHeight || im.height || 320, sw = iw * FC.pictureCrop, sh = ih * FC.pictureCrop;
+      var iw = im.naturalWidth || im.width || 320, ih = im.naturalHeight || im.height || 320, sw = iw * cr[2], sh = ih * cr[2];
       tg.save(); tg.beginPath(); tg.arc(D / 2, D / 2, D / 2, 0, Math.PI * 2); tg.clip();
-      tg.drawImage(im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, D, D); tg.restore();
+      tg.drawImage(im, iw * cr[0] - sw / 2, ih * cr[1] - sh / 2, sw, sh, 0, 0, D, D); tg.restore();
       var id = tg.getImageData(0, 0, D, D), p = id.data, c0 = D / 2, sat = FC.pictureSaturation, con = FC.pictureContrast;
       for (var y = 0; y < D; y++) for (var x = 0; x < D; x++) {
         var i = (y * D + x) * 4; if (p[i + 3] === 0) continue;
         var r = p[i], gg = p[i + 1], b = p[i + 2], l = 0.299 * r + 0.587 * gg + 0.114 * b;
         r = (l + (r - l) * sat - 118) * con + 118; gg = (l + (gg - l) * sat - 118) * con + 118; b = (l + (b - l) * sat - 118) * con + 118;
-        var d = Math.sqrt((x - c0) * (x - c0) + (y - c0) * (y - c0)) / c0, vg = 1 - 0.3 * smooth(clamp((d - 0.6) / 0.4, 0, 1));
+        var d = Math.sqrt((x - c0) * (x - c0) + (y - c0) * (y - c0)) / c0, vg = 1 - 0.08 * smooth(clamp((d - 0.6) / 0.4, 0, 1));
         p[i] = clamp(r * vg, 0, 255); p[i + 1] = clamp(gg * vg, 0, 255); p[i + 2] = clamp(b * vg, 0, 255);
       }
       tg.putImageData(id, 0, 0); return t;
@@ -451,7 +454,7 @@
      The box. x right, y up, z toward the camera. A die is 1.5 units.
      The lid leans back from the hinge; a velvet cloth covers it and is the slide.
      ===================================================================== */
-  var DIE = 2.1, HALF = DIE / 2, G = CONFIG.physics.gravity, MU = CONFIG.physics.slopeFriction;
+  var DIE = 2.5, HALF = DIE / 2, G = CONFIG.physics.gravity, MU = CONFIG.physics.slopeFriction;
   var IW = 12.6, HW = IW / 2, RAIL = 0.5, TD = 15.5, FL = 0.6;        // inner width, rail thickness, tray depth, tray floor height
   var ALPHA = CONFIG.lidAngleDeg * Math.PI / 180, SINA = Math.sin(ALPHA), COSA = Math.cos(ALPHA);
   var LL = 12.4;                                                    // lid length
@@ -459,7 +462,7 @@
   var YB = LL - 2.75;                                             // where the bar sits along the lid
   var BAR_R = 0.1, YD = YB + BAR_R + HALF + 0.02;                                // where a resting die's centre sits along the lid
   var CLOTH_OFF = 0.05, ON_CLOTH = CLOTH_OFF + HALF;               // die centre height above the lid plane when resting on the cloth
-  var REST_Y = FL + HALF, LANES = [-3.7, 0, 3.7];
+  var REST_Y = FL + HALF, LANES = [-3.9, 0, 3.9];
   var NORM = new THREE.Vector3(0, COSA, SINA), UPS = new THREE.Vector3(0, SINA, -COSA);
   function L2W(x, y, z) { return new THREE.Vector3(x, FL + SINA * y + COSA * z, -COSA * y + SINA * z); }   // lid-local -> world
   // two bars, level with each other: the FIXED rear bar sits where the single bar used to be; the MOVING front bar is 0.85 closer to the viewer at exactly the same height
@@ -1155,7 +1158,7 @@
      restitution, so spin comes from where the die actually strikes, not from a scripted rotation.
      The path is recorded once per round (120 Hz) so the scrubber can still jump anywhere in time. */
   var RC = 0.121, CA = HALF - RC, INVI = 6 / (DIE * DIE);          // unit mass, solid-cube inertia
-  var SIM_DT = 1 / 480, OUT_EVERY = 4, MAX_T = 7.0, SIM_HZ = 120;
+  var LINE_PULL = 45, SIM_DT = 1 / 480, OUT_EVERY = 4, MAX_T = 7.0, SIM_HZ = 120;
   var CORNERS = [];
   [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) { [-1, 1].forEach(function (c) { CORNERS.push([a, b, c]); }); }); });
   // surfaces a die can touch: n . x >= d.  mu = friction, e = restitution
@@ -1167,6 +1170,23 @@
     { nx: -1, ny: 0, nz: 0, d: -(HW - 0.02), mu: PH.wallFriction, e: PH.wallRestitution },                                       // right wall
     { nx: 0, ny: 0, nz: -1, d: -(TD - 0.02), mu: PH.wallFriction, e: PH.wallRestitution }                                        // front wall
   ];
+
+  var ZLINE = (function () {
+    var k = 1.12 / 1.1, c = new THREE.PerspectiveCamera(camera.fov, 0.74, 8, 150), v = new THREE.Vector3(), z = TD;
+    c.position.set(0, camLook.y + 21.8 * k, camLook.z + 36.3 * k); c.lookAt(camLook); c.updateMatrixWorld(true);
+    while (z > 4 && v.set(0, FL, z).project(c).y < -0.9) z -= 0.05;
+    return z;
+  })();
+  PLANES.push({ nx: 0, ny: 0, nz: -1, d: -ZLINE, mu: 0.3, e: 0.2 });
+
+  var BASE_PLANES = PLANES.length;
+  // each die keeps to its own third of the tray (unseen dividers), so two dice can never pass through each other
+  function useLane(i) {
+    var edge = LANES[2] / 2;
+    PLANES.length = BASE_PLANES;
+    if (i > 0) PLANES.push({ nx: 1, ny: 0, nz: 0, d: i === 1 ? -edge : edge, mu: 0, e: 0.2 });
+    if (i < 2) PLANES.push({ nx: -1, ny: 0, nz: 0, d: i === 1 ? -edge : edge, mu: 0, e: 0.2 });
+  }
 
   function rotV(q, v) {
     var tx = 2 * (q.y * v.z - q.z * v.y), ty = 2 * (q.z * v.x - q.x * v.z), tz = 2 * (q.x * v.y - q.y * v.x);
@@ -1184,7 +1204,7 @@
     for (s = 0; s < steps; s++) {
       if (s % OUT_EVERY === 0) { pos.push(px, py, pz); quat.push(qx, qy, qz, qw); }
       // free flight: gravity, then position and orientation
-      vy -= G * dt; px += vx * dt; py += vy * dt; pz += vz * dt;
+      vy -= G * dt; if (py < FL + DIE) vz += LINE_PULL * dt; px += vx * dt; py += vy * dt; pz += vz * dt;
       var nqx = qx + hd * (wx * qw + wy * qz - wz * qy), nqy = qy + hd * (wy * qw + wz * qx - wx * qz),
           nqz = qz + hd * (wz * qw + wx * qy - wy * qx), nqw = qw + hd * (-wx * qx - wy * qy - wz * qz);
       var ql = 1 / Math.sqrt(nqx * nqx + nqy * nqy + nqz * nqz + nqw * nqw); qx = nqx * ql; qy = nqy * ql; qz = nqz * ql; qw = nqw * ql;
@@ -1260,7 +1280,7 @@
       for (var f = 0; f < 6; f++) {
         mats.push(new THREE.MeshPhysicalMaterial({
           map: maps[f].map, roughnessMap: maps[f].orm, metalnessMap: maps[f].orm, roughness: 1, metalness: 1,
-          bumpMap: maps[f].bump, bumpScale: FC.bumpScale, clearcoat: FC.clearcoat, clearcoatRoughness: 0.1, envMapIntensity: FC.envIntensity,
+          bumpMap: maps[f].bump, bumpScale: FC.bumpScale, clearcoat: FC.clearcoat, clearcoatRoughness: 0.25, envMapIntensity: FC.envIntensity,
           emissiveMap: maps[f].map, emissive: new THREE.Color(FC.selfLight, FC.selfLight, FC.selfLight)
         }));
       }
@@ -1284,15 +1304,7 @@
        it settles before the result reveal, and it never touches another die. A forced result is just a rejected-until-matching roll. */
     var yawQ = new THREE.Quaternion();
     function clearOfEarlier(d, sim) {
-      for (var e = 0; e < d.i; e++) {
-        var o = dice[e]; if (!o.path) continue;
-        for (var k = 0; k < sim.n; k += 2) {
-          var ke = Math.min(o.n - 1, Math.max(0, Math.round((d.tD + k / SIM_HZ - o.tD) * SIM_HZ)));
-          var dx = sim.pos[k * 3] - o.path[ke * 3], dy = sim.pos[k * 3 + 1] - o.path[ke * 3 + 1], dz = sim.pos[k * 3 + 2] - o.path[ke * 3 + 2];
-          if (dx * dx + dy * dy + dz * dz < (DIE * 1.3) * (DIE * 1.3)) return false;
-        }
-      }
-      return true;
+      return true;   // the lanes already keep the dice apart
     }
     // The camera never moves, so the picture is known: a roll is only accepted if the die comes to rest entirely inside the frame
     // (all eight corners, with a small margin) and never leaves it on the way down. Uses the frame's narrowest aspect, so it holds at any stage size.
@@ -1307,29 +1319,44 @@
       return true;
     }
     window.__okView = okView;
+    // A cube is symmetrical: turning which picture is on which side leaves the fall itself unchanged. So any good fall can show the
+    // wanted animal on top, the right way up, instead of re-rolling until it happens by chance.
+    function relabel(sim, j, want, sq, sq0) {
+      var face = want === null ? j.face : want, base = new THREE.Quaternion().setFromUnitVectors(FACE_N[face], FACE_N[j.face]), R = null, yaw = 9;
+      for (var k = 0; k < 4; k++) {
+        var r = base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(FACE_N[face], k * Math.PI / 2)), u = rotV(new THREE.Quaternion(j.q.x, j.q.y, j.q.z, j.q.w).multiply(r), FACE_UP[face]), a = Math.atan2(u.x, -u.z);
+        if (Math.abs(a) < Math.abs(yaw)) { yaw = a; R = r; }
+      }
+      var q = new THREE.Quaternion();
+      for (var i = 0; i < sim.quat.length; i += 4) { q.set(sim.quat[i], sim.quat[i + 1], sim.quat[i + 2], sim.quat[i + 3]).multiply(R); sim.quat[i] = q.x; sim.quat[i + 1] = q.y; sim.quat[i + 2] = q.z; sim.quat[i + 3] = q.w; }
+      sq.multiply(R); sq0.multiply(R);
+      return { face: face, flat: j.flat, yaw: yaw };
+    }
     function rollDie(d, want) {
-      d.want = want;
+      d.want = want; useLane(d.i);
       var deadline = performance.now() + 200, ST = (function () {   // upright die: its bottom face rests ON the gold bar, its back-bottom edge touches the cloth
         var p0 = dieAt(DT(DROPTOT * RP.cum[d.i])); return new THREE.Vector3(0, p0.y, p0.z); })(), maxRest = (T.REVEAL - d.tD) + 0.4, best = null, bestScore = -1, anyBest = null, anyScore = -1, tries = 0, batch = 0, clearSeen = 0, maxTries = want !== null ? 600 : 100;
       while (true) {
         tries++;
         var sq0 = frontFor(Math.floor(Math.random() * 6)).premultiply(leanQ.clone().invert()).premultiply(DIEQ), sq = sq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, DT(DROPTOT * RP.cum[d.i])));
-        var sim = rbSim({ p: { x: d.x, y: ST.y, z: ST.z }, v: { x: rnd(-0.7, 0.7), y: 0, z: rnd(3.5, 5.5) }, w: { x: rnd(3, 6), y: rnd(-0.3, 0.3), z: rnd(-0.3, 0.3) }, q: sq });
-        var j = judge(sim), sc = 0;
+        var sim = rbSim({ p: { x: d.x, y: ST.y, z: ST.z }, v: { x: rnd(-0.7, 0.7), y: 0, z: rnd(9, 14) }, w: { x: rnd(3, 6), y: rnd(-0.3, 0.3), z: rnd(-0.3, 0.3) }, q: sq });
+        var j = relabel(sim, judge(sim), want, sq, sq0), sc = 0;
            // stopped too far back: launch the next try harder, so every die ends up in the front of the tray, still at random x / spin / face
-        var okRest = sim.slept && (sim.n - 1) / SIM_HZ <= maxRest, okFlat = j.flat > 0.995, okYaw = Math.abs(j.yaw) < 0.6, okFace = want === null || j.face === want, okClear = clearOfEarlier(d, sim), okSee = okView(sim.pos, sim.quat, sim.n);
-        sc = (okSee ? 10 : 0) + (okFace ? 8 : 0) + (okFlat ? 4 : 0) + (okClear ? 4 : 0) + (okYaw ? 2 : 0) + (okRest ? 1 : 0) + (sim.slept ? 1 : 0);
+        var okRest = sim.slept && (sim.n - 1) / SIM_HZ <= maxRest, okFlat = j.flat > 0.995, okYaw = Math.abs(j.yaw) < 0.3, okLine = sim.pos[sim.pos.length - 1] > ZLINE - HALF - 0.3, okFace = want === null || j.face === want, okClear = clearOfEarlier(d, sim), okSee = okView(sim.pos, sim.quat, sim.n);
+        sc = (okLine ? 12 : 0) + (okSee ? 10 : 0) + (okFace ? 8 : 0) + (okFlat ? 4 : 0) + (okClear ? 4 : 0) + (okYaw ? 2 : 0) + (okRest ? 1 : 0) + (sim.slept ? 1 : 0);
         if (sc > anyScore) { anyScore = sc; anyBest = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone() }; }
         if (okClear) clearSeen++;
-        if (okFace && sc > bestScore) { bestScore = sc; best = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone(), clear: okClear }; }
-        if (okRest && okFlat && okFace && okClear && okSee) break;
+        if (okFace && sc > bestScore) { bestScore = sc; best = { sim: sim, j: j, sq: sq.clone(), sq0: sq0.clone(), clear: okClear, line: okLine }; }
+        if (okRest && okFlat && okFace && okClear && okSee && okLine && okYaw) break;
         var blocked = want !== null && d.i > 0 && tries >= 40 && clearSeen * 6 < tries;   // the earlier dice leave no free spot for this one
-        if (blocked || tries >= maxTries || (want === null && tries >= 8 && performance.now() > deadline)) {
+        if (blocked || tries >= maxTries || (want === null && tries >= 8 && performance.now() > deadline && best !== null && best.line && best.clear)) {
           if (want === null || (best !== null && best.clear && !blocked)) break;
           if (++batch >= 5) { console.warn('rollDie: no accepted die with the requested face after ' + batch * maxTries + ' tries'); break; }
           if (want !== null && d.i > 0) {   // fresh batch: roll the earlier dice again (same requested faces) so this one has room
             for (var e = 0; e < d.i; e++) dice[e].path = null;
+            var mine = d.i;
             for (e = 0; e < d.i; e++) rollDie(dice[e], dice[e].want);
+            useLane(mine);
           }
           tries = 0; clearSeen = 0; best = null; bestScore = -1;
         }
