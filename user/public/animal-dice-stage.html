@@ -1844,7 +1844,7 @@
   var COINS = {"tiger": "/animals/PremTiger.png", "elephant": "/animals/PremElephant.png", "fish": "/animals/PremFish.png", "tortoise": "/animals/PremTortoise.png", "shrimp": "/animals/PremShrimp.png", "chicken": "/animals/PremChicken.png"};
   var ANIMALS = CONFIG.animals, TL = CONFIG.timeline, FC = CONFIG.face;
   var T = { CLOSE: TL.closeAt, DROPS: TL.dropAt, REVEAL: TL.revealAt, END: TL.endAt };
-  /* ---------- Helpers ---------- */
+
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function lerp(a, b, x) { return a + (b - a) * x; }
   function smooth(x) { return x * x * (3 - 2 * x); }
