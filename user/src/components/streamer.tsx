@@ -1743,10 +1743,14 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
     canBet, drawingStatus, clearPersonalResult,
     notifications, personalResult,
     onlineUsersCount,
+    drawingHistory,
     drawWait,
   } = game;
 
   // waiting-for-the-draw flag (shown in the stream flag stack, not in the top bar)
+  const previousDrawing = drawingHistory?.[0];
+  const previousResults = previousDrawing ? [previousDrawing.resultOne, previousDrawing.resultTwo, previousDrawing.resultThree] : [];
+
   const waitView = useDrawWaitView(drawWait, drawingStatus, currentDrawing?.id);
 
 
@@ -2007,7 +2011,7 @@ const Streamer = ({routeActive=true}: { isRegistered: boolean;routeActive?:boole
           </div>
 
           {/* The dice stage runs all the time, driven by the server round clock; the result curtain below covers it last. */}
-          {!liveCovered && currentDrawing?.id && <DiceVideoFrame fullscreen={fullscreen.active} onToggleFullscreen={fullscreen.toggle}><AnimalDiceStage drawing={currentDrawing} results={showResults && countdown > CURTAIN_SECONDS ? drawingResults : []} /></DiceVideoFrame>}
+          {!liveCovered && currentDrawing?.id && <DiceVideoFrame fullscreen={fullscreen.active} onToggleFullscreen={fullscreen.toggle}><AnimalDiceStage drawing={currentDrawing} results={showResults && countdown > CURTAIN_SECONDS ? drawingResults : []} previousResults={previousResults} /></DiceVideoFrame>}
           {!liveCovered && !showResults && !showCancelled && <div data-live-rail className="pointer-events-none absolute inset-y-0 left-0 z-50 flex w-16 flex-col items-center text-white">
             <div data-live-badges className="mt-2 flex w-full flex-col items-center gap-1 text-[10px] leading-4">
               <span data-live-indicator className="flex items-center gap-1 whitespace-nowrap rounded-full bg-red-500/15 px-1 py-0.5 font-bold"><span aria-hidden="true" className="h-1 w-1 rounded-full bg-red-400" />{t("live")}</span>

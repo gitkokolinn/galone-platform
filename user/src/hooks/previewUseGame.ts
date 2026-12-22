@@ -210,7 +210,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 
 //   // Header "refresh" button: re-fetch in place instead of reloading the page
 //   useEffect(() => {
-//     const onSoftRefresh = () => { refreshDrawing(); refreshSettings(); };
+//     const onSoftRefresh = () => { refreshDrawing(); refreshDrawingHistory(); refreshSettings(); };
 //     window.addEventListener('app:soft-refresh', onSoftRefresh);
 //     return () => window.removeEventListener('app:soft-refresh', onSoftRefresh);
 //   }, [refreshDrawing, refreshSettings]);
@@ -290,7 +290,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
     
 //     // Empty data for other properties
 //     recentBets: null,
-//     drawingHistory: [],
+//     drawingHistory,
 //     drawingBets: null,
 //     notifications: [],
 //     privateNotifications: [],
@@ -337,7 +337,7 @@ import { TEST_API_BASE, TEST_WS_BASE } from "../config";
 //     setMuted: () => {},
 //     checkBetWin: async () => ({ won: false, win_amount: 0 }),
 //     refreshBets: async () => {},
-//     refreshDrawingHistory: async () => {},
+//     refreshDrawingHistory,
 //     refreshCurrentDrawingBets: async () => {},
 //     refreshPrivateNotifications: async () => {},
 //     markAllNotificationsAsRead: async () => {},
@@ -415,6 +415,7 @@ export interface AppSettings {
 const usePreviewGameInternal = () => {
   const [uiLanguage] = useLanguage();
   const [currentDrawing, setCurrentDrawing] = useState<Drawing | null>(null);
+  const [drawingHistory, setDrawingHistory] = useState<any[]>([]);
   const [settings, setSettings] = useState<AppSettings>({
     betting_status: "open",
     recharge_kpay_phone_1: "",
@@ -621,16 +622,25 @@ const usePreviewGameInternal = () => {
   }, []);
   useEffect(()=>{if(mounted.current&&hasOpened.current)connectWebSocket(true)},[uiLanguage,connectWebSocket]);
 
+  const refreshDrawingHistory = useCallback(async (signal?:AbortSignal) => {
+    if (!mounted.current) return;
+    try {
+      const {data} = await axios.get(`${API_BASE_URL_PORT}/drawing/history`,{params:{limit:10},signal,timeout:12000});
+      if (mounted.current && Array.isArray(data?.history)) setDrawingHistory(data.history);
+    } catch (error) { console.error("Failed to refresh drawing history:", error); }
+  }, []);
+
   const refreshDrawing = useCallback(async (signal?:AbortSignal) => {
     if (!mounted.current) return;
     try {
       const response = await axios.get(`${API_BASE_URL_PORT}/drawing/current`,{signal,timeout:12000});
       if (!mounted.current) return;
       setCurrentDrawing(previous=>preferDrawing(previous,response.data));
+      void refreshDrawingHistory(signal);
     } catch (error) {
       console.error('Failed to refresh drawing:', error);
     }
-  }, []);
+  }, [refreshDrawingHistory]);
 
   const refreshSettings = useCallback(async (signal?:AbortSignal) => {
     if (!mounted.current) return;
@@ -658,7 +668,7 @@ const usePreviewGameInternal = () => {
 
   // Header "refresh" button: re-fetch in place instead of reloading the page
   useEffect(() => {
-    const onSoftRefresh = () => { refreshDrawing(); refreshSettings(); };
+    const onSoftRefresh = () => { refreshDrawing(); refreshDrawingHistory(); refreshSettings(); };
     window.addEventListener('app:soft-refresh', onSoftRefresh);
     return () => window.removeEventListener('app:soft-refresh', onSoftRefresh);
   }, [refreshDrawing, refreshSettings]);
@@ -674,6 +684,7 @@ const usePreviewGameInternal = () => {
   useEffect(() => {
     mounted.current = true;
     refreshDrawing();
+    refreshDrawingHistory();
     connectWebSocket();
     // Ordinary startup takes one source snapshot after the socket opens.
     // A blocked/stuck socket still gets the public REST state promptly.
@@ -772,7 +783,7 @@ const usePreviewGameInternal = () => {
     
     // Empty data for other properties
     recentBets: null,
-    drawingHistory: [],
+    drawingHistory,
     drawingBets: null,
     privateNotifications: [],
     unreadNotificationCount: 0,
@@ -818,7 +829,7 @@ const usePreviewGameInternal = () => {
     setMuted: () => {},
     checkBetWin: async () => ({ won: false, win_amount: 0 }),
     refreshBets: async () => {},
-    refreshDrawingHistory: async () => {},
+    refreshDrawingHistory,
     refreshCurrentDrawingBets: async () => {},
     refreshPrivateNotifications: async () => {},
     markAllNotificationsAsRead: async () => {},

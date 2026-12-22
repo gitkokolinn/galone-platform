@@ -1341,7 +1341,11 @@ const Streamer = () => {
     canBet, drawingStatus, clearPersonalResult,
     notifications, personalResult,
     settings,
+    drawingHistory,
   } = game;
+
+  const previousDrawing = drawingHistory?.[0];
+  const previousResults = previousDrawing ? [previousDrawing.resultOne, previousDrawing.resultTwo, previousDrawing.resultThree] : [];
 
   const streamUrl = settings?.video ?? "";
   const waitView = useDrawWaitView(game.drawWait, drawingStatus, currentDrawing?.id);
@@ -1806,7 +1810,7 @@ const Streamer = () => {
 
         <div className="flex-1 relative bg-[#080a08]">
           {currentDrawing?.id && <div className="absolute inset-0" data-dice-stage>
-            <AnimalDiceStage drawing={currentDrawing} results={drawingResults} />
+            <AnimalDiceStage drawing={currentDrawing} results={drawingResults} previousResults={previousResults} />
           </div>}
 
           <div

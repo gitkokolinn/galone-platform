@@ -2,12 +2,14 @@ import {useEffect, useRef} from 'react';
 import {DICE_HOLD_AT, diceClock, type DiceTiming} from '../utils/diceClock';
 
 const ANIMAL_ORDER = ['ကျား', 'ဆင်', 'ငါး', 'လိပ်', 'ပုဇွန်', 'ကြက်'];
+const ANIMAL_KEYS = ['tiger', 'elephant', 'fish', 'tortoise', 'shrimp', 'chicken'];
 
 type DiceApi = {
   newRound: (results?: number[]) => void;
   setTime: (seconds: number) => void;
   getTime: () => number;
   setResults: (results: number[]) => void;
+  setPrevious?: (names: string[]) => boolean;
   hold: (seconds: number | null) => void;
   setActive?: (active: boolean) => void;
   setSessionClock?: (seconds: number | null) => void;
@@ -24,15 +26,15 @@ const DRIFT_SECONDS = 0.3;
  * spin until the server publishes the result, then plays the drop and reveal from the server's `ended_at`.
  * The server stays the only source of the result; the scene never decides one.
  */
-export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawing | null | undefined; results: string[]}) {
+export default function AnimalDiceStage({drawing, results, previousResults = []}: {drawing: DiceDrawing | null | undefined; results: string[]; previousResults?: string[]}) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const latest = useRef({drawing, results});
-  const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0});
+  const latest = useRef({drawing, results, previousResults});
+  const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0, previousKey: ''});
   const activeRef = useRef(true), onScreenRef = useRef(true), appliedActive = useRef<boolean | null>(null);
 
   const tick = () => {
     const api = (frame.current?.contentWindow as (Window & {AnimalDice?: DiceApi}) | null)?.AnimalDice;
-    const {drawing: current, results: published} = latest.current;
+    const {drawing: current, results: published, previousResults: previous} = latest.current;
     if (!api || !current) return;
     if (appliedActive.current !== activeRef.current) {
       api.setActive?.(activeRef.current);
@@ -45,11 +47,18 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
       state.round = current.id;
       state.applied = '';
       state.seenAt = undefined;
+      state.previousKey = '';
       api.newRound();
     }
 
     const indices = published.map(animal => ANIMAL_ORDER.indexOf(animal));
     const known = indices.length === 3 && indices.every(index => index >= 0);
+    const previousKeys = previous.map(animal => ANIMAL_KEYS[ANIMAL_ORDER.indexOf(animal)]).filter(Boolean);
+    const previousKey = previousKeys.join(',');
+    if (!known && previousKeys.length === 3 && state.previousKey !== previousKey) {
+      api.setPrevious?.(previousKeys);
+      state.previousKey = previousKey;
+    }
     const serverNow = Date.now() + state.offset;
     const sessionStart = Date.parse(current.session_started_at || current.created_at || '');
     api.setSessionClock?.(Number.isFinite(sessionStart) ? Math.max(0, (serverNow - sessionStart) / 1000) : null);
@@ -76,7 +85,7 @@ export default function AnimalDiceStage({drawing, results}: {drawing: DiceDrawin
   }, [drawing?.server_time]);
 
   useEffect(() => {
-    latest.current = {drawing, results};
+    latest.current = {drawing, results, previousResults};
     tick();
   });
 

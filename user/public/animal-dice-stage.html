@@ -1479,7 +1479,15 @@
       function clean(sim) { return judge(sim).flat > 0.99 && sim.pos[sim.pos.length - 2] < REST_Y + 0.15; }   // flat on the tray floor, so its top can be read
       for (;;) {
         sims = rbWorld(inits);
-        if (sims.every(clean) || ++tries >= 12) break;
+        // If a forced animal differs from the animal already facing the player,
+        // reroll the launch until it lands on another face. That keeps the
+        // front-facing faces completely stable until the drop.
+        var compatible = sims.every(function (sim, i) {
+          if (!want) return true;
+          var face = judge(sim).face;
+          return want[i] === dice[i].front || face !== dice[i].frontFace;
+        });
+        if ((sims.every(clean) && compatible) || ++tries >= 12) break;
         inits.forEach(function (o) { o.v.x = rnd(-0.7, 0.7); o.w = { x: rnd(-2.5, 2.5), y: rnd(-2, 2), z: rnd(-2, 2) }; o.kick = rnd(5, 11.5); });
       }
       sims.forEach(function (sim, i) {
@@ -1617,7 +1625,7 @@
     window.AnimalDice = { config: CONFIG, setPrevious: function (names) {   // e.g. ['chicken','chicken','chicken'], from your own records; only before the drop
         var ids = (names || []).map(function (k) { return ANIMALS.map(function (a) { return a.key; }).indexOf(k); });
         if (ids.length !== 3 || ids.indexOf(-1) >= 0 || t >= T.DROPS[0] - 1) return false;
-        dice.forEach(function (d) { d.front = ids[d.i]; d.tDrop = Infinity; }); newRound(); shown = ''; drawNow(); return true; }, newRound: function (r) { newRound(r); t = 0; setPlaying(true); if (REDUCED) drawNow(); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); if (REDUCED) drawNow(); }, getTime: function () { return t; }, setSessionClock: function (s) { sessionSeconds = typeof s === 'number' && Number.isFinite(s) ? s : null; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); if (REDUCED) drawNow(); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; if (REDUCED) drawNow(); },
+        dice.forEach(function (d) { d.front = ids[d.i]; d.lab = [0, 1, 2, 3, 4, 5]; d.mesh.material = d.mats; d.tDrop = Infinity; }); newRound(); shown = ''; drawNow(); return true; }, newRound: function (r) { newRound(r); t = 0; setPlaying(true); if (REDUCED) drawNow(); }, setTime: function (s) { t = s; if (s < T.END && !playing) setPlaying(true); if (REDUCED) drawNow(); }, getTime: function () { return t; }, setSessionClock: function (s) { sessionSeconds = typeof s === 'number' && Number.isFinite(s) ? s : null; }, setResults: function (r) { if (!r || r.length !== 3) return; newRound(r); if (REDUCED) drawNow(); }, hold: function (s) { holdAt = typeof s === 'number' ? s : null; if (holdAt !== null && t > holdAt) t = holdAt; if (REDUCED) drawNow(); },
       setActive: function (v) { active = v !== false; if (active) last = performance.now(); }, animals: ANIMALS };
   }
 })();
