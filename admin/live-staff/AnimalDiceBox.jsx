@@ -1,4 +1,4 @@
-import {useEffect, useRef} from "react";
+import {useEffect, useRef, useState} from "react";
 import {DICE_HOLD_AT, diceClock} from "./diceTiming";
 
 const ANIMALS = ["ကျား", "ဆင်", "ငါး", "လိပ်", "ပုဇွန်", "ကြက်"];
@@ -13,6 +13,8 @@ export default function AnimalDiceBox({drawing}) {
   const frame = useRef(null);
   const latest = useRef({drawing});
   const sync = useRef({round: null, applied: "", seenAt: undefined, offset: 0});
+  const [loaded, setLoaded] = useState(false);
+  const [minimum, setMinimum] = useState(false);
 
   const tick = () => {
     const api = frame.current?.contentWindow?.AnimalDice;
@@ -66,11 +68,20 @@ export default function AnimalDiceBox({drawing}) {
     const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMinimum(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const reducedMotion = typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver === true);
   if (reducedMotion) return null;
+  const loading = !loaded || !minimum;
 
   return <div style={{position: "relative", width: "100%", height: "100%"}}>
+    {loading && <div role="status" style={{position: "absolute", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "#09090b", color: "#fff"}}>
+      <span style={{width: 32, height: 32, borderRadius: "50%", border: "2px solid rgba(255,255,255,.2)", borderTopColor: "#fff", animation: "dice-spin 1s linear infinite"}} />
+      <span style={{fontSize: 12, color: "rgba(255,255,255,.7)"}}>ခဏစောင့်ပါ...</span>
+    </div>}
     <iframe
     ref={frame}
     src="/animal-dice-stage.html"
@@ -92,6 +103,7 @@ export default function AnimalDiceBox({drawing}) {
         doc.head.appendChild(style);
       }
       sync.current.round = null;
+      setLoaded(true);
       tick();
     }}
     allow="autoplay; fullscreen"

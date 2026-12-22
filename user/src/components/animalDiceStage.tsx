@@ -1,5 +1,6 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {DICE_HOLD_AT, diceClock, type DiceTiming} from '../utils/diceClock';
+import {translate} from '../i18n';
 
 const ANIMAL_ORDER = ['ကျား', 'ဆင်', 'ငါး', 'လိပ်', 'ပုဇွန်', 'ကြက်'];
 const ANIMAL_KEYS = ['tiger', 'elephant', 'fish', 'tortoise', 'shrimp', 'chicken'];
@@ -31,6 +32,8 @@ export default function AnimalDiceStage({drawing, results, previousResults = []}
   const latest = useRef({drawing, results, previousResults});
   const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0, previousKey: ''});
   const activeRef = useRef(true), onScreenRef = useRef(true), appliedActive = useRef<boolean | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [minimum, setMinimum] = useState(false);
 
   const tick = () => {
     const api = (frame.current?.contentWindow as (Window & {AnimalDice?: DiceApi}) | null)?.AnimalDice;
@@ -94,6 +97,10 @@ export default function AnimalDiceStage({drawing, results, previousResults = []}
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
+    const timer = window.setTimeout(() => setMinimum(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
     const node = frame.current;
     if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
@@ -110,10 +117,15 @@ export default function AnimalDiceStage({drawing, results, previousResults = []}
   // physics/WebGL loop (and automation browsers run with that preference).
   const reducedMotion = typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.webdriver === true);
   if (reducedMotion) return null;
+  const loading = !loaded || !minimum;
 
   return <div className="relative h-full w-full" data-animal-dice-frame style={{containerType: 'size'}}>
     <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
       <div data-animal-dice-ratio className="relative max-h-full max-w-full" style={{height: 'min(100cqh, calc(100cqw * 717 / 512))', width: 'auto', aspectRatio: '512 / 717'}}>
+        {loading && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#09090b] text-white" role="status">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" aria-hidden="true" />
+          <span className="text-xs text-white/70">{translate('loading')}</span>
+        </div>}
         <iframe
     ref={frame}
     src="/animal-dice-stage.html"
@@ -138,6 +150,7 @@ export default function AnimalDiceStage({drawing, results, previousResults = []}
       // A freshly loaded scene knows nothing about the round yet.
       sync.current.round = null;
       appliedActive.current = null;
+      setLoaded(true);
       tick();
     }}
     allow="autoplay; fullscreen"
