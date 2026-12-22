@@ -36,14 +36,14 @@ img[data-brand-logo]{display:block;width:100%;height:100%;object-fit:cover;borde
 body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 
 /* A lobby below the Live area must never shrink the player into a strip. */
-.game-live-region{--live-rail-space:0px;height:clamp(220px,calc(var(--app-viewport-height,100dvh) - 320px),540px);flex-shrink:0}
+.game-live-region{--live-rail-space:0px;height:clamp(240px,calc(var(--app-viewport-height,100dvh) - 240px),720px);flex-shrink:0}
 @media(min-width:1024px){.game-live-region{height:100%;min-height:280px}}
 @media(max-width:1023px){[data-dice-video]{width:100%!important}}
 /* Fit Live around the actual betting form, including its selection feedback
    and the space reserved for the pinned action, rather than shrinking the form. */
 @media(max-width:1023px) and (min-height:501px){
  :is([data-game-layout],[data-preview-layout]):has([data-betting-form]){height:100%;min-height:0;overflow-y:auto;overflow-x:hidden}
- :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>[data-live-region]:not(:fullscreen){flex:1 0 176px;height:auto;min-height:176px;max-height:480px}
+ :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>[data-live-region]:not(:fullscreen){flex:1 0 176px;height:auto;min-height:176px;max-height:620px}
  :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>:is([data-game-lobby],[data-preview-lobby]){flex:none;height:auto;min-height:0}
 }
 

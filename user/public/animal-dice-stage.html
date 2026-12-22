@@ -1841,7 +1841,7 @@
     physics: { gravity: 55, slopeFriction: 0.25, floorFriction: 0.6, floorRestitution: 0.3, clothRestitution: 0.08, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 0.5 },
     lidAngleDeg: 66
   };
-  var COINS = {"tiger": "/animals/tiger.premTiger.png", "elephant": "/animals/premElephant.png", "fish": "/animals/premFish.png", "tortoise": "/animals/tortoise.premTortoise.png", "shrimp": "/animals/premShrimp.png", "chicken": "/animals/premChicken.png"};
+  var COINS = {"tiger": "/animals/PremTiger.png", "elephant": "/animals/PremElephant.png", "fish": "/animals/PremFish.png", "tortoise": "/animals/PremTortoise.png", "shrimp": "/animals/PremShrimp.png", "chicken": "/animals/PremChicken.png"};
   var ANIMALS = CONFIG.animals, TL = CONFIG.timeline, FC = CONFIG.face;
   var T = { CLOSE: TL.closeAt, DROPS: TL.dropAt, REVEAL: TL.revealAt, END: TL.endAt };
   /* ---------- Helpers ---------- */
@@ -2095,12 +2095,12 @@
      The box. x right, y up, z toward the camera. A die is 1.5 units.
      The lid leans back from the hinge; a velvet cloth covers it and is the slide.
      ===================================================================== */
-  var DIE = 1.99, HALF = DIE / 2, G = CONFIG.physics.gravity, MU = CONFIG.physics.slopeFriction;
+  var DIE = 2.49, HALF = DIE / 2, G = CONFIG.physics.gravity, MU = CONFIG.physics.slopeFriction;
   var IW = 15.5, HW = IW / 2, RAIL = 0.5, TD = 30, FL = 0.6;        // inner width, rail thickness, tray depth, tray floor height
   var ALPHA = CONFIG.lidAngleDeg * Math.PI / 180, SINA = Math.sin(ALPHA), COSA = Math.cos(ALPHA);
   var LL = 15.9;                                                     // lid length
-  var YBM = LL - 2.75;                                           // the moving bar's own place: back where it was
-  var YB = LL - 2.75;                                             // where the bar sits along the lid
+  var YBM = LL - 4.25;                                           // the moving bar's own place: back where it was
+  var YB = LL - 4.25;                                             // where the bar sits along the lid
   var BAR_R = 0.1, YD = YB + BAR_R + HALF + 0.02;                                // where a resting die's centre sits along the lid
   var CLOTH_OFF = 0.05, ON_CLOTH = CLOTH_OFF + HALF;               // die centre height above the lid plane when resting on the cloth
   var REST_Y = FL + HALF, LANES = [-5.0, 0, 5.0];

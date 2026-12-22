@@ -3,7 +3,7 @@ import {FaCompress, FaExpand} from 'react-icons/fa';
 import {translate} from '../i18n';
 
 // Width of the video frame as a percentage of the live pane it sits in. Change this to make it wider or narrower.
-const FRAME_WIDTH_PERCENT = 60;
+const FRAME_WIDTH_PERCENT = 100;
 
 /**
  * Presents the dice stage like an embedded frame: a centred frame (full pane height, narrower width), a transparent shield that swallows every
