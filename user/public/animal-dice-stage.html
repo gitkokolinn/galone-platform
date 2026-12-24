@@ -2391,7 +2391,7 @@
     var win = g.createLinearGradient(0, 36, 0, 364); win.addColorStop(0, '#000000'); win.addColorStop(1, '#0a0a0a');
     rr(g, 46, 36, 932, 328, 14); g.fillStyle = win; g.fill(); g.lineWidth = 5; g.strokeStyle = '#000'; g.stroke();
     rr(g, 50, 40, 924, 324, 12); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.14)'; g.stroke();   // machined edge of the cut-out
-    var DW = 90, DH = 192, TH = 22, y0 = 54, xs = [103, 223, 397, 517, 691, 811];
+    var DW = 90, DH = 172, TH = 22, y0 = 54, xs = [103, 223, 397, 517, 691, 811];
     function lamp(on, path) {
       if (!on) { path(); g.fillStyle = '#1c1c1c'; g.fill(); return; }
       g.save(); g.shadowColor = 'rgba(255,40,20,0.85)'; g.shadowBlur = 18; path(); g.fillStyle = '#ff2b1f'; g.fill(); g.fill();
@@ -2422,9 +2422,9 @@
     });
     g.restore();
     var d = mmNow(), WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var date = WD[new Date(Date.UTC(d.year, d.mon - 1, d.day)).getUTCDay()] + '  ' + pad2(d.day) + ' ' + MO[d.mon - 1] + ' ' + d.year;
-    g.font = '600 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffb4a6';
-    g.fillText(date, 512, 318);
+    var date = d.mon + '/' + d.day + '/' + pad2(d.year % 100);
+    g.font = '800 92px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
+    g.save(); g.shadowColor = '#ff3a26'; g.shadowBlur = 10; g.fillText(date, 512, 314); g.restore();
     ctTex.needsUpdate = true;
   }
   var counter = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6.2 * 400 / 1024), new THREE.MeshStandardMaterial({ map: ctTex, emissiveMap: ctTex, emissive: new THREE.Color(1, 1, 1), color: 0x555555, emissiveIntensity: 0.85, roughness: 0.4, envMapIntensity: 0.2, transparent: true }));
