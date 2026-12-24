@@ -2403,7 +2403,7 @@
                  : [[x1, y1], [x1 + h, y1 + h], [x1 + h, y2 - h], [x1, y2], [x1 - h, y2 - h], [x1 - h, y1 + h]];
       return function () { g.beginPath(); P.forEach(function (q, n) { g[n ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.closePath(); };
     }
-    g.save(); g.transform(1, 0, -0.08, 1, 16, 0);
+    g.save(); g.translate(512, y0); g.scale(1.1, 1.1); g.translate(-512, -y0); g.transform(1, 0, -0.08, 1, 16, 0);
     xs.forEach(function (x, n) {
       var lit = SEG[txt.replace(/:/g, '')[n]] || '', m = y0 + DH / 2, b = y0 + DH, r = x + DW, q = 4;
       var S = { a: [x + q, y0, r - q, y0], g: [x + q, m, r - q, m], d: [x + q, b, r - q, b], f: [x, y0 + q, x, m - q], b: [r, y0 + q, r, m - q], e: [x, m + q, x, b - q], c: [r, m + q, r, b - q] };
@@ -2421,10 +2421,14 @@
       });
     });
     g.restore();
+    var d = mmNow(), WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var date = WD[new Date(Date.UTC(d.year, d.mon - 1, d.day)).getUTCDay()] + '  ' + pad2(d.day) + ' ' + MO[d.mon - 1] + ' ' + d.year;
+    g.font = '600 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffb4a6';
+    g.fillText(date, 512, 318);
     ctTex.needsUpdate = true;
   }
   var counter = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6.2 * 400 / 1024), new THREE.MeshStandardMaterial({ map: ctTex, emissiveMap: ctTex, emissive: new THREE.Color(1, 1, 1), color: 0x555555, emissiveIntensity: 0.85, roughness: 0.4, envMapIntensity: 0.2, transparent: true }));
-  var mount = new THREE.Group(); mount.position.set(0, LL + 1.15, 0.12); mount.scale.set(1.2, 1.2, 1); lid.add(mount);   // the whole timer is one unit, sized to sit inside the header
+  var mount = new THREE.Group(); mount.position.set(0, LL + 1.15, 0.12); mount.scale.set(1.36, 1.36, 1); lid.add(mount);   // the whole timer is one unit, sized to sit inside the header
   counter.position.set(0, 0, 0.84); mount.add(counter);
   // machine housing: raised gunmetal bezel, brass trim, corner screws and a glass window
   (function () {
