@@ -30,7 +30,8 @@ const DRIFT_SECONDS = 0.3;
 export default function AnimalDiceStage({drawing, results, previousResults = []}: {drawing: DiceDrawing | null | undefined; results: string[]; previousResults?: string[]}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const latest = useRef({drawing, results, previousResults});
-  const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0, previousKey: ''});
+  const sync = useRef({round: null as number | null, applied: '', seenAt: undefined as number | undefined, offset: 0, previousKey: '', wasKnown: false});
+  const lastResult = useRef<string[]>([]);
   const activeRef = useRef(true), onScreenRef = useRef(true), appliedActive = useRef<boolean | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [minimum, setMinimum] = useState(false);
@@ -51,16 +52,20 @@ export default function AnimalDiceStage({drawing, results, previousResults = []}
       state.applied = '';
       state.seenAt = undefined;
       state.previousKey = '';
+      state.wasKnown = false;
       api.newRound();
     }
 
     const indices = published.map(animal => ANIMAL_ORDER.indexOf(animal));
     const known = indices.length === 3 && indices.every(index => index >= 0);
-    const previousKeys = previous.map(animal => ANIMAL_KEYS[ANIMAL_ORDER.indexOf(animal)]).filter(Boolean);
+    if (known) { lastResult.current = published.slice(); state.wasKnown = true; }
+    const prior = lastResult.current.length === 3 ? lastResult.current : previous;
+    const previousKeys = prior.map(animal => ANIMAL_KEYS[ANIMAL_ORDER.indexOf(animal)]).filter(Boolean);
     const previousKey = previousKeys.join(',');
-    if (!known && previousKeys.length === 3 && state.previousKey !== previousKey) {
+    if (!known && previousKeys.length === 3 && (state.wasKnown || state.previousKey !== previousKey)) {
       api.setPrevious?.(previousKeys);
       state.previousKey = previousKey;
+      state.wasKnown = false;
     }
     const serverNow = Date.now() + state.offset;
     const sessionStart = Date.parse(current.session_started_at || current.created_at || '');
