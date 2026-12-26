@@ -1838,8 +1838,8 @@
       { key: 'chicken',  en: 'Chicken',  my: 'ကြက်' }
     ],
     face: { coinRadius: 190, frameInset: 48, selfLight: 0.06, coinMetalness: 0.0, coinRoughness: 0.85, frameMetalness: 0.02, clearcoat: 0.25, envIntensity: 0.72, bumpScale: 0.3, pictureCrop: 0.68, pictureSaturation: 0.97, pictureContrast: 1.02 },
-    physics: { gravity: 55, slopeFriction: 0.25, floorFriction: 0.6, floorRestitution: 0.3, clothRestitution: 0.08, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 0.5 },
-    lidAngleDeg: 66
+    physics: { gravity: 68, slopeFriction: 0.25, floorFriction: 0.75, floorRestitution: 0.44, clothRestitution: 0.2, wallFriction: 0.3, wallRestitution: 0.42, rollingDamping: 0.3 },
+    lidAngleDeg: 60
   };
   var COINS = {"tiger": "/animals/PremTiger.png", "elephant": "/animals/PremElephant.png", "fish": "/animals/PremFish.png", "tortoise": "/animals/PremTortoise.png", "shrimp": "/animals/PremShrimp.png", "chicken": "/animals/PremChicken.png"};
   var ANIMALS = CONFIG.animals, TL = CONFIG.timeline, FC = CONFIG.face;
@@ -2344,6 +2344,139 @@
   // ---- lid: built in its own frame (local y runs up the lid, local z points out of the cloth) ----
   var lid = new THREE.Group(); lid.position.set(0, FL, 0); lid.rotation.x = ALPHA - Math.PI / 2; scene.add(lid);
   var cloth = new THREE.Mesh(new THREE.PlaneGeometry(IW, LL), clothMat); cloth.position.set(0, LL / 2, CLOTH_OFF); cloth.receiveShadow = true; lid.add(cloth);
+  // velvet step-ramp over the hinge, 70% of the box width: slopes down from the slide and ends in a raised front lip
+  var velvet = (function () {
+    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d'); g.fillStyle = '#b50d20'; g.fillRect(0, 0, 256, 256);
+    var im = g.getImageData(0, 0, 256, 256), px = im.data, r = 7;
+    for (var i = 0; i < px.length; i += 4) { r = (r * 16807) % 2147483647; var n = (r % 17) - 8; px[i] += n; px[i + 1] += n / 6; px[i + 2] += n / 5; }
+    g.putImageData(im, 0, 0);
+    for (var m = 0; m < 90; m++) { r = (r * 16807) % 2147483647; var mx = r % 256; r = (r * 16807) % 2147483647; var my = r % 256, gr = g.createRadialGradient(mx, my, 0, mx, my, 22); gr.addColorStop(0, 'rgba(70,0,10,0.07)'); gr.addColorStop(1, 'rgba(70,0,10,0)'); g.fillStyle = gr; g.fillRect(mx - 22, my - 22, 44, 44); }
+    g.strokeStyle = 'rgba(80,0,12,0.16)'; g.lineWidth = 1;
+    for (m = 0; m < 1400; m++) { r = (r * 16807) % 2147483647; var fx = r % 256; r = (r * 16807) % 2147483647; var fy = r % 256; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx + 1, fy + 4); g.stroke(); }
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 9); t.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide });
+  })();
+  var SILK = null;
+  var RAMP = (function () {
+    var W = IW - 0.12, H = 1.6, end = 1.8, foot = 1.84, SL = Math.hypot(foot - end, H), ny = (foot - end) / SL, nz = H / SL, A = (H - COSA * CLOTH_OFF) / SINA, z0 = L2W(0, A, CLOTH_OFF).z;
+    (function () {   // one piece of velvet pulled over the step: softly rounded bend, creases, nap shading
+      var R = 0.95, K = [end, FL + H], P0 = [end - R, FL + H], P2 = [end + R * (foot - end) / SL, FL + H - R * H / SL];
+      var hi = L2W(0, YB - 0.6, CLOTH_OFF + 0.012), up = Math.hypot(hi.z - z0, hi.y - FL - H), r0 = 0.05;
+      var J0 = [z0 + (hi.z - z0) * r0 / up, FL + H + (hi.y - FL - H) * r0 / up], J2 = [z0 + r0, FL + H], path = [[hi.z, hi.y]];
+      for (var o = 0; o <= 8; o++) { var g = o / 8, h = 1 - g; path.push([h * h * J0[0] + 2 * h * g * z0 + g * g * J2[0], h * h * J0[1] + 2 * h * g * (FL + H) + g * g * J2[1]]); }
+      path.push(P0);
+      for (var n = 1; n <= 8; n++) { var u = n / 8, v = 1 - u; path.push([v * v * P0[0] + 2 * v * u * K[0] + u * u * P2[0], v * v * P0[1] + 2 * v * u * K[1] + u * u * P2[1]]); }
+      var Q0 = [foot, FL + 0.34], Q2 = [foot - 0.3, FL + 0.03];
+      for (var c = 0; c <= 8; c++) { var g2 = c / 8, h2 = 1 - g2; path.push([h2 * h2 * Q0[0] + 2 * h2 * g2 * foot + g2 * g2 * Q2[0], h2 * h2 * Q0[1] + 2 * h2 * g2 * (FL + 0.028) + g2 * g2 * Q2[1]]); }
+      
+      var dist = [0]; for (n = 1; n < path.length; n++) dist.push(dist[n - 1] + Math.hypot(path[n][0] - path[n - 1][0], path[n][1] - path[n - 1][1]));
+      var L = dist[dist.length - 1], geo = new THREE.PlaneGeometry(W, 1, 96, 460), pos = geo.attributes.position, uv = geo.attributes.uv, col = [];
+      function place(x, t) {   // where one point of the cloth lies: path, soft sag, folds and draped sides
+        var d = t * L, m = 1; while (m < path.length - 1 && dist[m] < d) m++;
+        var f = (d - dist[m - 1]) / (dist[m] - dist[m - 1]), z = path[m - 1][0] + (path[m][0] - path[m - 1][0]) * f, y = path[m - 1][1] + (path[m][1] - path[m - 1][1]) * f;
+        var e = Math.min(1, Math.max(0, (W / 2 - Math.abs(x)) / 0.7)), side = 1;   // sides roll down to the floor
+        var low = Math.min(1, Math.max(0, (z - end + 0.6) / (foot - end + 0.6))) * Math.min(1, Math.max(0, 1 - (z - foot) / 1.2));
+        var hang = Math.sin(x * 3.4 + 1.6 * Math.sin(x * 1.3)) * Math.pow(low, 1.3) * (1 - 0.5 * low);          // folds running down the front
+        var pull = Math.sin(d * 5.2 + 1.4 * Math.sin(x * 0.9)) * Math.exp(-Math.pow((z - z0 - 0.7) / 0.7, 2));  // gathers where it leaves the slide
+        var soft = Math.sin(x * 1.1 + d * 2.0) * Math.sin(x * 0.53 - d * 1.2);
+        var fine = Math.sin(x * 7.3 + 2.1 * Math.sin(d * 4.1)) * Math.sin(d * 8.7 + 1.3 * Math.sin(x * 3.7));
+        var on = Math.min(1, Math.max(0, (z - z0) / 0.6));
+        var w = 0, sag = 0 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * e;
+        var flat = Math.min(1, Math.max(0, (y - FL) / 0.5)); w *= on * flat; sag *= on * flat;
+        return { y: FL + 0.028 + Math.max(0, (y - FL - 0.028 + w - sag)) * side, z: z, w: w, side: side, low: low };
+      }
+      for (var i = 0; i < pos.count; i++) {
+        var x = pos.getX(i), t = 0.5 - pos.getY(i), q = place(x, t), ahead = place(x + 0.12, t);
+        var bend = Math.exp(-Math.pow((q.z - end) / 0.7, 2));
+        var k = (0.96 + 0.1 * bend - 0.24 * q.low ) * (0.8 + 0.2 * q.side) * (0.9 + 0.14 * Math.pow(Math.cos(Math.PI * x / W), 2));   // light on the ridges, shade in the folds, uneven nap
+        pos.setXYZ(i, x, q.y, q.z); uv.setXY(i, uv.getX(i) * W / IW, (1 - t) * L / TD); var press = 1; var lit = 1 + 0.12 * Math.exp(-Math.pow((q.z - end + 0.35) / 0.4, 2)) - 0.34 * Math.min(1, Math.max(0, (q.z - end) / 1.2)) * Math.min(1, Math.max(0, 1 - (q.z - foot) / 1.2)) - 0.18 * Math.exp(-Math.pow((q.z - z0 - 0.15) / 0.35, 2));
+        var u = Math.min(1, Math.max(0, (q.z - end - 0.2) / (foot + 0.5 - end - 0.2))), fade = 1;
+        var fold = Math.sin(x * 4.6 + 1.8 * Math.sin(x * 1.3)) * (Math.exp(-Math.pow((q.z - z0 - 0.4) / 0.4, 2)) + 0.8 * Math.exp(-Math.pow((q.z - end - 0.9) / 0.6, 2))); k = Math.min(1.04, k + 0.008 * fold) * lit * (0.86 + 0.14 * Math.min(1, (W / 2 - Math.abs(x)) / 0.9)); if (q.z > end - 0.02 && q.z < foot + 0.02 && q.y < FL + H - 0.02) k = 0.74 + 0.16 * (q.y - FL) / H; col.push(k, k, k, fade);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.computeVertexNormals(); var nrm = geo.attributes.normal; for (var h = 0; h < nrm.count; h++) { if (pos.getZ(h) > z0) nrm.setXYZ(h, 0, 1, 0); else nrm.setXYZ(h, 0, COSA, SINA); }   // lit like the flat lining, so no glare patches on the bend
+      var mat = floorMat; 
+      var sc = [], cc = geo.attributes.color; for (var j = 0; j < cc.count; j++) sc.push(0.04, 0, 0.004, Math.max(0, Math.min(0.4, (1.02 - cc.getX(j)) * 0.8)));
+      var sgeo = geo.clone(); sgeo.setAttribute('color', new THREE.Float32BufferAttribute(sc, 4));
+      var veil = new THREE.Mesh(sgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); scene.add(veil);
+      var cover = new THREE.Mesh(geo, mat); cover.receiveShadow = true;  cover.castShadow = false; scene.add(cover);
+      // silk satin: smooth, deep red, with long soft sheens that run along the folds
+      var sN = geo.clone(); sN.computeVertexNormals();
+      var sS = []; for (var q0 = 0; q0 < uv.count; q0++) sS.push(uv.getY(q0) * TD);
+      geo.setAttribute('aN', sN.attributes.normal); geo.setAttribute('aS', new THREE.Float32BufferAttribute(sS, 1));
+      var silkMat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, transparent: true, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7,
+        uniforms: { hw: { value: W / 2 }, z0: { value: z0 }, zEnd: { value: end - 0.9 } },
+        vertexShader: 'attribute vec3 aN; attribute float aS; attribute vec4 color; varying vec3 vN, vP; varying float vS, vK; void main() { vN = aN; vS = aS; vK = color.r; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: [
+          'uniform float hw, z0, zEnd; varying vec3 vN, vP; varying float vS, vK;',
+          'float fold(vec2 p) { return 0.055 * sin(p.x * 1.25 + 1.7 * sin(p.y * 1.4)) + 0.035 * sin(p.x * 2.7 - p.y * 2.2 + sin(p.x * 0.8)) + 0.016 * sin(p.x * 5.3 + 2.0 * sin(p.y * 2.9 + p.x * 0.6)); }',
+          'void main() {',
+          ' if (vP.z > zEnd) discard;',
+          ' vec2 p = vec2(vP.x, vP.z - vP.y); float e = 0.03, f = fold(p);',
+          ' vec3 N = normalize(vN); if (N.y + N.z < 0.0) N = -N;',
+          ' N = normalize(N + vec3(-(fold(p + vec2(e, 0.0)) - f) / e, 0.0, -(fold(p + vec2(0.0, e)) - f) / e) * 0.8);',
+          ' vec3 V = normalize(cameraPosition - vP), Lk = normalize(vec3(-0.35, 0.8, 0.5)), H = normalize(Lk + V);',
+          ' float dif = clamp(dot(N, Lk) * 0.6 + 0.4, 0.0, 1.0), nh = max(dot(N, H), 0.0);',
+          ' vec3 col = mix(vec3(0.30, 0.008, 0.045), vec3(0.76, 0.035, 0.115), dif);',
+          ' col += vec3(0.20, 0.07, 0.09) * pow(nh, 6.0) + vec3(0.14, 0.09, 0.10) * pow(nh, 30.0);',
+          ' col += vec3(0.16, 0.02, 0.05) * pow(1.0 - max(dot(N, V), 0.0), 3.0);',
+          ' col *= 0.82 + 0.18 * smoothstep(0.0, 1.1, hw - abs(vP.x));',
+          ' col *= mix(1.0, clamp(vK, 0.0, 1.1), 0.22);',
+          ' col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.015;',
+          ' gl_FragColor = vec4(col, smoothstep(z0 - 0.15, z0 + 0.45, vP.z)); }'].join('\n')
+      });
+      var coverMat = silkMat.clone(); coverMat.uniforms.zEnd.value = end - 0.9; silkMat.uniforms.zEnd.value = 1000; var silkCover = new THREE.Mesh(geo, coverMat); silkCover.renderOrder = 1; scene.add(silkCover); SILK = silkMat;
+      var trimMat = gold.clone(); trimMat.roughness = 0.6;
+      function trim(pts, r) { var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, r, 10, false), trimMat); m.castShadow = true; scene.add(m); }
+      function at(x, t) { var q = place(x, t); return new THREE.Vector3(x, q.y + 0.025, q.z + 0.012); }
+      var hem = new THREE.MeshBasicMaterial({ color: C(0x6a0514), toneMapped: false });
+      [-1, 1].forEach(function (sx) { var pts = []; for (var a = 0; a <= 120; a++) pts.push(at(sx * (W / 2 - 0.04), a / 120)); scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, 0.05, 8, false), hem)); });
+      var cut = []; for (var c2 = 0; c2 <= 40; c2++) cut.push(at(-W / 2 + W * c2 / 40, 1));
+      
+      var seam = new THREE.MeshBasicMaterial({ color: C(0x5c0410), toneMapped: false });
+      [-1, 1].forEach(function (sx) {
+        for (var a = 0; a < 220; a++) { var p0 = at(sx * (W / 2 - 0.34), a / 220), p1 = at(sx * (W / 2 - 0.34), (a + 0.6) / 220); trim2(p0, p1); }
+      });
+      function trim2(p0, p1) { var d = p1.clone().sub(p0), m = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, d.length(), 5), seam); m.position.copy(p0).add(p1).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); scene.add(m); }
+      var dim = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      function soft(a, b, c, d, parent) {   // shadow strip: dark along a-b, clear along c-d
+        var g = new THREE.BufferGeometry(), v = [].concat(a, b, c, b, d, c), col = []; [1, 1, 0, 1, 0, 0].forEach(function (on) { col.push(0.05, 0, 0.005, on * 0.55); });
+        g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); parent.add(new THREE.Mesh(g, dim));
+      }
+      var y = FL + 0.02, zf = 15.2, hw = W / 2, lz = CLOTH_OFF + 0.009, y1 = YB - 0.6;
+      
+      [-1, 1].forEach(function (sx) {
+      });
+      
+      
+    })();
+    // soft shadows: under the front of the step, beside it, and in the crease where it meets the slide
+    var sc = document.createElement('canvas'); sc.width = 8; sc.height = 64; var sg = sc.getContext('2d'), gr = sg.createLinearGradient(0, 0, 0, 64);
+    gr.addColorStop(0, 'rgba(15,0,3,0.85)'); gr.addColorStop(0.35, 'rgba(15,0,3,0.4)'); gr.addColorStop(1, 'rgba(15,0,3,0)'); sg.fillStyle = gr; sg.fillRect(0, 0, 8, 64);
+    var shadeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    function shade(w, d, x, z, ry) { var g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(0, 0, d / 2); var m = new THREE.Mesh(g, shadeMat); m.rotation.y = ry; m.position.set(x, FL + 0.016, z); scene.add(m); }
+    var sh = new THREE.Shape(); sh.moveTo(z0, FL + H); sh.lineTo(end - 0.95, FL + H); sh.quadraticCurveTo(end, FL + H, end, FL + H - 0.95); sh.lineTo(foot, FL); sh.lineTo(CLOTH_OFF / SINA, FL);
+    var wall = floorMat;
+    [-1, 1].forEach(function (sx) { var sg2 = new THREE.ShapeGeometry(sh, 16), su = sg2.attributes.uv; for (var q = 0; q < su.count; q++) su.setXY(q, su.getX(q) / IW, su.getY(q) / LL); var m = new THREE.Mesh(sg2, wall); m.rotation.y = -Math.PI / 2; m.position.x = sx * W / 2; m.receiveShadow = true; scene.add(m); });
+    var R2 = 0.95, line = [];
+    for (var n2 = 0; n2 <= 20; n2++) { var u2 = n2 / 20, v2 = 1 - u2; line.push([v2 * v2 * (end - R2) + 2 * v2 * u2 * end + u2 * u2 * end, v2 * v2 * (FL + H) + 2 * v2 * u2 * (FL + H) + u2 * u2 * (FL + H - R2), 1.02 + 0.17 * Math.exp(-Math.pow((u2 - 0.34) / 0.2, 2)) - 0.34 * u2 * u2]); }
+    line.push([foot, FL + 0.6, 0.72], [foot, FL + 0.34, 0.7]);
+    for (n2 = 1; n2 <= 8; n2++) { u2 = n2 / 8; v2 = 1 - u2; line.push([v2 * v2 * foot + 2 * v2 * u2 * foot + u2 * u2 * (foot - 0.3), v2 * v2 * (FL + 0.34) + 2 * v2 * u2 * (FL + 0.028) + u2 * u2 * (FL + 0.03), 0.7 - 0.42 * u2]); }
+    var dg = new THREE.PlaneGeometry(W - 0.2, 1, 120, line.length - 1), dp = dg.attributes.position, dc = [];
+    for (var i2 = 0; i2 < dp.count; i2++) { var row = line[Math.round((0.5 - dp.getY(i2)) * (line.length - 1))]; dp.setXYZ(i2, dp.getX(i2), row[1] + 0.012, row[0] + 0.02); var x6 = dp.getX(i2), w6 = Math.sin(Math.PI * (0.5 - dp.getY(i2))), end6 = Math.min(1, (W / 2 - Math.abs(x6)) / 1.1);
+      var k6 = row[2] * (1 + w6 * (0.11 * Math.sin(x6 * 2.4 + 2.2 * Math.sin(x6 * 0.6)) * Math.sin(x6 * 0.9 + 1) + 0.2 * (1 - end6) * Math.sin((Math.abs(x6) * 5 - dp.getY(i2) * 7)))) * (0.84 + 0.16 * end6); [[-6.3, 1.1], [-4.9, 0.6], [-1.6, -0.35], [2.3, 0.4], [5.0, -0.7], [6.4, -1.2]].forEach(function (cr) { var d8 = (x6 - cr[0] - cr[1] * (0.5 + dp.getY(i2))) / 0.2; k6 += w6 * 0.42 * d8 * Math.exp(-d8 * d8); }); dc.push(k6, k6, k6); }
+    dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3));
+    dg.computeVertexNormals(); dg.setAttribute('aN', dg.attributes.normal);
+    var ds = [], du = dg.attributes.uv; for (var i9 = 0; i9 < dp.count; i9++) ds.push(3 + (1 - du.getY(i9)) * 2.4);
+    dg.setAttribute('aS', new THREE.Float32BufferAttribute(ds, 1));
+    var front = new THREE.Mesh(dg, SILK); front.renderOrder = 1; scene.add(front);
+    var slit = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.11), new THREE.MeshBasicMaterial({ color: C(0x4a030d), toneMapped: false, transparent: true, opacity: 0.8, depthWrite: false }));
+    slit.rotation.x = -Math.PI / 2; slit.position.set(0, FL + 0.034, foot + 0.04); scene.add(slit);
+    var ag = new THREE.PlaneGeometry(W, 0.6, 1, 8), ap = ag.attributes.position, ac = [];
+    for (var i7 = 0; i7 < ap.count; i7++) { var t7 = 0.5 - ap.getY(i7) / 0.6; ac.push(0.04, 0, 0.004, 0.42 * Math.pow(1 - t7, 1.8)); ap.setXYZ(i7, ap.getX(i7), FL + 0.031, foot + 0.04 + 0.6 * t7); }
+    ag.setAttribute('color', new THREE.Float32BufferAttribute(ac, 4)); scene.add(new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })));      // the narrow gap it disappears into
+    return { top: FL + H, hw: W / 2, end: end, foot: foot, ny: ny, nz: nz, d: ny * (FL + H) + nz * end };
+  })();
   [-1, 1].forEach(function (sx) {
     var RB = 2.25, RH = LL - 0.12 - RB;
     box(RAIL, RH + 1.1, 1.0, sx * (HW + RAIL / 2), RB + RH / 2 - 0.55, 0.3, gold, lid, 0.12);
@@ -2512,19 +2645,24 @@
   var DIEQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -PHI);
   var FT = 0.09, FDEP = 0.45, FS = 0.05 + FDEP / 2;
   var fg = new THREE.Group(); fg.position.set(0, PBy + FS * SPH - (FT / 2) * CPH, PBz + FS * CPH + (FT / 2) * SPH); fg.rotation.x = -PHI; scene.add(fg);
-  box(2 * HW - 0.3, FT, FDEP, 0, 0, 0, barM, fg, 0.012);
+  // (the old flat strip is gone: the round back rod below carries the dice)
   // the dice follow the moving bar: as it is pulled down along the lid each die pivots forward over the front edge of the flat bar, so its front goes down with the steel
   var PVT = { y: PBy + (0.05 + FDEP) * SPH, z: PBz + (0.05 + FDEP) * CPH }, AX = new THREE.Vector3(1, 0, 0), QXs = new THREE.Quaternion();
   // exact follow: the die's base plane always passes through the flat bar's front edge and touches the round bar, wherever the bar has been pulled to
   function followAng(bdrop) { var ay = _B0.y - SINA * bdrop, az = _BZ + COSA * bdrop, ph = PHI, k, cy, cz; for (k = 0; k < 4; k++) { cy = ay + BAR_R * Math.cos(ph); cz = az - BAR_R * Math.sin(ph); ph = Math.atan2(cy - PVT.y, cz - PVT.z); } return ph; }
   var FOLLOW0 = followAng(0);
   function DT(bdrop) { return FOLLOW0 - followAng(bdrop); }
+  // before falling, each die tips forward and slips down into the gap as the bar pulls away
+  var PRE = 1.0, TIP = 34 * Math.PI / 180, SINK = 0.36 * DIE, LIFT = 0.8;
+  // the back ledge carries the die; the front bar only touches its front face (LEAN out, UP from the die's base)
+  var LEAN = 2.85 - ZBF, BUP = 0.55, GOUT = 4.1 - ZBF, GATE = LEAN;
+  function tipped(k) { return { y: -SINA * SINK * k + COSA * LIFT * k, z: COSA * SINK * k + SINA * LIFT * k }; }
   function dieAt(dph) { var vy = DIEPOSE.y - PVT.y, vz = DIEPOSE.z - PVT.z, c = Math.cos(dph), sn = Math.sin(dph); return { y: PVT.y + vy * c - vz * sn, z: PVT.z + vy * sn + vz * c }; }
   [-1, 1].forEach(function (sx) {
-    box(0.1, 0.5, FDEP - 0.1, sx * (HW - 0.2), -(FT / 2) - 0.21, -0.02, steelM, fg, 0.02);        // steel angle the bar rests on, on each rail
+    if (0) box(0.1, 0.5, FDEP - 0.1, sx * (HW - 0.2), -(FT / 2) - 0.21, -0.02, steelM, fg, 0.02);        // steel angle the bar rests on, on each rail
     [-0.2, 0.2].forEach(function (u) {
-      var sc = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 20), steelM); sc.position.set(sx * (HW - 0.45), FT / 2 + 0.0005, u); fg.add(sc);      // countersunk screw heads
-      var sl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.004, 0.012), darkM); sl.position.set(sx * (HW - 0.45), FT / 2 + 0.011, u); sl.rotation.y = u * 4; fg.add(sl);
+      var sc = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 20), steelM); sc.position.set(sx * (HW - 0.45), FT / 2 + 0.0005, u); if (0) fg.add(sc);      // countersunk screw heads
+      var sl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.004, 0.012), darkM); sl.position.set(sx * (HW - 0.45), FT / 2 + 0.011, u); sl.rotation.y = u * 4; if (0) fg.add(sl);
     });
   });
   [-1, 1].forEach(function (sx) {
@@ -2533,6 +2671,17 @@
     box(0.09, DROPTOT + 0.5, 0.2, xi - sx * 0.005, cy, zt, darkM, lid);                         // the slot the bar end rides in
     [-1, 1].forEach(function (u) { [-1, 1].forEach(function (w) { var sc = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 12), steelM); sc.rotation.z = Math.PI / 2; sc.position.set(xi - sx * 0.05, cy + u * (DROPTOT / 2 + 0.36), zt + w * 0.2); lid.add(sc); }); });
   });
+  // fixed back rod: a polished round bar just under the dice, held by a flange and collar on each side rail
+  (function () {
+    var R = 0.14, z = -FS + 0.8, y = FT / 2 - R;
+    function cyl(r, len, x, mat) { var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 40), mat); m.rotation.z = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; fg.add(m); return m; }
+    cyl(R, 2 * HW - 0.1, 0, barM);
+    [-1, 1].forEach(function (sx) {
+      cyl(R * 2.1, 0.08, sx * (HW - 0.07), gold);      // round flange screwed to the rail
+      cyl(R * 1.4, 0.22, sx * (HW - 0.2), steelM);     // collar that grips the rod
+      [-1, 1].forEach(function (u) { var sc = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 10), steelM); sc.position.set(sx * (HW - 0.12), y + u * R * 1.6, z); fg.add(sc); });
+    });
+  })();
   // lid stays: real gas springs. Bronze pressure tube (brushed, two rolled crimp grooves, rounded closed base, crimped mouth), polished chrome piston
   // rod through a black rubber rod seal, a threaded neck with a zinc jam nut at each end, and a black-oxide ball socket on a ball stud on each plate.
   // The metal has its OWN neutral studio reflections: chrome must reflect grey light and dark gaps, not the red felt and gold around it.
@@ -2744,8 +2893,8 @@
     var sag = RP.restSag * (1 - 0.65 * held) * (1 - win);               // always under tension; tighter while held; dead straight on each pull
     var trem = win * RP.tremAmp * Math.sin(t * RP.tremF) + rel * RP.relAmp;
     var sway = LITE ? 0 : (1 - held) * 0.03 * Math.sin(t * RP.swayF + RP.swayP);
-    var bp = barProg(t), key = sag.toFixed(3) + '|' + trem.toFixed(3) + '|' + sway.toFixed(3) + '|' + bp.toFixed(3); if (key === cordKey) return; cordKey = key;
-    var P0 = L2W(HW - 0.3, YBF - DROPTOT * bp, ZBF + 0.17), P1 = new THREE.Vector3(SLOT.x, FL + 0.04, SLOT.z), pts = [];
+    var bp = barProg(t), key = sag.toFixed(3) + '|' + trem.toFixed(3) + '|' + sway.toFixed(3) + '|' + bp.toFixed(3) + '|' + GATE.toFixed(3); if (key === cordKey) return; cordKey = key;
+    var P0 = L2W(HW - 0.3, YBF + BUP - DROPTOT * bp, ZBF + GATE + 0.17), P1 = new THREE.Vector3(SLOT.x, FL + 0.04, SLOT.z), pts = [];
     var N = LITE ? 36 : 90; for (var k = 0; k <= N; k++) {
       var u = k / N, P = new THREE.Vector3().lerpVectors(P0, P1, u), lat = Math.sin(Math.PI * u);
       P.x -= lat * (sag + trem + sway);
@@ -2856,7 +3005,7 @@
      restitution, so spin comes from where the die actually strikes, not from a scripted rotation.
      The path is recorded once per round (120 Hz) so the scrubber can still jump anywhere in time. */
   var RC = 0.294, CA = HALF - RC, INVI = 6 / (DIE * DIE);          // unit mass, solid-cube inertia
-  var SIM_DT = LITE ? 1 / 240 : 1 / 480, OUT_EVERY = LITE ? 2 : 4, MAX_T = 7.0, SIM_HZ = 120;
+  var SIM_DT = LITE ? 1 / 240 : 1 / 480, OUT_EVERY = LITE ? 2 : 4, MAX_T = 7.0, SIM_HZ = 120, PLAY = 1.1;   // PLAY: playback speed of the recorded fall, matched to the screen recording
   var CORNERS = [];
   [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) { [-1, 1].forEach(function (c) { CORNERS.push([a, b, c]); }); }); });
   // surfaces a die can touch: n . x >= d.  mu = friction, e = restitution
@@ -2868,6 +3017,8 @@
     { nx: -1, ny: 0, nz: 0, d: -(HW - 0.02), mu: PH.wallFriction, e: PH.wallRestitution },                                       // right wall
     { nx: 0, ny: 0, nz: -1, d: -14.8, mu: PH.wallFriction, e: PH.wallRestitution }                                        // front wall
   ];
+  PLANES.push({ nx: 0, ny: 1, nz: 0, d: RAMP.top, mu: MU, e: PH.clothRestitution, floor: true, step: 'top' },   // flat top of the step
+    { nx: 0, ny: RAMP.ny, nz: RAMP.nz, d: RAMP.d, mu: MU, e: PH.clothRestitution, step: 'front' });   // its sloped front end
 
   function rotV(q, v) {
     var tx = 2 * (q.y * v.z - q.z * v.y), ty = 2 * (q.z * v.x - q.x * v.z), tz = 2 * (q.x * v.y - q.y * v.x);
@@ -2922,7 +3073,7 @@
     var dt = SIM_DT, hd = 0.5 * dt, t0 = Math.min.apply(null, inits.map(function (o) { return o.tD; }));
     var bodies = inits.map(function (o) {
       return { px: o.p.x, py: o.p.y, pz: o.p.z, vx: o.v.x, vy: o.v.y, vz: o.v.z, wx: o.w.x, wy: o.w.y, wz: o.w.z, q: { x: o.q.x, y: o.q.y, z: o.q.z, w: o.q.w },
-        kick: o.kick, kicked: false, start: Math.round((o.tD - t0) / dt), still: 0, moved: 0, pos: [], quat: [] };
+        lane: o.p.x, kick: o.kick, kicked: false, start: Math.round((o.tD - t0) / dt), still: 0, moved: 0, pos: [], quat: [] };
     });
     var steps = Math.floor((Math.max.apply(null, inits.map(function (o) { return o.tD; })) - t0 + MAX_T) / dt), s, it;
     for (s = 0; s < steps; s++) {
@@ -2931,6 +3082,9 @@
         var q = b.q;
         if ((s - b.start) % OUT_EVERY === 0) { b.pos.push(b.px, b.py, b.pz); b.quat.push(q.x, q.y, q.z, q.w); }
         b.vy -= G * dt; b.px += b.vx * dt; b.py += b.vy * dt; b.pz += b.vz * dt;
+        // own lane for each die: centres stay at least 3.9 apart (a die spans at most 3.88), so they can never touch
+        var lo = b.lane > -1 ? b.lane - 0.55 : -1e9, hi = b.lane < 1 ? b.lane + 0.55 : 1e9;
+        if (b.px < lo) { b.px = lo; if (b.vx < 0) b.vx *= -0.3; } else if (b.px > hi) { b.px = hi; if (b.vx > 0) b.vx *= -0.3; }
         var x = q.x + hd * (b.wx * q.w + b.wy * q.z - b.wz * q.y), y = q.y + hd * (b.wy * q.w + b.wz * q.x - b.wx * q.z),
             z = q.z + hd * (b.wz * q.w + b.wx * q.y - b.wy * q.x), w = q.w + hd * (-b.wx * q.x - b.wy * q.y - b.wz * q.z);
         var m = 1 / Math.sqrt(x * x + y * y + z * z + w * w); q.x = x * m; q.y = y * m; q.z = z * m; q.w = w * m;
@@ -2939,6 +3093,7 @@
           var r = rotV(q, { x: k[0] * CA, y: k[1] * CA, z: k[2] * CA });
           PLANES.forEach(function (P) {
             var dist = P.nx * (b.px + r.x) + P.ny * (b.py + r.y) + P.nz * (b.pz + r.z) - P.d - RC;
+            if (P.step) { var up = b.py + r.y - RC - RAMP.top, out = RAMP.ny * (b.py + r.y) + RAMP.nz * (b.pz + r.z) - RAMP.d - RC; if (Math.abs(b.px + r.x) > RAMP.hw || up > 0.01 && P.step === "front" || out > 0.01 && P.step === "top" || dist < -0.6 || (P.step === "top") !== (up >= out)) return; }
             if (dist < 0.003) cons.push({ A: b, B: null, n: { x: P.nx, y: P.ny, z: P.nz }, ra: { x: r.x - P.nx * RC, y: r.y - P.ny * RC, z: r.z - P.nz * RC }, dist: dist, acc: 0, mu: P.mu, e: P.e, floor: P.floor });
           });
         });
@@ -2948,8 +3103,9 @@
         var v = relVel(c), vn = v.x * c.n.x + v.y * c.n.y + v.z * c.n.z, A = c.A;
         c.bias = vn < -1.4 ? -c.e * vn : 0; A.touch = true; if (c.B) c.B.touch = true;
       });
-      cons.forEach(function (c) {   // the hop off the tray floor that sends the die tumbling forward
-        var b = c.A; if (c.floor && !b.kicked) { b.vz += b.kick; b.vy += 0.15 * b.kick; b.wx += 2 * b.kick / HALF + rnd(-7, 7); b.wy += rnd(-6, 6); b.wz += rnd(-7, 7); b.kicked = true; }
+      cons.forEach(function (c) { var h = c.A; if (c.floor && c.n.y < 0.999 + (c.dist < 0 ? 1 : 0) && h.pz < RAMP.foot + HALF && !h.hopped) { h.vy += 5; h.vz += 0.6 * 5; h.wx += 3; h.hopped = true; } });
+      cons.forEach(function (c) {   // a small forward push as the die settles on the cushion, so it rolls on over the lip instead of hopping
+        var b = c.A; if (c.floor && !b.kicked) { b.vz += b.kick; b.wx += b.kick / HALF + rnd(-1.5, 1.5); b.wy += rnd(-1.5, 1.5); b.wz += rnd(-1.5, 1.5); b.kicked = true; }
       });
       for (it = 0; it < (LITE ? 8 : 6); it++) cons.forEach(function (c) {
         var v = relVel(c), jn = (c.bias - (v.x * c.n.x + v.y * c.n.y + v.z * c.n.z)) / give(c, c.n), nw = Math.max(0, c.acc + jn);
@@ -2976,7 +3132,9 @@
           // still, but not on a face: it is balancing on an edge or leaning on something, so the tray gives it a small shake toward the nearest face
           var top = -2, nv = null, f;
           for (f = 0; f < 6; f++) { var r = rotV(b.q, FACE_N[f]); if (r.y > top) { top = r.y; nv = r; } }
-          if (top >= 0.985 && b.py > REST_Y + 0.9) {   // resting on top of another die: shake it off sideways
+          if (b.pz < RAMP.foot && Math.abs(b.px) < RAMP.hw && b.py > REST_Y + 0.4) {   // stopped on the step: roll it off the front
+            b.nudges = (b.nudges || 0) + 1; b.still = 0; b.moved = b.pos.length / 3; b.vz += 4; b.vy += 1.5; b.wx += 5;
+          } else if (top >= 0.985 && b.py > REST_Y + 0.9) {   // resting on top of another die: shake it off sideways
             var under = null, ud = 1e9;
             bodies.forEach(function (o) { if (o !== b) { var dd = (o.px - b.px) * (o.px - b.px) + (o.pz - b.pz) * (o.pz - b.pz); if (dd < ud) { ud = dd; under = o; } } });
             if (under) { var hx = b.px - under.px, hz = b.pz - under.pz, hl = Math.sqrt(hx * hx + hz * hz) || 1; b.nudges = (b.nudges || 0) + 1; b.still = 0; b.moved = b.pos.length / 3; b.vx += 3 * hx / hl; b.vz += 3 * hz / hl; b.vy += 1.5; }
@@ -3115,23 +3273,34 @@
         var p0 = dieAt(DT(DROPTOT * RP.cum[d.i]));
         d.baseQ = frontFor(fr).premultiply(leanQ.clone().invert()).premultiply(DIEQ);
         d.startQ = d.baseQ.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, DT(DROPTOT * RP.cum[d.i])));
-        return { tD: d.tD, p: { x: d.x, y: p0.y, z: p0.z }, v: { x: rnd(-0.7, 0.7), y: 0, z: 0 }, w: { x: rnd(-2.5, 2.5), y: rnd(-2, 2), z: rnd(-2, 2) }, q: d.startQ, kick: rnd(5, 11.5) };
+        var g1 = tipped(1), q1 = d.startQ.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, TIP));
+        return { tD: d.tD, p: { x: d.x, y: p0.y + g1.y, z: p0.z + g1.z }, v: { x: rnd(-0.25, 0.25), y: 0, z: 0 }, w: { x: rnd(-1.1, 1.1), y: rnd(-0.8, 0.8), z: rnd(-0.8, 0.8) }, q: q1, kick: rnd(11, 19) };
       });
-      var sims, tries = 0;
-      function clean(sim) { return judge(sim).flat > 0.99 && sim.pos[sim.pos.length - 2] < REST_Y + 0.15; }   // flat on the tray floor, so its top can be read
+      // how many times a die tumbles onto a new face once it is down on the tray floor
+      function rolls(sim) {
+        var n = 0, last = -1, k, f, y, low, face;
+        for (k = 0; k < sim.quat.length / 4; k++) {
+          if (sim.pos[k * 3 + 1] > REST_Y + 1.0) continue;
+          var q = { x: sim.quat[k * 4], y: sim.quat[k * 4 + 1], z: sim.quat[k * 4 + 2], w: sim.quat[k * 4 + 3] };
+          for (low = 2, f = 0; f < 6; f++) { y = rotV(q, FACE_N[f]).y; if (y < low) { low = y; face = f; } }
+          if (low < -0.8 && face !== last) { if (last >= 0) n++; last = face; }
+        }
+        return n;
+      }
+      // a die must end flat on the tray floor, clear of the step (pillow) and of the red roll at the front
+      function clean(sim) { var z = sim.pos[sim.pos.length - 1]; return judge(sim).flat > 0.99 && sim.pos[sim.pos.length - 2] < REST_Y + 0.15 && z > RAMP.foot + HALF + 0.1 && z < TD - 0.35 - HALF; }
+      var zMax = 14.8 - HALF, sims, best = null, bestScore = 1e9, tries = 0;
       for (;;) {
         sims = rbWorld(inits);
-        // If a forced animal differs from the animal already facing the player,
-        // reroll the launch until it lands on another face. That keeps the
-        // front-facing faces completely stable until the drop.
-        var compatible = sims.every(function (sim, i) {
-          if (!want) return true;
-          var face = judge(sim).face;
-          return want[i] === dice[i].front || face !== dice[i].frontFace;
-        });
-        if ((sims.every(clean) && compatible) || ++tries >= (LITE ? 6 : 12)) break;
-        inits.forEach(function (o) { o.v.x = rnd(-0.7, 0.7); o.w = { x: rnd(-2.5, 2.5), y: rnd(-2, 2), z: rnd(-2, 2) }; o.kick = rnd(5, 11.5); });
+        // a forced result must not change the face the player already sees
+        var compatible = sims.every(function (sim, i) { return !want || want[i] === dice[i].front || judge(sim).face !== dice[i].frontFace; });
+        var counts = sims.map(rolls), score = compatible ? 0 : 500;
+        sims.forEach(function (sim, i) { score += (clean(sim) ? 0 : 1000) + (counts[i] < 2 ? 100 * (2 - counts[i]) : 0) + 8 * Math.abs(counts[i] - 4) + 6 * Math.max(0, zMax - 4 - sim.pos[sim.pos.length - 1]); });
+        if (score < bestScore) { bestScore = score; best = sims; }
+        if (bestScore <= 24 || ++tries >= (LITE ? 14 : 40) || (tries >= (LITE ? 8 : 22) && bestScore < 100)) break;
+        inits.forEach(function (o) { o.v.x = rnd(-0.4, 0.4); o.w = { x: rnd(-2, 2), y: rnd(-1.5, 1.5), z: rnd(-2, 2) }; o.kick = rnd(11, 19); });
       }
+      sims = best;
       sims.forEach(function (sim, i) {
         var d = dice[i], face = judge(sim).face, fr = d.frontFace;
         d.endX = sim.pos[sim.pos.length - 3];
@@ -3155,7 +3324,7 @@
         }
         d.frontFace = face;
         d.mesh.material = d.lab.map(function (animal) { return d.mats[animal]; });
-        d.path = new Float32Array(sim.pos); d.quat = new Float32Array(sim.quat); d.n = sim.n; d.tRest = (sim.n - 1) / SIM_HZ;
+        d.path = new Float32Array(sim.pos); d.quat = new Float32Array(sim.quat); d.n = sim.n; d.tRest = (sim.n - 1) / (SIM_HZ * PLAY);
       });
       // the result is given when the last die has physically come to rest
       T.REVEAL = Math.max.apply(null, dice.map(function (d) { return d.tD + d.tRest; }));
@@ -3183,13 +3352,15 @@
 
     function update(t) {
       var bp = barProg(t), bdrop = DROPTOT * bp;
-      bar.position.y = YBF - bdrop; barEnds.forEach(function (g) { g.position.y = YBF - bdrop; });
+      var go = Math.max(0, Math.min(1, (t - (T.DROPS[0] - PRE)) / 0.6)); GATE = LEAN + (GOUT - LEAN) * go * go * (3 - 2 * go);
+      bar.position.y = YBF + BUP - bdrop; bar.position.z = ZBF + GATE; barEnds.forEach(function (g) { if (g.userData.z0 === undefined) g.userData.z0 = g.position.z; g.position.y = YBF + BUP - bdrop; g.position.z = g.userData.z0 + GATE; });
       var RB = L2W(0, YB, 0.28), RBY = RB.y + BAR_R + 0.005, RIDE = dieAt(DT(DROPTOT * bp));   // waiting dice stand on the flat steel bar and the moving bar
       dice.forEach(function (d, k) {
         var m = d.mesh, u = t - d.tD, px, py, pz, q = m.quaternion;
-        if (u < 0) { px = d.x; py = RIDE.y; pz = RIDE.z; q.copy(d.baseQ).premultiply(QXs.setFromAxisAngle(AX, DT(DROPTOT * bp))); }
+        if (u < 0) { px = d.x; py = RIDE.y; pz = RIDE.z; q.copy(d.baseQ).premultiply(QXs.setFromAxisAngle(AX, DT(DROPTOT * bp)));
+          var k = Math.max(0, 1 + u / PRE); if (k > 0) { var e = k * k, off = tipped(e); py += off.y; pz += off.z; q.premultiply(QXs.setFromAxisAngle(AX, TIP * e + 0.07 * Math.sin(k * 14) * (1 - k))); } }
         else {
-          var f = Math.min(u * 120, d.n - 1), i0 = Math.floor(f), i1 = Math.min(d.n - 1, i0 + 1), w = f - i0, P = d.path;
+          var f = Math.min(u * 120 * PLAY, d.n - 1), i0 = Math.floor(f), i1 = Math.min(d.n - 1, i0 + 1), w = f - i0, P = d.path;
           px = lerp(P[i0 * 3], P[i1 * 3], w); py = lerp(P[i0 * 3 + 1], P[i1 * 3 + 1], w); pz = lerp(P[i0 * 3 + 2], P[i1 * 3 + 2], w);
           var Qp = d.quat;
           q.set(lerp(Qp[i0 * 4], Qp[i1 * 4], w), lerp(Qp[i0 * 4 + 1], Qp[i1 * 4 + 1], w), lerp(Qp[i0 * 4 + 2], Qp[i1 * 4 + 2], w), lerp(Qp[i0 * 4 + 3], Qp[i1 * 4 + 3], w)).normalize();
@@ -3219,6 +3390,66 @@
     scrub.addEventListener('pointerdown', function () { dragging = true; });
     window.addEventListener('pointerup', function () { dragging = false; });
 
+    // ---- decorations: steel upholstery nails and cornice finials ----
+    (function () {
+      var brassD = new THREE.MeshStandardMaterial({ color: 0xb4832a, metalness: 0.85, roughness: 0.38 });
+      function glowTex(stops) { var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(function (s) { q.addColorStop(s[0], s[1]); }); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
+      function add(parent, geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; }
+      function lathe(pts) { return new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 40); }
+      // hand-driven iron tacks: a washer, a low dome and a soft shadow, each one very slightly different
+      var seed = 5; function rr() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+      var irons = [0x55585d, 0x474a4f, 0x62615e, 0x514b45].map(function (h) { return new THREE.MeshStandardMaterial({ color: h, metalness: 0.9, roughness: 0.42, envMapIntensity: 0.75 }); });
+      var rust = new THREE.MeshStandardMaterial({ color: 0x3f3a37, metalness: 0.6, roughness: 0.7 });
+      var dome = new THREE.SphereGeometry(0.1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2); dome.rotateX(Math.PI / 2); dome.scale(1, 1, 0.65);
+      var washer = new THREE.TorusGeometry(0.1, 0.018, 8, 24);
+      var sh = glowTex([[0, 'rgba(20,0,4,0.75)'], [0.45, 'rgba(20,0,4,0.5)'], [1, 'rgba(20,0,4,0)']]);
+      var shMat = new THREE.MeshBasicMaterial({ map: sh, transparent: true, depthWrite: false }), shGeo = new THREE.PlaneGeometry(0.44, 0.44);
+      function tack(x, y) {
+        x += (rr() - 0.5) * 0.04; y += (rr() - 0.5) * 0.05;
+        var s = 0.92 + rr() * 0.14, z = CLOTH_OFF + 0.012;
+        add(lid, shGeo, shMat, x + 0.045, y - 0.07, z).castShadow = false;
+        add(lid, washer, rust, x, y, z + 0.008).scale.setScalar(s);
+        var d = add(lid, dome, irons[Math.floor(rr() * 4)], x, y, z + 0.012); d.scale.setScalar(s); d.rotation.set((rr() - 0.5) * 0.22, (rr() - 0.5) * 0.22, 0);
+      }
+      // upholstery trim under the tacks: woven ribbon, stitched both sides, the cloth dimpled where each tack is driven in
+      var ys = []; for (var y = 1.9; y < LL - 0.8; y += 0.55) ys.push(y);
+      var xs = []; for (var x = -HW + 0.32; x <= HW - 0.3; x += 0.55) xs.push(x);
+      function ribbon(a0, a1, at) {
+        var len = a1 - a0, c = document.createElement('canvas'), k = 64 / 0.44, H = Math.min(4096, Math.round(len * k)), ky = H / len; c.width = 64; c.height = H; var g = c.getContext('2d');
+        var gr = g.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, '#4a0410'); gr.addColorStop(0.18, '#8d0d20'); gr.addColorStop(0.5, '#a31328'); gr.addColorStop(0.82, '#850b1d'); gr.addColorStop(1, '#40030d'); g.fillStyle = gr; g.fillRect(0, 0, 64, H);
+        for (var i = 0; i < H; i += 4) { g.fillStyle = 'rgba(30,0,6,' + (0.16 + rr() * 0.14) + ')'; g.fillRect(4, i, 56, 1.6); g.fillStyle = 'rgba(255,170,170,' + (0.04 + rr() * 0.07) + ')'; g.fillRect(4, i + 2, 56, 1); }
+        for (i = 0; i < H; i += 11) [7, 57].forEach(function (px) { g.fillStyle = 'rgba(20,0,4,0.6)'; g.fillRect(px - 0.5, i + 1, 2.4, 7); g.fillStyle = 'rgba(214,92,100,0.75)'; g.fillRect(px - 1, i, 1.8, 6.5); });
+        at.forEach(function (a) { var cy = H - (a - a0) * ky, q = g.createRadialGradient(32, cy, 8, 32, cy, 30); q.addColorStop(0, 'rgba(20,0,4,0.6)'); q.addColorStop(0.6, 'rgba(20,0,4,0.18)'); q.addColorStop(1, 'rgba(20,0,4,0)'); g.fillStyle = q; g.fillRect(0, cy - 30, 64, 60);
+          for (var f = 0; f < 5; f++) { var an = rr() * 6.28; g.strokeStyle = 'rgba(30,0,6,0.3)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(32 + Math.cos(an) * 14, cy + Math.sin(an) * 14); g.lineTo(32 + Math.cos(an) * (22 + rr() * 9), cy + Math.sin(an) * (22 + rr() * 9)); g.stroke(); } });
+        var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAX_ANISO;
+        var m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, len), new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0 })); m.receiveShadow = true; lid.add(m); return m;
+      }
+      var y0 = 1.5, y1 = LL - 0.4;
+      [-1, 1].forEach(function (s) { ribbon(y0, y1, ys).position.set(s * (HW - 0.32), (y0 + y1) / 2, CLOTH_OFF + 0.004); });
+      var top = ribbon(-HW + 0.08, HW - 0.08, xs); top.rotation.z = -Math.PI / 2; top.position.set(0, LL - 0.62, CLOTH_OFF + 0.006);
+      // shade where the cloth tucks under the frame
+      var ec = document.createElement('canvas'); ec.width = 64; ec.height = 4; var eg = ec.getContext('2d'), el = eg.createLinearGradient(0, 0, 64, 0);
+      el.addColorStop(0, 'rgba(15,0,3,0.8)'); el.addColorStop(0.3, 'rgba(15,0,3,0.32)'); el.addColorStop(1, 'rgba(15,0,3,0)'); eg.fillStyle = el; eg.fillRect(0, 0, 64, 4);
+      var eMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ec), transparent: true, depthWrite: false });
+      [-1, 1].forEach(function (s) { var m = add(lid, new THREE.PlaneGeometry(0.6, y1 - y0), eMat, s * (HW - 0.4), (y0 + y1) / 2, CLOTH_OFF + 0.011); m.castShadow = false; if (s > 0) m.rotation.z = Math.PI; });
+      // countersunk slotted screws holding the side posts, each turned to its own angle
+      var head = new THREE.CylinderGeometry(0.13, 0.14, 0.04, 24); head.rotateX(Math.PI / 2);
+      var ring = new THREE.TorusGeometry(0.145, 0.018, 8, 28), slot = new THREE.BoxGeometry(0.21, 0.038, 0.012);
+      var screwM = gold.clone(); screwM.roughness = 0.45; var cut = new THREE.MeshBasicMaterial({ color: 0x2a1a05 });
+      [-1, 1].forEach(function (s) {
+        [0.12, 0.38, 0.66, 0.9].forEach(function (f) {
+          var x = s * (HW + RAIL / 2), y = 2.4 + f * (LL - 4);
+          add(lid, ring, cut, x, y, 0.805).castShadow = false; add(lid, head, screwM, x, y, 0.815); add(lid, slot, cut, x, y, 0.838).rotation.z = rr() * Math.PI;
+        });
+      });
+      for (var y = 1.9; y < LL - 0.8; y += 0.55) [-1, 1].forEach(function (s) { tack(s * (HW - 0.32), y); });
+      for (var x = -HW + 0.32; x <= HW - 0.3; x += 0.55) tack(x, LL - 0.62);
+      // turned finials, in the same aged gold as the frame, each on a collar
+      var aged = gold.clone(); aged.roughness = 0.55;
+      [-1, 1].forEach(function (s) {
+        add(lid, lathe([[0, 0], [0.42, 0], [0.43, 0.04], [0.38, 0.09], [0.24, 0.12], [0.17, 0.2], [0.12, 0.26], [0.13, 0.32], [0.22, 0.34], [0.2, 0.38], [0.24, 0.42], [0.31, 0.52], [0.32, 0.6], [0.27, 0.7], [0.15, 0.78], [0.07, 0.82], [0.05, 0.87], [0.09, 0.92], [0.07, 0.99], [0, 1.02]]), aged, s * 7.85, LL + 2.07, 0.3);
+      });
+    })();
     newRound(); resize();
     // Respect the OS accessibility preference and keep the page usable on slow devices.
     var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
