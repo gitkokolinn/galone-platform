@@ -1838,7 +1838,7 @@
       { key: 'chicken',  en: 'Chicken',  my: 'ကြက်' }
     ],
     face: { coinRadius: 190, frameInset: 48, selfLight: 0.06, coinMetalness: 0.0, coinRoughness: 0.85, frameMetalness: 0.02, clearcoat: 0.25, envIntensity: 0.72, bumpScale: 0.3, pictureCrop: 0.68, pictureSaturation: 0.97, pictureContrast: 1.02 },
-    physics: { gravity: 68, slopeFriction: 0.25, floorFriction: 0.75, floorRestitution: 0.44, clothRestitution: 0.2, wallFriction: 0.3, wallRestitution: 0.42, rollingDamping: 0.3 },
+    physics: { gravity: 68, slopeFriction: 0.25, floorFriction: 0.75, floorRestitution: 0.32, clothRestitution: 0.2, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 1.1 },
     lidAngleDeg: 60
   };
   var COINS = {"tiger": "/animals/PremTiger.png", "elephant": "/animals/PremElephant.png", "fish": "/animals/PremFish.png", "tortoise": "/animals/PremTortoise.png", "shrimp": "/animals/PremShrimp.png", "chicken": "/animals/PremChicken.png"};
@@ -3077,7 +3077,7 @@
     });
     var steps = Math.floor((Math.max.apply(null, inits.map(function (o) { return o.tD; })) - t0 + MAX_T) / dt), s, it;
     for (s = 0; s < steps; s++) {
-      var live = bodies.filter(function (b) { return s >= b.start; }), cons = [];
+      var live = bodies.filter(function (b) { return s >= b.start && !b.frozen; }), cons = [];
       live.forEach(function (b) {
         var q = b.q;
         if ((s - b.start) % OUT_EVERY === 0) { b.pos.push(b.px, b.py, b.pz); b.quat.push(q.x, q.y, q.z, q.w); }
@@ -3122,12 +3122,16 @@
         c.A.px += c.n.x * d; c.A.py += c.n.y * d; c.A.pz += c.n.z * d;
         if (c.B) { c.B.px -= c.n.x * d; c.B.py -= c.n.y * d; c.B.pz -= c.n.z * d; }
       });
-      var done = live.length === bodies.length;
+      var done = s >= Math.max.apply(null, bodies.map(function (o) { return o.start; }));
       live.forEach(function (b) {
         if (b.touch) { var m = 1 - PH.rollingDamping * dt; b.wx *= m; b.wy *= m; b.wz *= m; }
         if (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.012 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.06) b.still += dt;
         else { b.still = 0; b.moved = b.pos.length / 3; }
-        var hold = b.py < REST_Y + 0.06 ? 0.25 : 0.4;
+        var hold = 0.08;   // short: an edge-balanced die is tipped over at once, never after a visible stop
+        if (b.still > hold && b.py < REST_Y + 0.06 && b.pz > RAMP.foot + HALF) {
+          var flat = 0; for (var k6 = 0; k6 < 6; k6++) flat = Math.max(flat, rotV(b.q, FACE_N[k6]).y);
+          if (flat > 0.999) { b.frozen = true; return; }
+        }
         if (b.still > hold && (b.nudges || 0) < 5) {
           // still, but not on a face: it is balancing on an edge or leaning on something, so the tray gives it a small shake toward the nearest face
           var top = -2, nv = null, f;
@@ -3150,7 +3154,7 @@
     }
     return bodies.map(function (b) {
       b.pos.push(b.px, b.py, b.pz); b.quat.push(b.q.x, b.q.y, b.q.z, b.q.w);
-      var n = Math.min(b.pos.length / 3, b.moved + Math.round((b.py < REST_Y + 0.06 ? 0.25 : 0.4) * SIM_HZ) + 1);   // stop the record once this die has been at rest for a quarter second
+      var n = Math.min(b.pos.length / 3, b.moved + Math.round(0.08 * SIM_HZ) + 1);   // stop the record once this die has been at rest for a quarter second
       return { pos: b.pos.slice(0, n * 3), quat: b.quat.slice(0, n * 4), n: n };
     });
   }
@@ -3274,7 +3278,7 @@
         d.baseQ = frontFor(fr).premultiply(leanQ.clone().invert()).premultiply(DIEQ);
         d.startQ = d.baseQ.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, DT(DROPTOT * RP.cum[d.i])));
         var g1 = tipped(1), q1 = d.startQ.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(AX, TIP));
-        return { tD: d.tD, p: { x: d.x, y: p0.y + g1.y, z: p0.z + g1.z }, v: { x: rnd(-0.25, 0.25), y: 0, z: 0 }, w: { x: rnd(-1.1, 1.1), y: rnd(-0.8, 0.8), z: rnd(-0.8, 0.8) }, q: q1, kick: rnd(11, 19) };
+        return { tD: d.tD, p: { x: d.x, y: p0.y + g1.y, z: p0.z + g1.z }, v: { x: rnd(-0.25, 0.25), y: 0, z: 0 }, w: { x: rnd(-0.6, 0.6), y: rnd(-0.4, 0.4), z: rnd(-0.4, 0.4) }, q: q1, kick: rnd(6, 11) };
       });
       // how many times a die tumbles onto a new face once it is down on the tray floor
       function rolls(sim) {
@@ -3295,10 +3299,10 @@
         // a forced result must not change the face the player already sees
         var compatible = sims.every(function (sim, i) { return !want || want[i] === dice[i].front || judge(sim).face !== dice[i].frontFace; });
         var counts = sims.map(rolls), score = compatible ? 0 : 500;
-        sims.forEach(function (sim, i) { score += (clean(sim) ? 0 : 1000) + (counts[i] < 2 ? 100 * (2 - counts[i]) : 0) + 8 * Math.abs(counts[i] - 4) + 6 * Math.max(0, zMax - 4 - sim.pos[sim.pos.length - 1]); });
+        sims.forEach(function (sim, i) { score += (clean(sim) ? 0 : 1000) + 300 * Math.max(0, 2 - counts[i], counts[i] - 3) + 2 * Math.max(0, zMax - 7 - sim.pos[sim.pos.length - 1]); });
         if (score < bestScore) { bestScore = score; best = sims; }
-        if (bestScore <= 24 || ++tries >= (LITE ? 14 : 40) || (tries >= (LITE ? 8 : 22) && bestScore < 100)) break;
-        inits.forEach(function (o) { o.v.x = rnd(-0.4, 0.4); o.w = { x: rnd(-2, 2), y: rnd(-1.5, 1.5), z: rnd(-2, 2) }; o.kick = rnd(11, 19); });
+        if (bestScore <= 24 || ++tries >= (LITE ? 32 : 60) || (tries >= (LITE ? 24 : 40) && bestScore < 100)) break;
+        inits.forEach(function (o) { o.v.x = rnd(-0.4, 0.4); o.w = { x: rnd(-1, 1), y: rnd(-0.6, 0.6), z: rnd(-0.6, 0.6) }; o.kick = rnd(6, 11); });
       }
       sims = best;
       sims.forEach(function (sim, i) {
