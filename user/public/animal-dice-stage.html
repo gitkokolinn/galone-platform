@@ -185,12 +185,6 @@
   <p class="note">Drag the slider to watch a round: the rope drops at 2:55, 2:57 and 2:59, each die slides off the shelf, strikes the tray floor and tumbles to rest under real rigid-body physics, so every roll is different. Results show as soon as all three dice have come to rest.</p>
 </main>
 
-<link rel="preload" as="image" href="/animals/PremTiger.png">
-<link rel="preload" as="image" href="/animals/PremElephant.png">
-<link rel="preload" as="image" href="/animals/PremFish.png">
-<link rel="preload" as="image" href="/animals/PremTortoise.png">
-<link rel="preload" as="image" href="/animals/PremShrimp.png">
-<link rel="preload" as="image" href="/animals/PremChicken.png">
 <script src="/vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <script>
@@ -210,7 +204,7 @@
     physics: { gravity: 68, slopeFriction: 0.25, floorFriction: 0.75, floorRestitution: 0.32, clothRestitution: 0.2, wallFriction: 0.3, wallRestitution: 0.3, rollingDamping: 1.1 },
     lidAngleDeg: 60
   };
-  var COINS = {"tiger": "/animals/PremTiger.png", "elephant": "/animals/PremElephant.png", "fish": "/animals/PremFish.png", "tortoise": "/animals/PremTortoise.png", "shrimp": "/animals/PremShrimp.png", "chicken": "/animals/PremChicken.png"};
+  var COINS = {"tiger": "/animals/PremTiger.webp", "elephant": "/animals/PremElephant.webp", "fish": "/animals/PremFish.webp", "tortoise": "/animals/PremTortoise.webp", "shrimp": "/animals/PremShrimp.webp", "chicken": "/animals/PremChicken.webp"};
   var ANIMALS = CONFIG.animals, TL = CONFIG.timeline, FC = CONFIG.face;
   var T = { CLOSE: TL.closeAt, DROPS: TL.dropAt, REVEAL: TL.revealAt, END: TL.endAt };
 // commentLine Added?
@@ -1536,9 +1530,24 @@
     return { face: face, flat: best, yaw: Math.atan2(u.x, -u.z), q: q };
   }
 
-  Promise.all(ANIMALS.map(function (a) {
-    return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(im); }; im.src = COINS[a.key]; });
-  })).then(start);
+  // Don't hold the stage back for slow pictures: wait 1.2 s at most, show name cards for any still missing, swap each in when it arrives
+  var late = [], lateDone = null;
+  (function () {
+    var imgs = [], waiting = ANIMALS.length, begun = false;
+    function card(name) { var c = document.createElement('canvas'); c.width = c.height = 320; var g = c.getContext('2d'); g.fillStyle = '#efe2bd'; g.fillRect(0, 0, 320, 320); g.fillStyle = '#6a0a14'; g.font = 'bold 50px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name.toUpperCase(), 160, 160, 210); return c; }
+    function ready(im) { return im.complete && im.naturalWidth > 0; }
+    function begin() {
+      if (begun) return; begun = true; clearTimeout(timer);
+      start(ANIMALS.map(function (a, n) { if (ready(imgs[n])) return imgs[n]; late[n] = imgs[n]; return card(a.key); }));
+    }
+    var timer = setTimeout(begin, 1200);
+    ANIMALS.forEach(function (a, n) {
+      var im = imgs[n] = new Image();
+      im.onload = function () { if (begun) { if (late[n] && lateDone) lateDone(n, im); } else if (--waiting === 0) begin(); };
+      im.onerror = function () { if (!begun && --waiting === 0) begin(); };
+      im.src = COINS[a.key];
+    });
+  })();
 
   function start(coinImgs) {
     function mkDie(p) {
@@ -1590,6 +1599,10 @@
     mergeStatic();
     
     var maps = coinImgs.map(faceMaps), dice = [];
+    lateDone = function (n, im) {   // a picture arrived after the stage was already up
+      var fresh = faceMaps(im); ['map', 'orm', 'bump'].forEach(function (k) { maps[n][k].image = fresh[k].image; maps[n][k].needsUpdate = true; }); late[n] = null; shown = '';
+    };
+    late.forEach(function (im, n) { if (im && im.complete && im.naturalWidth > 0) setTimeout(function () { lateDone(n, im); }, 0); });
     for (var i = 0; i < 3; i++) {
       var mats = [];
       for (var f = 0; f < 6; f++) {

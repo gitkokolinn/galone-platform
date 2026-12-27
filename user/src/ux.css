@@ -42,9 +42,9 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 /* Fit Live around the actual betting form, including its selection feedback
    and the space reserved for the pinned action, rather than shrinking the form. */
 @media(max-width:1023px) and (min-height:501px){
- :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs]){height:100%;min-height:0;overflow-y:auto;overflow-x:hidden}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs]){height:100%;min-height:0;overflow:hidden}
  :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>[data-live-region]:not(:fullscreen){position:sticky;top:0;z-index:30;flex:0 0 auto;height:clamp(220px,47.5dvh,420px);min-height:0;max-height:none;background:#09090b}
- :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>:is([data-game-lobby],[data-preview-lobby]){flex:none;height:auto;min-height:0}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>:is([data-game-lobby],[data-preview-lobby]){flex:1 1 auto;height:auto;min-height:0}
 }
 
 @media(max-width:1023px) and (min-height:501px) and (max-height:640px){
