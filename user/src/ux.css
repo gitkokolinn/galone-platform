@@ -140,6 +140,8 @@ body:has([role=dialog],.game-live-region:fullscreen) .preview-bet-action{display
 .selection-pill{max-height:30px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 [data-notice-summary=important]{height:52px;max-height:52px;overflow:hidden;padding:6px}
 [data-notice-summary=private],[data-notice-summary=bonus]{min-height:32px}
+[data-lobby-content]{min-height:0}
+[data-lobby-content] > *{min-height:100%}
 .lobby-tab-label{display:block;max-width:100%;white-space:nowrap;font-size:clamp(9px,2.55vw,12px);line-height:16px}
 .lobby-tab{height:44px;padding-inline:0}
 [data-lobby-tabs]{grid-template-columns:.88fr 1fr 1fr 1.25fr}

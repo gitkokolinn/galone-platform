@@ -83,7 +83,7 @@ import {useBetAmount} from '../utils/lastBetAmount';
 //         </div>
 
 //         {/* Tab Content */}
-//         <div className="flex-1 flex flex-col px-2 sm:px-4 py-2">
+//         <div data-lobby-content className="flex-1 flex flex-col px-2 sm:px-4 py-2">
 //           {activeTab === 'betting' && (
 //             <BettingTab
 //               toggleAnimal={toggleAnimal}
@@ -157,7 +157,7 @@ const Lobby = () => {
   
 
   return (
-    <div data-game-lobby className="relative flex-1 flex flex-col overflow-hidden h-screen lg:h-auto" style={{
+    <div data-game-lobby className="relative flex-1 flex flex-col overflow-hidden h-screen lg:h-full" style={{
       background: 'repeating-linear-gradient(45deg, transparent, transparent 20px, rgba(220, 20, 60, 0.03) 20px, rgba(220, 20, 60, 0.03) 40px), linear-gradient(180deg, rgb(26, 15, 15) 0%, rgb(13, 2, 8) 100%)'
     }}>
       <div
@@ -171,7 +171,7 @@ const Lobby = () => {
         <LobbyTabs activeTab={activeTab} onChange={setActiveTab} language={language}/>
 
         {/* Tab Content */}
-        <div className="flex-1 flex flex-col px-2 sm:px-4 py-2">
+        <div data-lobby-content className="flex-1 flex flex-col px-2 sm:px-4 py-2">
           {activeTab === 'betting' && (
             <BettingTab
               toggleAnimal={toggleAnimal}
