@@ -48,6 +48,7 @@ assert(local||(process.env.NIGHT_HOSTED==='1'&&origin==='https://galonegalone.co
     assert((await night.innerText()).includes(t.betting_ended_rest));
     assert((await night.innerText()).includes(t.good_luck_tomorrow));
     assert((await night.innerText()).includes(t.game_ended_time_range));
+    // nichedAdded
     if(language==='my')assert.equal(t.game_ended_time_range,'နေ့လယ် 12:00 မှ ည 12:00 အထိ');
     assert(!/[၀-၉]/.test(await night.innerText()),'English schedule digits');
     assert.equal(await night.locator('iframe,video').count(),0);
