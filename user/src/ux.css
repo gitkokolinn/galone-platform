@@ -42,16 +42,16 @@ body:has([data-notification-drawer]) [data-selection-notice]{display:none}
 /* Fit Live around the actual betting form, including its selection feedback
    and the space reserved for the pinned action, rather than shrinking the form. */
 @media(max-width:1023px) and (min-height:501px){
- :is([data-game-layout],[data-preview-layout]):has([data-betting-form]){height:100%;min-height:0;overflow-y:auto;overflow-x:hidden}
- :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>[data-live-region]:not(:fullscreen){flex:1 0 176px;height:auto;min-height:176px;max-height:620px}
- :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>:is([data-game-lobby],[data-preview-lobby]){flex:none;height:auto;min-height:0}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs]){height:100%;min-height:0;overflow-y:auto;overflow-x:hidden}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>[data-live-region]:not(:fullscreen){position:sticky;top:0;z-index:30;flex:0 0 auto;height:clamp(220px,47.5dvh,420px);min-height:0;max-height:none;background:#09090b}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>:is([data-game-lobby],[data-preview-lobby]){flex:none;height:auto;min-height:0}
 }
 
 @media(max-width:1023px) and (min-height:501px) and (max-height:640px){
- :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>[data-live-region]:not(:fullscreen){flex-basis:144px;min-height:144px}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>[data-live-region]:not(:fullscreen){flex-basis:144px;min-height:144px}
 }
 @media(max-width:1023px) and (min-height:501px){
- :is([data-game-layout],[data-preview-layout]):has([data-betting-form])>[data-live-region]:has([data-round-results="main"]):not(:fullscreen){flex-basis:196px;min-height:196px}
+ :is([data-game-layout],[data-preview-layout]):has([data-lobby-tabs])>[data-live-region]:has([data-round-results="main"]):not(:fullscreen){flex-basis:196px;min-height:196px}
 }
 @container(max-height:140px){
  [data-live-rail] .live-control-button{height:36px}
@@ -142,6 +142,13 @@ body:has([role=dialog],.game-live-region:fullscreen) .preview-bet-action{display
 [data-notice-summary=private],[data-notice-summary=bonus]{min-height:32px}
 [data-lobby-content]{min-height:0}
 [data-lobby-content] > *{min-height:100%}
+@media(min-width:1024px){
+ [data-lobby-content] > :not([data-betting-form]){height:calc(100% - 24px);max-height:calc(100% - 24px);min-height:0;overflow-y:auto}
+}
+@media(max-width:1023px){
+ [data-lobby-content] > *{min-height:232px}
+ [data-lobby-content] > :not([data-betting-form]){height:216px;min-height:216px;max-height:216px;overflow-y:auto}
+}
 .lobby-tab-label{display:block;max-width:100%;white-space:nowrap;font-size:clamp(9px,2.55vw,12px);line-height:16px}
 .lobby-tab{height:44px;padding-inline:0}
 [data-lobby-tabs]{grid-template-columns:.88fr 1fr 1fr 1.25fr}

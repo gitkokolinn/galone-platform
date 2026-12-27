@@ -1,4 +1,3 @@
-
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Animal Dice Box</title>
 <meta name="claude:search" content="Animated 3D animal dice box: a gold lid with a red velvet slide, a digital clock and three animal dice that slide down into a red velvet tray. Shows a roll round with a countdown clock and playback controls. Similar to Hi-Lo or Fish-Prawn-Crab style dice games.">
@@ -186,6 +185,12 @@
   <p class="note">Drag the slider to watch a round: the rope drops at 2:55, 2:57 and 2:59, each die slides off the shelf, strikes the tray floor and tumbles to rest under real rigid-body physics, so every roll is different. Results show as soon as all three dice have come to rest.</p>
 </main>
 
+<link rel="preload" as="image" href="/animals/PremTiger.png">
+<link rel="preload" as="image" href="/animals/PremElephant.png">
+<link rel="preload" as="image" href="/animals/PremFish.png">
+<link rel="preload" as="image" href="/animals/PremTortoise.png">
+<link rel="preload" as="image" href="/animals/PremShrimp.png">
+<link rel="preload" as="image" href="/animals/PremChicken.png">
 <script src="/vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <script>
@@ -734,7 +739,7 @@
       for (var c = 0; c <= 8; c++) { var g2 = c / 8, h2 = 1 - g2; path.push([h2 * h2 * Q0[0] + 2 * h2 * g2 * foot + g2 * g2 * Q2[0], h2 * h2 * Q0[1] + 2 * h2 * g2 * (FL + 0.028) + g2 * g2 * Q2[1]]); }
       
       var dist = [0]; for (n = 1; n < path.length; n++) dist.push(dist[n - 1] + Math.hypot(path[n][0] - path[n - 1][0], path[n][1] - path[n - 1][1]));
-      var L = dist[dist.length - 1], geo = new THREE.PlaneGeometry(W, 1, 96, 460), pos = geo.attributes.position, uv = geo.attributes.uv, col = [];
+      var L = dist[dist.length - 1], geo = new THREE.PlaneGeometry(W, 1, 56, 140), pos = geo.attributes.position, uv = geo.attributes.uv, col = [];
       function place(x, t) {   // where one point of the cloth lies: path, soft sag, folds and draped sides
         var d = t * L, m = 1; while (m < path.length - 1 && dist[m] < d) m++;
         var f = (d - dist[m - 1]) / (dist[m] - dist[m - 1]), z = path[m - 1][0] + (path[m][0] - path[m - 1][0]) * f, y = path[m - 1][1] + (path[m][1] - path[m - 1][1]) * f;
@@ -1583,6 +1588,7 @@
       });
     }
     mergeStatic();
+    
     var maps = coinImgs.map(faceMaps), dice = [];
     for (var i = 0; i < 3; i++) {
       var mats = [];
@@ -1822,8 +1828,25 @@
     // Respect the OS accessibility preference and keep the page usable on slow devices.
     var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var active = true, FRAME_MS = LITE ? 33 : 16, slowAcc = 0, slowN = 0, curPR = renderer.getPixelRatio();
-    var shown = '', onScreen = true;
+    var shown = '', lastMoved = '', onScreen = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
     var last = performance.now(), lastFrame = 0;
+    var tacksMerged = false;
+    function mergeTacks() {   // the upholstery tacks never move: draw each material's heads, rings and soft spots in one go
+      var sets = {};
+      scene.traverse(function (o) {
+        var q = o.isMesh && !o.userData.dyn && o.visible && o.geometry.parameters; if (!q) return;
+        var tack = (q.width === 0.44 && q.height === 0.44) || (q.radius === 0.1 && (q.tube === 0.018 || q.phiLength !== undefined));
+        if (!tack) return;
+        var k = o.parent.uuid + '|' + o.material.uuid + '|' + o.castShadow + o.receiveShadow + o.renderOrder; (sets[k] = sets[k] || []).push(o);
+      });
+      Object.keys(sets).forEach(function (k) {
+        var ms = sets[k]; if (ms.length < 2) return; var data = { position: [], normal: [], uv: [] };
+        ms.forEach(function (o) { o.updateMatrix(); var g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrix);
+          Object.keys(data).forEach(function (n) { var arr = g.attributes[n].array; for (var i = 0; i < arr.length; i++) data[n].push(arr[i]); }); });
+        var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.normal, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
+        var one = new THREE.Mesh(geo, ms[0].material), par = ms[0].parent; one.castShadow = ms[0].castShadow; one.receiveShadow = ms[0].receiveShadow; one.renderOrder = ms[0].renderOrder; par.add(one); ms.forEach(function (o) { par.remove(o); });
+      });
+    }
     function drawNow() {
       update(t);
       if (!dragging) scrub.value = t;
@@ -1831,8 +1854,10 @@
         var sig = lastKey + '|' + cordKey + '|' + bar.position.y.toFixed(4);
         var hs = 0; dice.forEach(function (d, i) { var p = d.mesh.position, q = d.mesh.quaternion; hs += (i + 1) * (p.x * 1.1 + p.y * 1.3 + p.z * 1.7 + q.x * 2.3 + q.y * 2.9 + q.z * 3.1 + q.w * 3.7); }); sig += '|' + hs.toFixed(4);
         if (sig === shown) return;
+        var moved = shown === '' ? null : sig.slice(sig.indexOf('|')); if (moved === null || moved !== lastMoved) renderer.shadowMap.needsUpdate = true; lastMoved = sig.slice(sig.indexOf('|'));
         shown = sig;
       }
+      if (!tacksMerged) { mergeTacks(); tacksMerged = true; }
       renderer.render(scene, camera);
     }
     function frame(now) {
