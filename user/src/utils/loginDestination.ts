@@ -1,4 +1,4 @@
-const protectedPaths = new Set(['/', '/vip', '/profile', '/notifications', '/recharge', '/withdraw', '/agent-info', '/agent-center', '/change-password', '/refundVideos', '/customer-service', '/how-to-play']);
+const protectedPaths = new Set(['/', '/vip', '/profile', '/notifications', '/recharge', '/withdraw', '/agent-info', '/agent-center', '/change-password',  '/customer-service', '/how-to-play']);
 export function loginDestination(value: string | null): string {
   if (value === 'customer-service') return '/customer-service';
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\r\n]/.test(value)) return '/';

@@ -32,7 +32,6 @@ const RegisterPage = lazy(() => import('./pages/register'));
 const AgentInfo = lazy(() => import("./pages/agentInfo"));
 const AgentCenterPage = lazy(() => import('./pages/agentCenter'));
 const ChangePasswordPage = lazy(() => import('./pages/changePassword'));
-const RefundVideos = lazy(() => import('./pages/refundVideos'));
 
 export default function Application(){
  return (
@@ -55,7 +54,6 @@ export default function Application(){
               <Route path="/agent-info" element={<AgentInfo />} />
               <Route path="/agent-center" element={<AgentCenterPage />} />
               <Route path="/change-password" element={<ChangePasswordPage />} />
-              <Route path="/refundVideos" element={<RefundVideos />} />
               <Route path="customer-service" element={<CustomerService />} />
               <Route path="how-to-play" element={<HowToPlayPage />} />
             </Route>
@@ -66,7 +64,6 @@ export default function Application(){
               <Route path="customer-service-preview" element={<CustomerService />} />
               <Route path="agent-info-preview" element={<AgentInfo />} />
               <Route path="how-to-play-preview" element={<HowToPlayPage />} />
-              <Route path="refund-videos-preview" element={<RefundVideos />} />
             </Route>
             <Route path="*" element={<PageNotFound/>}/>
           </Routes>

@@ -20,7 +20,7 @@ export default function HowToPlayPage(){
   {label:g('one_pair_hit'),result:[0,1,4],returned:amount*6},
   {label:g('zero_pairs_hit'),result:[0,4,4],returned:0},
  ];
- const faqs=['button','records','cancel','refund','wallet','withdraw','network','limits'];
+ const faqs=['button','records','cancel','wallet','withdraw','network','limits'];
  return <div data-play-guide className="mx-auto w-full max-w-4xl space-y-4 bg-black p-3 pb-10 text-white sm:p-5">
   <header className="space-y-2 border-b border-[var(--gold)]/20 pb-3"><h1 className="text-xl font-bold text-[var(--gold)]">{g('title')}</h1><p className="text-sm leading-relaxed text-white/85">{g('intro')}</p></header>
   <section aria-label={g('animals')} className="grid grid-cols-6 gap-1">{ANIMALS.map(a=><div key={a.name} className="rounded-lg border border-[var(--gold)]/20 bg-white/[0.03] p-1 text-center"><img src={'/'+a.image} alt="" className="mx-auto aspect-square w-full max-w-14 rounded-lg"/><p className="mt-1 text-xs leading-relaxed text-white/90">{animalLabel(a.name,language)}</p></div>)}</section>

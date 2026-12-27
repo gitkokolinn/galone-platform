@@ -7,6 +7,7 @@ import {useLocation} from "react-router-dom";
 import HeaderPreview from "../components/headerPreview";
 import ConnectionStatus from '../components/connectionStatus';
 import { PublicTickerBar } from "../components/tickerBar";
+import { PublicPaymentClosingBar } from "../components/paymentClosingBar";
 import { FaTimes,FaGift,FaChevronRight } from "react-icons/fa";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import PersistentHome from '../components/persistentHome';
@@ -88,6 +89,7 @@ function PreviewContent() {
     <div className="legacy-shell fixed inset-0 text-white transition-all duration-300">
       <div className="relative z-10 h-screen flex flex-col overflow-hidden bg-gradient-to-br from-[var(--bg-primary)] via-[var(--bg-secondary)] to-[var(--bg-tertiary)]">
         <PublicTickerBar />
+        <PublicPaymentClosingBar />
         <HeaderPreview
           isMuted={isMuted}
           setIsMuted={setIsMuted}

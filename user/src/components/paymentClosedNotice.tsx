@@ -42,6 +42,7 @@ export default function PaymentClosedNotice({status,kind,checking=false,onRefres
   {!unknown&&<div className="wallet-service-time">
    {nextOpen?<><span>{t('payment_reopens_at')}</span><time dateTime={nextOpen}>{formatDate(nextOpen)}</time><p>{t('payment_service_hours_detail')}</p></>:<p>{t('payment_service_hours_detail')}</p>}
   </div>}
+  {!unknown&&<p className="wallet-service-history">{t('payment_play_24_7')}</p>}
   {!unknown&&<p className="wallet-service-history">{t('payment_pending_still_visible')}</p>}
   {unknown&&onRefresh&&<div className="wallet-service-actions"><button type="button" disabled={pending} aria-busy={pending} onClick={()=>void refresh()}><FaSync aria-hidden="true"/>{t(pending?'payment_service_checking_action':'payment_service_retry')}</button></div>}
   {manual&&<div className="wallet-service-actions"><Link to="/customer-service"><FaHeadset aria-hidden="true"/>{t('customer_service')}</Link></div>}

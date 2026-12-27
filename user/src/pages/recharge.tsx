@@ -26,6 +26,7 @@ import { useLanguage, translate } from "../i18n";
 import { TEST_API_BASE } from "../config";
 import { apiErrorText, apiErrorCode } from "../utils/api";
 import PaymentClosedNotice from "../components/paymentClosedNotice";
+import PaymentClosingNotice from "../components/paymentClosingNotice";
 import { useState, useEffect, useRef } from "react";
 import { useOutletContext,useSearchParams } from "react-router-dom";
 import axios from "axios";
@@ -683,6 +684,7 @@ const RechargePage = () => {
         }
       />
       <div className="wallet-body">
+        <PaymentClosingNotice status={serviceStatus} kind="deposit" />
         {!hasPendingRecharge && serviceStatusKnown && !paymentClosed && <PaymentSteps t={t} />}
         {uncertainSubmission && !receipt && (
           <div

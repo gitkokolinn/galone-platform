@@ -1,4 +1,4 @@
-import CancellationHistory, { cancellationKind, ReplayLink } from "../cancellationHistory";
+import CancellationHistory, { cancellationKind } from "../cancellationHistory";
 import { formatDate as localizedDate } from '../../i18n';
 import { translate } from '../../i18n';
 import { TEST_API_BASE } from "../../config";
@@ -295,10 +295,9 @@ import { TEST_API_BASE } from "../../config";
 // // };
 
 // // export default DrawingHistory;
-// import { FaDiceD20, FaSync, FaVideo } from "react-icons/fa";
+// import { FaDiceD20, FaSync } from "react-icons/fa";
 // import { useEffect, useState, useCallback } from "react";
-// import { useNavigate } from "react-router-dom";
-// import { useGame } from "../../hooks/useGame";
+// // import { useGame } from "../../hooks/useGame";
 // import axios from "axios";
 
 // const API_BASE = TEST_API_BASE;
@@ -331,8 +330,7 @@ import { TEST_API_BASE } from "../../config";
 
 // const DrawingHistory = () => {
 //   const game = useGame();
-//   const navigate = useNavigate();
-//   const [isReloading, setIsReloading] = useState(false);
+////   const [isReloading, setIsReloading] = useState(false);
 //   const [formattedHistory, setFormattedHistory] = useState<EnhancedHistoryItem[]>([]);
   
 //   const fetchBetHistory = async () => {
@@ -601,10 +599,9 @@ import { TEST_API_BASE } from "../../config";
 // };
 
 // export default DrawingHistory;
-import { FaDiceD20, FaSync, FaVideo } from "react-icons/fa";
+import { FaDiceD20, FaSync } from "react-icons/fa";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { ListSkeleton } from "../skeleton";
-import { useNavigate } from "react-router-dom";
 import { useGame } from "../../hooks/useGame";
 import axios from "axios";
 
@@ -656,7 +653,6 @@ interface EnhancedHistoryItem {
 
 const DrawingHistory = () => {
   const game = useGame();
-  const navigate = useNavigate();
   const [isReloading, setIsReloading] = useState(false);
   const [formattedHistory, setFormattedHistory] = useState<EnhancedHistoryItem[]>([]);
   // "Load more": older rounds are fetched on demand, newest first
@@ -796,9 +792,6 @@ const DrawingHistory = () => {
     return winningAnimals.includes(7);
   };
 
-  const handleGoToRefundVideos = () => {
-    navigate("/refundVideos");
-  };
 
   if ((game.loading || isReloading || statisticsBusy) && formattedHistory.length === 0 && !historyError) {
     return (
@@ -811,13 +804,6 @@ const DrawingHistory = () => {
                 {t("drawing_history_title")}
               </h3>
               <div className="flex items-center gap-2">
-                <button
-                  onClick={handleGoToRefundVideos}
-                  className="hit-area p-1.5 rounded-lg border border-white/10 text-white/40 hover:text-[var(--gold)] hover:border-[var(--gold)]/40 transition"
-                  title={t("view_replay")} aria-label={t("view_replay")}
-                >
-                  <FaVideo className="text-[0.6rem]" />
-                </button>
                 <button
                   onClick={refreshHistory}
                   disabled={isReloading}
@@ -846,13 +832,6 @@ const DrawingHistory = () => {
               {t("drawing_history_title")}
             </h3>
             <div className="flex items-center gap-2">
-              <button
-                onClick={handleGoToRefundVideos}
-                className="hit-area p-1.5 rounded-lg border border-white/10 text-white/40 hover:text-[var(--gold)] hover:border-[var(--gold)]/40 transition group"
-                title={t("view_replay")} aria-label={t("view_replay")}
-              >
-                <FaVideo className="text-[0.6rem] group-hover:scale-110 transition-transform" />
-              </button>
               <button
                 onClick={refreshHistory}
                 disabled={isReloading}
@@ -895,7 +874,7 @@ const DrawingHistory = () => {
 
                     <div className="flex h-11 min-w-0 items-center gap-1.5">
                       {cancelKind ? (
-                        <div className="flex h-11 min-w-0 flex-1 items-center gap-2"><div className="min-w-0 flex-1"><CancellationHistory compact kind={cancelKind} t={t} /></div>{cancelKind==='an_sao'&&<ReplayLink to={`/refundVideos?round=${g.id}`} label={t('view_replay')}/>}</div>
+                        <div className="flex h-11 min-w-0 flex-1 items-center gap-2"><div className="min-w-0 flex-1"><CancellationHistory compact kind={cancelKind} t={t} /></div></div>
                       ) : g.winningAnimals.map((id, idx) => {
                         const animal = ANIMALS.find((a) => a.id === id);
                         if (!animal) return null;

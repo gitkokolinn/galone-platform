@@ -12,6 +12,7 @@ import BackHome from "./backHome";
 import NotificationDrawer from "./notificationDrawer";
 import NotificationToast from "./notificationToast";
 import TickerBar from "./tickerBar";
+import PaymentClosingBar from "./paymentClosingBar";
 import PushPrompt from "./pushPrompt";
 import { useGame } from "../hooks/useGame";
 import PersistentHome from './persistentHome';
@@ -57,7 +58,7 @@ const Commoner = () => {
   const welcome=useRegistrationWelcome(game,authChecked);
   const welcomeVisible=!!welcome.offer&&location.pathname!=='/customer-service';
   const banned=game.user?.access_ban?.active===true;
-  const accessReadOnly=['/profile','/notifications','/customer-service','/change-password','/refundVideos','/how-to-play'].includes(location.pathname);
+  const accessReadOnly=['/profile','/notifications','/customer-service','/change-password','/how-to-play'].includes(location.pathname);
   const homeActive = location.pathname === '/'&&!welcome.blocking&&!banned;
 
   // Get translation function
@@ -268,6 +269,7 @@ const Commoner = () => {
       <div inert={panelOpen||welcomeVisible} aria-hidden={panelOpen||welcomeVisible||undefined} className={`legacy-shell fixed inset-0 text-white transition-all duration-300 ${showFreezeModal && location.pathname!=='/customer-service' ? 'blur-sm pointer-events-none' : ''}`}>
         <div className="relative z-10 h-screen flex flex-col overflow-hidden bg-gradient-to-br from-[var(--bg-primary)] via-[var(--bg-secondary)] to-[var(--bg-tertiary)]">
           <TickerBar ticker={game.ticker} />
+          <PaymentClosingBar status={game.paymentStatus} />
           <Header
             isMuted={isMuted}
             setIsMuted={setIsMuted}

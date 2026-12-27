@@ -27,6 +27,7 @@ import { useLanguage, translate } from "../i18n";
 import { TEST_API_BASE } from "../config";
 import { apiErrorText } from "../utils/api";
 import PaymentClosedNotice from "../components/paymentClosedNotice";
+import PaymentClosingNotice from "../components/paymentClosingNotice";
 import { useState, useEffect, useRef } from "react";
 import { useOutletContext } from "react-router-dom";
 
@@ -847,6 +848,7 @@ const WithdrawPage = () => {
         }
       />
       <div className="wallet-body">
+        <PaymentClosingNotice status={serviceStatus} kind="withdraw" />
         <div className="wallet-tabs" role="group" aria-label={t("withdraw")}>
           <button
             type="button"
