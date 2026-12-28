@@ -4,7 +4,7 @@ import {AppBoundary,PageLoading} from './components/pageRecovery';
 import FirstVisitLanguage from './components/firstVisitLanguage';
 import LanguageEffects from './components/LanguageEffects';
 import './index.css';
-import './ux.css';
+import './utils/consoleWarning';import './ux.css';
 import './feedback.css';
 import './inbox.css';
 
