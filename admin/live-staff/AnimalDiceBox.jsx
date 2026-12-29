@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {DICE_HOLD_AT, diceClock} from "./diceTiming";
 
 const ANIMALS = ["ကျား", "ဆင်", "ငါး", "လိပ်", "ပုဇွန်", "ကြက်"];
+const ANIMAL_KEYS = ['tiger', 'elephant', 'fish', 'tortoise', 'shrimp', 'chicken'];
 const DRIFT_SECONDS = 0.3;
 
 /**
@@ -9,16 +10,18 @@ const DRIFT_SECONDS = 0.3;
  * live-staff state's server clock and published result. It is only a preview;
  * staff actions still go through the existing round APIs.
  */
-export default function AnimalDiceBox({drawing}) {
+export default function AnimalDiceBox({drawing, previousResults = []}) {
   const frame = useRef(null);
-  const latest = useRef({drawing});
-  const sync = useRef({round: null, applied: "", seenAt: undefined, offset: 0});
+  const latest = useRef({drawing, previousResults});
+  const sync = useRef({round: null, applied: "", seenAt: undefined, offset: 0, previousKey: "", wasKnown: false});
+  const lastResult = useRef([]);
   const [loaded, setLoaded] = useState(false);
   const [minimum, setMinimum] = useState(false);
 
   const tick = () => {
     const api = frame.current?.contentWindow?.AnimalDice;
     const current = latest.current.drawing;
+    const previous = latest.current.previousResults;
     if (!api || !current) return;
     const state = sync.current;
 
@@ -26,12 +29,23 @@ export default function AnimalDiceBox({drawing}) {
       state.round = current.id;
       state.applied = "";
       state.seenAt = undefined;
+      state.previousKey = "";
+      state.wasKnown = false;
       api.newRound();
     }
 
     const published = current.betting_state?.results || [];
     const indices = published.map(animal => ANIMALS.indexOf(animal));
     const known = indices.length === 3 && indices.every(index => index >= 0);
+    if (known) { lastResult.current = published.slice(); state.wasKnown = true; }
+    const prior = lastResult.current.length === 3 ? lastResult.current : previous;
+    const previousKeys = prior.map(animal => ANIMAL_KEYS[ANIMALS.indexOf(animal)]).filter(Boolean);
+    const previousKey = previousKeys.join(',');
+    if (!known && previousKeys.length === 3 && (state.wasKnown || state.previousKey !== previousKey)) {
+      api.setPrevious?.(previousKeys);
+      state.previousKey = previousKey;
+      state.wasKnown = false;
+    }
     const serverNow = Date.now() + state.offset;
     const sessionStart = Date.parse(current.session_started_at || current.created_at || "");
     api.setSessionClock?.(Number.isFinite(sessionStart) ? Math.max(0, (serverNow - sessionStart) / 1000) : null);
@@ -60,7 +74,7 @@ export default function AnimalDiceBox({drawing}) {
   }, [drawing?.server_time]);
 
   useEffect(() => {
-    latest.current = {drawing};
+    latest.current = {drawing, previousResults};
     tick();
   });
 
@@ -99,6 +113,7 @@ export default function AnimalDiceBox({drawing}) {
           ".feedbar .hud{display:flex!important;align-items:center!important;gap:0!important}",
           ".feedbar .slots,.feedbar .livebug{display:none!important}",
           ".stage{width:100%!important;height:100%!important;min-height:0!important;flex:1 1 auto!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important}",
+          ".feedbar{display:none!important}",
         ].join("");
         doc.head.appendChild(style);
       }

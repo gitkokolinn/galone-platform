@@ -877,7 +877,7 @@ function App() {
               </section>
             )}
             <div className="dashboard-grid">
-              <section className="panel dice-panel"><h2>Animal Dice</h2><div className="dice-preview"><AnimalDiceBox drawing={drawing}/></div></section>
+              <section className="panel dice-panel"><h2>Animal Dice</h2><div className="dice-preview"><AnimalDiceBox drawing={drawing} previousResults={data?.previous_results || []}/></div></section>
               <section className="panel operations">
                 <h2>{t.actions}</h2>
                 <div className="primary-actions">

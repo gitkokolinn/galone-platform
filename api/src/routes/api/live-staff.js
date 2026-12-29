@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import {hashAdminPassword,verifyAdminPassword,validAdminLoginPassword,invalidAdminCredentials} from '../../services/adminCredentials.js';
 import jwt from "jsonwebtoken";
 import {SESSION_MAX_AGE,SESSION_SIGN_OPTIONS,upgradeLegacySession} from '../../services/sessionPolicy.js';
-import { fetchDrawing } from "../../plugins/helpers.js";
+import { fetchDrawing, fetchDrawingHistory } from "../../plugins/helpers.js";
 import {
   createRound,
   closeRound,
@@ -210,8 +210,13 @@ export default async function liveStaffRoutes(app) {
       const [[total]]=await app.mysql.query("SELECT COALESCE(SUM(amount),0) total FROM (SELECT amount FROM requestone WHERE play_id=? AND status='pending' UNION ALL SELECT amount FROM requesttwo WHERE play_id=? AND status='pending') bets",[drawing.id,drawing.id]);
       drawing.total_bet=Number(total?.total||0);
     }
+    const [previousDrawing] = await fetchDrawingHistory(app.mysql, 1);
+    const previous_results = previousDrawing
+      ? [previousDrawing.resultOne, previousDrawing.resultTwo, previousDrawing.resultThree]
+      : [];
     return {
       drawing,
+      previous_results,
       live: { ...live, ...(await liveGuardView(app.mysql, live?.video || "")) },
       events: ordered,
       cursor: ordered.at(-1)?.id ?? (incremental?after:0),
