@@ -203,7 +203,7 @@ export default async function liveStaffRoutes(app) {
     // Never advance past an event that was not returned in this snapshot.
     const ordered=incremental?events:events.reverse();
     const [[live]] = await app.mysql.query(
-      "SELECT video,video_status FROM settings WHERE id=1",
+      "SELECT video,video_status,betting_paused FROM settings WHERE id=1",
     );
     const drawing = await fetchDrawing(app.mysql,{staff:true});
     if(drawing){
@@ -217,6 +217,7 @@ export default async function liveStaffRoutes(app) {
     return {
       drawing,
       previous_results,
+      betting_paused: Boolean(live?.betting_paused),
       live: { ...live, ...(await liveGuardView(app.mysql, live?.video || "")) },
       events: ordered,
       cursor: ordered.at(-1)?.id ?? (incremental?after:0),
@@ -225,6 +226,15 @@ export default async function liveStaffRoutes(app) {
     };
   });
   app.get("/history",async req=>staffHistory(app.mysql,req.query));
+  app.post("/betting-pause", async (req) =>
+    audited(req, "betting-pause", async () => {
+      const paused = req.body?.paused;
+      if (typeof paused !== "boolean") fail("လောင်းကြေး ရပ်နား/ပြန်ဖွင့် အခြေအနေကို မှန်ကန်စွာ ပေးပို့ပါ။");
+      await app.mysql.query("UPDATE settings SET betting_paused=? WHERE id=1", [paused ? 1 : 0]);
+      app.broadcastToAll({ type: "betting_pause_changed", betting_paused: paused });
+      return { ok: true, betting_paused: paused };
+    }),
+  );
   async function audited(req, action, fn) {
     try {
       const result = await fn();

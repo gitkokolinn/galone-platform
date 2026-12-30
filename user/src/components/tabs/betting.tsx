@@ -93,6 +93,7 @@ const BettingTab = ({
     placeTwoNumberBet,
     placeThreeNumberBet,
     bettingSystemOpen,
+    bettingPaused,
     unreadNotificationCount,
     unclaimedBonusCount,
     privateNotifications,
@@ -113,16 +114,18 @@ const BettingTab = ({
         : latestImportantNotification.message)
     : ""
 
-  const effectiveCanBet = canBet && bettingSystemOpen
+  const effectiveCanBet = canBet && bettingSystemOpen && !bettingPaused
 
   const [toast, setToast] = useState<string | null>(null)
   const [globalToast, setGlobalToast] = useState<string | null>(null)
   const [receipt,setReceipt]=useState<BetReceipt|null>(null)
   const [globalToastType, setGlobalToastType] = useState<"success" | "error" | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [showPausedModal, setShowPausedModal] = useState(false)
   const [isPlacing, setIsPlacing] = useState(false)
   const placing=useRef(false)
   const confirmRef=useDialogFocus(showConfirm&&routeActive,()=>{if(!placing.current)setShowConfirm(false)})
+  const pausedRef=useDialogFocus(showPausedModal&&routeActive,()=>setShowPausedModal(false))
   const [, setShowImportantAlert] = useState(hasImportantNotification)
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -130,6 +133,7 @@ const BettingTab = ({
   useEffect(() => {
     if (routeActive) return;
     if (!placing.current) setShowConfirm(false);
+    setShowPausedModal(false);
     setEditingAmount(false);
     setToast(null);
   }, [routeActive]);
@@ -183,7 +187,7 @@ const BettingTab = ({
 
   const prefetchedImages = useRef(new Set<string>())
   const prefetchSelectedImage = (image: string) => {
-    if (!canBet || !bettingSystemOpen || prefetchedImages.current.has(image)) return
+    if (!canBet || !bettingSystemOpen || bettingPaused || prefetchedImages.current.has(image)) return
     prefetchedImages.current.add(image)
     const img = new Image()
     img.fetchPriority = 'low'
@@ -195,6 +199,10 @@ const BettingTab = ({
   const handleAnimalClick = (id: number) => {
     if (!routeActive) return;
     if (isPlacing) return
+    if (bettingPaused) {
+      setShowPausedModal(true)
+      return
+    }
     if (!canBet || !bettingSystemOpen) {
       setToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
       return
@@ -216,6 +224,10 @@ const BettingTab = ({
 
   const handleOpenConfirm = () => {
     if (!routeActive) return;
+    if (bettingPaused) {
+      setShowPausedModal(true)
+      return
+    }
     if (!effectiveCanBet) {
       setGlobalToastType("error")
       setGlobalToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
@@ -228,6 +240,11 @@ const BettingTab = ({
   const handleConfirmBet = async () => {
     if (!routeActive) return;
     if(placing.current||isPlacing)return
+    if (bettingPaused) {
+      setShowPausedModal(true)
+      setShowConfirm(false)
+      return
+    }
     if (!effectiveCanBet) {
       setGlobalToastType("error")
       setGlobalToast(bettingSystemOpen ? t("betting_closed") : t("system_paused"))
@@ -294,7 +311,8 @@ const BettingTab = ({
   }
 
   const isBetDisabled =
-    !effectiveCanBet ||
+    !canBet ||
+    !bettingSystemOpen ||
     selectedAnimals.length === 0 ||
     !betAmount ||
     !validBetAmount(amount,selectedAnimals.length||1) ||
@@ -460,6 +478,26 @@ const BettingTab = ({
           </div>
         </div>
       ,document.body)} 
+
+      {/* Betting Paused Modal */}
+      {showPausedModal && routeActive && createPortal(
+        <div data-betting-paused-modal className="fixed inset-0 z-[99999999] flex items-center justify-center bg-black/75 px-6">
+          <div ref={pausedRef} role="dialog" aria-modal="true" aria-label={t("betting_paused_modal")} className="w-full max-w-[320px] overflow-y-auto rounded-xl border border-white/10 bg-[var(--bg-secondary)] shadow-xl shadow-black/50 max-h-[calc(var(--app-viewport-height,100dvh)-24px)]">
+            <p data-betting-paused-message className="px-6 py-8 text-center text-[15px] font-medium leading-loose text-white/90">
+              {t("betting_paused_modal")}
+            </p>
+            <button
+              type="button"
+              data-betting-paused-dismiss
+              onClick={() => setShowPausedModal(false)}
+              className="min-h-12 w-full border-t border-white/10 text-sm font-semibold text-[var(--gold)] transition-colors hover:bg-white/5 active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--gold)]"
+            >
+              {t("close")}
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Animal Selection */}
       <div data-bet-controls className="space-y-1">

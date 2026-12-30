@@ -52,6 +52,7 @@ export interface User {
 
 export interface AppSettings {
   betting_status: "open" | "close";
+  betting_paused: boolean;
   recharge_kpay_phone_1: string;
   recharge_wave_phone_1: string;
   video_status: "pause" | "resume"; 
@@ -543,6 +544,7 @@ const useGameInternal = () => {
   const [onlineUsersCount, setOnlineUsersCount] = useState<number>(0);
   const [settings, setSettings] = useState<AppSettings>({
     betting_status: "open",
+    betting_paused: false,
     recharge_kpay_phone_1: "",
     recharge_wave_phone_1: "",
     // No example video or cached pause: wait for the current server settings.
@@ -1092,6 +1094,9 @@ const useGameInternal = () => {
         break;      
       case "betting_status_changed":
         setSettings(prev => ({ ...prev, betting_status: message.betting_status }));
+        break;
+      case "betting_pause_changed":
+        setSettings(prev => ({ ...prev, betting_paused: Boolean(message.betting_paused) }));
         break;  
       case 'drawing_status':
       case 'drawing_update':
@@ -2015,6 +2020,7 @@ const useGameInternal = () => {
     settings,
 videoStatus: settings.video_status,   // <-- add
     bettingSystemOpen: settings.betting_status === "open",
+    bettingPaused: settings.betting_paused === true,
     refreshSettings, isUserFrozen,
     userFrozen: !!user?.is_frozen||!!user?.account_restricted||!!user?.access_ban?.active,
     userFreezeReason: user?.access_ban?.active?t("access_ban_title"):user?.account_restricted?t("account_review_message"):user?.freeze_reason ?? null,

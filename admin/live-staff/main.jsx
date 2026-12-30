@@ -51,6 +51,7 @@ function App() {
     [connected, setConnected] = useState(false),
     [now, setNow] = useState(Date.now()),
     [busy, setBusy] = useState(false),
+    [pauseBusy, setPauseBusy] = useState(false),
     [operation,setOperation]=useState(null),
     [notice, setNotice] = useState(null),
     [confirmation, setConfirmation] = useState(null),
@@ -230,6 +231,19 @@ function App() {
     }
     })();return read.promise;
   }, [request, playSound,announce]);
+  const setBettingPaused = async (paused) => {
+    if (pauseBusy) return;
+    setPauseBusy(true);
+    try {
+      const result = await request("/betting-pause", { method: "POST", body: { paused } });
+      announce(result.betting_paused ? "လောင်းကြေး ရပ်နားထားပြီးပါပြီ။" : "လောင်းကြေး ပြန်လည်ဖွင့်ပေးပြီးပါပြီ။");
+      await refresh({ force: true });
+    } catch (error) {
+      announce(error?.message || "လောင်းကြေး အခြေအနေ ပြောင်းလဲမှု မအောင်မြင်ပါ။", true);
+    } finally {
+      setPauseBusy(false);
+    }
+  };
   useEffect(() => {
     const abort=new AbortController();
     setStartupError("");
@@ -879,7 +893,18 @@ function App() {
             <div className="dashboard-grid">
               <section className="panel dice-panel"><h2>Animal Dice</h2><div className="dice-preview"><AnimalDiceBox drawing={drawing} previousResults={data?.previous_results || []}/></div></section>
               <section className="panel operations">
-                <h2>{t.actions}</h2>
+                <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:8}}>
+                  <h2>{t.actions}</h2>
+                  <button
+                    type="button"
+                    className="quiet"
+                    data-live-betting-pause
+                    disabled={pauseBusy}
+                    onClick={() => void setBettingPaused(!data?.betting_paused)}
+                  >
+                    {data?.betting_paused ? "လောင်းကြေး ပြန်ဖွင့်မည်" : "လောင်းကြေး ရပ်မည်"}
+                  </button>
+                </div>
                 <div className="primary-actions">
                   {pendingResult && <div className="result-wait-guide" data-result-pending>
                     <div className="result-wait-heading" role="status"><Radio size={17}/><span>{pendingTilted?'အံစောင်းကို သိမ်းဆည်းပြီးပါပြီ':t.resultSaved}</span><b>{publishSeconds}<small>{t.seconds}</small></b></div>

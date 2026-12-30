@@ -406,6 +406,7 @@ export interface Drawing {
 
 export interface AppSettings {
   betting_status: "open" | "close";
+  betting_paused: boolean;
   recharge_kpay_phone_1: string;
   recharge_wave_phone_1: string;
   video: string;
@@ -418,6 +419,7 @@ const usePreviewGameInternal = () => {
   const [drawingHistory, setDrawingHistory] = useState<any[]>([]);
   const [settings, setSettings] = useState<AppSettings>({
     betting_status: "open",
+    betting_paused: false,
     recharge_kpay_phone_1: "",
     recharge_wave_phone_1: "",
     video: "",
@@ -526,6 +528,9 @@ const usePreviewGameInternal = () => {
         break;
       case 'betting_status_changed':
         setSettings(prev => ({ ...prev, betting_status: message.betting_status }));
+        break;
+      case 'betting_pause_changed':
+        setSettings(prev => ({ ...prev, betting_paused: Boolean(message.betting_paused) }));
         break;
       case 'public_notification':
         activityEpoch.current++;
@@ -756,6 +761,7 @@ const usePreviewGameInternal = () => {
     settings,
     videoStatus: settings.video_status,
     bettingSystemOpen: settings.betting_status === "open",
+    bettingPaused: settings.betting_paused === true,
     
     // Online users
     onlineUsersCount,

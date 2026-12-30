@@ -16,6 +16,7 @@ export default async function getSettings(request, reply) {
     return {
       support_telegram: supportContact(),
       betting_status: 'open',
+      betting_paused: false,
       recharge_kpay_phone_1: '', recharge_wave_phone_1: '',
       k_pay_name: '', wave_name: '', video: '', 'video_status': 'pause',
       payment_open: payment.open, payment_mode: payment.mode, payment_status: publicPaymentState(payment), payment_services: publicPaymentState(payment).services, live_ended: true
@@ -24,6 +25,7 @@ export default async function getSettings(request, reply) {
   return {
     support_telegram: supportContact(),
     betting_status: row.betting_status,
+    betting_paused: Boolean(row.betting_paused),
     recharge_kpay_phone_1: kpay?.phone || '',
     recharge_wave_phone_1: wave?.phone || '',
     k_pay_name: kpay?.name || '',

@@ -19,6 +19,7 @@ import adminSupportTranslationRoutes from './routes/api/admin/support-translatio
 import guestSupportRoutes from './routes/api/support-guest.js';
 import userAutomation from './plugins/user-automation.js';
 import {ensureBetSubmissions} from './services/betSubmissions.js';
+import {ensureBettingPauseSchema} from './services/bettingPause.js';
 import {ensureWelcomeTurnoverSchema} from './services/turnover.js';
 import {ensureWithdrawalWalletSchema} from './services/withdrawalWallet.js';
 import {ensurePaymentSubmissions} from './services/paymentSubmissions.js';
@@ -150,6 +151,7 @@ fastify.decorate('supportTranslationConfig',()=>translationSettings.config());
 await fastify.register(dbPlugin)
 await ensurePaymentSubmissions(fastify.mysql)
 await ensureBetSubmissions(fastify.mysql)
+await ensureBettingPauseSchema(fastify.mysql)
 await ensureAdminManualActions(fastify.mysql)
 await ensureNotificationReads(fastify.mysql)
 await ensureMainAdmin(fastify.mysql)

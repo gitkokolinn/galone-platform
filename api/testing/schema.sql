@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
  password VARCHAR(255) NOT NULL, role VARCHAR(30) NOT NULL DEFAULT 'support_admin', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS settings (
- id INT PRIMARY KEY, betting_status VARCHAR(30) DEFAULT 'open', video TEXT NULL, video_status VARCHAR(30) DEFAULT 'pause',
+ id INT PRIMARY KEY, betting_status VARCHAR(30) DEFAULT 'open', betting_paused TINYINT(1) NOT NULL DEFAULT 0, video TEXT NULL, video_status VARCHAR(30) DEFAULT 'pause',
  recharge_kpay_phone_1 VARCHAR(50) DEFAULT '', recharge_wave_phone_1 VARCHAR(50) DEFAULT '',
  k_pay_name VARCHAR(100) DEFAULT 'TEST ONLY', wave_name VARCHAR(100) DEFAULT 'TEST ONLY',
  min_bet INT DEFAULT 100, max_bet INT DEFAULT 100000, commission_rate DECIMAL(8,5) DEFAULT 0.01,

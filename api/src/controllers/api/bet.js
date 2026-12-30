@@ -4,6 +4,7 @@ import {betIdentity,reserveBet,rememberBet} from '../../services/betSubmissions.
 import {fundBet,settleBetFunding} from '../../services/withdrawalWallet.js';
 import {prepareUserTurnover} from '../../services/turnover.js';
 import {boundedInteger} from '../../lib/pagination.js'
+import {bettingPaused} from '../../services/bettingPause.js'
 'use strict'
 
 import { getTranslation, publicNotificationTexts, tBoth } from "../../plugins/translations.js"
@@ -49,6 +50,7 @@ async function placeBet(request,reply,kind) {
     const previous=await reserveBet(conn,key);
     if(previous){await conn.commit();return reply.code(previous.status).send(previous.body)}
     reserved=true;
+    if(await bettingPaused(conn))throw Object.assign(Error('betting_not_allowed'),{statusCode:423});
     // Replays above remain recoverable after the round closes or settles.
     await validateDrawingForBet(conn,play_id,amount,animals.length);
     const bettor=await loadBettorOrThrow(conn,user_id);
