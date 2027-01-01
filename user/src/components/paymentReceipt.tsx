@@ -58,6 +58,7 @@ export default function PaymentReceipt({
         aria-busy={checking}
         aria-label={title}
         data-payment-receipt
+        data-wallet-design="v2"
         data-submission-notice
         className={`payment-dialog wallet-receipt-dialog ${sent ? "sent" : "error"}`}
       >

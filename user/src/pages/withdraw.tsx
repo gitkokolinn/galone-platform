@@ -1,3 +1,4 @@
+import "../styles/paymentV2.css";
 import {commissionWithdrawalAmount} from '../../../shared/commissionWithdrawal.js';
 import {wholeKyat} from '../i18n';
 import {paymentServiceStatus} from "../utils/api";
@@ -9,6 +10,8 @@ import PaymentReceipt, {
 } from "../components/paymentReceipt";
 import {
   WalletHeader,
+  WalletServiceNavigation,
+  WalletSupportLink,
   WalletMethods,
   WalletField,
   WalletHistory,
@@ -784,7 +787,7 @@ const WithdrawPage = () => {
   const updateForm =
     activeTab === "balance" ? handleInputChange : handleCommissionInputChange;
   return (
-    <section className="wallet-page" data-wallet-page="withdraw">
+    <section className="wallet-page" data-wallet-design="v2" data-wallet-page="withdraw">
       {review && (
         <PaymentReview
           data={review}
@@ -838,6 +841,7 @@ const WithdrawPage = () => {
         />
       )}
       <WalletHeader
+        navigation={<WalletServiceNavigation t={t}/>}
         title={t("withdraw")}
         icon={<PaymentIcon direction="out" />}
         label={t(activeTab === "balance" ? "balance" : "commission")}
@@ -922,6 +926,33 @@ const WithdrawPage = () => {
                 void handleSubmit();
               }}
             >
+              {(
+                <WalletField
+                  id="withdraw-amount"
+                  label={t(activeTab === "balance" ? "amount_label" : "commission_amount")}
+                  icon={<CoinIcon />}
+                  error={currentErrors.amount}
+                  help={activeTab === "commission" ? <span className="block text-xs leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}", Math.floor(Number(game.user?.commission_balance ?? 0)).toLocaleString("en-US"))} · {t("rule_commission_min")}</span> : !errors.amount && <><span data-withdraw-available className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>{eligibility.hasUnsettledBet&&<span data-withdraw-pending-note className="mt-1 block text-xs leading-relaxed text-white/60">{t("wallet_pending_bets_excluded")}</span>}</>}
+                >
+                  <input
+                    id="withdraw-amount"
+                    name="amount"
+                    inputMode="numeric"
+                    lang="en"
+                    dir="ltr"
+                    autoComplete="off"
+                    value={currentForm.amount}
+                    aria-invalid={!!currentErrors.amount}
+                    aria-describedby={
+                      currentErrors.amount ? "withdraw-amount-error" : undefined
+                    }
+                    onChange={updateForm}
+                    disabled={isFormDisabled}
+                    placeholder={t("amount_placeholder_withdraw")}
+                  />
+                </WalletField>
+              )}
+
               <div className="wallet-fields-row">
                 <WalletField
                   id="withdraw-accountHolderName"
@@ -994,32 +1025,6 @@ const WithdrawPage = () => {
                   </div>
                 </details>
               )}
-              {(
-                <WalletField
-                  id="withdraw-amount"
-                  label={t(activeTab === "balance" ? "amount_label" : "commission_amount")}
-                  icon={<CoinIcon />}
-                  error={currentErrors.amount}
-                  help={activeTab === "commission" ? <span className="block text-xs leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}", Math.floor(Number(game.user?.commission_balance ?? 0)).toLocaleString("en-US"))} · {t("rule_commission_min")}</span> : !errors.amount && <><span data-withdraw-available className="block text-xs font-bold leading-relaxed text-[var(--gold)]">{t("wallet_available_limit").replace("{amount}",Math.floor(Math.min(Number(game.user?.balance ?? 0),Number(eligibility.withdrawableAmount ?? 0))).toLocaleString("en-US"))}</span>{eligibility.hasUnsettledBet&&<span data-withdraw-pending-note className="mt-1 block text-xs leading-relaxed text-white/60">{t("wallet_pending_bets_excluded")}</span>}</>}
-                >
-                  <input
-                    id="withdraw-amount"
-                    name="amount"
-                    inputMode="numeric"
-                    lang="en"
-                    dir="ltr"
-                    autoComplete="off"
-                    value={currentForm.amount}
-                    aria-invalid={!!currentErrors.amount}
-                    aria-describedby={
-                      currentErrors.amount ? "withdraw-amount-error" : undefined
-                    }
-                    onChange={updateForm}
-                    disabled={isFormDisabled}
-                    placeholder={t("amount_placeholder_withdraw")}
-                  />
-                </WalletField>
-              )}
               <div className="wallet-submit">
                 <button type="submit" disabled={isSubmitDisabled}>
                   {t(
@@ -1049,6 +1054,7 @@ const WithdrawPage = () => {
             <p>{t("phone_number_note")}</p><p>{t("account_name_note")}</p>
           </div>
         </details>}
+        <div className="wallet-bottom-utilities">
         <WalletHistory
           payoutType={activeTab==="balance"?"withdraw":"commission"}
           rows={
@@ -1059,6 +1065,8 @@ const WithdrawPage = () => {
           title={t("previous_withdrawals")}
           t={t}
         />
+        <WalletSupportLink t={t}/>
+        </div>
       </div>
     </section>
   );

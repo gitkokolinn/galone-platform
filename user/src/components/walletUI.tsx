@@ -1,5 +1,8 @@
+import PaymentIcon from "./paymentIcon";
+import {Link,NavLink} from "react-router-dom";
 import PayoutReceipt from './payoutReceipt';
-import type { ReactNode } from "react";
+import {useState,type ReactNode} from "react";
+import PaymentHistoryPanel from './paymentHistoryPanel';
 import { FaCheckCircle, FaCopy } from "react-icons/fa";
 import { formatDate } from "../i18n";
 import { normalizeStatus, statusText, pickText } from "../utils/api";
@@ -9,20 +12,19 @@ export type WalletMethod = "kpay" | "wave";
 export function WalletHeader({
   title,
   icon,
+  navigation,
   balance,
   label,
 }: {
   title: string;
   icon: ReactNode;
+  navigation?: ReactNode;
   balance?: string;
   label?: string;
 }) {
   return (
     <header className="wallet-header">
-      <h1>
-        {icon}
-        {title}
-      </h1>
+      {navigation ?? <h1>{icon}{title}</h1>}
       {balance && (
         <div className="wallet-header-balance">
           <span>{label}</span>
@@ -31,6 +33,15 @@ export function WalletHeader({
       )}
     </header>
   );
+}
+export function WalletSupportLink({t}:{t:(key:string)=>string}) {
+  return <Link className="wallet-support-link" to="/customer-service">{t('customer_service')}</Link>;
+}
+export function WalletServiceNavigation({t}:{t:(key:string)=>string}) {
+  return <nav data-wallet-service-nav className="wallet-service-nav" aria-label={t('wallet_tab')}>
+    <NavLink to="/recharge">{({isActive})=>isActive?<h1><PaymentIcon direction="in"/>{t("recharge")}</h1>:<span>{t("recharge")}</span>}</NavLink>
+    <NavLink to="/withdraw">{({isActive})=>isActive?<h1><PaymentIcon direction="out"/>{t("withdraw")}</h1>:<span>{t("withdraw")}</span>}</NavLink>
+  </nav>;
 }
 export function WalletMethods({
   method,
@@ -80,7 +91,7 @@ export function WalletField({
   children,
 }: {
   id: string;
-  label: string;
+  label: ReactNode;
   icon: ReactNode;
   error?: string;
   help?: ReactNode;
@@ -145,12 +156,14 @@ export function WalletHistory({
   title: string;
   t: (key: string) => string;
 }) {
-  return (
+  const [historyOpen,setHistoryOpen]=useState(false);
+  return (<>
     <details data-wallet-history className="wallet-disclosure">
       <summary>
         {title}
         <span>{rows.length}</span>
       </summary>
+      <button type="button" className="wallet-open-history" data-open-payment-history onClick={()=>setHistoryOpen(true)}>{t('h_title')}</button>
       {rows.length ? (
         <ul className="wallet-history-list">
           {rows.map((row) => (
@@ -213,5 +226,6 @@ export function WalletHistory({
         <p className="wallet-empty">{t("no_record")}</p>
       )}
     </details>
-  );
+    {historyOpen&&<PaymentHistoryPanel initialType={payoutType||'deposit'} onClose={()=>setHistoryOpen(false)}/>}
+  </>);
 }

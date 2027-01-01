@@ -61,6 +61,7 @@ export default function PaymentReview({
         aria-label={t("wallet_review_title")}
         aria-busy={busy}
         className="payment-dialog wallet-review-dialog"
+        data-wallet-design="v2"
       >
         <header className="payment-dialog-header">
           <h2>{t("wallet_review_title")}</h2>

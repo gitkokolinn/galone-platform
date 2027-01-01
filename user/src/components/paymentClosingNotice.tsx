@@ -1,4 +1,4 @@
-import { translate, useLanguage } from "../i18n";
+import { formatDate, translate, useLanguage } from "../i18n";
 import type { PaymentStatus } from "../utils/api";
 import { paymentClosingSoon } from "./paymentClosingBar";
 
@@ -14,6 +14,8 @@ export default function PaymentClosingNotice({ status, kind }: { status: Payment
     className="wallet-alert"
     style={{ marginBottom: 12 }}
   >
-    <p>{translate(kind === "deposit" ? "payment_closing_deposit" : "payment_closing_withdraw", language)}</p>
+    <strong>{translate(`wallet_closing_${kind}_title`, language)}</strong>
+    {status?.closes_at && Number.isFinite(Date.parse(status.closes_at)) && <p>{translate('wallet_service_closes_at',language)} <time dateTime={status.closes_at}>{formatDate(status.closes_at,'datetime')}</time></p>}
+    <p>{translate('wallet_closing_service_note',language)}</p>
   </section>;
 }

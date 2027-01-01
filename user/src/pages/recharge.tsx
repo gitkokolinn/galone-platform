@@ -1,3 +1,4 @@
+import "../styles/paymentV2.css";
 import {wholeKyat} from '../i18n';
 import TransactionNumberGuide from '../components/transactionNumberGuide';
 import {paymentServiceStatus} from "../utils/api";
@@ -6,6 +7,8 @@ import PaymentReceipt, {
 } from "../components/paymentReceipt";
 import {
   WalletHeader,
+  WalletServiceNavigation,
+  WalletSupportLink,
   WalletMethods,
   WalletField,
   WalletHistory,
@@ -621,7 +624,7 @@ const RechargePage = () => {
     loading || !game.user || hasPendingRecharge || !serviceStatusKnown || paymentClosed || undefined;
 
   return (
-    <section className="wallet-page" data-wallet-page="deposit">
+    <section className="wallet-page" data-wallet-design="v2" data-wallet-page="deposit">
       {review && (
         <PaymentReview
           data={review}
@@ -674,6 +677,7 @@ const RechargePage = () => {
         />
       )}
       <WalletHeader
+        navigation={<WalletServiceNavigation t={t}/>}
         title={t("recharge")}
         icon={<PaymentIcon direction="in" />}
         label={t("current_balance")}
@@ -774,9 +778,7 @@ const RechargePage = () => {
             {!paymentClosed && !hasPendingRecharge && recipient && (
               <p className="wallet-note">{t("transfer_first_note")}</p>
             )}
-            <p className="wallet-note">
-              <strong>{t("wallet_minimum")}</strong>
-            </p>
+
           </div>}
           <div className="wallet-form-card">
             {hasPendingRecharge&&latestRequest?<PaymentRequestStatus request={latestRequest} t={t} onRefresh={refreshRequests}/>:!serviceStatusKnown||paymentClosed?<PaymentClosedNotice status={serviceStatus} kind="deposit" onRefresh={game.refreshPaymentStatus}/>:<>
@@ -790,6 +792,51 @@ const RechargePage = () => {
                 void handleSubmit();
               }}
             >
+              <WalletField
+                id="recharge-amount"
+                label={<span className="wallet-amount-label"><span>{t("recharge_amount")}</span><small>{t("wallet_minimum")}</small></span>}
+                icon={<CoinIcon />}
+                error={errors.amount}
+              >
+                <input
+                  id="recharge-amount"
+                  name="amount"
+                  inputMode="numeric"
+                  lang="en"
+                  dir="ltr"
+                  autoComplete="off"
+                  aria-invalid={!!errors.amount}
+                  aria-describedby={
+                    errors.amount ? "recharge-amount-error" : undefined
+                  }
+                  value={formData.amount}
+                  onChange={handleInputChange}
+                  disabled={isFormDisabled}
+                  placeholder={t("amount_placeholder")}
+                />
+              </WalletField>
+              <div className="wallet-amount-chips">
+                {[5000, 10000, 20000].map((amount) => (
+                  <button
+                    key={amount}
+                    type="button"
+                    disabled={isFormDisabled}
+                    onClick={() => {
+                      setFormData((previous) => ({
+                        ...previous,
+                        amount: String(amount),
+                      }));
+                      setErrors((previous) => ({
+                        ...previous,
+                        amount: undefined,
+                      }));
+                    }}
+                  >
+                    {amount.toLocaleString("en-US")}
+                  </button>
+                ))}
+              </div>
+
               <div className="wallet-fields-row">
                 <WalletField
                   id="recharge-accountHolderName"
@@ -913,50 +960,6 @@ const RechargePage = () => {
                   }}
                 />
               </WalletField>
-              <WalletField
-                id="recharge-amount"
-                label={t("recharge_amount")}
-                icon={<CoinIcon />}
-                error={errors.amount}
-              >
-                <input
-                  id="recharge-amount"
-                  name="amount"
-                  inputMode="numeric"
-                  lang="en"
-                  dir="ltr"
-                  autoComplete="off"
-                  aria-invalid={!!errors.amount}
-                  aria-describedby={
-                    errors.amount ? "recharge-amount-error" : undefined
-                  }
-                  value={formData.amount}
-                  onChange={handleInputChange}
-                  disabled={isFormDisabled}
-                  placeholder={t("amount_placeholder")}
-                />
-              </WalletField>
-              <div className="wallet-amount-chips">
-                {[5000, 10000, 20000].map((amount) => (
-                  <button
-                    key={amount}
-                    type="button"
-                    disabled={isFormDisabled}
-                    onClick={() => {
-                      setFormData((previous) => ({
-                        ...previous,
-                        amount: String(amount),
-                      }));
-                      setErrors((previous) => ({
-                        ...previous,
-                        amount: undefined,
-                      }));
-                    }}
-                  >
-                    {amount.toLocaleString("en-US")}
-                  </button>
-                ))}
-              </div>
               <div className="wallet-submit">
                 <button
                   type="submit"
@@ -997,11 +1000,14 @@ const RechargePage = () => {
             </p>
           </div>
         </details>
+        <div className="wallet-bottom-utilities">
         <WalletHistory
           rows={game.rechargeHistory ?? []}
           title={t("previous_recharges")}
           t={t}
         />
+        <WalletSupportLink t={t}/>
+        </div>
       </div>
     </section>
   );

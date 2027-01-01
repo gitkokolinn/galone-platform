@@ -7,6 +7,7 @@ import { normalizeStatus, statusText, pickText } from "../utils/api";
 import CashbackCard from "../components/cashbackCard";
 import {usePagedInbox} from "../hooks/usePagedInbox";
 import '../auth.css';
+import '../styles/notificationCenter.css';
 import { useState, useMemo, useCallback,useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import type { useGame, PrivateNotification, Bonus, SystemNotification } from "../hooks/useGame";
@@ -50,6 +51,10 @@ function formatRelativeTime(dateStr: string, lang: Language): string {
   }
 }
 
+function NoticeTime({value,lang}:{value:string;lang:Language}){
+ const date=new Date(value);
+ return <time dateTime={value}>{formatRelativeTime(value,lang)}{value&&!Number.isNaN(date.getTime())&&<span data-design-absolute-date>{localizedDate(value,'datetime')} · MMT</span>}</time>;
+}
 interface TabButtonProps {
   label: string;
   icon: ReactNode;
@@ -78,16 +83,14 @@ function NoticeRow({kind,id,title,message,icon,read,expanded,busy,createdAt,lang
   const open = expandable && expanded;
 
   // Measure the text at its actual width, including font/language changes.
-  // An expanded message still compares against the same two-line preview.
+  // Full messages need no redundant read-more control; details remain expandable.
   useLayoutEffect(() => {
     const node = messageRef.current;
     if (!node) return;
     let cancelled = false;
     const measure = () => {
       if (cancelled) return;
-      const style = getComputedStyle(node);
-      const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.95;
-      setOverflowing(node.scrollHeight > Math.ceil(lineHeight * 2) + 1);
+      setOverflowing(node.scrollHeight > Math.ceil(node.getBoundingClientRect().height) + 1);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -105,10 +108,10 @@ function NoticeRow({kind,id,title,message,icon,read,expanded,busy,createdAt,lang
   const content = <>
     <span className="inbox-row-icon" aria-hidden="true">{icon}</span>
     <span className="inbox-row-content">
-      <span className="inbox-row-heading"><strong>{title}</strong>{!read && <span className="inbox-unread-dot" role="img" aria-label={t("unread")}/>}</span>
+      <span className="inbox-row-heading"><strong>{title}</strong>{!read && <span className="inbox-unread-dot"><span aria-hidden="true">○</span>{t("unread")}</span>}</span>
       <span ref={messageRef} className={`inbox-message ${open ? "expanded" : ""}`}>{moneyWording(message)}</span>
       <span className="inbox-row-meta">
-        <time dateTime={createdAt}>{formatRelativeTime(createdAt,lang)}</time>
+        <NoticeTime value={createdAt} lang={lang}/>
         {read && <span className="inbox-read"><FaCheckCircle aria-hidden="true"/>{t("notification_read")}</span>}
         {expandable && <span className="inbox-details-label">{t(open ? "notification_read_less" : hasDetails ? "view_details" : "notification_read_more")}{open ? <FaChevronUp aria-hidden="true"/> : <FaChevronDown aria-hidden="true"/>}</span>}
       </span>
@@ -154,7 +157,7 @@ const BonusCard = ({bonus,isClaiming,onClaim,t,lang,readOnly=false}: {bonus:Bonu
   return <article data-bonus-id={bonus.id} className={`inbox-bonus ${pending?"pending":""} ${bonus.bonus_type==='register'?'registration-bonus':''}`}>
     <div className="inbox-bonus-heading"><span className="inbox-row-icon" aria-hidden="true">{bonus.bonus_type==="register"?<MdCelebration/>:<FaGift/>}</span><div><h2>{t(bonus.bonus_type==="register"?"register_bonus":"system_bonus")}</h2><strong className="inbox-bonus-amount">{bonus.amount.toLocaleString("en-US")} <small>{t("currency_short")}</small></strong></div>{claimed&&<span className="inbox-read"><FaCheckCircle aria-hidden="true"/>{t("claimed")}</span>}{bonus.status==='ineligible'&&<span className="inbox-read">{t("guard_not_available")}</span>}</div>
     {bonus.bonus_type==='register'?<p className="inbox-bonus-description">{t(bonus.status==='ineligible'?'guard_ineligible':claimed?'auth_reward_success_intro':'auth_reward_inbox_note')}</p>:bonus.description&&<p className="inbox-bonus-description">{moneyWording(bonus.description)}</p>}
-    <div className="inbox-bonus-footer"><div><time dateTime={bonus.created_at}>{formatRelativeTime(bonus.created_at,lang)}</time>{claimed&&bonus.claimed_at&&<span>{t("claimed_on")} {formatRelativeTime(bonus.claimed_at,lang)}</span>}</div>{pending&&<button type="button" disabled={isClaiming||readOnly} onClick={()=>onClaim(bonus.id)}>{isClaiming?<FaSync className="animate-spin" aria-hidden="true"/>:<FaGift aria-hidden="true"/>}{t(isClaiming?"claiming":"ui_claim_bonus")}</button>}</div>
+    <div className="inbox-bonus-footer"><div><NoticeTime value={bonus.created_at} lang={lang}/>{claimed&&bonus.claimed_at&&<span>{t("claimed_on")} {formatRelativeTime(bonus.claimed_at,lang)}</span>}</div>{pending&&<button type="button" disabled={isClaiming||readOnly} onClick={()=>onClaim(bonus.id)}>{isClaiming?<FaSync className="animate-spin" aria-hidden="true"/>:<FaGift aria-hidden="true"/>}{t(isClaiming?"claiming":"ui_claim_bonus")}</button>}</div>
     {pending&&<p className="inbox-bonus-note">{t(bonus.bonus_type==='register'?'auth_reward_condition':'ui_bonus_claim_note')}</p>}
   </article>;
 };
@@ -232,9 +235,9 @@ export const NotificationContent = ({game,embedded=false}:{game:ReturnType<typeo
    const timer=requestAnimationFrame(()=>{const [kind,id]=selected.split(':');document.querySelector<HTMLElement>(`[data-notification-kind="${kind}"][data-notification-id="${id}"]`)?.scrollIntoView({block:'nearest'});});
    return()=>cancelAnimationFrame(timer);
  },[selected,sortedPrivate.length,sortedSystem.length]);
- if(game.loading&&!game.user)return <div data-notification-center className="p-6 text-white" role="status">{t('notification_refreshing')}</div>;
+ if(game.loading&&!game.user)return <div data-notification-center data-notification-design="v2" className="p-6 text-white" role="status">{t('notification_refreshing')}</div>;
  if(!game.user&&!game.loading)return <div className="p-6 text-center text-white">{t('login_to_view')}</div>;
- return <div data-notification-center className={`notification-inbox ${embedded?"embedded":""}`}>
+ return <div data-notification-center data-notification-design="v2" className={`notification-inbox ${embedded?"embedded":""}`}>
   <header className="inbox-header"><div><h1>{t('message_center')}</h1><p>{t('notification_intro')}</p></div><button type="button" disabled={isRefreshing} onClick={()=>void refresh()} aria-label={t('refresh')} className="inbox-refresh"><FaSync aria-hidden="true" className={isRefreshing?'animate-spin':''}/><span>{t(isRefreshing?'notification_refreshing':'refresh')}</span></button></header>
   <nav data-notification-tabs aria-label={t('message_center')} className="inbox-tabs">{(['private','bonus','system']as Tab[]).map((tab,i)=><TabButton key={tab} label={['Notifications','Bonuses','Announcements'][i]} icon={[<FaBell/>,<FaGift/>,<FaBullhorn/>][i]} active={activeTab===tab} badge={[game.unreadNotificationCount,game.unclaimedBonusCount,sysUnread][i]} onClick={()=>changeTab(tab)} t={t}/>)}</nav>
   <div className="inbox-toolbar"><div role="group" aria-label={t('notification_filter')} className="inbox-filters">{[false,true].map(value=><button type="button" key={String(value)} aria-pressed={onlyNew===value} onClick={()=>setOnlyNew(value)}>{t(value?(activeTab==='bonus'?'unclaimed':'unread'):'notification_all')}</button>)}</div>{activeTab!=='bonus'&&activeUnread>0&&<button type="button" disabled={marking!==null} onClick={()=>void mark(activeTab)} className="inbox-mark-all">{t(marking?'notification_saving':'notification_mark_all')}</button>}</div>
