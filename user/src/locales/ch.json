@@ -572,7 +572,7 @@
   "bet_success": "投注成功",
   "bet_failed": "投注失败",
   "betting_closed": "本期投注已截止",
-  "betting_paused_modal": "🔧 投注已暂停。恢复时间和日期将另行公告。",
+  "betting_paused_modal": "🔧 游戏场次已暂停。恢复时间和日期将另行公告。",
  "system_paused": "下注暂时关闭",
   "max_animals_selected": "最多可选择3种动物",
   "single_bet": "单选",

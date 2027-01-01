@@ -25,7 +25,13 @@ export default function DiceVideoFrame({children, fullscreen = false, onToggleFu
         onDragStart={blocked}
         onDoubleClick={blocked}
       />
-      {onToggleFullscreen && <div data-dice-video-controls className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-end px-2 pb-1 pt-6 text-white" style={{background: 'linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,0))'}}>
+      {onToggleFullscreen && <div
+        data-dice-video-controls
+        className={`pointer-events-none absolute inset-x-0 z-40 flex justify-end text-white ${fullscreen ? 'top-0 px-3 pt-3 pb-10' : 'bottom-0 px-2 pb-2 pt-8'}`}
+        style={{background: fullscreen
+          ? 'linear-gradient(to bottom, rgba(0,0,0,.6), rgba(0,0,0,0))'
+          : 'linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0))'}}
+      >
         <button
           type="button"
           data-dice-video-fullscreen
@@ -33,8 +39,11 @@ export default function DiceVideoFrame({children, fullscreen = false, onToggleFu
           aria-pressed={fullscreen}
           aria-label={translate(fullscreen ? 'exit_fullscreen' : 'fullscreen')}
           title={translate(fullscreen ? 'exit_fullscreen' : 'fullscreen')}
-          className="pointer-events-auto -m-1.5 cursor-pointer p-1.5 text-white"
-        >{fullscreen ? <FaCompress size={13} /> : <FaExpand size={13} />}</button>
+          className={`pointer-events-auto flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--gold)]/60 bg-black/70 text-white shadow-lg shadow-black/40 backdrop-blur transition hover:bg-black/90 hover:text-[var(--gold)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)] ${fullscreen ? 'px-3.5 py-2 text-xs font-bold' : 'h-10 w-10'}`}
+        >
+          {fullscreen ? <FaCompress size={13} /> : <FaExpand size={13} />}
+          {fullscreen && <span>{translate('exit_fullscreen_short')}</span>}
+        </button>
       </div>}
     </div>
   </div>;
