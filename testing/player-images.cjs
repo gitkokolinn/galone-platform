@@ -130,8 +130,12 @@ async function backgroundRecovery(browser) {
       if (!member) {
         const offer = page.locator('[data-preview-welcome]');
         assert.equal(await offer.evaluate(element => getComputedStyle(element).display), 'flex', 'the public offer must be styled before any account form is downloaded');
-        assert.equal(await offer.locator('.signup-gift-copy').evaluate(element => getComputedStyle(element).fontSize), '11px');
-        assert.equal(await offer.locator('strong').evaluate(element => getComputedStyle(element).fontSize), '16px');
+        const gift = offer.locator('.signup-gift-copy');
+        assert.equal(await gift.innerText(), language === 'my' ? 'လက်ဆောင်ငွေ 2000 ရယူလိုက်ပါ!' : '注册新账号，领取2,000 缅币欢迎奖励！', 'preserve the complete approved offer wording');
+        assert.equal(await gift.evaluate(element => getComputedStyle(element).fontSize), '12.87px', 'approved responsive gift text at the fixture 390px viewport');
+        assert.equal(await offer.locator('strong').evaluate(element => getComputedStyle(element).fontSize), '12.87px', 'the highlighted amount inherits the approved one-line text size');
+        assert.equal(await gift.evaluate(element => getComputedStyle(element).whiteSpace), 'nowrap');
+        assert(await gift.evaluate(element => element.scrollWidth <= element.clientWidth), 'the full offer must fit without clipping');
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.deepEqual(errors, []);
