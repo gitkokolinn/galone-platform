@@ -10,7 +10,7 @@
 @media(min-width:768px) and (pointer:fine){.support-keyboard-help{display:flex}}
 .user-support-shell[data-compact=true] .support-chat-header,.user-support-shell[data-compact=true] .support-private-note,.user-support-shell[data-compact=true] .support-keyboard-help,.user-support-shell[data-compact=true] .support-composer-meta{display:none}
 .user-support-shell[data-compact=true] .support-composer{padding:4px 8px max(4px,env(safe-area-inset-bottom))}.user-support-shell[data-compact=true] .support-compose-row textarea{min-height:44px;max-height:72px;padding:8px}
-
+/* alreadyy cleaned */
 .support-compose-row>.support-keyboard-dismiss{display:none;width:44px;height:48px;background:transparent;color:#dcc780;border-color:#d4af3740}
 body[data-support-keyboard=true] .legacy-shell>div>header,body[data-support-keyboard=true] .legacy-shell>div>[data-home-navigation],body[data-support-keyboard=true] .legacy-shell>div>.ticker-bar{display:none}
 body[data-support-keyboard=true] .support-compose-row>.support-keyboard-dismiss{display:grid}
