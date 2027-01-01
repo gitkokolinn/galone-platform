@@ -11,7 +11,8 @@ import { PublicPaymentClosingBar } from "../components/paymentClosingBar";
 import { FaTimes,FaGift,FaChevronRight } from "react-icons/fa";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import PersistentHome from '../components/persistentHome';
-import SignupGiftMessage from '../components/signupGiftMessage';
+import '../components/signupGiftMessage.css';
+import './previewLayout.css';
 import {PreviewGameProvider,usePreviewGame} from '../hooks/previewUseGame';
 
 // The build preloads this route in parallel with the entry on public home visits.
@@ -86,7 +87,7 @@ function PreviewContent() {
   }, [modalMounted]);
 
   return (
-    <div className="legacy-shell fixed inset-0 text-white transition-all duration-300">
+    <div data-guest-preview className="legacy-shell fixed inset-0 text-white transition-all duration-300">
       <div className="relative z-10 h-screen flex flex-col overflow-hidden bg-gradient-to-br from-[var(--bg-primary)] via-[var(--bg-secondary)] to-[var(--bg-tertiary)]">
         <PublicTickerBar />
         <PublicPaymentClosingBar />
@@ -98,7 +99,7 @@ function PreviewContent() {
         />
         <ConnectionStatus/>
 
-        {homeActive&&<button type="button" className="preview-welcome-offer" data-preview-welcome onClick={openRegister} aria-label={translate('auth_preview_offer_action')}><FaGift aria-hidden="true"/><SignupGiftMessage/><FaChevronRight aria-hidden="true"/></button>}
+        {homeActive&&<button type="button" className="preview-welcome-offer" data-preview-welcome onClick={openRegister} aria-label={translate('auth_preview_offer_action')}><FaGift aria-hidden="true"/><span className="signup-gift-copy preview-gift-claim">{translate('preview_gift_claim').split(/(2000|2,000 缅币)/).map((part,index)=>/^(2000|2,000 缅币)$/.test(part)?<strong key={index}>{part}</strong>:part)}</span><FaChevronRight aria-hidden="true"/></button>}
 
         {location.pathname !== "/preview" && <BackHome guest/>}
         <div className="route-stage">

@@ -84,7 +84,7 @@ const labels={my:require('../user/src/locales/my.json'),ch:require('../user/src/
   for(const language of (pushOnly?[]:['my','ch'])){
    const s=await setup(language),p=s.p;try{
     await p.goto(base+'/preview');const offer=p.locator('[data-preview-welcome]');await offer.waitFor();
-    for(const width of [320,360,390,430,768,1440]){await p.setViewportSize({width,height:700});await settled(p);assert(await within(p,offer));assert(await offer.evaluate(e=>{const r=e.getBoundingClientRect(),stage=document.querySelector('.route-stage').getBoundingClientRect();return getComputedStyle(e).position!=='fixed'&&r.bottom<=stage.top+1}));assert.equal(await offer.locator('.signup-gift-copy').innerText(),labels[language].signup_gift_message.replace('{amount}','2,000 '+labels[language].currency_short));}
+    for(const width of [320,360,390,430,768,1440]){await p.setViewportSize({width,height:700});await settled(p);assert(await within(p,offer));assert(await offer.evaluate(e=>{const r=e.getBoundingClientRect(),stage=document.querySelector('.route-stage').getBoundingClientRect();return getComputedStyle(e).position!=='fixed'&&r.bottom<=stage.top+1}));assert.equal(await offer.locator('.signup-gift-copy').innerText(),labels[language].preview_gift_claim);}
     await p.setViewportSize({width:390,height:700});await p.screenshot({path:out+'/'+language+'-preview.png'});await offer.click();await p.locator('[data-auth-panel=register]').waitFor();assert.deepEqual(s.state.errors,[]);report.preview.push({language,normalFlowNoOverlay:true,sixWidths:true,opensSignup:true});
    }finally{await s.close()}
   }

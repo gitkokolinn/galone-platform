@@ -1495,5 +1495,6 @@
   "guard_ineligible": "新用户奖励仅可领取一次，本次无法重复领取。账户仍可继续使用，如需复核请联系客服。",
   "guard_continue": "继续使用账户",
   "guard_once": "新用户奖励仅可领取一次。",
-  "guard_not_available": "不可重复领取"
+  "guard_not_available": "不可重复领取",
+  "preview_gift_claim": "注册新账号，领取2,000 缅币欢迎奖励！"
 }
