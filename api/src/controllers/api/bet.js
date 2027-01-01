@@ -4,7 +4,6 @@ import {betIdentity,reserveBet,rememberBet} from '../../services/betSubmissions.
 import {fundBet,settleBetFunding} from '../../services/withdrawalWallet.js';
 import {prepareUserTurnover} from '../../services/turnover.js';
 import {boundedInteger} from '../../lib/pagination.js'
-import {bettingPaused} from '../../services/bettingPause.js'
 'use strict'
 
 import { getTranslation, publicNotificationTexts, tBoth } from "../../plugins/translations.js"
@@ -43,6 +42,9 @@ async function placeBet(request,reply,kind) {
   const lang=request.currentUser.language||'my';
   try{key=betIdentity(request,kind)}catch(err){return reply.code(err.statusCode||400).send({detail:getTranslation(lang,err.message)})}
   const animals=kind==='one'?[b.animal]:kind==='two'?[b.animal1,b.animal2]:[b.animal1,b.animal2,b.animal3];
+  const VALID=['ကြက်','ငါး','ကျား','ဆင်','လိပ်','ပုဇွန်'];
+  if(animals.some(a=>!VALID.includes(a))||new Set(animals).size!==animals.length)
+  return reply.code(400).send({detail:getTranslation(lang,'betting_not_allowed')});
   const totalAmount=amount*(kind==='three'?3:1),conn=await fastify.mysql.getConnection();
   let response,publish,notice,reserved=false,bettorName='';
   try {
@@ -50,7 +52,6 @@ async function placeBet(request,reply,kind) {
     const previous=await reserveBet(conn,key);
     if(previous){await conn.commit();return reply.code(previous.status).send(previous.body)}
     reserved=true;
-    if(await bettingPaused(conn))throw Object.assign(Error('betting_not_allowed'),{statusCode:423});
     // Replays above remain recoverable after the round closes or settles.
     await validateDrawingForBet(conn,play_id,amount,animals.length);
     const bettor=await loadBettorOrThrow(conn,user_id);
